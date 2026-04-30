@@ -1,4 +1,34 @@
+import { useState } from 'react';
 import PriceDisplay from '../PriceDisplay.jsx';
+
+const DESCRIPTION_PREVIEW_LIMIT = 150;
+
+function AdminDescription({ description }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const cleanDescription = description?.trim() || 'Sin descripcion cargada.';
+  const canExpand = cleanDescription.length > DESCRIPTION_PREVIEW_LIMIT;
+
+  return (
+    <div className="mt-1 max-w-sm">
+      <p
+        className={`text-xs leading-5 text-slate-500 transition-all ${
+          canExpand && !isExpanded ? 'line-clamp-2' : ''
+        }`}
+      >
+        {cleanDescription}
+      </p>
+      {canExpand && (
+        <button
+          type="button"
+          onClick={() => setIsExpanded((current) => !current)}
+          className="mt-1 text-xs font-semibold text-brand-600 hover:text-brand-800 focus:outline-none focus:underline"
+        >
+          {isExpanded ? 'Ver menos' : 'Ver mas'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function AdminTable({ autos, onEdit, onDelete, saving }) {
   return (
@@ -40,7 +70,7 @@ export default function AdminTable({ autos, onEdit, onDelete, saving }) {
                       <p className="font-semibold text-slate-900">
                         {auto.marca} {auto.modelo}
                       </p>
-                      <p className="mt-1 max-w-sm text-xs text-slate-500">{auto.descripcion}</p>
+                      <AdminDescription description={auto.descripcion} />
                     </div>
                   </div>
                 </td>

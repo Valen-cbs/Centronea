@@ -35,8 +35,8 @@ export default function PriceDisplay({
   if (hasUSD && hasARS) {
     return (
       <div className={`space-y-1 ${className}`.trim()}>
-        <p className={primaryClassName}>US$ {formatPrice(precioUSD)}</p>
-        <p className={secondaryClassName}>$ {formatPrice(precioARS)} ARS</p>
+        <p className={primaryClassName}>$ {formatPrice(precioARS)} ARS</p>
+        <p className={secondaryClassName}>US$ {formatPrice(precioUSD)}</p>
       </div>
     );
   }
