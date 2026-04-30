@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MileageDisplay from '../MileageDisplay.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 
 const DESCRIPTION_PREVIEW_LIMIT = 150;
@@ -46,6 +47,7 @@ export default function AdminTable({ autos, onEdit, onDelete, saving }) {
             <tr>
               <th className="px-6 py-4 font-medium">Vehículo</th>
               <th className="px-6 py-4 font-medium">Año</th>
+              <th className="px-6 py-4 font-medium">Kilometros</th>
               <th className="px-6 py-4 font-medium">Estado</th>
               <th className="px-6 py-4 font-medium">Precio</th>
               <th className="px-6 py-4 font-medium">Fotos</th>
@@ -75,6 +77,11 @@ export default function AdminTable({ autos, onEdit, onDelete, saving }) {
                   </div>
                 </td>
                 <td className="px-6 py-5 font-medium text-slate-700">{auto.anio}</td>
+                <td className="px-6 py-5">
+                  <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                    <MileageDisplay value={auto.kilometros} />
+                  </span>
+                </td>
                 <td className="px-6 py-5">
                   <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
                     {auto.estado}

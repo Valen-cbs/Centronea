@@ -54,6 +54,7 @@ export function matchesAutoQuery(auto, query) {
     auto.modelo,
     auto.descripcion,
     auto.anio,
+    auto.kilometros,
     auto.estado,
   ]
     .map(normalizeValue)

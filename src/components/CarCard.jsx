@@ -1,7 +1,8 @@
-import { ChevronLeft, ChevronRight, ImageIcon, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Gauge, ImageIcon, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 
 export default function CarCard({ auto }) {
@@ -166,6 +167,11 @@ export default function CarCard({ auto }) {
               <p className="text-xs font-medium text-slate-500">Año</p>
               <p className="text-lg font-semibold text-brand-900">{auto.anio}</p>
             </div>
+          </div>
+
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
+            <Gauge className="h-4 w-4 text-brand-600" />
+            <MileageDisplay value={auto.kilometros} />
           </div>
 
           <div className="space-y-1.5">

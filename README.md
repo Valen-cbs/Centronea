@@ -101,6 +101,7 @@ Based on the frontend usage, each vehicle record should include fields similar t
 - `marca`
 - `modelo`
 - `anio`
+- `kilometros`
 - `precio`
 - `precio_ars`
 - `descripcion`
@@ -139,5 +140,6 @@ Before deploying, make sure the hosting environment includes:
 
 - The UI text is currently written in Spanish
 - Vehicle pricing supports USD, ARS, or both, but at least one price is required
+- Vehicle mileage is optional; empty values are stored and displayed as `NULL`
 - When a vehicle is deleted, the app also attempts to remove its images from Supabase Storage
 - If Supabase env vars are missing, the app surfaces a configuration error in the UI

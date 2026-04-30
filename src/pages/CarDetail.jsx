@@ -1,7 +1,8 @@
-import { ArrowLeft, CalendarDays, ImageIcon, MessageCircle, Tag } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Gauge, ImageIcon, MessageCircle, Tag } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import EmptyState from '../components/EmptyState.jsx';
+import MileageDisplay from '../components/MileageDisplay.jsx';
 import PriceDisplay from '../components/PriceDisplay.jsx';
 import { useAutoDetail } from '../hooks/useAutoDetail.js';
 
@@ -172,6 +173,10 @@ export default function CarDetail() {
                   <CalendarDays className="h-3.5 w-3.5" />
                   Año {auto.anio}
                 </span>
+                <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                  <Gauge className="h-3.5 w-3.5" />
+                  <MileageDisplay value={auto.kilometros} />
+                </span>
               </div>
 
               <div className="space-y-3">
@@ -197,7 +202,7 @@ export default function CarDetail() {
                 />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
                     Marca
@@ -210,6 +215,15 @@ export default function CarDetail() {
                     Modelo
                   </p>
                   <p className="mt-2 text-lg font-semibold text-slate-900">{auto.modelo}</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+                    Kilometros
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-slate-900">
+                    <MileageDisplay value={auto.kilometros} />
+                  </p>
                 </div>
               </div>
 

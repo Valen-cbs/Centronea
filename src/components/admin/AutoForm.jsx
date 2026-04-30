@@ -6,6 +6,7 @@ const initialValues = {
   marca: '',
   modelo: '',
   anio: '',
+  kilometros: '',
   precio: '',
   precio_ars: '',
   descripcion: '',
@@ -58,6 +59,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       marca: currentAuto.marca ?? '',
       modelo: currentAuto.modelo ?? '',
       anio: currentAuto.anio ?? '',
+      kilometros: currentAuto.kilometros ?? '',
       precio: currentAuto.precio ?? '',
       precio_ars: currentAuto.precio_ars ?? '',
       descripcion: currentAuto.descripcion ?? '',
@@ -170,6 +172,12 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
 
     const precioUSD = parseOptionalNumber(values.precio);
     const precioARS = parseOptionalNumber(values.precio_ars);
+    const kilometros = parseOptionalNumber(values.kilometros);
+
+    if (kilometros !== null && kilometros < 0) {
+      setFormError('El kilometraje no puede ser negativo.');
+      return;
+    }
 
     if (precioUSD === null && precioARS === null) {
       setFormError('Debes completar al menos un precio en USD o ARS antes de guardar.');
@@ -186,6 +194,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
         id: currentAuto?.id,
         values: {
           ...values,
+          kilometros,
           precio: precioUSD,
           precio_ars: precioARS,
         },
@@ -218,7 +227,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-800">Marca</label>
             <input
@@ -251,6 +260,21 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               onChange={(event) => handleFieldChange('anio', event.target.value)}
               className="field-base"
               placeholder="2024"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-semibold text-slate-800">
+              Kilometros <span className="font-normal text-slate-500">- Opcional</span>
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={values.kilometros}
+              onChange={(event) => handleFieldChange('kilometros', event.target.value)}
+              className="field-base"
+              placeholder="58000"
             />
           </div>
 

@@ -20,15 +20,21 @@ function parseOptionalNumber(value) {
 function normalizePayload(auto) {
   const precioUSD = parseOptionalNumber(auto.precio);
   const precioARS = parseOptionalNumber(auto.precio_ars);
+  const kilometros = parseOptionalNumber(auto.kilometros);
 
   if (precioUSD === null && precioARS === null) {
     throw new Error('Debes completar al menos un precio en USD o ARS.');
+  }
+
+  if (kilometros !== null && kilometros < 0) {
+    throw new Error('El kilometraje no puede ser negativo.');
   }
 
   return {
     marca: auto.marca.trim(),
     modelo: auto.modelo.trim(),
     anio: Number(auto.anio),
+    kilometros,
     precio: precioUSD,
     precio_ars: precioARS,
     descripcion: auto.descripcion.trim(),
