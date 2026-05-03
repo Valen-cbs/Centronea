@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { sql } from '../lib/neonClient.js';
+import { neonConfigError, sql } from '../lib/neonClient.js';
 
 function normalizePhotos(fotos) {
   if (!fotos) {
@@ -40,6 +40,14 @@ export function useAutoDetail(id) {
     const fetchAuto = async () => {
       setLoading(true);
       setError('');
+
+      if (neonConfigError || !sql) {
+        if (!isMounted) return;
+        setError(neonConfigError || 'No se pudo inicializar Neon.');
+        setAuto(null);
+        setLoading(false);
+        return;
+      }
 
       try {
         const normalizedId = Number.isNaN(Number(id)) ? id : Number(id);

@@ -2,6 +2,18 @@ const ADMIN_USER = 'miguel';
 const ADMIN_PASSWORD = 'meolvide01';
 const STORAGE_KEY = 'centronea_admin_session';
 
+function getSessionStorage() {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function loginAdmin(username, password) {
   const normalizedUsername = username.trim().toLowerCase();
 
@@ -14,17 +26,25 @@ export function loginAdmin(username, password) {
     loggedAt: new Date().toISOString(),
   };
 
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sessionPayload));
+  const storage = getSessionStorage();
+
+  if (!storage) {
+    return { ok: false, message: 'No se pudo acceder al almacenamiento del navegador.' };
+  }
+
+  storage.setItem(STORAGE_KEY, JSON.stringify(sessionPayload));
 
   return { ok: true };
 }
 
 export function logoutAdmin() {
-  sessionStorage.removeItem(STORAGE_KEY);
+  const storage = getSessionStorage();
+  storage?.removeItem(STORAGE_KEY);
 }
 
 export function getAdminSession() {
-  const rawSession = sessionStorage.getItem(STORAGE_KEY);
+  const storage = getSessionStorage();
+  const rawSession = storage?.getItem(STORAGE_KEY);
 
   if (!rawSession) {
     return null;
@@ -33,7 +53,7 @@ export function getAdminSession() {
   try {
     return JSON.parse(rawSession);
   } catch {
-    sessionStorage.removeItem(STORAGE_KEY);
+    storage?.removeItem(STORAGE_KEY);
     return null;
   }
 }

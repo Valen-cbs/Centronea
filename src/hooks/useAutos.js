@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { sql } from '../lib/neonClient.js';
+import { neonConfigError, sql } from '../lib/neonClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 
 const ORDER_BY = {
@@ -88,6 +88,10 @@ function normalizeAutoRow(row) {
 }
 
 function getOrderBy(sortBy) {
+  if (!sql) {
+    throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
+  }
+
   return sql.unsafe(ORDER_BY[sortBy] ?? ORDER_BY.price_desc);
 }
 
@@ -232,6 +236,13 @@ export function useAutos(filters = {}) {
     setLoading(true);
     setError('');
 
+    if (neonConfigError || !sql) {
+      setError(neonConfigError || 'No se pudo inicializar Neon.');
+      setAutos([]);
+      setLoading(false);
+      return;
+    }
+
     try {
       const result =
         queryFilters.photos === 'all'
@@ -262,6 +273,10 @@ export function useAutos(filters = {}) {
 
   const createAuto = useCallback(
     async ({ values, newFiles }) => {
+      if (neonConfigError || !sql) {
+        throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
+      }
+
       setSaving(true);
       setError('');
 
@@ -316,6 +331,10 @@ export function useAutos(filters = {}) {
 
   const updateAuto = useCallback(
     async ({ id, values, existingPhotos, removedPhotos, newFiles }) => {
+      if (neonConfigError || !sql) {
+        throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
+      }
+
       setSaving(true);
       setError('');
 
@@ -365,6 +384,10 @@ export function useAutos(filters = {}) {
 
   const deleteAuto = useCallback(
     async (auto) => {
+      if (neonConfigError || !sql) {
+        throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
+      }
+
       setSaving(true);
       setError('');
 
