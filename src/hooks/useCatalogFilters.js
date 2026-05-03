@@ -40,10 +40,15 @@ function sortAutos(list, sortBy) {
   }
 }
 
-export function useCatalogFilters(autos, filters) {
+export function useCatalogFilters(autos, filters, options = {}) {
   const deferredQuery = useDeferredValue(filters.query);
+  const isServerFiltered = options.mode === 'server';
 
   const filteredAutos = useMemo(() => {
+    if (isServerFiltered) {
+      return autos;
+    }
+
     const ranked = autos
       .map((auto) => {
         const result = matchesAutoQuery(auto, deferredQuery);
@@ -68,7 +73,7 @@ export function useCatalogFilters(autos, filters) {
       .map(({ auto }) => auto);
 
     return sortAutos(ranked, filters.sortBy);
-  }, [autos, deferredQuery, filters.estado, filters.sortBy]);
+  }, [autos, deferredQuery, filters.estado, filters.sortBy, isServerFiltered]);
 
   return {
     filteredAutos,

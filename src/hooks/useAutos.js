@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { supabase, supabaseConfigError } from '../lib/supabaseClient.js';
-import { extractStoragePath, removeCarImages, uploadCarImages, AUTOS_BUCKET } from '../lib/storage.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { sql } from '../lib/neonClient.js';
+import { removeCarImages, uploadCarImages } from '../lib/storage.js';
+
+const ORDER_BY = {
+  price_asc: 'precio ASC NULLS LAST, precio_ars ASC NULLS LAST, id DESC',
+  price_desc: 'precio DESC NULLS LAST, precio_ars DESC NULLS LAST, id DESC',
+  year_asc: 'anio ASC NULLS LAST, id DESC',
+  year_desc: 'anio DESC NULLS LAST, id DESC',
+};
 
 function parseOptionalNumber(value) {
   if (
@@ -15,6 +22,16 @@ function parseOptionalNumber(value) {
   const parsedValue = Number(value);
 
   return Number.isFinite(parsedValue) ? parsedValue : null;
+}
+
+function parsePositiveInteger(value, fallback, max) {
+  const parsedValue = Number.parseInt(value, 10);
+
+  if (!Number.isFinite(parsedValue) || parsedValue < 1) {
+    return fallback;
+  }
+
+  return Math.min(parsedValue, max);
 }
 
 function normalizePayload(auto) {
@@ -42,37 +59,202 @@ function normalizePayload(auto) {
   };
 }
 
-export function useAutos() {
+function normalizePhotos(fotos) {
+  if (!fotos) {
+    return [];
+  }
+
+  if (Array.isArray(fotos)) {
+    return fotos;
+  }
+
+  if (typeof fotos === 'string') {
+    try {
+      const parsedPhotos = JSON.parse(fotos);
+      return Array.isArray(parsedPhotos) ? parsedPhotos : [];
+    } catch {
+      return fotos ? [fotos] : [];
+    }
+  }
+
+  return [];
+}
+
+function normalizeAutoRow(row) {
+  return {
+    ...row,
+    fotos: normalizePhotos(row.fotos),
+  };
+}
+
+function getOrderBy(sortBy) {
+  return sql.unsafe(ORDER_BY[sortBy] ?? ORDER_BY.price_desc);
+}
+
+async function fetchAutosRows(filters) {
+  const queryPattern = filters.query ? `%${filters.query}%` : null;
+  const estado = filters.estado === 'Todos' ? null : filters.estado;
+  const offset = (filters.page - 1) * filters.pageSize;
+  const orderBy = getOrderBy(filters.sortBy);
+
+  const [data, totalRows] = await Promise.all([
+    sql`
+      SELECT
+        id,
+        marca,
+        modelo,
+        anio,
+        kilometros,
+        precio,
+        precio_ars,
+        descripcion,
+        estado,
+        CASE
+          WHEN fotos IS NOT NULL
+            AND jsonb_typeof(to_jsonb(fotos)) = 'array'
+            AND jsonb_array_length(to_jsonb(fotos)) > 0
+          THEN to_jsonb(fotos)->>0
+          ELSE NULL
+        END AS imagen_principal,
+        CASE
+          WHEN fotos IS NOT NULL
+            AND jsonb_typeof(to_jsonb(fotos)) = 'array'
+            AND jsonb_array_length(to_jsonb(fotos)) > 0
+          THEN ARRAY[to_jsonb(fotos)->>0]
+          ELSE ARRAY[]::text[]
+        END AS fotos
+      FROM autos
+      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+        AND (${estado}::text IS NULL OR estado = ${estado})
+        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
+        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
+      ORDER BY ${orderBy}
+      LIMIT ${filters.pageSize}
+      OFFSET ${offset}
+    `,
+    sql`
+      SELECT COUNT(*)::int AS total
+      FROM autos
+      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+        AND (${estado}::text IS NULL OR estado = ${estado})
+        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
+        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
+    `,
+  ]);
+
+  return {
+    data,
+    total: totalRows[0]?.total ?? 0,
+  };
+}
+
+async function fetchAdminAutosRows(filters) {
+  const queryPattern = filters.query ? `%${filters.query}%` : null;
+  const estado = filters.estado === 'Todos' ? null : filters.estado;
+  const offset = (filters.page - 1) * filters.pageSize;
+  const orderBy = getOrderBy(filters.sortBy);
+
+  const [data, totalRows] = await Promise.all([
+    sql`
+      SELECT
+        id,
+        marca,
+        modelo,
+        anio,
+        kilometros,
+        precio,
+        precio_ars,
+        descripcion,
+        estado,
+        fotos
+      FROM autos
+      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+        AND (${estado}::text IS NULL OR estado = ${estado})
+        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
+        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
+      ORDER BY ${orderBy}
+      LIMIT ${filters.pageSize}
+      OFFSET ${offset}
+    `,
+    sql`
+      SELECT COUNT(*)::int AS total
+      FROM autos
+      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+        AND (${estado}::text IS NULL OR estado = ${estado})
+        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
+        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
+    `,
+  ]);
+
+  return {
+    data,
+    total: totalRows[0]?.total ?? 0,
+  };
+}
+
+export function useAutos(filters = {}) {
   const [autos, setAutos] = useState([]);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    pageSize: 12,
+    total: 0,
+    totalPages: 1,
+    hasMore: false,
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const queryFilters = useMemo(
+    () => ({
+      query: filters.query?.trim() ?? '',
+      estado: filters.estado ?? 'Todos',
+      sortBy: filters.sortBy ?? 'price_desc',
+      page: parsePositiveInteger(filters.page, 1, 100000),
+      pageSize: parsePositiveInteger(filters.pageSize, 12, 100),
+      minPrice: parseOptionalNumber(filters.minPrice),
+      maxPrice: parseOptionalNumber(filters.maxPrice),
+      photos: filters.photos ?? '',
+    }),
+    [
+      filters.estado,
+      filters.maxPrice,
+      filters.minPrice,
+      filters.page,
+      filters.pageSize,
+      filters.photos,
+      filters.query,
+      filters.sortBy,
+    ],
+  );
+
   const fetchAutos = useCallback(async () => {
     setLoading(true);
-    setError(supabaseConfigError);
+    setError('');
 
-    if (supabaseConfigError || !supabase) {
+    try {
+      const result =
+        queryFilters.photos === 'all'
+          ? await fetchAdminAutosRows(queryFilters)
+          : await fetchAutosRows(queryFilters);
+
+      const totalPages = Math.max(1, Math.ceil(result.total / queryFilters.pageSize));
+
+      setAutos(result.data.map(normalizeAutoRow));
+      setPagination({
+        page: queryFilters.page,
+        pageSize: queryFilters.pageSize,
+        total: result.total,
+        totalPages,
+        hasMore: queryFilters.page < totalPages,
+      });
+    } catch (fetchError) {
+      setError(fetchError.message || 'No se pudieron cargar los vehiculos.');
       setAutos([]);
+    } finally {
       setLoading(false);
-      return;
     }
-
-    const { data, error: fetchError } = await supabase
-      .from('autos')
-      .select('*')
-      .order('precio', { ascending: false });
-
-    if (fetchError) {
-      setError(fetchError.message);
-      setAutos([]);
-      setLoading(false);
-      return;
-    }
-
-    setAutos(data ?? []);
-    setLoading(false);
-  }, []);
+  }, [queryFilters]);
 
   useEffect(() => {
     fetchAutos();
@@ -80,10 +262,6 @@ export function useAutos() {
 
   const createAuto = useCallback(
     async ({ values, newFiles }) => {
-      if (supabaseConfigError || !supabase) {
-        throw new Error(supabaseConfigError || 'No se pudo inicializar Supabase.');
-      }
-
       setSaving(true);
       setError('');
 
@@ -97,18 +275,37 @@ export function useAutos() {
           fotos: uploadedUrls,
         };
 
-        const { error: insertError } = await supabase.from('autos').insert(payload);
-
-        if (insertError) {
-          throw insertError;
-        }
+        await sql`
+          INSERT INTO autos (
+            marca,
+            modelo,
+            anio,
+            kilometros,
+            precio,
+            precio_ars,
+            descripcion,
+            estado,
+            fotos
+          ) VALUES (
+            ${payload.marca},
+            ${payload.modelo},
+            ${payload.anio},
+            ${payload.kilometros},
+            ${payload.precio},
+            ${payload.precio_ars},
+            ${payload.descripcion},
+            ${payload.estado},
+            ${payload.fotos}
+          )
+        `;
 
         await fetchAutos();
       } catch (operationError) {
         if (uploadedUrls.length) {
           await removeCarImages(uploadedUrls).catch(() => undefined);
         }
-        setError(operationError.message ?? 'No se pudo crear el vehículo.');
+
+        setError(operationError.message || 'No se pudo crear el vehiculo.');
         throw operationError;
       } finally {
         setSaving(false);
@@ -119,10 +316,6 @@ export function useAutos() {
 
   const updateAuto = useCallback(
     async ({ id, values, existingPhotos, removedPhotos, newFiles }) => {
-      if (supabaseConfigError || !supabase) {
-        throw new Error(supabaseConfigError || 'No se pudo inicializar Supabase.');
-      }
-
       setSaving(true);
       setError('');
 
@@ -130,21 +323,26 @@ export function useAutos() {
 
       try {
         uploadedUrls = await uploadCarImages(newFiles);
-        const finalPhotos = [...existingPhotos, ...uploadedUrls];
 
         const payload = {
           ...normalizePayload(values),
-          fotos: finalPhotos,
+          fotos: [...existingPhotos, ...uploadedUrls],
         };
 
-        const { error: updateError } = await supabase
-          .from('autos')
-          .update(payload)
-          .eq('id', id);
-
-        if (updateError) {
-          throw updateError;
-        }
+        await sql`
+          UPDATE autos
+          SET
+            marca = ${payload.marca},
+            modelo = ${payload.modelo},
+            anio = ${payload.anio},
+            kilometros = ${payload.kilometros},
+            precio = ${payload.precio},
+            precio_ars = ${payload.precio_ars},
+            descripcion = ${payload.descripcion},
+            estado = ${payload.estado},
+            fotos = ${payload.fotos}
+          WHERE id = ${id}
+        `;
 
         if (removedPhotos.length) {
           await removeCarImages(removedPhotos).catch(() => undefined);
@@ -155,7 +353,8 @@ export function useAutos() {
         if (uploadedUrls.length) {
           await removeCarImages(uploadedUrls).catch(() => undefined);
         }
-        setError(operationError.message ?? 'No se pudo actualizar el vehículo.');
+
+        setError(operationError.message || 'No se pudo actualizar el vehiculo.');
         throw operationError;
       } finally {
         setSaving(false);
@@ -166,39 +365,22 @@ export function useAutos() {
 
   const deleteAuto = useCallback(
     async (auto) => {
-      if (supabaseConfigError || !supabase) {
-        throw new Error(supabaseConfigError || 'No se pudo inicializar Supabase.');
-      }
-
       setSaving(true);
       setError('');
 
       try {
-        const { error: deleteError } = await supabase.from('autos').delete().eq('id', auto.id);
-
-        if (deleteError) {
-          throw deleteError;
-        }
+        await sql`
+          DELETE FROM autos
+          WHERE id = ${auto.id}
+        `;
 
         if (auto.fotos?.length) {
-          const removablePaths = auto.fotos.map(extractStoragePath).filter(Boolean);
-
-          if (removablePaths.length) {
-            const { error: removeError } = await supabase.storage
-              .from(AUTOS_BUCKET)
-              .remove(removablePaths);
-
-            if (removeError) {
-              setError(
-                'El vehículo se eliminó de la base de datos, pero algunas imágenes no pudieron borrarse del bucket.',
-              );
-            }
-          }
+          await removeCarImages(auto.fotos).catch(() => undefined);
         }
 
         await fetchAutos();
       } catch (operationError) {
-        setError(operationError.message ?? 'No se pudo eliminar el vehículo.');
+        setError(operationError.message || 'No se pudo eliminar el vehiculo.');
         throw operationError;
       } finally {
         setSaving(false);
@@ -212,6 +394,7 @@ export function useAutos() {
     loading,
     saving,
     error,
+    pagination,
     refetch: fetchAutos,
     createAuto,
     updateAuto,

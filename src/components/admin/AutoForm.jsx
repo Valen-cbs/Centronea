@@ -132,7 +132,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     } catch (error) {
       console.error('No se pudo sincronizar el orden de las fotos existentes:', error);
       setFormError(
-        'El orden se actualizó visualmente, pero no se pudo sincronizar con Supabase.',
+        'El orden se actualizo visualmente, pero no se pudo sincronizar con la base.',
       );
     }
   };

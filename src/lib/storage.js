@@ -1,72 +1,24 @@
-import { supabase, supabaseConfigError } from './supabaseClient.js';
+export const DEFAULT_CAR_IMAGE_URL =
+  'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80';
 
-export const AUTOS_BUCKET = 'fotos-autos';
-
-function buildStoragePath(file) {
-  const safeName = file.name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9._-]/g, '-')
-    .toLowerCase();
-
-  return `autos/${Date.now()}-${crypto.randomUUID()}-${safeName}`;
-}
-
-export async function uploadCarImages(files) {
-  if (supabaseConfigError || !supabase) {
-    throw new Error(supabaseConfigError || 'No se pudo inicializar Supabase.');
-  }
-
-  const uploadedUrls = [];
-
-  for (const file of files) {
-    const storagePath = buildStoragePath(file);
-
-    const { error: uploadError } = await supabase.storage
-      .from(AUTOS_BUCKET)
-      .upload(storagePath, file, {
-        cacheControl: '3600',
-        upsert: false,
-        contentType: file.type || 'image/jpeg',
-      });
-
-    if (uploadError) {
-      throw uploadError;
+export async function uploadCarImages(files = []) {
+  return files.map((file) => {
+    if (typeof URL !== 'undefined' && URL.createObjectURL) {
+      return URL.createObjectURL(file);
     }
 
-    const { data } = supabase.storage.from(AUTOS_BUCKET).getPublicUrl(storagePath);
+    if (file.preview) {
+      return file.preview;
+    }
 
-    uploadedUrls.push(data.publicUrl);
-  }
-
-  return uploadedUrls;
-}
-
-export function extractStoragePath(publicUrl) {
-  const marker = `/storage/v1/object/public/${AUTOS_BUCKET}/`;
-  const markerIndex = publicUrl.indexOf(marker);
-
-  if (markerIndex === -1) {
-    return null;
-  }
-
-  return publicUrl.slice(markerIndex + marker.length);
+    return DEFAULT_CAR_IMAGE_URL;
+  });
 }
 
 export async function removeCarImages(urls = []) {
-  if (supabaseConfigError || !supabase) {
-    return;
-  }
-
-  const paths = urls.map(extractStoragePath).filter(Boolean);
-
-  if (!paths.length) {
-    return;
-  }
-
-  const { error } = await supabase.storage.from(AUTOS_BUCKET).remove(paths);
-
-  if (error) {
-    throw error;
-  }
+  urls.forEach((url) => {
+    if (typeof url === 'string' && url.startsWith('blob:')) {
+      URL.revokeObjectURL(url);
+    }
+  });
 }

@@ -1,5 +1,33 @@
 import { useEffect, useState } from 'react';
-import { supabase, supabaseConfigError } from '../lib/supabaseClient.js';
+import { sql } from '../lib/neonClient.js';
+
+function normalizePhotos(fotos) {
+  if (!fotos) {
+    return [];
+  }
+
+  if (Array.isArray(fotos)) {
+    return fotos;
+  }
+
+  if (typeof fotos === 'string') {
+    try {
+      const parsedPhotos = JSON.parse(fotos);
+      return Array.isArray(parsedPhotos) ? parsedPhotos : [];
+    } catch {
+      return fotos ? [fotos] : [];
+    }
+  }
+
+  return [];
+}
+
+function normalizeAutoRow(row) {
+  return {
+    ...row,
+    fotos: normalizePhotos(row.fotos),
+  };
+}
 
 export function useAutoDetail(id) {
   const [auto, setAuto] = useState(null);
@@ -11,36 +39,44 @@ export function useAutoDetail(id) {
 
     const fetchAuto = async () => {
       setLoading(true);
-      setError(supabaseConfigError);
+      setError('');
 
-      if (supabaseConfigError || !supabase) {
-        if (!isMounted) return;
+      try {
+        const normalizedId = Number.isNaN(Number(id)) ? id : Number(id);
+        const rows = await sql`
+          SELECT
+            id,
+            marca,
+            modelo,
+            anio,
+            kilometros,
+            precio,
+            precio_ars,
+            descripcion,
+            estado,
+            fotos
+          FROM autos
+          WHERE id = ${normalizedId}
+          LIMIT 1
+        `;
+
+        if (!isMounted) {
+          return;
+        }
+
+        setAuto(rows[0] ? normalizeAutoRow(rows[0]) : null);
+      } catch (fetchError) {
+        if (!isMounted) {
+          return;
+        }
+
+        setError(fetchError.message || 'No se pudo cargar el vehiculo.');
         setAuto(null);
-        setLoading(false);
-        return;
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
       }
-
-      const normalizedId = Number.isNaN(Number(id)) ? id : Number(id);
-
-      const { data, error: fetchError } = await supabase
-        .from('autos')
-        .select('*')
-        .eq('id', normalizedId)
-        .maybeSingle();
-
-      if (!isMounted) {
-        return;
-      }
-
-      if (fetchError) {
-        setError(fetchError.message);
-        setAuto(null);
-        setLoading(false);
-        return;
-      }
-
-      setAuto(data ?? null);
-      setLoading(false);
     };
 
     fetchAuto();

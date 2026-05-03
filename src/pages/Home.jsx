@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import CarCard from '../components/CarCard.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -11,14 +11,25 @@ import heroImage from '../assets/hero-car.png';
 
 export default function Home() {
   const location = useLocation();
-  const { autos, loading, error } = useAutos();
   const [filters, setFilters] = useState({
     query: '',
     estado: 'Todos',
     sortBy: 'price_desc',
   });
+  const [page, setPage] = useState(1);
+  const deferredQuery = useDeferredValue(filters.query);
+  const databaseFilters = useMemo(
+    () => ({
+      ...filters,
+      query: deferredQuery,
+      page,
+      pageSize: 12,
+    }),
+    [deferredQuery, filters, page],
+  );
 
-  const { filteredAutos, deferredQuery } = useCatalogFilters(autos, filters);
+  const { autos, loading, error, pagination } = useAutos(databaseFilters);
+  const { filteredAutos } = useCatalogFilters(autos, databaseFilters, { mode: 'server' });
 
   const headlineText = useMemo(
     () => (deferredQuery ? `Resultados para "${deferredQuery}"` : 'Vehículos destacados'),
@@ -34,6 +45,10 @@ export default function Home() {
     }, 120);
     return () => window.clearTimeout(timeoutId);
   }, [location.hash, loading]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [deferredQuery, filters.estado, filters.sortBy]);
 
   return (
     <div className="section-shell space-y-12">
@@ -79,7 +94,7 @@ export default function Home() {
           filters={filters}
           onEstadoChange={(estado) => setFilters((prev) => ({ ...prev, estado }))}
           onSortChange={(sortBy) => setFilters((prev) => ({ ...prev, sortBy }))}
-          total={filteredAutos.length}
+          total={pagination.total}
         />
 
         <h2 className="text-2xl font-semibold text-slate-950">{headlineText}</h2>
@@ -103,6 +118,32 @@ export default function Home() {
             title="No encontramos vehículos"
             description="Probá ajustando los filtros para obtener más resultados."
           />
+        )}
+
+        {pagination.totalPages > 1 && (
+          <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-sm sm:flex-row">
+            <p className="text-sm font-semibold text-slate-600">
+              Pagina {pagination.page} de {pagination.totalPages}
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={loading || pagination.page <= 1}
+                onClick={() => setPage((currentPage) => Math.max(1, currentPage - 1))}
+                className="btn-secondary disabled:opacity-50"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                disabled={loading || !pagination.hasMore}
+                onClick={() => setPage((currentPage) => currentPage + 1)}
+                className="btn-primary disabled:opacity-50"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
         )}
       </section>
       

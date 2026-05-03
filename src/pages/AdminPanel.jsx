@@ -10,7 +10,10 @@ import { useAutos } from '../hooks/useAutos.js';
 export default function AdminPanel() {
   const navigate = useNavigate();
   const { session, logout } = useAdminAuth();
-  const { autos, loading, saving, error, createAuto, updateAuto, deleteAuto } = useAutos();
+  const { autos, loading, saving, error, createAuto, updateAuto, deleteAuto } = useAutos({
+    pageSize: 100,
+    photos: 'all',
+  });
   const [editingAuto, setEditingAuto] = useState(null);
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
@@ -62,7 +65,7 @@ export default function AdminPanel() {
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
             Desde aquí puedes crear, editar y eliminar vehículos, además de gestionar sus
-            fotografías en Supabase Storage.
+            fotografias del catalogo.
           </p>
         </div>
 
