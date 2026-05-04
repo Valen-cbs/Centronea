@@ -172,7 +172,17 @@ async function fetchAdminAutosRows(filters) {
         estado,
         fotos
       FROM autos
-      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+      WHERE (
+          ${queryPattern}::text IS NULL
+          OR marca ILIKE ${queryPattern}
+          OR modelo ILIKE ${queryPattern}
+          OR descripcion ILIKE ${queryPattern}
+          OR estado ILIKE ${queryPattern}
+          OR anio::text ILIKE ${queryPattern}
+          OR kilometros::text ILIKE ${queryPattern}
+          OR precio::text ILIKE ${queryPattern}
+          OR precio_ars::text ILIKE ${queryPattern}
+        )
         AND (${estado}::text IS NULL OR estado = ${estado})
         AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
         AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
@@ -183,7 +193,17 @@ async function fetchAdminAutosRows(filters) {
     sql`
       SELECT COUNT(*)::int AS total
       FROM autos
-      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+      WHERE (
+          ${queryPattern}::text IS NULL
+          OR marca ILIKE ${queryPattern}
+          OR modelo ILIKE ${queryPattern}
+          OR descripcion ILIKE ${queryPattern}
+          OR estado ILIKE ${queryPattern}
+          OR anio::text ILIKE ${queryPattern}
+          OR kilometros::text ILIKE ${queryPattern}
+          OR precio::text ILIKE ${queryPattern}
+          OR precio_ars::text ILIKE ${queryPattern}
+        )
         AND (${estado}::text IS NULL OR estado = ${estado})
         AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
         AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})

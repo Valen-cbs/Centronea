@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminTable from '../components/admin/AdminTable.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
@@ -10,7 +10,10 @@ import { useAutos } from '../hooks/useAutos.js';
 export default function AdminPanel() {
   const navigate = useNavigate();
   const { session, logout } = useAdminAuth();
+  const [adminSearch, setAdminSearch] = useState('');
+  const deferredAdminSearch = useDeferredValue(adminSearch);
   const { autos, loading, saving, error, createAuto, updateAuto, deleteAuto } = useAutos({
+    query: deferredAdminSearch,
     pageSize: 100,
     photos: 'all',
   });
@@ -96,8 +99,15 @@ export default function AdminPanel() {
 
       {loading ? (
         <LoadingGrid items={3} />
-      ) : autos.length ? (
-        <AdminTable autos={autos} onEdit={setEditingAuto} onDelete={handleDelete} saving={saving} />
+      ) : autos.length || deferredAdminSearch.trim() ? (
+        <AdminTable
+          autos={autos}
+          onEdit={setEditingAuto}
+          onDelete={handleDelete}
+          saving={saving}
+          searchValue={adminSearch}
+          onSearchChange={setAdminSearch}
+        />
       ) : (
         <EmptyState
           title="Aún no hay autos publicados"
