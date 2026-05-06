@@ -1,9 +1,22 @@
-import { Search, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import MileageDisplay from '../MileageDisplay.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
+import SearchBar from '../SearchBar.jsx';
 
 const DESCRIPTION_PREVIEW_LIMIT = 150;
+const ADMIN_SORT_OPTIONS = [
+  { value: 'published_desc', label: 'Más nuevo primero' },
+  { value: 'published_asc', label: 'Más viejo primero' },
+];
+
+function getVisiblePageNumbers(currentPage, totalPages) {
+  const visiblePages = 5;
+  const halfWindow = Math.floor(visiblePages / 2);
+  const startPage = Math.max(1, Math.min(currentPage - halfWindow, totalPages - visiblePages + 1));
+  const endPage = Math.min(totalPages, startPage + visiblePages - 1);
+
+  return Array.from({ length: endPage - startPage + 1 }, (_, index) => startPage + index);
+}
 
 function AdminDescription({ description }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -38,9 +51,24 @@ export default function AdminTable({
   onDelete,
   saving,
   searchValue = '',
-  onSearchChange,
+  onSearch,
+  sortBy = 'published_desc',
+  onSortChange,
+  pagination,
+  onPageChange,
 }) {
   const hasSearch = searchValue.trim().length > 0;
+  const currentPage = pagination?.page ?? 1;
+  const totalPages = pagination?.totalPages ?? 1;
+  const pageSize = pagination?.pageSize ?? autos.length;
+  const totalAutos = pagination?.total ?? autos.length;
+  const hasPageItems = autos.length > 0;
+  const firstItem = hasPageItems ? (currentPage - 1) * pageSize + 1 : 0;
+  const lastItem = hasPageItems ? Math.min(totalAutos, firstItem + autos.length - 1) : 0;
+  const pageNumbers = useMemo(
+    () => getVisiblePageNumbers(currentPage, totalPages),
+    [currentPage, totalPages],
+  );
 
   return (
     <div className="glass-panel overflow-hidden">
@@ -49,37 +77,41 @@ export default function AdminTable({
           <h2 className="text-xl font-semibold text-slate-900">Autos publicados</h2>
           <p className="mt-1 text-sm text-slate-500">
             {hasSearch
-              ? `${autos.length} resultado${autos.length === 1 ? '' : 's'} encontrado${
-                  autos.length === 1 ? '' : 's'
+              ? `${totalAutos} resultado${totalAutos === 1 ? '' : 's'} encontrado${
+                  totalAutos === 1 ? '' : 's'
                 }.`
-              : 'Gestiona el inventario visible en el catálogo principal.'}
+              : totalAutos && hasPageItems
+                ? `Mostrando ${firstItem}-${lastItem} de ${totalAutos} autos.`
+                : totalAutos
+                  ? `${totalAutos} autos publicados.`
+                  : 'Gestiona el inventario visible en el catálogo principal.'}
           </p>
         </div>
 
-        <div className="relative w-full lg:max-w-md">
-          <label htmlFor="admin-auto-search" className="sr-only">
-            Buscar autos
-          </label>
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
+        <div className="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_13rem] lg:max-w-2xl">
+          <SearchBar
             id="admin-auto-search"
-            type="search"
             value={searchValue}
-            onChange={(event) => onSearchChange?.(event.target.value)}
+            onSearch={onSearch}
+            label="Buscar autos"
             placeholder="Buscar por marca, modelo, año, estado..."
-            autoComplete="off"
-            className="h-12 w-full rounded-2xl border border-slate-200 bg-white py-3 pl-12 pr-11 text-sm text-slate-800 outline-none transition focus:border-accent-400 focus:ring-4 focus:ring-accent-100"
+            variant="admin"
           />
-          {hasSearch && (
-            <button
-              type="button"
-              onClick={() => onSearchChange?.('')}
-              aria-label="Borrar busqueda"
-              className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-200"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+          <label className="sr-only" htmlFor="admin-sort-by">
+            Ordenar publicaciones
+          </label>
+          <select
+            id="admin-sort-by"
+            value={sortBy}
+            onChange={(event) => onSortChange?.(event.target.value)}
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-accent-400 focus:ring-4 focus:ring-accent-100 sm:h-12 sm:rounded-2xl"
+          >
+            {ADMIN_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -130,7 +162,6 @@ export default function AdminTable({
                     </span>
                   </td>
 
-                  {/* --- CELDA DE PRECIO ACTUALIZADA --- */}
                   <td className="px-6 py-5">
                     <PriceDisplay
                       precioUSD={auto.precio}
@@ -139,7 +170,6 @@ export default function AdminTable({
                       secondaryClassName="mt-1 text-xs font-medium text-slate-500"
                     />
                   </td>
-                  {/* ----------------------------------- */}
 
                   <td className="px-6 py-5 text-slate-600">{auto.fotos?.length ?? 0}</td>
                   <td className="px-6 py-5">
@@ -179,6 +209,55 @@ export default function AdminTable({
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex flex-col gap-3 border-t border-slate-100 bg-white/80 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <p className="text-sm font-semibold text-slate-600">
+            Página {currentPage} de {totalPages}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => onPageChange?.(currentPage - 1)}
+              className="inline-flex h-10 items-center justify-center rounded-2xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-brand-300 hover:text-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Anterior
+            </button>
+
+            {pageNumbers.map((pageNumber) => {
+              const isActive = pageNumber === currentPage;
+
+              return (
+                <button
+                  key={pageNumber}
+                  type="button"
+                  disabled={isActive}
+                  onClick={() => onPageChange?.(pageNumber)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`inline-flex h-10 min-w-10 items-center justify-center rounded-2xl px-3 text-sm font-semibold transition focus:outline-none focus:ring-4 ${
+                    isActive
+                      ? 'bg-slate-950 text-white shadow-md shadow-slate-950/20 focus:ring-slate-200'
+                      : 'border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-brand-300 hover:text-brand-700 focus:ring-brand-100'
+                  }`}
+                >
+                  {pageNumber}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => onPageChange?.(currentPage + 1)}
+              className="inline-flex h-10 items-center justify-center rounded-2xl bg-accent-500 px-4 text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition hover:bg-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

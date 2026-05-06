@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import CarCard from '../components/CarCard.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -19,15 +19,14 @@ export default function Home() {
     sortBy: 'price_desc',
   });
   const [page, setPage] = useState(1);
-  const deferredQuery = useDeferredValue(filters.query);
+  const submittedQuery = filters.query;
   const databaseFilters = useMemo(
     () => ({
       ...filters,
-      query: deferredQuery,
       page,
       pageSize: 12,
     }),
-    [deferredQuery, filters, page],
+    [filters, page],
   );
 
   const { autos, loading, error, pagination } = useAutos(databaseFilters);
@@ -52,8 +51,8 @@ export default function Home() {
   );
 
   const headlineText = useMemo(
-    () => (deferredQuery ? `Resultados para "${deferredQuery}"` : 'Vehículos destacados'),
-    [deferredQuery],
+    () => (submittedQuery ? `Resultados para "${submittedQuery}"` : 'Vehículos destacados'),
+    [submittedQuery],
   );
 
   useEffect(() => {
@@ -68,7 +67,7 @@ export default function Home() {
 
   useEffect(() => {
     setPage(1);
-  }, [deferredQuery, filters.estado, filters.sortBy]);
+  }, [submittedQuery, filters.estado, filters.sortBy]);
 
   useEffect(() => {
     if (!shouldScrollToCatalogRef.current || loading || pagination.page !== page) return;
@@ -96,6 +95,26 @@ export default function Home() {
     [loading, page, pagination.totalPages, scrollToCatalog],
   );
 
+  const handleSearch = useCallback(
+    (query) => {
+      const nextQuery = query.trim();
+
+      if (nextQuery === filters.query) {
+        shouldScrollToCatalogRef.current = false;
+        window.requestAnimationFrame(scrollToCatalog);
+        return;
+      }
+
+      shouldScrollToCatalogRef.current = true;
+
+      startTransition(() => {
+        setPage(1);
+        setFilters((prev) => ({ ...prev, query: nextQuery }));
+      });
+    },
+    [filters.query, scrollToCatalog],
+  );
+
   return (
     <div className="section-shell space-y-12">
       
@@ -112,11 +131,7 @@ export default function Home() {
               </h1>
               <SearchBar
                 value={filters.query}
-                onChange={(value) =>
-                  startTransition(() => {
-                    setFilters((prev) => ({ ...prev, query: value }));
-                  })
-                }
+                onSearch={handleSearch}
               />
             </div>
 

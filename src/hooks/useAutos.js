@@ -3,6 +3,8 @@ import { neonConfigError, sql } from '../lib/neonClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 
 const ORDER_BY = {
+  published_desc: 'id DESC',
+  published_asc: 'id ASC',
   price_asc: 'precio ASC NULLS LAST, precio_ars ASC NULLS LAST, id DESC',
   price_desc: 'precio DESC NULLS LAST, precio_ars DESC NULLS LAST, id DESC',
   year_asc: 'anio ASC NULLS LAST, id DESC',

@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminTable from '../components/admin/AdminTable.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
@@ -7,19 +7,30 @@ import LoadingGrid from '../components/LoadingGrid.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 import { useAutos } from '../hooks/useAutos.js';
 
+const ADMIN_PAGE_SIZE = 12;
+
 export default function AdminPanel() {
   const navigate = useNavigate();
   const { session, logout } = useAdminAuth();
   const [adminSearch, setAdminSearch] = useState('');
-  const deferredAdminSearch = useDeferredValue(adminSearch);
-  const { autos, loading, saving, error, createAuto, updateAuto, deleteAuto } = useAutos({
-    query: deferredAdminSearch,
-    pageSize: 100,
+  const [adminSortBy, setAdminSortBy] = useState('published_desc');
+  const [adminPage, setAdminPage] = useState(1);
+  const { autos, loading, saving, error, pagination, createAuto, updateAuto, deleteAuto } = useAutos({
+    query: adminSearch,
+    sortBy: adminSortBy,
+    page: adminPage,
+    pageSize: ADMIN_PAGE_SIZE,
     photos: 'all',
   });
   const [editingAuto, setEditingAuto] = useState(null);
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
+
+  useEffect(() => {
+    if (!loading && pagination.total > 0 && adminPage > pagination.totalPages) {
+      setAdminPage(pagination.totalPages);
+    }
+  }, [adminPage, loading, pagination.total, pagination.totalPages]);
 
   const handleSubmit = async ({ id, values, existingPhotos, removedPhotos, newFiles }) => {
     if (id) {
@@ -38,7 +49,31 @@ export default function AdminPanel() {
       values,
       newFiles,
     });
+    setAdminPage(1);
   };
+
+  const handleSearch = useCallback((nextSearch) => {
+    setAdminSearch(nextSearch);
+    setAdminPage(1);
+  }, []);
+
+  const handleSortChange = useCallback((nextSortBy) => {
+    setAdminSortBy(nextSortBy);
+    setAdminPage(1);
+  }, []);
+
+  const handlePageChange = useCallback(
+    (nextPage) => {
+      const targetPage = Math.min(Math.max(nextPage, 1), pagination.totalPages);
+
+      if (loading || targetPage === adminPage) {
+        return;
+      }
+
+      setAdminPage(targetPage);
+    },
+    [adminPage, loading, pagination.totalPages],
+  );
 
   const handleDelete = async (auto) => {
     const confirmed = window.confirm(
@@ -50,6 +85,10 @@ export default function AdminPanel() {
     }
 
     await deleteAuto(auto);
+
+    if (autos.length === 1 && adminPage > 1) {
+      setAdminPage((currentPage) => Math.max(1, currentPage - 1));
+    }
 
     if (editingAuto?.id === auto.id) {
       setEditingAuto(null);
@@ -99,14 +138,18 @@ export default function AdminPanel() {
 
       {loading ? (
         <LoadingGrid items={3} />
-      ) : autos.length || deferredAdminSearch.trim() ? (
+      ) : autos.length || adminSearch.trim() || pagination.total > 0 ? (
         <AdminTable
           autos={autos}
           onEdit={setEditingAuto}
           onDelete={handleDelete}
           saving={saving}
           searchValue={adminSearch}
-          onSearchChange={setAdminSearch}
+          onSearch={handleSearch}
+          sortBy={adminSortBy}
+          onSortChange={handleSortChange}
+          pagination={pagination}
+          onPageChange={handlePageChange}
         />
       ) : (
         <EmptyState
