@@ -129,6 +129,27 @@ export default function AdminPanel() {
         </div>
       )}
 
+      <section className="glass-panel overflow-hidden">
+        <div className="border-b border-slate-100 px-6 py-5">
+          <span className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-700">
+            Reporte
+          </span>
+          <h2 className="mt-2 font-['Fraunces'] text-2xl font-semibold text-slate-950">
+            Informe administrativo
+          </h2>
+        </div>
+        <div className="aspect-[4/3] min-h-[420px] w-full bg-slate-100 sm:aspect-[16/10] lg:aspect-[16/9]">
+          <iframe
+            title="Informe administrativo de Centronea"
+            src="https://datastudio.google.com/embed/reporting/c6ccd471-cd01-4732-91d7-9d3dad3a9624/page/YagxF"
+            frameBorder="0"
+            className="h-full w-full border-0"
+            allowFullScreen
+            sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          />
+        </div>
+      </section>
+
       <AutoForm
         currentAuto={editingAuto}
         onCancel={() => setEditingAuto(null)}
