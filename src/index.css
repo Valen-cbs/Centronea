@@ -66,9 +66,9 @@ body {
 }
 
 .gallery-control {
-  @apply absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-md backdrop-blur transition hover:scale-105 hover:bg-white;
+  @apply absolute top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 bg-slate-950/35 text-white opacity-80 shadow-sm backdrop-blur-md transition duration-200 hover:scale-105 hover:bg-slate-950/55 hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950/20;
 }
 
 .gallery-thumb {
-  @apply h-14 w-20 shrink-0 overflow-hidden rounded-xl border bg-slate-100 shadow-sm transition hover:border-accent-300;
+  @apply h-14 w-20 shrink-0 overflow-hidden rounded-xl border bg-slate-100 shadow-sm transition hover:border-accent-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2;
 }

@@ -1,31 +1,11 @@
 import { useEffect, useState } from 'react';
+import { normalizeCarPhotos } from '../lib/carImages.js';
 import { neonConfigError, sql } from '../lib/neonClient.js';
-
-function normalizePhotos(fotos) {
-  if (!fotos) {
-    return [];
-  }
-
-  if (Array.isArray(fotos)) {
-    return fotos;
-  }
-
-  if (typeof fotos === 'string') {
-    try {
-      const parsedPhotos = JSON.parse(fotos);
-      return Array.isArray(parsedPhotos) ? parsedPhotos : [];
-    } catch {
-      return fotos ? [fotos] : [];
-    }
-  }
-
-  return [];
-}
 
 function normalizeAutoRow(row) {
   return {
     ...row,
-    fotos: normalizePhotos(row.fotos),
+    fotos: normalizeCarPhotos(row.fotos),
   };
 }
 

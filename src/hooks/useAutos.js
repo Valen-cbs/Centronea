@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { normalizeCarPhotos } from '../lib/carImages.js';
 import { neonConfigError, sql } from '../lib/neonClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 
@@ -61,31 +62,10 @@ function normalizePayload(auto) {
   };
 }
 
-function normalizePhotos(fotos) {
-  if (!fotos) {
-    return [];
-  }
-
-  if (Array.isArray(fotos)) {
-    return fotos;
-  }
-
-  if (typeof fotos === 'string') {
-    try {
-      const parsedPhotos = JSON.parse(fotos);
-      return Array.isArray(parsedPhotos) ? parsedPhotos : [];
-    } catch {
-      return fotos ? [fotos] : [];
-    }
-  }
-
-  return [];
-}
-
 function normalizeAutoRow(row) {
   return {
     ...row,
-    fotos: normalizePhotos(row.fotos),
+    fotos: normalizeCarPhotos(row.fotos),
   };
 }
 
@@ -119,16 +99,15 @@ async function fetchAutosRows(filters) {
           WHEN fotos IS NOT NULL
             AND jsonb_typeof(to_jsonb(fotos)) = 'array'
             AND jsonb_array_length(to_jsonb(fotos)) > 0
-          THEN to_jsonb(fotos)->>0
-          ELSE NULL
-        END AS imagen_principal,
+          THEN ARRAY[to_jsonb(fotos)->>0]
+          ELSE ARRAY[]::text[]
+        END AS fotos,
         CASE
           WHEN fotos IS NOT NULL
             AND jsonb_typeof(to_jsonb(fotos)) = 'array'
-            AND jsonb_array_length(to_jsonb(fotos)) > 0
-          THEN ARRAY[to_jsonb(fotos)->>0]
-          ELSE ARRAY[]::text[]
-        END AS fotos
+          THEN jsonb_array_length(to_jsonb(fotos))
+          ELSE 0
+        END AS fotos_total
       FROM autos
       WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
         AND (${estado}::text IS NULL OR estado = ${estado})
@@ -152,6 +131,22 @@ async function fetchAutosRows(filters) {
     data,
     total: totalRows[0]?.total ?? 0,
   };
+}
+
+export async function fetchAutoPhotosById(id) {
+  if (neonConfigError || !sql) {
+    throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
+  }
+
+  const normalizedId = Number.isNaN(Number(id)) ? id : Number(id);
+  const rows = await sql`
+    SELECT fotos
+    FROM autos
+    WHERE id = ${normalizedId}
+    LIMIT 1
+  `;
+
+  return normalizeCarPhotos(rows[0]?.fotos);
 }
 
 async function fetchAdminAutosRows(filters) {
