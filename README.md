@@ -20,7 +20,7 @@ Catalogo web de autos hecho con React y Vite. Incluye una vista publica para nav
 - Detalle de vehiculo con galeria, precios en USD/ARS y contacto por WhatsApp
 - CRUD de vehiculos desde `/admin`
 - Autenticacion admin temporal basada en `sessionStorage`
-- Imagenes guardadas como URLs en la columna `fotos`
+- Imagenes guardadas en Neon como valores `data:` dentro de la columna `fotos`
 
 ## Estructura
 
@@ -41,7 +41,7 @@ Archivos importantes:
 - `src/hooks/useAutos.js`: listado, filtros, paginacion y CRUD de autos
 - `src/hooks/useAutoDetail.js`: consulta de detalle por `id`
 - `src/lib/neonClient.js`: cliente de Neon
-- `src/lib/storage.js`: helpers temporales para imagenes locales/fallback
+- `src/lib/storage.js`: helpers para comprimir imagenes y guardarlas en Neon
 - `src/lib/adminAuth.js`: autenticacion admin temporal
 - `vercel.json`: rewrite para soportar rutas SPA en produccion
 
@@ -100,7 +100,7 @@ La app espera una tabla `autos` con columnas compatibles con:
 - `estado`
 - `fotos`
 
-`fotos` debe contener un array de URLs de imagenes. El frontend normaliza tanto arrays como strings JSON para mantener compatibilidad con datos migrados.
+`fotos` debe contener un array de imagenes como URLs o `data:` URLs. Las fotos nuevas se comprimen en el navegador y se guardan en Neon dentro de ese array. El frontend normaliza tanto arrays como strings JSON para mantener compatibilidad con datos migrados.
 
 ## Rutas
 
@@ -112,7 +112,7 @@ La app espera una tabla `autos` con columnas compatibles con:
 ## Notas Importantes
 
 - La conexion actual a Neon se hace desde el frontend mediante `VITE_NEON_DATABASE_URL`. Esto mantiene la app simple y funcional, pero no es ideal para credenciales de produccion publica.
-- Las imagenes nuevas se simulan temporalmente con URLs `blob:` o fallback. Para produccion conviene integrar un storage real y persistente.
+- Las imagenes nuevas se guardan en Neon dentro de `autos.fotos`; no requieren storage externo.
 - La autenticacion admin actual es solo client-side y usa credenciales hardcodeadas en `src/lib/adminAuth.js`; sirve para prototipo o uso interno, no como seguridad final.
 - `vercel.json` reescribe todas las rutas a `index.html` para que React Router funcione en produccion.
 
