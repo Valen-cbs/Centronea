@@ -5,6 +5,7 @@ import Home from './pages/Home.jsx';
 import CarDetail from './pages/CarDetail.jsx';
 import Login from './pages/Login.jsx';
 import AdminPanel from './pages/AdminPanel.jsx';
+import AdminReport from './pages/AdminReport.jsx';
 
 export default function App() {
   return (
@@ -20,6 +21,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <AdminPanel />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/report"
+        element={
+          <ProtectedRoute>
+            <AdminReport />
           </ProtectedRoute>
         }
       />

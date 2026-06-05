@@ -98,17 +98,29 @@ export default function AdminPanel() {
   return (
     <main className="section-shell space-y-8 py-10">
       <section className="glass-panel flex flex-col gap-5 px-6 py-7 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <span className="inline-flex rounded-full bg-brand-100 px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] text-brand-800">
-            Gestión privada
-          </span>
-          <h1 className="mt-4 font-['Fraunces'] text-4xl font-semibold text-slate-950">
-            Bienvenido, {welcomeName}
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
-            Desde aquí puedes crear, editar y eliminar vehículos, además de gestionar sus
-            fotografias del catalogo.
-          </p>
+        <div className="flex items-start gap-4">
+          <button
+            type="button"
+            onClick={() => navigate('/admin/report')}
+            className="mt-1 flex flex-col justify-center gap-1 rounded-lg p-2 hover:bg-brand-50 transition-colors"
+            title="Ver informe administrativo"
+          >
+            <span className="h-1 w-6 bg-slate-950 rounded"></span>
+            <span className="h-1 w-6 bg-slate-950 rounded"></span>
+            <span className="h-1 w-6 bg-slate-950 rounded"></span>
+          </button>
+          <div>
+            <span className="inline-flex rounded-full bg-brand-100 px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] text-brand-800">
+              Gestión privada
+            </span>
+            <h1 className="mt-4 font-['Fraunces'] text-4xl font-semibold text-slate-950">
+              Bienvenido, {welcomeName}
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
+              Desde aquí puedes crear, editar y eliminar vehículos, además de gestionar sus
+              fotografias del catalogo.
+            </p>
+          </div>
         </div>
 
         <button
@@ -128,27 +140,6 @@ export default function AdminPanel() {
           {error}
         </div>
       )}
-
-      <section className="glass-panel overflow-hidden">
-        <div className="border-b border-slate-100 px-6 py-5">
-          <span className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-700">
-            Reporte
-          </span>
-          <h2 className="mt-2 font-['Fraunces'] text-2xl font-semibold text-slate-950">
-            Informe administrativo
-          </h2>
-        </div>
-        <div className="aspect-[4/3] min-h-[420px] w-full bg-slate-100 sm:aspect-[16/10] lg:aspect-[16/9]">
-          <iframe
-            title="Informe administrativo de Centronea"
-            src="https://datastudio.google.com/embed/reporting/c6ccd471-cd01-4732-91d7-9d3dad3a9624/page/YagxF"
-            frameBorder="0"
-            className="h-full w-full border-0"
-            allowFullScreen
-            sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-          />
-        </div>
-      </section>
 
       <AutoForm
         currentAuto={editingAuto}
