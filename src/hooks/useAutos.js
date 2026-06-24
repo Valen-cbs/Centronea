@@ -2,12 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { normalizeCarPhotos } from '../lib/carImages.js';
 import { neonConfigError, sql } from '../lib/neonClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
+import { USD_TO_ARS_RATE } from '../lib/priceUtils.js';
+
+// Expresión SQL para obtener el precio comparable en ARS
+// Si hay precio_ars, lo usa; si no, convierte precio (USD) a ARS
+const COMPARABLE_PRICE_EXPR = `COALESCE(precio_ars, precio * ${USD_TO_ARS_RATE})`;
 
 const ORDER_BY = {
   published_desc: 'id DESC',
   published_asc: 'id ASC',
-  price_asc: 'precio ASC NULLS LAST, precio_ars ASC NULLS LAST, id DESC',
-  price_desc: 'precio DESC NULLS LAST, precio_ars DESC NULLS LAST, id DESC',
+  price_asc: `${COMPARABLE_PRICE_EXPR} ASC NULLS LAST, id DESC`,
+  price_desc: `${COMPARABLE_PRICE_EXPR} DESC NULLS LAST, id DESC`,
   year_asc: 'anio ASC NULLS LAST, id DESC',
   year_desc: 'anio DESC NULLS LAST, id DESC',
 };
