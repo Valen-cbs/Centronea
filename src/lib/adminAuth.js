@@ -1,5 +1,3 @@
-const ADMIN_USER = 'miguel';
-const ADMIN_PASSWORD = 'meolvide01';
 const STORAGE_KEY = 'centronea_admin_session';
 
 function getSessionStorage() {
@@ -14,27 +12,38 @@ function getSessionStorage() {
   }
 }
 
-export function loginAdmin(username, password) {
-  const normalizedUsername = username.trim().toLowerCase();
+export async function loginAdmin(username, password) {
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
 
-  if (normalizedUsername !== ADMIN_USER || password !== ADMIN_PASSWORD) {
-    return { ok: false, message: 'Usuario o contraseña incorrectos.' };
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      return { ok: false, message: data.error || 'Usuario o contraseña incorrectos.' };
+    }
+
+    const sessionPayload = {
+      username: data.username || username,
+      token: data.token,
+      loggedAt: new Date().toISOString(),
+    };
+
+    const storage = getSessionStorage();
+
+    if (!storage) {
+      return { ok: false, message: 'No se pudo acceder al almacenamiento del navegador.' };
+    }
+
+    storage.setItem(STORAGE_KEY, JSON.stringify(sessionPayload));
+
+    return { ok: true };
+  } catch {
+    return { ok: false, message: 'Error de conexión con el servidor.' };
   }
-
-  const sessionPayload = {
-    username: ADMIN_USER,
-    loggedAt: new Date().toISOString(),
-  };
-
-  const storage = getSessionStorage();
-
-  if (!storage) {
-    return { ok: false, message: 'No se pudo acceder al almacenamiento del navegador.' };
-  }
-
-  storage.setItem(STORAGE_KEY, JSON.stringify(sessionPayload));
-
-  return { ok: true };
 }
 
 export function logoutAdmin() {

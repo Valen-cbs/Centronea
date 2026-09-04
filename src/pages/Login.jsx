@@ -15,11 +15,11 @@ export default function Login() {
     setForm((previous) => ({ ...previous, [field]: event.target.value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
-    const result = login(form.email, form.password);
+    const result = await login(form.email, form.password);
 
     if (!result.ok) {
       setError(result.message);

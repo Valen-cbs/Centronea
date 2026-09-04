@@ -1,0 +1,132 @@
+<mxfile host="app.diagrams.net" modified="2026-09-03T15:52:00.000Z" agent="Antigravity" version="21.0.0" type="device">
+  <diagram id="centronea-arch" name="Arquitectura Centronea (Bass C&amp;C / Deployment)">
+    <mxGraphModel dx="1422" dy="880" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="850" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- BOUNDARY 1: CLIENT TIER -->
+        <mxCell id="tier-client" value="TIER 1: CLIENTES (Browser Execution Environment)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;fontStyle=1;fontSize=13;fontColor=#0F172A;startSize=30;rounded=1;arcSize=4;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="300" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="actor-visitor" value="Visitante Público&#xa;(Catálogo de Autos)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontColor=#334155;fillColor=#E2E8F0;strokeColor=#64748B;" vertex="1" parent="tier-client">
+          <mxGeometry x="40" y="60" width="35" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="actor-admin" value="Administrador&#xa;(Gestión y Carga)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontColor=#334155;fillColor=#FEF08A;strokeColor=#CA8A04;" vertex="1" parent="tier-client">
+          <mxGeometry x="210" y="60" width="35" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="client-spa" value="&lt;b&gt;React 19 SPA (Single Page App)&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;• Router (Vite 6, Tailwind)&lt;br&gt;• Compresión Canvas WebP&lt;br&gt;• Session Storage (Bearer JWT)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0284C7;strokeWidth=2;fontColor=#0F172A;align=center;" vertex="1" parent="tier-client">
+          <mxGeometry x="25" y="190" width="250" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="client-cache" value="&lt;b&gt;Browser HTTP Cache&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;Imágenes cacheadas en disco local&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F0FDF4;strokeColor=#16A34A;dashed=1;fontColor=#166534;" vertex="1" parent="tier-client">
+          <mxGeometry x="25" y="340" width="250" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-actors-spa" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="tier-client" source="actor-visitor" target="client-spa">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-admin-spa" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="tier-client" source="actor-admin" target="client-spa">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- BOUNDARY 2: VERCEL CLOUD PLATFORM -->
+        <mxCell id="tier-vercel" value="TIER 2: VERCEL CLOUD (Edge &amp; Serverless Compute)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;fontStyle=1;fontSize=13;fontColor=#0F172A;startSize=30;rounded=1;arcSize=4;" vertex="1" parent="1">
+          <mxGeometry x="400" y="80" width="370" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="vercel-edge-cdn" value="&lt;b&gt;Vercel Edge Network (CDN)&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;Sirve bundle estático HTML, JS, CSS&lt;br&gt;Rewrites SPA (vercel.json)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F172A;strokeWidth=1.5;fontColor=#0F172A;" vertex="1" parent="tier-vercel">
+          <mxGeometry x="30" y="50" width="310" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="vercel-api-boundary" value="Vercel Serverless Functions Runtime (Node.js)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#3B82F6;dashed=1;fontColor=#1E40AF;startSize=25;rounded=1;" vertex="1" parent="tier-vercel">
+          <mxGeometry x="20" y="160" width="330" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="api-autos" value="&lt;b&gt;/api/autos &amp;amp; /api/autos/[id]&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;• GET: Búsqueda, paginación, filtros&lt;br&gt;• POST/PUT/DELETE: Control de stock&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#0F172A;" vertex="1" parent="vercel-api-boundary">
+          <mxGeometry x="20" y="40" width="290" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="api-upload" value="&lt;b&gt;/api/upload (S3 / R2 Handler)&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;• Valida Bearer JWT de sesión&lt;br&gt;• Sube archivo binario a Cloudflare R2&lt;br&gt;• Retorna URL pública CDN&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#EA580C;strokeWidth=1.5;fontColor=#0F172A;" vertex="1" parent="vercel-api-boundary">
+          <mxGeometry x="20" y="140" width="290" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="api-login" value="&lt;b&gt;/api/login (Auth Service)&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;• Valida credenciales contra ADMIN_PASS&lt;br&gt;• Firma token con jose (HS256)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;strokeWidth=1.5;fontColor=#0F172A;" vertex="1" parent="vercel-api-boundary">
+          <mxGeometry x="20" y="250" width="290" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="vercel-env" value="&lt;font style=&quot;font-size: 10px;&quot; color=&quot;#475569&quot;&gt;&lt;b&gt;Env Vars Protegidas:&lt;/b&gt; DATABASE_URL, R2_ACCESS_KEY, R2_SECRET, JWT_SECRET&lt;/font&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;" vertex="1" parent="vercel-api-boundary">
+          <mxGeometry x="10" y="345" width="310" height="25" as="geometry" />
+        </mxCell>
+
+        <!-- BOUNDARY 3: PERSISTENCE (NEON POSTGRES) -->
+        <mxCell id="tier-neon" value="TIER 3: PERSISTENCIA (Neon Serverless Postgres)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;fontStyle=1;fontSize=13;fontColor=#0F172A;startSize=30;rounded=1;arcSize=4;" vertex="1" parent="1">
+          <mxGeometry x="840" y="80" width="410" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="neon-engine" value="&lt;b&gt;Neon Postgres Compute Engine&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;Pooler Serverless / Conexión TLS segura&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#059669;strokeWidth=1.5;fontColor=#0F172A;" vertex="1" parent="tier-neon">
+          <mxGeometry x="30" y="45" width="350" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="neon-table-autos" value="&lt;b&gt;Tabla: autos (Datos Ligeros &amp;amp; URLs)&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;• id, marca, modelo, anio, kilometros&lt;br&gt;• precio (USD), precio_ars (ARS)&lt;br&gt;• estado, descripcion&lt;br&gt;&lt;b&gt;• fotos: JSONB / Array de URLs de R2&lt;/b&gt;&lt;br&gt;(Ocupa &amp;lt; 5MB en disco para 1000 autos)&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.5;fontColor=#065F46;align=center;" vertex="1" parent="tier-neon">
+          <mxGeometry x="30" y="110" width="350" height="130" as="geometry" />
+        </mxCell>
+
+        <!-- BOUNDARY 4: STORAGE & CDN (CLOUDFLARE R2) -->
+        <mxCell id="tier-cloudflare" value="TIER 4: ASSETS &amp;amp; MEDIA (Cloudflare Global Anycast)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;fontStyle=1;fontSize=13;fontColor=#0F172A;startSize=30;rounded=1;arcSize=4;" vertex="1" parent="1">
+          <mxGeometry x="840" y="380" width="410" height="280" as="geometry" />
+        </mxCell>
+        <mxCell id="r2-cdn" value="&lt;b&gt;Cloudflare Global CDN Edge&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;• Cache Anycast en 300+ ciudades&lt;br&gt;• Tráfico Egress Ilimitado a $0.00&lt;br&gt;• Entrega WebP/JPG en &amp;lt; 50ms&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF7ED;strokeColor=#EA580C;strokeWidth=1.5;fontColor=#9A3412;" vertex="1" parent="tier-cloudflare">
+          <mxGeometry x="30" y="50" width="350" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="r2-bucket" value="&lt;b&gt;Cloudflare R2 Bucket: centronea-fotos&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#64748b&quot; style=&quot;font-size: 11px;&quot;&gt;• Almacenamiento de objetos S3 compatible&lt;br&gt;• 10 GB almacenamiento gratuito&lt;br&gt;• Formato: autos/{id}/foto-{uuid}.webp&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#FFFFFF;strokeColor=#EA580C;strokeWidth=1.5;fontColor=#0F172A;align=center;" vertex="1" parent="tier-cloudflare">
+          <mxGeometry x="30" y="145" width="350" height="115" as="geometry" />
+        </mxCell>
+
+        <!-- CONNECTORS (C&C RELATIONSHIPS) -->
+        <mxCell id="conn-cdn-spa" value="HTTPS (Carga inicial SPA)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0F172A;strokeWidth=1.5;dashed=1;" edge="1" parent="1" source="vercel-edge-cdn" target="client-spa">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="165" />
+              <mxPoint x="360" y="320" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="conn-spa-api" value="REST HTTPS (JSON / Bearer Token)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=2;" edge="1" parent="1" source="client-spa" target="api-autos">
+          <mxGeometry x="-0.15" y="15" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="370" y="340" />
+              <mxPoint x="370" y="318" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="conn-spa-upload" value="POST /api/upload (FormData)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#EA580C;strokeWidth=2;" edge="1" parent="1" source="client-spa" target="api-upload">
+          <mxGeometry x="0.1" y="-12" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="380" y="360" />
+              <mxPoint x="380" y="420" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="conn-client-r2" value="GET fotos públicas (CDN Cache Hit)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#16A34A;strokeWidth=2.5;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="client-cache" target="r2-cdn">
+          <mxGeometry x="-0.15" y="20" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="190" y="700" />
+              <mxPoint x="800" y="700" />
+              <mxPoint x="800" y="468" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="conn-api-neon" value="Postgres Wire Protocol (TLS / Pooler)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;strokeWidth=2;" edge="1" parent="1" source="api-autos" target="neon-engine">
+          <mxGeometry x="0.05" y="-15" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="conn-api-r2" value="S3 API: PutObjectCommand (Admin Keys)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#EA580C;strokeWidth=2;" edge="1" parent="1" source="api-upload" target="r2-bucket">
+          <mxGeometry x="0.1" y="15" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

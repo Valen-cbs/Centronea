@@ -16,8 +16,8 @@ export function useAdminAuth() {
     };
   }, []);
 
-  const login = (username, password) => {
-    const result = loginAdmin(username, password);
+  const login = async (username, password) => {
+    const result = await loginAdmin(username, password);
 
     if (result.ok) {
       setSession(getAdminSession());

@@ -70,8 +70,42 @@ export function isBlobUrl(url) {
   return typeof url === 'string' && /^blob:/i.test(url.trim());
 }
 
+function getAdminToken() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem('centronea_admin_session');
+    if (!raw) return null;
+    return JSON.parse(raw)?.token ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function uploadCarImages(files = []) {
-  return Promise.all(files.map((file) => compressImageToDataUrl(file)));
+  const token = getAdminToken();
+
+  return Promise.all(
+    files.map(async (file) => {
+      const dataUrl = await compressImageToDataUrl(file);
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ dataUrl }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Error al subir la imagen a Cloudflare R2');
+      }
+
+      const data = await res.json();
+      return data.url;
+    })
+  );
 }
 
 export async function removeCarImages(urls = []) {

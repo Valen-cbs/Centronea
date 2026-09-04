@@ -1,21 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { normalizeCarPhotos } from '../lib/carImages.js';
-import { neonConfigError, sql } from '../lib/neonClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
-import { USD_TO_ARS_RATE } from '../lib/priceUtils.js';
-
-// Expresión SQL para obtener el precio comparable en ARS
-// Si hay precio_ars, lo usa; si no, convierte precio (USD) a ARS
-const COMPARABLE_PRICE_EXPR = `COALESCE(precio_ars, precio * ${USD_TO_ARS_RATE})`;
-
-const ORDER_BY = {
-  published_desc: 'id DESC',
-  published_asc: 'id ASC',
-  price_asc: `${COMPARABLE_PRICE_EXPR} ASC NULLS LAST, id DESC`,
-  price_desc: `${COMPARABLE_PRICE_EXPR} DESC NULLS LAST, id DESC`,
-  year_asc: 'anio ASC NULLS LAST, id DESC',
-  year_desc: 'anio DESC NULLS LAST, id DESC',
-};
+import { api } from '../lib/apiClient.js';
 
 function parseOptionalNumber(value) {
   if (
@@ -28,7 +14,6 @@ function parseOptionalNumber(value) {
   }
 
   const parsedValue = Number(value);
-
   return Number.isFinite(parsedValue) ? parsedValue : null;
 }
 
@@ -62,7 +47,7 @@ function normalizePayload(auto) {
     kilometros,
     precio: precioUSD,
     precio_ars: precioARS,
-    descripcion: auto.descripcion.trim(),
+    descripcion: (auto.descripcion || '').trim(),
     estado: auto.estado,
   };
 }
@@ -74,148 +59,34 @@ function normalizeAutoRow(row) {
   };
 }
 
-function getOrderBy(sortBy) {
-  if (!sql) {
-    throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
-  }
-
-  return sql.unsafe(ORDER_BY[sortBy] ?? ORDER_BY.price_desc);
-}
-
 async function fetchAutosRows(filters) {
-  const queryPattern = filters.query ? `%${filters.query}%` : null;
-  const estado = filters.estado === 'Todos' ? null : filters.estado;
-  const offset = (filters.page - 1) * filters.pageSize;
-  const orderBy = getOrderBy(filters.sortBy);
-
-  const [data, totalRows] = await Promise.all([
-    sql`
-      SELECT
-        id,
-        marca,
-        modelo,
-        anio,
-        kilometros,
-        precio,
-        precio_ars,
-        descripcion,
-        estado,
-        CASE
-          WHEN fotos IS NOT NULL
-            AND jsonb_typeof(to_jsonb(fotos)) = 'array'
-            AND jsonb_array_length(to_jsonb(fotos)) > 0
-          THEN ARRAY[to_jsonb(fotos)->>0]
-          ELSE ARRAY[]::text[]
-        END AS fotos,
-        CASE
-          WHEN fotos IS NOT NULL
-            AND jsonb_typeof(to_jsonb(fotos)) = 'array'
-          THEN jsonb_array_length(to_jsonb(fotos))
-          ELSE 0
-        END AS fotos_total
-      FROM autos
-      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
-        AND (${estado}::text IS NULL OR estado = ${estado})
-        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
-        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
-      ORDER BY ${orderBy}
-      LIMIT ${filters.pageSize}
-      OFFSET ${offset}
-    `,
-    sql`
-      SELECT COUNT(*)::int AS total
-      FROM autos
-      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
-        AND (${estado}::text IS NULL OR estado = ${estado})
-        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
-        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
-    `,
-  ]);
-
-  return {
-    data,
-    total: totalRows[0]?.total ?? 0,
-  };
+  return api.get('/api/autos', {
+    query: filters.query,
+    estado: filters.estado,
+    sortBy: filters.sortBy,
+    page: filters.page,
+    pageSize: filters.pageSize,
+    minPrice: filters.minPrice,
+    maxPrice: filters.maxPrice,
+  });
 }
 
 export async function fetchAutoPhotosById(id) {
-  if (neonConfigError || !sql) {
-    throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
-  }
-
-  const normalizedId = Number.isNaN(Number(id)) ? id : Number(id);
-  const rows = await sql`
-    SELECT fotos
-    FROM autos
-    WHERE id = ${normalizedId}
-    LIMIT 1
-  `;
-
-  return normalizeCarPhotos(rows[0]?.fotos);
+  const result = await api.get(`/api/autos/${id}/fotos`);
+  return normalizeCarPhotos(result.fotos);
 }
 
 async function fetchAdminAutosRows(filters) {
-  const queryPattern = filters.query ? `%${filters.query}%` : null;
-  const estado = filters.estado === 'Todos' ? null : filters.estado;
-  const offset = (filters.page - 1) * filters.pageSize;
-  const orderBy = getOrderBy(filters.sortBy);
-
-  const [data, totalRows] = await Promise.all([
-    sql`
-      SELECT
-        id,
-        marca,
-        modelo,
-        anio,
-        kilometros,
-        precio,
-        precio_ars,
-        descripcion,
-        estado,
-        fotos
-      FROM autos
-      WHERE (
-          ${queryPattern}::text IS NULL
-          OR marca ILIKE ${queryPattern}
-          OR modelo ILIKE ${queryPattern}
-          OR descripcion ILIKE ${queryPattern}
-          OR estado ILIKE ${queryPattern}
-          OR anio::text ILIKE ${queryPattern}
-          OR kilometros::text ILIKE ${queryPattern}
-          OR precio::text ILIKE ${queryPattern}
-          OR precio_ars::text ILIKE ${queryPattern}
-        )
-        AND (${estado}::text IS NULL OR estado = ${estado})
-        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
-        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
-      ORDER BY ${orderBy}
-      LIMIT ${filters.pageSize}
-      OFFSET ${offset}
-    `,
-    sql`
-      SELECT COUNT(*)::int AS total
-      FROM autos
-      WHERE (
-          ${queryPattern}::text IS NULL
-          OR marca ILIKE ${queryPattern}
-          OR modelo ILIKE ${queryPattern}
-          OR descripcion ILIKE ${queryPattern}
-          OR estado ILIKE ${queryPattern}
-          OR anio::text ILIKE ${queryPattern}
-          OR kilometros::text ILIKE ${queryPattern}
-          OR precio::text ILIKE ${queryPattern}
-          OR precio_ars::text ILIKE ${queryPattern}
-        )
-        AND (${estado}::text IS NULL OR estado = ${estado})
-        AND (${filters.minPrice}::numeric IS NULL OR precio >= ${filters.minPrice})
-        AND (${filters.maxPrice}::numeric IS NULL OR precio <= ${filters.maxPrice})
-    `,
-  ]);
-
-  return {
-    data,
-    total: totalRows[0]?.total ?? 0,
-  };
+  return api.get('/api/autos', {
+    query: filters.query,
+    estado: filters.estado,
+    sortBy: filters.sortBy,
+    page: filters.page,
+    pageSize: filters.pageSize,
+    minPrice: filters.minPrice,
+    maxPrice: filters.maxPrice,
+    photos: 'all',
+  });
 }
 
 export function useAutos(filters = {}) {
@@ -258,13 +129,6 @@ export function useAutos(filters = {}) {
     setLoading(true);
     setError('');
 
-    if (neonConfigError || !sql) {
-      setError(neonConfigError || 'No se pudo inicializar Neon.');
-      setAutos([]);
-      setLoading(false);
-      return;
-    }
-
     try {
       const result =
         queryFilters.photos === 'all'
@@ -273,7 +137,7 @@ export function useAutos(filters = {}) {
 
       const totalPages = Math.max(1, Math.ceil(result.total / queryFilters.pageSize));
 
-      setAutos(result.data.map(normalizeAutoRow));
+      setAutos((result.data || []).map(normalizeAutoRow));
       setPagination({
         page: queryFilters.page,
         pageSize: queryFilters.pageSize,
@@ -282,7 +146,7 @@ export function useAutos(filters = {}) {
         hasMore: queryFilters.page < totalPages,
       });
     } catch (fetchError) {
-      setError(fetchError.message || 'No se pudieron cargar los vehiculos.');
+      setError(fetchError.message || 'No se pudieron cargar los vehículos.');
       setAutos([]);
     } finally {
       setLoading(false);
@@ -295,10 +159,6 @@ export function useAutos(filters = {}) {
 
   const createAuto = useCallback(
     async ({ values, newFiles }) => {
-      if (neonConfigError || !sql) {
-        throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
-      }
-
       setSaving(true);
       setError('');
 
@@ -312,37 +172,14 @@ export function useAutos(filters = {}) {
           fotos: uploadedUrls,
         };
 
-        await sql`
-          INSERT INTO autos (
-            marca,
-            modelo,
-            anio,
-            kilometros,
-            precio,
-            precio_ars,
-            descripcion,
-            estado,
-            fotos
-          ) VALUES (
-            ${payload.marca},
-            ${payload.modelo},
-            ${payload.anio},
-            ${payload.kilometros},
-            ${payload.precio},
-            ${payload.precio_ars},
-            ${payload.descripcion},
-            ${payload.estado},
-            ${payload.fotos}
-          )
-        `;
-
+        await api.post('/api/autos', payload);
         await fetchAutos();
       } catch (operationError) {
         if (uploadedUrls.length) {
           await removeCarImages(uploadedUrls).catch(() => undefined);
         }
 
-        setError(operationError.message || 'No se pudo crear el vehiculo.');
+        setError(operationError.message || 'No se pudo crear el vehículo.');
         throw operationError;
       } finally {
         setSaving(false);
@@ -353,37 +190,20 @@ export function useAutos(filters = {}) {
 
   const updateAuto = useCallback(
     async ({ id, values, existingPhotos, removedPhotos, newFiles }) => {
-      if (neonConfigError || !sql) {
-        throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
-      }
-
       setSaving(true);
       setError('');
 
       let uploadedUrls = [];
 
       try {
-        uploadedUrls = await uploadCarImages(newFiles);
+        uploadedUrls = await uploadCarImages(newFiles, id);
 
         const payload = {
           ...normalizePayload(values),
           fotos: [...existingPhotos, ...uploadedUrls],
         };
 
-        await sql`
-          UPDATE autos
-          SET
-            marca = ${payload.marca},
-            modelo = ${payload.modelo},
-            anio = ${payload.anio},
-            kilometros = ${payload.kilometros},
-            precio = ${payload.precio},
-            precio_ars = ${payload.precio_ars},
-            descripcion = ${payload.descripcion},
-            estado = ${payload.estado},
-            fotos = ${payload.fotos}
-          WHERE id = ${id}
-        `;
+        await api.put(`/api/autos/${id}`, payload);
 
         if (removedPhotos.length) {
           await removeCarImages(removedPhotos).catch(() => undefined);
@@ -395,7 +215,7 @@ export function useAutos(filters = {}) {
           await removeCarImages(uploadedUrls).catch(() => undefined);
         }
 
-        setError(operationError.message || 'No se pudo actualizar el vehiculo.');
+        setError(operationError.message || 'No se pudo actualizar el vehículo.');
         throw operationError;
       } finally {
         setSaving(false);
@@ -406,18 +226,11 @@ export function useAutos(filters = {}) {
 
   const deleteAuto = useCallback(
     async (auto) => {
-      if (neonConfigError || !sql) {
-        throw new Error(neonConfigError || 'No se pudo inicializar Neon.');
-      }
-
       setSaving(true);
       setError('');
 
       try {
-        await sql`
-          DELETE FROM autos
-          WHERE id = ${auto.id}
-        `;
+        await api.delete(`/api/autos/${auto.id}`);
 
         if (auto.fotos?.length) {
           await removeCarImages(auto.fotos).catch(() => undefined);
@@ -425,7 +238,7 @@ export function useAutos(filters = {}) {
 
         await fetchAutos();
       } catch (operationError) {
-        setError(operationError.message || 'No se pudo eliminar el vehiculo.');
+        setError(operationError.message || 'No se pudo eliminar el vehículo.');
         throw operationError;
       } finally {
         setSaving(false);

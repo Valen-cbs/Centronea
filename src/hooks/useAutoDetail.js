@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizeCarPhotos } from '../lib/carImages.js';
-import { neonConfigError, sql } from '../lib/neonClient.js';
+import { api } from '../lib/apiClient.js';
 
 function normalizeAutoRow(row) {
   return {
@@ -21,44 +21,21 @@ export function useAutoDetail(id) {
       setLoading(true);
       setError('');
 
-      if (neonConfigError || !sql) {
-        if (!isMounted) return;
-        setError(neonConfigError || 'No se pudo inicializar Neon.');
-        setAuto(null);
-        setLoading(false);
-        return;
-      }
-
       try {
         const normalizedId = Number.isNaN(Number(id)) ? id : Number(id);
-        const rows = await sql`
-          SELECT
-            id,
-            marca,
-            modelo,
-            anio,
-            kilometros,
-            precio,
-            precio_ars,
-            descripcion,
-            estado,
-            fotos
-          FROM autos
-          WHERE id = ${normalizedId}
-          LIMIT 1
-        `;
+        const row = await api.get(`/api/autos/${normalizedId}`);
 
         if (!isMounted) {
           return;
         }
 
-        setAuto(rows[0] ? normalizeAutoRow(rows[0]) : null);
+        setAuto(row ? normalizeAutoRow(row) : null);
       } catch (fetchError) {
         if (!isMounted) {
           return;
         }
 
-        setError(fetchError.message || 'No se pudo cargar el vehiculo.');
+        setError(fetchError.message || 'No se pudo cargar el vehículo.');
         setAuto(null);
       } finally {
         if (isMounted) {
