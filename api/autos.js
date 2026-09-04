@@ -1,8 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import { jwtVerify } from 'jose';
 
-const USD_TO_ARS_RATE = Number(process.env.USD_TO_ARS_RATE) || 1450;
-
 function getSql() {
   const url = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL no configurada');
@@ -21,14 +19,27 @@ async function verifyToken(req) {
   await jwtVerify(token, secret);
 }
 
-const ORDER_BY = {
-  published_desc: 'id DESC',
-  published_asc: 'id ASC',
-  price_asc: `COALESCE(precio_ars, precio * ${USD_TO_ARS_RATE}) ASC NULLS LAST, id DESC`,
-  price_desc: `COALESCE(precio_ars, precio * ${USD_TO_ARS_RATE}) DESC NULLS LAST, id DESC`,
-  year_asc: 'anio ASC NULLS LAST, id DESC',
-  year_desc: 'anio DESC NULLS LAST, id DESC',
-};
+/** Lee la cotización USD→ARS desde la tabla configuracion. Fallback: 1450. */
+async function getUsdRate(sql) {
+  try {
+    const rows = await sql`SELECT valor FROM configuracion WHERE clave = 'usd_to_ars_rate' LIMIT 1`;
+    const rate = Number(rows[0]?.valor);
+    return Number.isFinite(rate) && rate > 0 ? rate : 1450;
+  } catch {
+    return 1450;
+  }
+}
+
+function buildOrderBy(rate) {
+  return {
+    published_desc: 'id DESC',
+    published_asc: 'id ASC',
+    price_asc: `COALESCE(precio_ars, precio * ${rate}) ASC NULLS LAST, id DESC`,
+    price_desc: `COALESCE(precio_ars, precio * ${rate}) DESC NULLS LAST, id DESC`,
+    year_asc: 'anio ASC NULLS LAST, id DESC',
+    year_desc: 'anio DESC NULLS LAST, id DESC',
+  };
+}
 
 export default async function handler(req, res) {
   const sql = getSql();
@@ -54,7 +65,9 @@ export default async function handler(req, res) {
       const offset = (parsedPage - 1) * parsedPageSize;
       const minP = minPrice ? Number(minPrice) : null;
       const maxP = maxPrice ? Number(maxPrice) : null;
-      const orderByClause = ORDER_BY[sortBy] ?? ORDER_BY.price_desc;
+      const rate = await getUsdRate(sql);
+      const orderByMap = buildOrderBy(rate);
+      const orderByClause = orderByMap[sortBy] ?? orderByMap.price_desc;
 
       const isAdmin = photos === 'all';
 

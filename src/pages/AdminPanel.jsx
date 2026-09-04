@@ -6,6 +6,8 @@ import EmptyState from '../components/EmptyState.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 import { useAutos } from '../hooks/useAutos.js';
+import { useConfig } from '../contexts/ConfigContext.jsx';
+import { api } from '../lib/apiClient.js';
 
 const ADMIN_PAGE_SIZE = 12;
 
@@ -23,6 +25,27 @@ export default function AdminPanel() {
     photos: 'all',
   });
   const [editingAuto, setEditingAuto] = useState(null);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [configModalOpen, setConfigModalOpen] = useState(false);
+  const { usdToArsRate, refreshConfig } = useConfig();
+  const [newRate, setNewRate] = useState('');
+  const [updatingRate, setUpdatingRate] = useState(false);
+
+  const handleUpdateRate = async (e) => {
+    e.preventDefault();
+    if (!newRate) return;
+    setUpdatingRate(true);
+    try {
+      await api.put('/api/config', { clave: 'usd_to_ars_rate', valor: newRate });
+      await refreshConfig();
+      setConfigModalOpen(false);
+    } catch (err) {
+      alert('Error actualizando la cotización.');
+    } finally {
+      setUpdatingRate(false);
+    }
+  };
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
 
@@ -99,16 +122,45 @@ export default function AdminPanel() {
     <main className="section-shell space-y-8 py-10">
       <section className="glass-panel flex flex-col gap-5 px-6 py-7 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-start gap-4">
-          <button
-            type="button"
-            onClick={() => navigate('/admin/report')}
-            className="mt-1 flex flex-col justify-center gap-1 rounded-lg p-2 hover:bg-brand-50 transition-colors"
-            title="Ver informe administrativo"
-          >
-            <span className="h-1 w-6 bg-slate-950 rounded"></span>
-            <span className="h-1 w-6 bg-slate-950 rounded"></span>
-            <span className="h-1 w-6 bg-slate-950 rounded"></span>
-          </button>
+          <div className="relative mt-1">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((o) => !o)}
+              className="flex flex-col justify-center gap-1 rounded-lg p-2 hover:bg-brand-50 transition-colors"
+              title="Menú administrativo"
+            >
+              <span className="h-1 w-6 bg-slate-950 rounded"></span>
+              <span className="h-1 w-6 bg-slate-950 rounded"></span>
+              <span className="h-1 w-6 bg-slate-950 rounded"></span>
+            </button>
+
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                <div className="absolute left-0 mt-2 w-48 rounded-2xl bg-white py-2 shadow-xl ring-1 ring-slate-900/5 z-50">
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      navigate('/admin/report');
+                    }}
+                    className="block w-full text-left px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-900 transition-colors"
+                  >
+                    Ver Informe
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setNewRate(String(usdToArsRate));
+                      setConfigModalOpen(true);
+                    }}
+                    className="block w-full text-left px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-900 transition-colors"
+                  >
+                    Cotización del Dólar
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
           <div>
             <span className="inline-flex rounded-full bg-brand-100 px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] text-brand-800">
               Gestión privada
@@ -168,6 +220,52 @@ export default function AdminPanel() {
           title="Aún no hay autos publicados"
           description="Crea el primer vehículo desde el formulario superior para que aparezca en el catálogo público."
         />
+      )}
+
+      {configModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => !updatingRate && setConfigModalOpen(false)} />
+          <div className="relative w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-semibold text-slate-900 mb-4">Actualizar Cotización</h3>
+            <p className="text-sm text-slate-600 mb-4">
+              La cotización actual es de <strong>${usdToArsRate} ARS</strong>. 
+              Este valor se usa para ordenar el catálogo correctamente cuando se busca por precio.
+            </p>
+            <form onSubmit={handleUpdateRate}>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-slate-700 mb-1">Nueva Cotización (1 USD = X ARS)</label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  step="1"
+                  value={newRate}
+                  onChange={(e) => setNewRate(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  disabled={updatingRate}
+                  autoFocus
+                />
+              </div>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfigModalOpen(false)}
+                  className="rounded-xl px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  disabled={updatingRate}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-brand-900 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-50"
+                  disabled={updatingRate}
+                >
+                  {updatingRate ? 'Guardando...' : 'Guardar Cambios'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </main>
   );
