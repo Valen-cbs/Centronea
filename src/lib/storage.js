@@ -1,3 +1,5 @@
+import { api } from './apiClient.js';
+
 export const DEFAULT_CAR_IMAGE_URL =
   'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80';
 
@@ -70,39 +72,11 @@ export function isBlobUrl(url) {
   return typeof url === 'string' && /^blob:/i.test(url.trim());
 }
 
-function getAdminToken() {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.sessionStorage.getItem('centronea_admin_session');
-    if (!raw) return null;
-    return JSON.parse(raw)?.token ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export async function uploadCarImages(files = []) {
-  const token = getAdminToken();
-
+export async function uploadCarImages(files = [], autoId = null) {
   return Promise.all(
     files.map(async (file) => {
       const dataUrl = await compressImageToDataUrl(file);
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ dataUrl }),
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || 'Error al subir la imagen a Cloudflare R2');
-      }
-
-      const data = await res.json();
+      const data = await api.post('/api/upload', { dataUrl, autoId });
       return data.url;
     })
   );

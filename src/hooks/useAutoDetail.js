@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react';
-import { normalizeCarPhotos } from '../lib/carImages.js';
+import { normalizeAutoRow } from '../lib/carImages.js';
 import { api } from '../lib/apiClient.js';
-
-function normalizeAutoRow(row) {
-  return {
-    ...row,
-    fotos: normalizeCarPhotos(row.fotos),
-  };
-}
 
 export function useAutoDetail(id) {
   const [auto, setAuto] = useState(null);

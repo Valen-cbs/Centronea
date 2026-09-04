@@ -1,21 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { normalizeCarPhotos } from '../lib/carImages.js';
+import { normalizeAutoRow, normalizeCarPhotos } from '../lib/carImages.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { api } from '../lib/apiClient.js';
-
-function parseOptionalNumber(value) {
-  if (
-    value === '' ||
-    value === null ||
-    value === undefined ||
-    (typeof value === 'string' && value.trim() === '')
-  ) {
-    return null;
-  }
-
-  const parsedValue = Number(value);
-  return Number.isFinite(parsedValue) ? parsedValue : null;
-}
+import { parseOptionalNumber } from '../lib/priceUtils.js';
 
 function parsePositiveInteger(value, fallback, max) {
   const parsedValue = Number.parseInt(value, 10);
@@ -52,12 +39,6 @@ function normalizePayload(auto) {
   };
 }
 
-function normalizeAutoRow(row) {
-  return {
-    ...row,
-    fotos: normalizeCarPhotos(row.fotos),
-  };
-}
 
 async function fetchAutosRows(filters) {
   return api.get('/api/autos', {

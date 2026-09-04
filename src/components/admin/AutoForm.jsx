@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import ImageManager from './ImageManager.jsx';
-import { updateImagesOrder } from '../../lib/carImages.js';
+import { parseOptionalNumber } from '../../lib/priceUtils.js';
 
 const initialValues = {
   marca: '',
@@ -116,25 +116,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     }
   };
 
-  const handleReorderExistingPhotos = async (nextPhotos) => {
+  const handleReorderExistingPhotos = (nextPhotos) => {
     setExistingPhotos(nextPhotos);
-
-    const sortablePhotos = nextPhotos
-      .filter((photo) => photo.databaseId)
-      .map((photo) => ({ ...photo, id: photo.databaseId }));
-
-    if (!sortablePhotos.length) {
-      return;
-    }
-
-    try {
-      await updateImagesOrder(sortablePhotos);
-    } catch (error) {
-      console.error('No se pudo sincronizar el orden de las fotos existentes:', error);
-      setFormError(
-        'El orden se actualizo visualmente, pero no se pudo sincronizar con la base.',
-      );
-    }
   };
 
   const resetForm = () => {
@@ -146,20 +129,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     setFormError('');
   };
 
-  const parseOptionalNumber = (value) => {
-    if (
-      value === '' ||
-      value === null ||
-      value === undefined ||
-      (typeof value === 'string' && value.trim() === '')
-    ) {
-      return null;
-    }
-
-    const parsedValue = Number(value);
-
-    return Number.isFinite(parsedValue) ? parsedValue : null;
-  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();

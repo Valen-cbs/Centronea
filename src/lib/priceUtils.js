@@ -38,7 +38,7 @@ export function getComparablePrice(precioUSD, precioARS) {
  * @param {any} value - Valor a parsear
  * @returns {number|null} Número parseado o null
  */
-function parseOptionalNumber(value) {
+export function parseOptionalNumber(value) {
   if (
     value === '' ||
     value === null ||

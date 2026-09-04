@@ -1,8 +1,3 @@
-export async function updateImagesOrder() {
-  // El orden real se persiste en autos.fotos cuando se guarda el vehiculo.
-  return { ok: true };
-}
-
 function getPhotoUrl(photo) {
   if (!photo) {
     return '';
@@ -46,4 +41,12 @@ export function normalizeCarPhotos(photos) {
   const photoUrl = getPhotoUrl(photos);
 
   return photoUrl ? [photoUrl] : [];
+}
+
+export function normalizeAutoRow(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    fotos: normalizeCarPhotos(row.fotos),
+  };
 }
