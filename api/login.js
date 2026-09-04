@@ -7,12 +7,13 @@ export default async function handler(req, res) {
 
   const { username, password } = req.body ?? {};
 
-  const validUser = process.env.ADMIN_USERNAME || 'miguel';
-  const validPass = process.env.ADMIN_PASSWORD || 'meolvide01';
-  const jwtSecret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
+  const validUser = process.env.ADMIN_USERNAME;
+  const validPass = process.env.ADMIN_PASSWORD;
+  const jwtSecret = process.env.ADMIN_JWT_SECRET;
 
-  if (!jwtSecret) {
-    return res.status(500).json({ error: 'Configuración de servidor incompleta (JWT)' });
+  if (!validUser || !validPass || !jwtSecret) {
+    console.error('Login: faltan variables de entorno críticas (ADMIN_USERNAME, ADMIN_PASSWORD o ADMIN_JWT_SECRET)');
+    return res.status(500).json({ error: 'Configuración de servidor incompleta.' });
   }
 
   if (
