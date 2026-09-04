@@ -44,7 +44,7 @@ export default async function handler(req, res) {
       return res.status(200).json(rows[0]);
     } catch (err) {
       console.error('Error en /api/autos/[id] GET:', err);
-      return res.status(500).json({ error: err.message || 'Error al obtener vehículo' });
+      return res.status(500).json({ error: 'Error interno al obtener vehículo.' });
     }
   }
 
@@ -57,6 +57,10 @@ export default async function handler(req, res) {
     }
 
     const { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos } = req.body ?? {};
+
+    if (!marca || !modelo || !anio) {
+      return res.status(400).json({ error: 'Marca, modelo y año son obligatorios.' });
+    }
 
     try {
       const fotosArray = Array.isArray(fotos) ? fotos : [];
@@ -78,7 +82,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     } catch (err) {
       console.error('Error en /api/autos/[id] PUT:', err);
-      return res.status(500).json({ error: err.message || 'Error al actualizar vehículo' });
+      return res.status(500).json({ error: 'Error interno al actualizar vehículo.' });
     }
   }
 
@@ -95,7 +99,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     } catch (err) {
       console.error('Error en /api/autos/[id] DELETE:', err);
-      return res.status(500).json({ error: err.message || 'Error al eliminar vehículo' });
+      return res.status(500).json({ error: 'Error interno al eliminar vehículo.' });
     }
   }
 

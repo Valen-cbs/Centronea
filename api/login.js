@@ -22,6 +22,8 @@ export default async function handler(req, res) {
     username.trim().toLowerCase() !== validUser.trim().toLowerCase() ||
     password !== validPass
   ) {
+    // Retardo artificial para frenar ataques de fuerza bruta automatizados
+    await new Promise((resolve) => setTimeout(resolve, 500));
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
   }
 

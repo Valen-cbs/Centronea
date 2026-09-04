@@ -90,6 +90,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, url: publicUrl, key });
   } catch (err) {
     console.error('Error subiendo imagen a R2:', err);
-    return res.status(500).json({ error: err.message || 'Error al guardar la imagen en R2' });
+    return res.status(500).json({ error: 'Error interno al guardar la imagen.' });
   }
 }

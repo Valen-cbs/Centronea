@@ -120,7 +120,7 @@ export default async function handler(req, res) {
       });
     } catch (err) {
       console.error('Error en /api/autos GET:', err);
-      return res.status(500).json({ error: err.message || 'Error al obtener vehículos' });
+      return res.status(500).json({ error: 'Error interno al obtener vehículos.' });
     }
   }
 
@@ -160,7 +160,7 @@ export default async function handler(req, res) {
       return res.status(201).json({ ok: true, id: result[0]?.id });
     } catch (err) {
       console.error('Error en /api/autos POST:', err);
-      return res.status(500).json({ error: err.message || 'Error al crear vehículo' });
+      return res.status(500).json({ error: 'Error interno al crear vehículo.' });
     }
   }
 
