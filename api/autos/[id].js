@@ -41,6 +41,7 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: 'Vehículo no encontrado' });
       }
 
+      res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
       return res.status(200).json(rows[0]);
     } catch (err) {
       console.error('Error en /api/autos/[id] GET:', err);

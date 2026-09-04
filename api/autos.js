@@ -127,6 +127,11 @@ export default async function handler(req, res) {
         `,
       ]);
 
+      if (!isAdmin) {
+        // Caché en el Edge de Vercel: 60 seg de vida, 5 minutos de gracia de fondo
+        res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
+      }
+
       return res.status(200).json({
         data,
         total: countResult[0]?.total ?? 0,
