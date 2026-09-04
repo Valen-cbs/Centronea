@@ -5,9 +5,7 @@ import { Link } from 'react-router-dom';
 import { fetchAutoPhotosById } from '../hooks/useAutos.js';
 import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
-
-const FALLBACK_PHOTO =
-  'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80';
+import { DEFAULT_CAR_IMAGE_URL as FALLBACK_PHOTO } from '../lib/storage.js';
 
 export default function CarCard({ auto }) {
   const listedPhotos = useMemo(

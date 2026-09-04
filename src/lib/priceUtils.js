@@ -1,4 +1,15 @@
-export const USD_TO_ARS_RATE = 1450; /**cambiar la cotizacion. */
+export const USD_TO_ARS_RATE = Number(import.meta.env.VITE_USD_TO_ARS_RATE) || 1450; /**cambiar la cotizacion. */
+
+/**
+ * Verifica si un valor puede representarse como número finito.
+ * @param {any} value
+ * @returns {boolean}
+ */
+export function hasNumericValue(value) {
+  if (value === '' || value === null || value === undefined) return false;
+  if (typeof value === 'string' && value.trim() === '') return false;
+  return Number.isFinite(Number(value));
+}
 
 /**
  * Convierte un precio en USD a ARS

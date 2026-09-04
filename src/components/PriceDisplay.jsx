@@ -1,15 +1,4 @@
-function hasNumericValue(value) {
-  if (
-    value === '' ||
-    value === null ||
-    value === undefined ||
-    (typeof value === 'string' && value.trim() === '')
-  ) {
-    return false;
-  }
-
-  return Number.isFinite(Number(value));
-}
+import { hasNumericValue } from '../lib/priceUtils.js';
 
 function formatPrice(value) {
   return new Intl.NumberFormat('es-AR', {

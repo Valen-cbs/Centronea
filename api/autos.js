@@ -1,7 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import { jwtVerify } from 'jose';
 
-const USD_TO_ARS_RATE = 1450;
+const USD_TO_ARS_RATE = Number(process.env.USD_TO_ARS_RATE) || 1450;
 
 function getSql() {
   const url = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;

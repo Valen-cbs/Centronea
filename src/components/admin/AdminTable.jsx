@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import MileageDisplay from '../MileageDisplay.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 import SearchBar from '../SearchBar.jsx';
+import { DEFAULT_CAR_IMAGE_URL } from '../../lib/storage.js';
 
 const DESCRIPTION_PREVIEW_LIMIT = 150;
 const ADMIN_SORT_OPTIONS = [
@@ -137,7 +138,7 @@ export default function AdminTable({
                       <img
                         src={
                           auto.fotos?.[0] ||
-                          'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=300&q=80'
+                          DEFAULT_CAR_IMAGE_URL
                         }
                         alt={`${auto.marca} ${auto.modelo}`}
                         className="h-14 w-20 rounded-2xl object-cover"
