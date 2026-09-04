@@ -97,7 +97,7 @@ export default async function handler(req, res) {
                   ELSE 0
                 END AS fotos_total
               FROM autos
-              WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+              WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
                 AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
                 AND (${minP}::numeric IS NULL OR precio >= ${minP})
                 AND (${maxP}::numeric IS NULL OR precio <= ${maxP})
@@ -107,7 +107,7 @@ export default async function handler(req, res) {
         sql`
           SELECT COUNT(*)::int AS total
           FROM autos
-          WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern})
+          WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
             AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
             AND (${minP}::numeric IS NULL OR precio >= ${minP})
             AND (${maxP}::numeric IS NULL OR precio <= ${maxP})
