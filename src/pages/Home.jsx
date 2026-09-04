@@ -6,7 +6,6 @@ import FiltersBar from '../components/FiltersBar.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import SearchBar from '../components/SearchBar.jsx';
 import { useAutos } from '../hooks/useAutos.js';
-import { useCatalogFilters } from '../hooks/useCatalogFilters.js';
 import heroImage from '../assets/hero-car.png';
 
 export default function Home() {
@@ -30,7 +29,6 @@ export default function Home() {
   );
 
   const { autos, loading, error, pagination } = useAutos(databaseFilters);
-  const { filteredAutos } = useCatalogFilters(autos, databaseFilters, { mode: 'server' });
 
   const scrollToCatalog = useCallback(() => {
     const catalogSection = catalogSectionRef.current;
@@ -168,9 +166,9 @@ export default function Home() {
 
         {loading ? (
           <LoadingGrid />
-        ) : filteredAutos.length ? (
+        ) : autos.length ? (
           <div className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredAutos.map((auto) => (
+            {autos.map((auto) => (
               <CarCard key={auto.id} auto={auto} />
             ))}
           </div>
