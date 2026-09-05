@@ -111,6 +111,17 @@ export default function Home() {
     setFilters((p) => ({ ...p, sortBy }));
   }, []);
 
+  const handleResetFilters = useCallback(() => {
+    startTransition(() => {
+      setFilters({
+        query: '',
+        estado: 'Todos',
+        sortBy: 'price_desc',
+      });
+      setPage(1);
+    });
+  }, []);
+
   return (
     <div className="section-shell space-y-8 sm:space-y-12 pb-16">
       <HeroSection
@@ -124,6 +135,7 @@ export default function Home() {
         filters={filters}
         onEstadoChange={handleEstadoChange}
         onSortChange={handleSortChange}
+        onResetFilters={handleResetFilters}
         autos={autos}
         loading={loading}
         error={error}
