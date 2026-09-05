@@ -1,70 +1,70 @@
 import { RotateCcw } from 'lucide-react';
 
 const ORDER_OPTIONS = [
-  { value: 'price_desc', label: 'Más caro a más barato' },
-  { value: 'price_asc', label: 'Más barato a más caro' },
-  { value: 'year_desc', label: 'Año más nuevo' },
-  { value: 'year_asc', label: 'Año más antiguo' },
+  { value: 'price_desc', label: 'Mayor precio' },
+  { value: 'price_asc', label: 'Menor precio' },
+  { value: 'year_desc', label: 'Más recientes' },
+  { value: 'year_asc', label: 'Más antiguos' },
 ];
 
 export default function FiltersBar({
   filters,
   onEstadoChange,
   onSortChange,
-  stockText,
+  total = 0,
   hasActiveFilters,
   onResetFilters,
 }) {
   return (
-    <div className="glass-panel flex flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
-      <div className="space-y-0.5">
-        <p className="text-sm font-semibold text-slate-900 dark:text-white">
-          {filters.query?.trim()
-            ? `Búsqueda: "${filters.query.trim()}"`
-            : hasActiveFilters
-              ? 'Filtros aplicados'
-              : 'Resultados disponibles'}
-        </p>
-        <p className="text-xs sm:text-sm text-slate-500 dark:text-dm-400">
-          {stockText}
-        </p>
+    <div className="glass-panel flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between">
+      {/* Título y Badge */}
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+          {filters.query?.trim() ? `Resultados para "${filters.query.trim()}"` : 'Catálogo de vehículos'}
+        </h2>
+        <span className="inline-flex items-center justify-center rounded-full bg-accent-500/10 px-2.5 py-1 text-xs font-bold text-accent-700 dark:bg-accent-500/20 dark:text-accent-300">
+          {total} {total === 1 ? 'resultado' : 'resultados'}
+        </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+      {/* Controles */}
+      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
         {hasActiveFilters && (
           <button
             type="button"
             onClick={onResetFilters}
-            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-dm-200 shadow-sm transition hover:border-accent-500 hover:text-accent-600 dark:hover:border-accent-400 dark:hover:text-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20"
+            className="group flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl border border-rose-200/60 bg-rose-50/50 px-4 py-2.5 text-sm font-medium text-rose-600 transition-all hover:bg-rose-100 hover:text-rose-700 dark:border-rose-900/40 dark:bg-rose-900/20 dark:text-rose-400 dark:hover:bg-rose-900/40 dark:hover:text-rose-300"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-4 w-4 transition-transform group-hover:-rotate-180" />
             Limpiar filtros
           </button>
         )}
 
-        <select
-          value={filters.estado}
-          onChange={(event) => onEstadoChange(event.target.value)}
-          aria-label="Filtrar por estado"
-          className="field-base !w-auto min-w-36 py-2.5 text-xs sm:text-sm"
-        >
-          <option value="Todos">Todos los estados</option>
-          <option value="Nuevo">Nuevo</option>
-          <option value="Usado">Usado</option>
-        </select>
+        <div className="flex w-full sm:w-auto flex-1 sm:flex-none gap-2.5">
+          <select
+            value={filters.estado}
+            onChange={(event) => onEstadoChange(event.target.value)}
+            aria-label="Filtrar por estado"
+            className="field-base flex-1 sm:w-auto rounded-xl py-2.5 pl-3 pr-7 text-xs sm:text-sm cursor-pointer hover:border-slate-300 dark:hover:border-dm-600"
+          >
+            <option value="Todos">Estado</option>
+            <option value="Nuevo">Nuevos</option>
+            <option value="Usado">Usados</option>
+          </select>
 
-        <select
-          value={filters.sortBy}
-          onChange={(event) => onSortChange(event.target.value)}
-          aria-label="Ordenar resultados"
-          className="field-base !w-auto min-w-44 py-2.5 text-xs sm:text-sm"
-        >
-          {ORDER_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          <select
+            value={filters.sortBy}
+            onChange={(event) => onSortChange(event.target.value)}
+            aria-label="Ordenar resultados"
+            className="field-base flex-1 sm:w-auto rounded-xl py-2.5 pl-3 pr-7 text-xs sm:text-sm cursor-pointer hover:border-slate-300 dark:hover:border-dm-600"
+          >
+            {ORDER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
     </div>
   );
