@@ -1,16 +1,19 @@
+import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import MainLayout from './layouts/MainLayout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
-import Home from './pages/Home.jsx';
-import CarDetail from './pages/CarDetail.jsx';
-import Login from './pages/Login.jsx';
-import AdminPanel from './pages/AdminPanel.jsx';
-import AdminReport from './pages/AdminReport.jsx';
+import PageLoader from './components/PageLoader.jsx';
+
+const Home = lazy(() => import('./pages/Home.jsx'));
+const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));
+const Login = lazy(() => import('./pages/Login.jsx'));
+const AdminPanel = lazy(() => import('./pages/AdminPanel.jsx'));
+const AdminReport = lazy(() => import('./pages/AdminReport.jsx'));
 
 export default function App() {
   return (
-    <>
+    <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route element={<MainLayout />}>
           <Route index element={<Home />} />
@@ -38,6 +41,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Analytics />
-    </>
+    </Suspense>
   );
 }

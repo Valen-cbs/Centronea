@@ -57,6 +57,7 @@ export default function AdminReport() {
             frameBorder="0"
             className="h-full w-full border-0"
             allowFullScreen
+            loading="lazy"
             sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
           />
         </div>

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../lib/apiClient.js';
 
 const DEFAULT_RATE = 1450;
@@ -27,8 +27,10 @@ export function ConfigProvider({ children }) {
     refreshConfig();
   }, [refreshConfig]);
 
+  const value = React.useMemo(() => ({ usdToArsRate, refreshConfig }), [usdToArsRate, refreshConfig]);
+
   return (
-    <ConfigContext.Provider value={{ usdToArsRate, refreshConfig }}>
+    <ConfigContext.Provider value={value}>
       {children}
     </ConfigContext.Provider>
   );
