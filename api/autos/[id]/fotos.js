@@ -8,6 +8,7 @@ export default createRouter({
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
     const fotos = await getFotosByAutoId(id);
+    res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=86400');
     return res.status(200).json({ fotos });
   }),
 });

@@ -32,8 +32,8 @@ export default createRouter({
     );
 
     if (!isAdmin) {
-      // Caché en el Edge de Vercel: 60 seg de vida, 5 minutos de gracia de fondo
-      res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
+      // Caché Edge: 60s vida (rápida actualización), 1 día de fondo (evita arranques en frío)
+      res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=86400');
     }
 
     return res.status(200).json(result);
