@@ -17,14 +17,20 @@ export default createRouter({
 
     const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
     if (!match) {
-      throw new HttpError(400, 'Formato de imagen inválido');
+      throw new HttpError(400, 'Formato de imagen inválido.');
     }
 
-    const mimeType = match[1];
+    const mimeType = match[1].toLowerCase();
     const buffer = Buffer.from(match[2], 'base64');
-    let ext = 'jpg';
-    if (mimeType.includes('png')) ext = 'png';
-    else if (mimeType.includes('webp')) ext = 'webp';
+
+    let ext = 'webp';
+    if (mimeType.includes('jpeg') || mimeType.includes('jpg')) {
+      ext = 'jpg';
+    } else if (mimeType.includes('png')) {
+      ext = 'png';
+    } else if (mimeType.includes('webp')) {
+      ext = 'webp';
+    }
 
     const folder = autoId ? `autos/${autoId}` : 'autos/uploads';
     const key = `${folder}/foto-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}.${ext}`;

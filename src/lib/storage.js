@@ -3,13 +3,31 @@ import { api } from './apiClient.js';
 export const DEFAULT_CAR_IMAGE_URL =
   'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80';
 
-const MAX_IMAGE_SIZE = 1600;
-const JPEG_QUALITY = 0.82;
+// Configuración de optimización visual
+const MAX_IMAGE_SIZE = 1600; // Máximo ancho/alto en píxeles (ideal para pantallas 4K y retina)
+const INITIAL_QUALITY = 0.82; // Calidad inicial equilibrada
+const MAX_TARGET_BYTES = 700 * 1024; // Límite estricto recomendado: ~700 KB (la mayoría quedará en 200-350 KB)
+
+/**
+ * Detecta si el navegador soporta exportar en formato moderno WebP vía Canvas.
+ */
+function checkWebpSupport() {
+  if (typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    return canvas.toDataURL('image/webp').startsWith('data:image/webp');
+  } catch {
+    return false;
+  }
+}
+
+const isWebpSupported = checkWebpSupport();
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-
     reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(reader.error ?? new Error('No se pudo leer la imagen.'));
     reader.readAsDataURL(file);
@@ -19,7 +37,6 @@ function readFileAsDataUrl(file) {
 function loadImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const image = new Image();
-
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('No se pudo procesar la imagen.'));
     image.src = dataUrl;
@@ -41,6 +58,19 @@ function getScaledDimensions(width, height) {
   };
 }
 
+function estimateDataUrlSize(dataUrl) {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return dataUrl.length;
+  const base64Len = dataUrl.length - (commaIdx + 1);
+  return Math.round((base64Len * 3) / 4);
+}
+
+/**
+ * Comprime y optimiza la imagen adaptativamente en el cliente:
+ * 1. Redimensiona a un máximo de 1600px.
+ * 2. Convierte preferentemente a WebP (con fallback a JPEG).
+ * 3. Si supera el tamaño ideal, reduce calidad gradualmente hasta que sea liviana.
+ */
 async function compressImageToDataUrl(file) {
   const originalDataUrl = await readFileAsDataUrl(file);
 
@@ -51,8 +81,9 @@ async function compressImageToDataUrl(file) {
   try {
     const image = await loadImage(originalDataUrl);
     const { width, height } = getScaledDimensions(image.naturalWidth, image.naturalHeight);
+    
     const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d');
+    const context = canvas.getContext('2d', { alpha: false });
 
     if (!context) {
       return originalDataUrl;
@@ -60,9 +91,25 @@ async function compressImageToDataUrl(file) {
 
     canvas.width = width;
     canvas.height = height;
+
+    // Fondo blanco para evitar transparencias accidentales
+    context.fillStyle = '#FFFFFF';
+    context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
 
-    return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+    const outputType = isWebpSupported ? 'image/webp' : 'image/jpeg';
+    let quality = INITIAL_QUALITY;
+    let result = canvas.toDataURL(outputType, quality);
+    let estimatedSize = estimateDataUrlSize(result);
+
+    // Ajuste adaptativo: si supera el límite objetivo, bajamos calidad progresivamente
+    while (estimatedSize > MAX_TARGET_BYTES && quality > 0.60) {
+      quality -= 0.08;
+      result = canvas.toDataURL(outputType, quality);
+      estimatedSize = estimateDataUrlSize(result);
+    }
+
+    return result;
   } catch {
     return originalDataUrl;
   }
