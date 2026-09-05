@@ -72,9 +72,6 @@ export default function AdminHeader({
           <h1 className="mt-4 font-['Fraunces'] text-4xl font-semibold text-slate-950 dark:text-white">
             Bienvenido, {welcomeName}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600 dark:text-dm-400">
-            Desde aquí puedes crear, editar y eliminar vehículos, además de gestionar sus fotografias del catalogo.
-          </p>
         </div>
       </div>
 

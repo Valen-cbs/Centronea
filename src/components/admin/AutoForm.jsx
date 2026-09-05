@@ -180,9 +180,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       <div className="mb-6 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-dm-400">
-            Completa la información, arrastra las fotos y publícalo en el catálogo.
-          </p>
         </div>
 
         {currentAuto && (
@@ -201,7 +198,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               value={values.marca}
               onChange={(event) => handleFieldChange('marca', event.target.value)}
               className="field-base"
-              placeholder="Ej.: Toyota"
             />
           </div>
 
@@ -212,7 +208,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               value={values.modelo}
               onChange={(event) => handleFieldChange('modelo', event.target.value)}
               className="field-base"
-              placeholder="Ej.: Corolla Cross"
             />
           </div>
 
@@ -225,7 +220,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               value={values.anio}
               onChange={(event) => handleFieldChange('anio', event.target.value)}
               className="field-base"
-              placeholder="2024"
             />
           </div>
 
@@ -240,7 +234,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               value={values.kilometros}
               onChange={(event) => handleFieldChange('kilometros', event.target.value)}
               className="field-base"
-              placeholder="58000"
             />
           </div>
 
@@ -255,7 +248,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               value={values.precio}
               onChange={(event) => handleFieldChange('precio', event.target.value)}
               className="field-base"
-              placeholder="32500"
             />
           </div>
           <div>
@@ -269,7 +261,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               value={values.precio_ars}
               onChange={(event) => handleFieldChange('precio_ars', event.target.value)}
               className="field-base"
-              placeholder="35000000"
             />
           </div>
         </div>

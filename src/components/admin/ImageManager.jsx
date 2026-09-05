@@ -147,9 +147,6 @@ export default function ImageManager({
         <p className="text-base font-semibold text-slate-900 dark:text-white">
           Arrastra imágenes aquí o haz clic para seleccionarlas
         </p>
-        <p className="mt-2 text-sm text-slate-500 dark:text-dm-400">
-          JPG, PNG y WEBP recomendados. Puedes agregar varias fotos en una sola tanda.
-        </p>
 
         <input
           ref={inputRef}
@@ -169,7 +166,6 @@ export default function ImageManager({
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">Archivos nuevos</p>
-              <p className="text-xs text-slate-500 dark:text-dm-400">Se subirán cuando guardes el vehículo.</p>
             </div>
             <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
               {newFiles.length} pendientes
@@ -210,7 +206,6 @@ export default function ImageManager({
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">Fotos existentes</p>
-              <p className="text-xs text-slate-500 dark:text-dm-400">Orden visible en el catálogo.</p>
             </div>
             <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
               {orderedExistingPhotos.length} cargadas

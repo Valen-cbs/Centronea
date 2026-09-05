@@ -34,25 +34,20 @@ export default function Header() {
   return (
     <header className="fixed inset-x-0 top-0 z-50">
       <div className="section-shell pt-2 sm:pt-4">
-        <div className="glass-panel flex items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+        <div className="glass-panel flex items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-2.5">
 
-          {/* Logo & Brand Name */}
-          <Link to="/" onClick={handleLogoClick} className="flex items-center gap-2 sm:gap-3 group">
-            <div className="h-9 w-20 sm:h-11 sm:w-28 flex-shrink-0 flex items-center justify-center">
-              <img
-                src={heroLogo}
-                alt="Centronea Automotores"
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <div className="flex flex-col justify-center">
-              <p className="font-['Fraunces'] text-lg font-bold leading-none tracking-tight text-slate-900 transition group-hover:text-accent-500 dark:text-white dark:group-hover:text-accent-400 sm:text-2xl sm:leading-normal">
-                Centronea
-              </p>
-              <p className="hidden text-xs uppercase tracking-[0.28em] text-slate-500 dark:text-dm-400 sm:block">
-                Venta de Autos
-              </p>
-            </div>
+          {/* Logo */}
+          <Link
+            to="/"
+            onClick={handleLogoClick}
+            aria-label="Centronea Automotores"
+            className="flex items-center group py-0.5 select-none"
+          >
+            <img
+              src={heroLogo}
+              alt="Centronea Automotores"
+              className="h-8 xs:h-9 sm:h-11 w-auto max-w-[130px] xs:max-w-[155px] sm:max-w-[190px] object-contain object-left transition-transform duration-300 group-hover:scale-105"
+            />
           </Link>
 
           {/* Navigation & Actions */}
@@ -62,7 +57,7 @@ export default function Header() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-accent-400"
+              className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 sm:h-5 sm:w-5 text-accent-400" />
@@ -74,14 +69,14 @@ export default function Header() {
             <button
               type="button"
               onClick={() => handleSectionNavigation('catalogo')}
-              className="rounded-full bg-slate-950 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-slate-800 dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 sm:px-4 sm:py-2 sm:text-sm"
+              className="rounded-full bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 sm:px-4 sm:py-2 sm:text-sm"
             >
               Catálogo
             </button>
             <button
               type="button"
               onClick={() => handleSectionNavigation('contacto')}
-              className="hidden sm:inline-block rounded-full px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white sm:px-4 sm:py-2"
+              className="rounded-full px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white sm:px-4 sm:py-2 sm:text-sm"
             >
               Contacto
             </button>
