@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import MileageDisplay from '../MileageDisplay.jsx';
+import Pagination from '../Pagination.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 import SearchBar from '../SearchBar.jsx';
 import { DEFAULT_CAR_IMAGE_URL } from '../../lib/storage.js';
@@ -9,15 +10,6 @@ const ADMIN_SORT_OPTIONS = [
   { value: 'published_desc', label: 'Más nuevo primero' },
   { value: 'published_asc', label: 'Más viejo primero' },
 ];
-
-function getVisiblePageNumbers(currentPage, totalPages) {
-  const visiblePages = 5;
-  const halfWindow = Math.floor(visiblePages / 2);
-  const startPage = Math.max(1, Math.min(currentPage - halfWindow, totalPages - visiblePages + 1));
-  const endPage = Math.min(totalPages, startPage + visiblePages - 1);
-
-  return Array.from({ length: endPage - startPage + 1 }, (_, index) => startPage + index);
-}
 
 function AdminDescription({ description }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -66,10 +58,7 @@ export default function AdminTable({
   const hasPageItems = autos.length > 0;
   const firstItem = hasPageItems ? (currentPage - 1) * pageSize + 1 : 0;
   const lastItem = hasPageItems ? Math.min(totalAutos, firstItem + autos.length - 1) : 0;
-  const pageNumbers = useMemo(
-    () => getVisiblePageNumbers(currentPage, totalPages),
-    [currentPage, totalPages],
-  );
+
 
   return (
     <div className="glass-panel overflow-hidden">
@@ -207,54 +196,14 @@ export default function AdminTable({
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex flex-col gap-3 border-t border-slate-100 dark:border-dm-800 bg-white/80 dark:bg-dm-900/60 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          <p className="text-sm font-medium text-slate-600 dark:text-dm-300">
-            Página <span className="font-semibold text-slate-900 dark:text-white">{currentPage}</span> de{' '}
-            <span className="font-semibold text-slate-900 dark:text-white">{totalPages}</span>
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => onPageChange?.(currentPage - 1)}
-              className="btn-secondary h-9 px-3 text-xs"
-            >
-              Anterior
-            </button>
-
-            {pageNumbers.map((pageNumber) => {
-              const isActive = pageNumber === currentPage;
-              return (
-                <button
-                  key={pageNumber}
-                  type="button"
-                  disabled={isActive}
-                  onClick={() => onPageChange?.(pageNumber)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex h-9 min-w-9 items-center justify-center rounded-xl px-2.5 text-xs font-semibold transition focus:outline-none focus:ring-4 ${
-                    isActive
-                      ? 'bg-slate-950 text-white shadow-md shadow-slate-950/20 dark:bg-accent-500 dark:text-dm-950'
-                      : 'border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 dark:border-dm-700 dark:bg-dm-800 dark:text-dm-200 dark:hover:border-dm-600'
-                  }`}
-                >
-                  {pageNumber}
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => onPageChange?.(currentPage + 1)}
-              className="btn-secondary h-9 px-3 text-xs"
-            >
-              Siguiente
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        page={currentPage}
+        totalPages={totalPages}
+        hasMore={pagination?.hasMore}
+        loading={saving}
+        onPageChange={onPageChange}
+        variant="table"
+      />
     </div>
   );
 }

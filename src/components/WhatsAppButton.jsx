@@ -1,0 +1,33 @@
+import { MessageCircle } from 'lucide-react';
+import { useMemo } from 'react';
+
+const DEFAULT_WHATSAPP_PHONE = '543624966677';
+
+export function buildWhatsappHref(auto, currentUrl, phone = DEFAULT_WHATSAPP_PHONE) {
+  if (!auto) return '#';
+  const url = currentUrl || (typeof window !== 'undefined' ? window.location.href : '');
+  const message = `Hola Centronea, me interesa consultar por el estado y disponibilidad de este auto: ${auto.marca} ${auto.modelo} ${auto.anio}. URL: ${url}`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+export default function WhatsAppButton({
+  auto,
+  url,
+  phone = DEFAULT_WHATSAPP_PHONE,
+  className = '',
+  label = 'Consultar por WhatsApp',
+}) {
+  const href = useMemo(() => buildWhatsappHref(auto, url, phone), [auto, url, phone]);
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={`inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 px-4 py-4 text-base font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-emerald-200 dark:focus:ring-emerald-900 ${className}`.trim()}
+    >
+      <MessageCircle className="h-5 w-5" />
+      {label}
+    </a>
+  );
+}
