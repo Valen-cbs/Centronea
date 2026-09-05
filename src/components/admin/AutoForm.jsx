@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ImageManager from './ImageManager.jsx';
 import { parseOptionalNumber } from '../../lib/priceUtils.js';
 
@@ -24,6 +24,7 @@ function normalizeExistingPhotos(photos = []) {
 }
 
 export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
+  const marcaInputRef = useRef(null);
   const [values, setValues] = useState(initialValues);
   const [existingPhotos, setExistingPhotos] = useState([]);
   const [removedPhotos, setRemovedPhotos] = useState([]);
@@ -54,6 +55,11 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     setExistingPhotos(normalizeExistingPhotos(currentAuto.fotos));
     setRemovedPhotos([]);
     setNewFiles([]);
+
+    const timer = setTimeout(() => {
+      marcaInputRef.current?.focus();
+    }, 350);
+    return () => clearTimeout(timer);
   }, [currentAuto]);
 
   useEffect(
@@ -194,6 +200,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Marca</label>
             <input
+              ref={marcaInputRef}
               type="text"
               value={values.marca}
               onChange={(event) => handleFieldChange('marca', event.target.value)}

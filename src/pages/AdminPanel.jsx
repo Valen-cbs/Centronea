@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminHeader from '../components/admin/AdminHeader.jsx';
 import AdminTable from '../components/admin/AdminTable.jsx';
@@ -8,6 +8,7 @@ import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import RateConfigModal from '../components/admin/RateConfigModal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
+import Toast from '../components/Toast.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 import { useAdminAutos } from '../hooks/useAdminAutos.js';
 
@@ -27,14 +28,20 @@ export default function AdminPanel() {
     pageSize: ADMIN_PAGE_SIZE,
   });
 
+  const formRef = useRef(null);
   const [editingAuto, setEditingAuto] = useState(null);
   const [carToDelete, setCarToDelete] = useState(null);
   const [deletingAutoState, setDeletingAutoState] = useState(false);
+  const [toast, setToast] = useState(null);
 
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [carouselModalOpen, setCarouselModalOpen] = useState(false);
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ message, type });
+  }, []);
 
   useEffect(() => {
     if (!loading && pagination.total > 0 && adminPage > pagination.totalPages) {
@@ -42,14 +49,27 @@ export default function AdminPanel() {
     }
   }, [adminPage, loading, pagination.total, pagination.totalPages]);
 
+  const handleEdit = useCallback((auto) => {
+    setEditingAuto(auto);
+    // Auto-scroll preciso directamente al formulario respetando el header pegajoso
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
   const handleSubmit = async ({ id, values, existingPhotos, removedPhotos, newFiles }) => {
-    if (id) {
-      await updateAuto({ id, values, existingPhotos, removedPhotos, newFiles });
-      setEditingAuto(null);
-      return;
+    try {
+      if (id) {
+        await updateAuto({ id, values, existingPhotos, removedPhotos, newFiles });
+        setEditingAuto(null);
+        showToast(`Vehículo "${values.marca} ${values.modelo}" actualizado correctamente.`);
+        return;
+      }
+      await createAuto({ values, newFiles });
+      setAdminPage(1);
+      showToast(`Vehículo "${values.marca} ${values.modelo}" publicado con éxito.`);
+    } catch (err) {
+      showToast(err.message || 'Error al guardar el vehículo.', 'error');
+      throw err;
     }
-    await createAuto({ values, newFiles });
-    setAdminPage(1);
   };
 
   const handleSearch = useCallback((next) => {
@@ -74,14 +94,17 @@ export default function AdminPanel() {
 
   const handleConfirmDelete = async () => {
     if (!carToDelete) return;
+    const deletedName = `${carToDelete.marca} ${carToDelete.modelo}`;
     setDeletingAutoState(true);
     try {
       await deleteAuto(carToDelete);
       if (autos.length === 1 && adminPage > 1) setAdminPage((p) => Math.max(1, p - 1));
       if (editingAuto?.id === carToDelete.id) setEditingAuto(null);
       setCarToDelete(null);
+      showToast(`Vehículo "${deletedName}" eliminado correctamente.`);
     } catch (err) {
       console.error('Error al eliminar vehículo:', err);
+      showToast('Error al eliminar el vehículo.', 'error');
     } finally {
       setDeletingAutoState(false);
     }
@@ -106,19 +129,21 @@ export default function AdminPanel() {
         </div>
       )}
 
-      <AutoForm
-        currentAuto={editingAuto}
-        onCancel={() => setEditingAuto(null)}
-        onSubmit={handleSubmit}
-        saving={saving}
-      />
+      <div ref={formRef} className="scroll-mt-28">
+        <AutoForm
+          currentAuto={editingAuto}
+          onCancel={() => setEditingAuto(null)}
+          onSubmit={handleSubmit}
+          saving={saving}
+        />
+      </div>
 
       {loading ? (
         <LoadingGrid items={3} />
       ) : autos.length || adminSearch.trim() || pagination.total > 0 ? (
         <AdminTable
           autos={autos}
-          onEdit={setEditingAuto}
+          onEdit={handleEdit}
           onDelete={handleDelete}
           saving={saving}
           searchValue={adminSearch}
@@ -152,6 +177,15 @@ export default function AdminPanel() {
           isDeleting={deletingAutoState}
           onClose={() => !deletingAutoState && setCarToDelete(null)}
           onConfirm={handleConfirmDelete}
+        />
+      )}
+
+      {/* ===== TOAST: Notificaciones flotantes ===== */}
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
         />
       )}
     </main>

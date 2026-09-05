@@ -155,10 +155,7 @@ export default function AdminTable({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      onEdit(auto);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
+                    onClick={() => onEdit(auto)}
                     className="rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-dm-200 transition hover:border-slate-300 dark:hover:border-dm-500 hover:text-slate-900 dark:hover:text-white"
                   >
                     Editar
@@ -255,10 +252,7 @@ export default function AdminTable({
                     <div className="flex justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          onEdit(auto);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
+                        onClick={() => onEdit(auto)}
                         className="rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-dm-200 transition hover:border-slate-300 dark:hover:border-dm-500 hover:text-slate-900 dark:hover:text-white"
                       >
                         Editar

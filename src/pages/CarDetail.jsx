@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import MileageDisplay from '../components/MileageDisplay.jsx';
 import PriceDisplay from '../components/PriceDisplay.jsx';
 import WhatsAppButton from '../components/WhatsAppButton.jsx';
+import ShareCarButton from '../components/ShareCarButton.jsx';
 import { useAutoDetail } from '../hooks/useAutoDetail.js';
 
 export default function CarDetail() {
@@ -17,6 +18,16 @@ export default function CarDetail() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [id]);
+
+  useEffect(() => {
+    if (!auto) return;
+    const previousTitle = document.title;
+    document.title = `${auto.marca} ${auto.modelo} (${auto.anio}) | Centronea`;
+
+    return () => {
+      document.title = previousTitle || 'Centronea | Venta de Autos';
+    };
+  }, [auto]);
 
   if (loading) {
     return <CarDetailSkeleton />;
@@ -131,8 +142,11 @@ export default function CarDetail() {
                 />
               </div>
 
-              {/* Botón WhatsApp */}
-              <WhatsAppButton auto={auto} />
+              {/* Acciones principales */}
+              <div className="space-y-3">
+                <WhatsAppButton auto={auto} />
+                <ShareCarButton auto={auto} />
+              </div>
             </div>
 
             <div className="glass-panel rounded-[2rem] p-6 shadow-md">
