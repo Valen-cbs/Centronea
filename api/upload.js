@@ -1,6 +1,6 @@
-import { createRouter, apiHandler, HttpError } from './lib/apiHandler.js';
-import { uploadImage } from './services/storageService.js';
-import { uploadSchema } from './schemas/uploadSchemas.js';
+import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
+import { uploadImage } from './_services/storageService.js';
+import { uploadSchema } from './_schemas/uploadSchemas.js';
 
 export const config = {
   api: {

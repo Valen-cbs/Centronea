@@ -1,4 +1,4 @@
-import { getSql } from '../lib/db.js';
+import { getSql } from '../_lib/db.js';
 
 /**
  * Obtiene toda la configuración pública.

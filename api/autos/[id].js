@@ -1,6 +1,6 @@
-import { createRouter, apiHandler, HttpError } from '../lib/apiHandler.js';
-import { getAutoById, updateAuto, deleteAuto } from '../repositories/autosRepository.js';
-import { autoUpdateSchema } from '../schemas/autoSchemas.js';
+import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
+import { getAutoById, updateAuto, deleteAuto } from '../_repositories/autosRepository.js';
+import { autoUpdateSchema } from '../_schemas/autoSchemas.js';
 
 export default createRouter({
   // GET: Obtener detalle del auto

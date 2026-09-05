@@ -1,6 +1,6 @@
-import { createRouter, apiHandler } from './lib/apiHandler.js';
-import { getPaginatedCatalog, createAuto } from './repositories/autosRepository.js';
-import { autoQuerySchema, autoCreateSchema } from './schemas/autoSchemas.js';
+import { createRouter, apiHandler } from './_lib/apiHandler.js';
+import { getPaginatedCatalog, createAuto } from './_repositories/autosRepository.js';
+import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.js';
 
 export default createRouter({
   // GET: Catálogo público o listado admin

@@ -1,6 +1,6 @@
 import { SignJWT } from 'jose';
-import { createRouter, apiHandler, HttpError } from './lib/apiHandler.js';
-import { loginSchema } from './schemas/authSchemas.js';
+import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
+import { loginSchema } from './_schemas/authSchemas.js';
 
 export default createRouter({
   POST: apiHandler({ body: loginSchema }, async (req, res) => {

@@ -1,6 +1,6 @@
-import { createRouter, apiHandler } from './lib/apiHandler.js';
-import { getAllConfig, updateConfig } from './repositories/configRepository.js';
-import { configUpdateSchema } from './schemas/configSchemas.js';
+import { createRouter, apiHandler } from './_lib/apiHandler.js';
+import { getAllConfig, updateConfig } from './_repositories/configRepository.js';
+import { configUpdateSchema } from './_schemas/configSchemas.js';
 
 export default createRouter({
   // GET: devolver configuración pública

@@ -1,5 +1,5 @@
-import { createRouter, apiHandler, HttpError } from '../../lib/apiHandler.js';
-import { getFotosByAutoId } from '../../repositories/autosRepository.js';
+import { createRouter, apiHandler, HttpError } from '../../_lib/apiHandler.js';
+import { getFotosByAutoId } from '../../_repositories/autosRepository.js';
 
 export default createRouter({
   // GET: Obtener fotos del auto
