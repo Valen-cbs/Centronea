@@ -1,23 +1,5 @@
-import { neon } from '@neondatabase/serverless';
-import { jwtVerify } from 'jose';
-
-function getSql() {
-  const url = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL no configurada');
-  return neon(url, { disableWarningInBrowsers: true });
-}
-
-async function verifyToken(req) {
-  const jwtSecret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
-  if (!jwtSecret) throw new Error('JWT_SECRET no configurado');
-
-  const auth = req.headers.authorization ?? '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-  if (!token) throw new Error('No autorizado');
-
-  const secret = new TextEncoder().encode(jwtSecret);
-  await jwtVerify(token, secret);
-}
+import { getSql } from './lib/db.js';
+import { verifyToken } from './lib/auth.js';
 
 /** Lee la cotización USD→ARS desde la tabla configuracion. Fallback: 1450. */
 async function getUsdRate(sql) {

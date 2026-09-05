@@ -5,7 +5,6 @@ import EmptyState from '../components/EmptyState.jsx';
 import MileageDisplay from '../components/MileageDisplay.jsx';
 import PriceDisplay from '../components/PriceDisplay.jsx';
 import { useAutoDetail } from '../hooks/useAutoDetail.js';
-import { DEFAULT_CAR_IMAGE_URL as FALLBACK_PHOTO } from '../lib/storage.js';
 
 function buildWhatsappHref(auto, currentUrl) {
   const message = `Hola Centronea, me interesa consultar por el estado y disponibilidad de este auto: ${auto.marca} ${auto.modelo} ${auto.anio}. URL: ${currentUrl}`;
@@ -55,8 +54,8 @@ export default function CarDetail() {
     setSelectedImage(0);
   }, [auto?.id]);
 
-  const photos = auto?.fotos?.length ? auto.fotos : [FALLBACK_PHOTO];
-  const activePhoto = photos[selectedImage] ?? photos[0];
+  const photos = auto?.fotos ?? [];
+  const activePhoto = photos[selectedImage] ?? auto?.primaryPhoto ?? '';
   const currentUrl =
     typeof window !== 'undefined'
       ? window.location.href

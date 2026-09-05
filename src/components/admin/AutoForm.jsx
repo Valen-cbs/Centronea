@@ -13,28 +13,14 @@ const initialValues = {
   estado: 'Usado',
 };
 
-function normalizeExistingPhoto(photo, index) {
-  if (typeof photo === 'string') {
-    return {
-      id: `legacy-photo-${index}`,
-      url: photo,
-      databaseId: null,
-    };
-  }
-
-  return {
-    ...photo,
-    id: photo.id ?? `photo-${index}`,
-    url: photo.url ?? '',
-    databaseId: photo.id ?? null,
-  };
-}
-
 function normalizeExistingPhotos(photos = []) {
-  return [...photos]
-    .sort((firstPhoto, secondPhoto) => (firstPhoto?.orden ?? 0) - (secondPhoto?.orden ?? 0))
-    .map((photo, index) => normalizeExistingPhoto(photo, index))
-    .filter((photo) => photo.url);
+  return photos
+    .map((photo) => (typeof photo === 'string' ? photo : photo?.url))
+    .filter(Boolean)
+    .map((url, index) => ({
+      id: `photo-${index}-${url.slice(-12)}`,
+      url,
+    }));
 }
 
 export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {

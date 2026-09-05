@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Search, X } from 'lucide-react';
-import { useAutos } from '../../hooks/useAutos.js';
+import { useAutosCatalog } from '../../hooks/useAutosCatalog.js';
 
 export default function CarouselConfigModal({ onClose }) {
-  const { autos, loading } = useAutos({ pageSize: 100, sortBy: 'price_desc' });
+  const { autos, loading } = useAutosCatalog({ pageSize: 100, sortBy: 'price_desc' });
   const [selectedCars, setSelectedCars] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [saveStatus, setSaveStatus] = useState(null); // null | 'success' | 'error'

@@ -1,5 +1,5 @@
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { jwtVerify } from 'jose';
+import { verifyToken } from './lib/auth.js';
 
 function getR2Client() {
   const accountId = process.env.R2_ACCOUNT_ID;
@@ -18,18 +18,6 @@ function getR2Client() {
       secretAccessKey,
     },
   });
-}
-
-async function verifyToken(req) {
-  const jwtSecret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
-  if (!jwtSecret) throw new Error('JWT_SECRET no configurado');
-
-  const auth = req.headers.authorization ?? '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-  if (!token) throw new Error('No autorizado');
-
-  const secret = new TextEncoder().encode(jwtSecret);
-  await jwtVerify(token, secret);
 }
 
 export const config = {

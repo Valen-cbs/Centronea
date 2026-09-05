@@ -1,19 +1,5 @@
-import { neon } from '@neondatabase/serverless';
-import { jwtVerify } from 'jose';
-
-function getSql() {
-  const url = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL no configurada');
-  return neon(url);
-}
-
-async function verifyToken(req) {
-  const header = req.headers['authorization'] ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) throw new Error('Token faltante');
-  const secret = new TextEncoder().encode(process.env.ADMIN_JWT_SECRET);
-  await jwtVerify(token, secret);
-}
+import { getSql } from './lib/db.js';
+import { verifyToken } from './lib/auth.js';
 
 /**
  * GET  /api/config          → devuelve configuración pública (sin auth)

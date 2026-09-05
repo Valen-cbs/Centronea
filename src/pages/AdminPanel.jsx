@@ -7,7 +7,7 @@ import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
-import { useAutos } from '../hooks/useAutos.js';
+import { useAdminAutos } from '../hooks/useAdminAutos.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import { api } from '../lib/apiClient.js';
 
@@ -19,12 +19,11 @@ export default function AdminPanel() {
   const [adminSearch, setAdminSearch] = useState('');
   const [adminSortBy, setAdminSortBy] = useState('published_desc');
   const [adminPage, setAdminPage] = useState(1);
-  const { autos, loading, saving, error, pagination, createAuto, updateAuto, deleteAuto } = useAutos({
+  const { autos, loading, saving, error, pagination, createAuto, updateAuto, deleteAuto } = useAdminAutos({
     query: adminSearch,
     sortBy: adminSortBy,
     page: adminPage,
     pageSize: ADMIN_PAGE_SIZE,
-    photos: 'all',
   });
   const [editingAuto, setEditingAuto] = useState(null);
   const [carToDelete, setCarToDelete] = useState(null);

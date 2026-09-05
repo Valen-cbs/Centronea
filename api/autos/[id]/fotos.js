@@ -1,10 +1,4 @@
-import { neon } from '@neondatabase/serverless';
-
-function getSql() {
-  const url = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL no configurada');
-  return neon(url, { disableWarningInBrowsers: true });
-}
+import { getSql } from '../../lib/db.js';
 
 export default async function handler(req, res) {
   const { id } = req.query;

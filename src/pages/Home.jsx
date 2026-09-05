@@ -10,7 +10,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import FiltersBar from '../components/FiltersBar.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import SearchBar from '../components/SearchBar.jsx';
-import { useAutos } from '../hooks/useAutos.js';
+import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
 import heroImage from '../assets/hero-car.png';
 
 export default function Home() {
@@ -30,7 +30,7 @@ export default function Home() {
     [filters, page],
   );
 
-  const { autos, loading, error, pagination } = useAutos(databaseFilters);
+  const { autos, loading, error, pagination } = useAutosCatalog(databaseFilters);
 
   // Featured cars: from admin config (localStorage) or top 3-5 most expensive autos
   const heroCars = useMemo(() => {

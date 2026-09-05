@@ -1,11 +1,9 @@
-import { hasNumericValue } from '../lib/priceUtils.js';
+import { formatPrice, hasNumericValue } from '../lib/priceUtils.js';
 
-function formatPrice(value) {
-  return new Intl.NumberFormat('es-AR', {
-    maximumFractionDigits: 0,
-  }).format(Number(value));
-}
-
+/**
+ * Componente para mostrar precios en USD y ARS.
+ * Principio SRP: Presentación pura basada en utilidades del modelo de datos.
+ */
 export default function PriceDisplay({
   precioUSD,
   precioARS,
