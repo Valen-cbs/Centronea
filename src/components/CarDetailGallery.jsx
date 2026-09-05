@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { DEFAULT_CAR_IMAGE_URL } from '../lib/storage.js';
 
 export default function CarDetailGallery({
   photos = [],
@@ -14,7 +13,7 @@ export default function CarDetailGallery({
     setSelectedImage(0);
   }, [carId]);
 
-  const activePhoto = photos[selectedImage] || primaryPhoto || DEFAULT_CAR_IMAGE_URL;
+  const activePhoto = photos[selectedImage] || primaryPhoto || '';
 
   return (
     <div className="space-y-4">

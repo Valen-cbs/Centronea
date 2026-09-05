@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { Loader2, Trash2, X } from 'lucide-react';
-import { DEFAULT_CAR_IMAGE_URL } from '../../lib/storage.js';
 
 export default function DeleteCarModal({ car, isDeleting, onClose, onConfirm }) {
   useEffect(() => {
@@ -15,7 +14,7 @@ export default function DeleteCarModal({ car, isDeleting, onClose, onConfirm }) 
 
   if (!car) return null;
 
-  const photo = car.fotos?.[0] || DEFAULT_CAR_IMAGE_URL;
+  const photo = car.fotos?.[0] || '';
 
   return (
     <div

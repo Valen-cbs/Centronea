@@ -20,7 +20,17 @@ export const autoCreateSchema = z.object({
   precio_ars: z.coerce.number().positive('El precio en ARS debe ser mayor a 0').optional().nullable(),
   descripcion: z.string().optional().default(''),
   estado: z.string().optional().default('Usado'),
-  fotos: z.array(z.string()).optional().default([]),
+  fotos: z.array(z.string()).min(1, 'No se puede publicar un vehículo sin fotos. Debes incluir al menos una imagen.'),
 });
 
-export const autoUpdateSchema = autoCreateSchema;
+export const autoUpdateSchema = z.object({
+  marca: z.string().trim().min(1, 'La marca es obligatoria'),
+  modelo: z.string().trim().min(1, 'El modelo es obligatorio'),
+  anio: z.coerce.number().int().min(1900, 'Año inválido').max(2100, 'Año inválido'),
+  kilometros: z.coerce.number().nonnegative('Los kilómetros no pueden ser negativos').optional().nullable(),
+  precio: z.coerce.number().positive('El precio debe ser mayor a 0').optional().nullable(),
+  precio_ars: z.coerce.number().positive('El precio en ARS debe ser mayor a 0').optional().nullable(),
+  descripcion: z.string().optional().default(''),
+  estado: z.string().optional().default('Usado'),
+  fotos: z.array(z.string()).min(1, 'El vehículo debe tener al menos una foto.'),
+});

@@ -1,6 +1,4 @@
-import { DEFAULT_CAR_IMAGE_URL } from './storage.js';
-
-export const FALLBACK_PHOTO = DEFAULT_CAR_IMAGE_URL;
+export const FALLBACK_PHOTO = '';
 
 /**
  * Normaliza cualquier entrada de foto a una URL string limpia.
@@ -93,7 +91,7 @@ export function normalizeAutoRow(row) {
   if (!row) return null;
 
   const rawPhotos = normalizeCarPhotos(row.fotos);
-  const fotos = rawPhotos.length > 0 ? rawPhotos : [FALLBACK_PHOTO];
+  const fotos = rawPhotos;
   const fotosTotal = Math.max(
     parseOptionalNumber(row.fotos_total) ?? fotos.length,
     fotos.length

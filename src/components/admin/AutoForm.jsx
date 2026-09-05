@@ -156,6 +156,12 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       return;
     }
 
+    const totalPhotosCount = existingPhotos.length + newFiles.length;
+    if (totalPhotosCount === 0) {
+      setFormError('No se puede publicar un vehículo sin fotos. Debes agregar al menos una imagen.');
+      return;
+    }
+
     try {
       await onSubmit({
         id: currentAuto?.id,

@@ -1,8 +1,5 @@
 import { api } from './apiClient.js';
 
-export const DEFAULT_CAR_IMAGE_URL =
-  'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80';
-
 // Configuración de optimización visual
 const MAX_IMAGE_SIZE = 1600; // Máximo ancho/alto en píxeles (ideal para pantallas 4K y retina)
 const INITIAL_QUALITY = 0.82; // Calidad inicial equilibrada

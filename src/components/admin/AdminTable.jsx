@@ -2,7 +2,6 @@ import MileageDisplay from '../MileageDisplay.jsx';
 import Pagination from '../Pagination.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 import SearchBar from '../SearchBar.jsx';
-import { DEFAULT_CAR_IMAGE_URL } from '../../lib/storage.js';
 
 const ADMIN_SORT_OPTIONS = [
   { value: 'published_desc', label: 'Carga de fotos: más nuevo primero' },
@@ -108,7 +107,7 @@ export default function AdminTable({
               <div className="flex gap-3 items-center">
                 <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
                   <img
-                    src={auto.fotos?.[0] || DEFAULT_CAR_IMAGE_URL}
+                    src={auto.fotos?.[0] || ''}
                     alt={`${auto.marca} ${auto.modelo}`}
                     className="h-full w-full object-cover"
                     loading="lazy"
@@ -208,7 +207,7 @@ export default function AdminTable({
                     <div className="flex items-center gap-3">
                       <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
                         <img
-                          src={auto.fotos?.[0] || DEFAULT_CAR_IMAGE_URL}
+                          src={auto.fotos?.[0] || ''}
                           alt={`${auto.marca} ${auto.modelo}`}
                           className="h-full w-full object-cover"
                           loading="lazy"
