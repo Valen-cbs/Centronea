@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext.jsx';
-import heroLogo from '../assets/hero-car.png';
+import heroLogo from '../assets/hero-car.webp';
 
 export default function Header() {
   const location = useLocation();
@@ -46,6 +46,8 @@ export default function Header() {
             <img
               src={heroLogo}
               alt="Centronea Automotores"
+              width="190"
+              height="60"
               className="h-8 xs:h-9 sm:h-11 w-auto max-w-[130px] xs:max-w-[155px] sm:max-w-[190px] object-contain object-left transition-transform duration-300 group-hover:scale-105"
             />
           </Link>
