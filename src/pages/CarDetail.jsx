@@ -243,7 +243,7 @@ export default function CarDetail() {
             Descripción
           </p>
           <h2 className="font-['Fraunces'] text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
-            Todo lo que necesitas saber sobre esta unidad
+            Sobre esta unidad:
           </h2>
           <p className="text-base leading-8 text-slate-600 dark:text-dm-200 whitespace-pre-line">
             {auto.descripcion?.trim() || 'Este vehículo no tiene una descripción cargada por el momento.'}
