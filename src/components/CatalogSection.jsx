@@ -30,36 +30,16 @@ const CatalogSection = forwardRef(function CatalogSection(
     [filters.query, filters.estado, filters.sortBy],
   );
 
-  const stockText = useMemo(() => {
-    const total = pagination.total || 0;
-    if (total === 0) return '0 vehículos encontrados';
-    const from = (pagination.page - 1) * 12 + 1;
-    const to = Math.min(pagination.page * 12, total);
-    if (total <= 12) {
-      return `Mostrando los ${total} vehículos disponibles`;
-    }
-    return `Mostrando ${from}–${to} de ${total} vehículos disponibles`;
-  }, [pagination.page, pagination.total]);
-
   return (
     <section id="catalogo" ref={ref} className="scroll-mt-28 space-y-6">
       <FiltersBar
         filters={filters}
         onEstadoChange={onEstadoChange}
         onSortChange={onSortChange}
-        stockText={stockText}
+        total={pagination.total}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={onResetFilters}
       />
-
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white">
-          {headlineText}
-        </h2>
-        <span className="text-xs uppercase tracking-[0.2em] text-slate-400 dark:text-dm-500 font-medium">
-          {pagination.total} vehículo{pagination.total === 1 ? '' : 's'}
-        </span>
-      </div>
 
       {error && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400">
