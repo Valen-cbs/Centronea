@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import { ConfigProvider } from './contexts/ConfigContext.jsx';
+import { ThemeProvider } from './contexts/ThemeContext.jsx';
 import './index.css';
 import { injectSpeedInsights } from '@vercel/speed-insights';
 
@@ -20,7 +21,9 @@ createRoot(document.getElementById('root')).render(
     <AppErrorBoundary>
       <BrowserRouter>
         <ConfigProvider>
-          <App />
+          <ThemeProvider>
+            <App />
+          </ThemeProvider>
         </ConfigProvider>
       </BrowserRouter>
     </AppErrorBoundary>

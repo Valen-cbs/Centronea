@@ -10,9 +10,9 @@ export default function PriceDisplay({
   precioUSD,
   precioARS,
   className = '',
-  primaryClassName = 'text-2xl font-bold text-accent-600',
-  secondaryClassName = 'text-sm font-medium text-slate-500',
-  emptyClassName = 'text-sm font-medium text-slate-500',
+  primaryClassName = 'text-2xl font-bold text-accent-600 dark:text-accent-400',
+  secondaryClassName = 'text-sm font-medium text-slate-500 dark:text-dm-400',
+  emptyClassName = 'text-sm font-medium text-slate-500 dark:text-dm-400',
 }) {
   const hasUSD = hasNumericValue(precioUSD);
   const hasARS = hasNumericValue(precioARS);

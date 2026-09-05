@@ -13,7 +13,6 @@ function formatFileSize(size) {
   if (size >= 1024 * 1024) {
     return `${(size / (1024 * 1024)).toFixed(1)} MB`;
   }
-
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
@@ -39,18 +38,18 @@ function SortableExistingPhoto({ photo, onRemove }) {
     <figure
       ref={setNodeRef}
       style={style}
-      className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-white transition will-change-transform ${
-        isDragging ? 'z-20 shadow-lg ring-2 ring-brand-300' : 'shadow-sm hover:shadow-md'
+      className={`relative overflow-hidden rounded-2xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 transition will-change-transform ${
+        isDragging ? 'z-20 shadow-lg ring-2 ring-accent-400' : 'shadow-sm hover:shadow-md'
       }`}
     >
-      <div className="relative aspect-[4/3] bg-slate-100">
+      <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
         <img
           src={photo.url}
           alt="Foto existente"
           draggable={false}
           className="h-full w-full select-none object-cover"
         />
-        <span className="absolute left-2 top-2 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-700 shadow-sm">
+        <span className="absolute left-2 top-2 rounded-full bg-white/95 dark:bg-dm-950/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-700 dark:text-dm-200 shadow-sm">
           Actual
         </span>
       </div>
@@ -60,7 +59,7 @@ function SortableExistingPhoto({ photo, onRemove }) {
           ref={setActivatorNodeRef}
           type="button"
           aria-label="Reordenar foto"
-          className="inline-flex h-10 min-w-0 touch-none select-none items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700 transition hover:border-brand-300 hover:text-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-100 active:cursor-grabbing sm:cursor-grab"
+          className="inline-flex h-10 min-w-0 touch-none select-none items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-700 dark:text-dm-200 transition hover:border-slate-300 dark:hover:border-dm-600 active:cursor-grabbing sm:cursor-grab"
           {...attributes}
           {...listeners}
         >
@@ -71,7 +70,7 @@ function SortableExistingPhoto({ photo, onRemove }) {
         <button
           type="button"
           onClick={() => onRemove(photo)}
-          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-100 bg-rose-50 px-3 text-sm font-semibold text-rose-600 transition hover:border-rose-200 hover:bg-rose-100 focus:outline-none focus:ring-4 focus:ring-rose-100"
+          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 text-sm font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20"
         >
           <Trash2 className="h-4 w-4" />
           <span className="hidden sm:inline">Eliminar</span>
@@ -102,7 +101,6 @@ export default function ImageManager({
 
   const handleFiles = (fileList) => {
     const validFiles = Array.from(fileList).filter((file) => file.type.startsWith('image/'));
-
     if (validFiles.length) {
       onFilesSelected(validFiles);
     }
@@ -110,31 +108,22 @@ export default function ImageManager({
 
   const handleDragEnd = (event) => {
     const { active, over } = event;
-
-    if (!over || active.id === over.id) {
-      return;
-    }
-
+    if (!over || active.id === over.id) return;
     const oldIndex = orderedExistingPhotos.findIndex((photo) => photo.id === active.id);
     const newIndex = orderedExistingPhotos.findIndex((photo) => photo.id === over.id);
-
-    if (oldIndex === -1 || newIndex === -1) {
-      return;
-    }
-
+    if (oldIndex === -1 || newIndex === -1) return;
     const nextOrder = arrayMove(orderedExistingPhotos, oldIndex, newIndex);
-
     setOrderedExistingPhotos(nextOrder);
     onReorderExistingPhotos(nextOrder);
   };
 
   const handleRemoveExisting = (photo) => {
-    setOrderedExistingPhotos((previous) => previous.filter((item) => item.id !== photo.id));
+    setOrderedExistingPhotos((prev) => prev.filter((item) => item.id !== photo.id));
     onRemoveExistingPhoto(photo);
   };
 
   return (
-    <section className="space-y-6 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 shadow-inner sm:p-5">
+    <section className="space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-4 shadow-inner sm:p-5">
       <div
         role="button"
         tabIndex={0}
@@ -150,15 +139,15 @@ export default function ImageManager({
             inputRef.current?.click();
           }
         }}
-        className="rounded-2xl border border-dashed border-brand-300 bg-white p-5 text-center transition hover:border-accent-400 hover:bg-accent-50/60 sm:p-8"
+        className="rounded-2xl border border-dashed border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 p-5 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-8 cursor-pointer"
       >
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-brand-50 text-brand-700 shadow-sm">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 shadow-sm">
           <Upload className="h-7 w-7" />
         </div>
-        <p className="text-base font-semibold text-slate-900">
+        <p className="text-base font-semibold text-slate-900 dark:text-white">
           Arrastra imágenes aquí o haz clic para seleccionarlas
         </p>
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-2 text-sm text-slate-500 dark:text-dm-400">
           JPG, PNG y WEBP recomendados. Puedes agregar varias fotos en una sola tanda.
         </p>
 
@@ -179,10 +168,10 @@ export default function ImageManager({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-slate-900">Archivos nuevos</p>
-              <p className="text-xs text-slate-500">Se subirán cuando guardes el vehículo.</p>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Archivos nuevos</p>
+              <p className="text-xs text-slate-500 dark:text-dm-400">Se subirán cuando guardes el vehículo.</p>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm">
+            <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
               {newFiles.length} pendientes
             </span>
           </div>
@@ -191,7 +180,7 @@ export default function ImageManager({
             {newFiles.map((file) => (
               <div
                 key={file.preview}
-                className="grid grid-cols-[4rem_1fr] gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-[4rem_1fr_auto] sm:items-center"
+                className="grid grid-cols-[4rem_1fr] gap-3 rounded-2xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 p-3 shadow-sm sm:grid-cols-[4rem_1fr_auto] sm:items-center"
               >
                 <img
                   src={file.preview}
@@ -199,13 +188,13 @@ export default function ImageManager({
                   className="h-16 w-16 rounded-2xl object-cover"
                 />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">{file.name}</p>
-                  <p className="text-xs text-slate-500">{formatFileSize(file.size)}</p>
+                  <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{file.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-dm-400">{formatFileSize(file.size)}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onRemoveNewFile(file.preview)}
-                  className="col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:border-rose-300 hover:text-rose-600 focus:outline-none focus:ring-4 focus:ring-rose-100 sm:col-span-1"
+                  className="col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 px-3 text-xs font-semibold text-slate-700 dark:text-dm-300 transition hover:border-rose-300 hover:text-rose-600 sm:col-span-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Quitar
@@ -220,10 +209,10 @@ export default function ImageManager({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-slate-900">Fotos existentes</p>
-              <p className="text-xs text-slate-500">Orden visible en el catálogo.</p>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Fotos existentes</p>
+              <p className="text-xs text-slate-500 dark:text-dm-400">Orden visible en el catálogo.</p>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm">
+            <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
               {orderedExistingPhotos.length} cargadas
             </span>
           </div>

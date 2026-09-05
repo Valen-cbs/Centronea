@@ -98,10 +98,10 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
 
   const handleRemoveNewFile = (preview) => {
     setNewFiles((previous) => {
-      const fileToRemove = previous.find((file) => file.preview === preview);
+      const targetFile = previous.find((file) => file.preview === preview);
 
-      if (fileToRemove) {
-        URL.revokeObjectURL(fileToRemove.preview);
+      if (targetFile) {
+        URL.revokeObjectURL(targetFile.preview);
       }
 
       return previous.filter((file) => file.preview !== preview);
@@ -111,17 +111,16 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   const handleRemoveExistingPhoto = (photoToRemove) => {
     setExistingPhotos((previous) => previous.filter((photo) => photo.id !== photoToRemove.id));
 
-    if (photoToRemove.url) {
-      setRemovedPhotos((previous) => [...previous, photoToRemove.url]);
+    if (photoToRemove.databaseId || photoToRemove.url) {
+      setRemovedPhotos((previous) => [...previous, photoToRemove]);
     }
   };
 
-  const handleReorderExistingPhotos = (nextPhotos) => {
-    setExistingPhotos(nextPhotos);
+  const handleReorderExistingPhotos = (reorderedPhotos) => {
+    setExistingPhotos(reorderedPhotos);
   };
 
   const resetForm = () => {
-    newFiles.forEach((file) => URL.revokeObjectURL(file.preview));
     setValues(initialValues);
     setExistingPhotos([]);
     setRemovedPhotos([]);
@@ -129,32 +128,39 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     setFormError('');
   };
 
-
   const handleSubmit = async (event) => {
     event.preventDefault();
     setFormError('');
 
-    if (!values.marca || !values.modelo || !values.anio) {
-      setFormError('Completa todos los campos obligatorios antes de guardar.');
+    const trimmedMarca = values.marca.trim();
+    const trimmedModelo = values.modelo.trim();
+    const parsedAnio = Number.parseInt(values.anio, 10);
+    const parsedKm = parseOptionalNumber(values.kilometros);
+    const parsedPrecio = parseOptionalNumber(values.precio);
+    const parsedPrecioArs = parseOptionalNumber(values.precio_ars);
+
+    if (!trimmedMarca) {
+      setFormError('La marca es obligatoria.');
       return;
     }
 
-    const precioUSD = parseOptionalNumber(values.precio);
-    const precioARS = parseOptionalNumber(values.precio_ars);
-    const kilometros = parseOptionalNumber(values.kilometros);
+    if (!trimmedModelo) {
+      setFormError('El modelo es obligatorio.');
+      return;
+    }
 
-    if (kilometros !== null && kilometros < 0) {
+    if (Number.isNaN(parsedAnio) || parsedAnio < 1900 || parsedAnio > 2099) {
+      setFormError('Ingresa un año valido entre 1900 y 2099.');
+      return;
+    }
+
+    if (parsedKm !== null && parsedKm < 0) {
       setFormError('El kilometraje no puede ser negativo.');
       return;
     }
 
-    if (precioUSD === null && precioARS === null) {
-      setFormError('Debes completar al menos un precio en USD o ARS antes de guardar.');
-      return;
-    }
-
-    if (existingPhotos.length === 0 && newFiles.length === 0) {
-      setFormError('Debes cargar al menos una foto del vehículo.');
+    if (parsedPrecio === null && parsedPrecioArs === null) {
+      setFormError('Debes ingresar al menos un precio: en USD o en ARS.');
       return;
     }
 
@@ -163,18 +169,23 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
         id: currentAuto?.id,
         values: {
           ...values,
-          kilometros,
-          precio: precioUSD,
-          precio_ars: precioARS,
+          marca: trimmedMarca,
+          modelo: trimmedModelo,
+          anio: parsedAnio,
+          kilometros: parsedKm,
+          precio: parsedPrecio,
+          precio_ars: parsedPrecioArs,
         },
-        existingPhotos: existingPhotos.map((photo) => photo.url),
+        existingPhotos,
         removedPhotos,
         newFiles,
       });
 
-      resetForm();
+      if (!currentAuto) {
+        resetForm();
+      }
     } catch (error) {
-      setFormError(error.message ?? 'No se pudo guardar el vehículo.');
+      setFormError(error.message || 'Ocurrio un error al guardar el vehiculo.');
     }
   };
 
@@ -182,8 +193,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     <section className="glass-panel p-6">
       <div className="mb-6 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900">{title}</h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-dm-400">
             Completa la información, arrastra las fotos y publícalo en el catálogo.
           </p>
         </div>
@@ -198,7 +209,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">Marca</label>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Marca</label>
             <input
               type="text"
               value={values.marca}
@@ -209,7 +220,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">Modelo</label>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Modelo</label>
             <input
               type="text"
               value={values.modelo}
@@ -220,7 +231,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">Año</label>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Año</label>
             <input
               type="number"
               min="1900"
@@ -233,8 +244,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">
-              Kilometros <span className="font-normal text-slate-500">- Opcional</span>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">
+              Kilómetros <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
             </label>
             <input
               type="number"
@@ -248,8 +259,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">
-              Precio (USD) <span className="font-normal text-slate-500">- Opcional si cargas ARS</span>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">
+              Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas ARS</span>
             </label>
             <input
               type="number"
@@ -262,8 +273,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             />
           </div>
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">
-              Precio (ARS) <span className="font-normal text-slate-500">- Opcional si cargas USD</span>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">
+              Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas USD</span>
             </label>
             <input
               type="number"
@@ -279,7 +290,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
 
         <div className="grid gap-4 xl:grid-cols-[1fr_220px]">
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">Descripción</label>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Descripción</label>
             <textarea
               rows="5"
               value={values.descripcion}
@@ -290,7 +301,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">Estado</label>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Estado</label>
             <select
               value={values.estado}
               onChange={(event) => handleFieldChange('estado', event.target.value)}
@@ -312,7 +323,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
         />
 
         {formError && (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
             {formError}
           </div>
         )}

@@ -10,7 +10,7 @@ function SocialIcon({ children, label, href }) {
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-accent-300 hover:bg-accent-50 hover:text-accent-600"
+      className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 dark:border-dm-800 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-300 shadow-sm transition hover:-translate-y-0.5 hover:border-accent-400 hover:text-accent-600 dark:hover:border-accent-400 dark:hover:text-accent-400"
     >
       {children}
     </a>
@@ -21,19 +21,19 @@ export default function Footer() {
   return (
     <footer
       id="contacto"
-      className="relative z-10 mt-16 border-t border-slate-200 bg-white text-slate-900"
+      className="relative z-10 mt-16 border-t border-slate-200 dark:border-dm-800 bg-white dark:bg-dm-950 text-slate-900 dark:text-white"
     >
       <div className="section-shell grid gap-10 py-14 lg:grid-cols-[1.2fr_1fr_22rem]">
         
         {/* COLUMNA 1: Información Institucional */}
         <div className="space-y-4">
-          <p className="text-sm font-semibold uppercase tracking-[0.32em] text-accent-600">
+          <p className="text-sm font-semibold uppercase tracking-[0.32em] text-accent-600 dark:text-accent-400">
             Centronea
           </p>
-          <h2 className="font-['Fraunces'] text-3xl font-semibold leading-tight text-slate-950">
+          <h2 className="font-['Fraunces'] text-3xl font-semibold leading-tight text-slate-950 dark:text-white">
             Compromiso con la Calidad y el Respaldo Institucional.
           </h2>
-          <p className="max-w-xl text-sm leading-7 text-slate-700">
+          <p className="max-w-xl text-sm leading-7 text-slate-700 dark:text-dm-300">
             Nuestra gestión se basa en rigurosos estándares de inspección y una política 
             de transparencia absoluta. Proveemos soluciones automotrices confiables 
             mediante un asesoramiento integral.
@@ -41,13 +41,13 @@ export default function Footer() {
         </div>
 
         {/* COLUMNA 2: Tarjeta de contacto y Redes */}
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-800 shadow-sm self-start">
-          <h3 className="mb-4 text-lg font-semibold text-slate-950">Contáctenos</h3>
+        <div className="rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50 dark:bg-dm-900/50 p-6 text-sm text-slate-800 dark:text-dm-200 shadow-sm self-start">
+          <h3 className="mb-4 text-lg font-semibold text-slate-950 dark:text-white">Contáctenos</h3>
           <div className="space-y-3">
             <p>Av. Alvear 599, Resistencia, Chaco</p>
             <p>+54 362 496-6677</p>
             <p>miguel.cabas@yahoo.com.ar</p>
-            <p>Lunes a viernes: 8:00-12:00 | 16:00-20:00</p>
+            <p className="text-slate-500 dark:text-dm-400">Lunes a viernes: 8:00-12:00 | 16:00-20:00</p>
           </div>
 
           <div className="mt-6 flex items-center gap-3">
@@ -65,24 +65,24 @@ export default function Footer() {
 
         {/* COLUMNA 3: Mapa Integrado */}
         <div className="space-y-4">
-          <div className="group overflow-hidden rounded-[1.5rem] border border-slate-200 bg-slate-100 shadow-sm">
+          <div className="group overflow-hidden rounded-[1.5rem] border border-slate-200 dark:border-dm-800 bg-slate-100 dark:bg-dm-900 shadow-sm">
             <iframe
               title="Mapa de nuestra agencia Centronea en Resistencia, Chaco"
               src={EMBED_MAP_URL}
               loading="lazy"
               allowFullScreen
               referrerPolicy="no-referrer-when-downgrade"
-              className="h-48 w-full border-0 grayscale transition duration-500 ease-out group-hover:grayscale-0"
+              className="h-48 w-full border-0 grayscale transition duration-500 ease-out group-hover:grayscale-0 dark:opacity-85 dark:invert dark:hue-rotate-180"
             />
           </div>
 
-          <div className="flex items-start gap-3 rounded-2xl bg-slate-50 px-4 py-3 border border-slate-100">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-50 text-accent-600">
+          <div className="flex items-start gap-3 rounded-2xl bg-slate-50 dark:bg-dm-900/50 px-4 py-3 border border-slate-100 dark:border-dm-800">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400">
               <MapPin className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-700">Av. Alvear 599</p>
-              <p className="mt-1 text-xs uppercase tracking-[0.22em] text-slate-400">Resistencia, Chaco</p>
+              <p className="text-sm font-medium text-slate-700 dark:text-white">Av. Alvear 599</p>
+              <p className="mt-1 text-xs uppercase tracking-[0.22em] text-slate-400 dark:text-dm-400">Resistencia, Chaco</p>
             </div>
           </div>
 
@@ -90,7 +90,7 @@ export default function Footer() {
             href={AGENCY_MAPS_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex w-full items-center justify-between rounded-2xl bg-slate-950 px-4 py-3.5 text-sm font-semibold text-white shadow-md shadow-slate-950/20 transition hover:-translate-y-0.5 hover:bg-brand-900 focus:outline-none focus:ring-4 focus:ring-brand-200"
+            className="inline-flex w-full items-center justify-between rounded-2xl bg-slate-950 px-4 py-3.5 text-sm font-semibold text-white shadow-md shadow-slate-950/20 transition hover:-translate-y-0.5 hover:bg-slate-800 dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 focus:outline-none focus:ring-4 focus:ring-accent-200"
           >
             <span>Abrir en Maps</span>
             <ExternalLink className="h-4 w-4" />

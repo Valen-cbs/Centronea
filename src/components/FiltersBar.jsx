@@ -9,8 +9,8 @@ export default function FiltersBar({ filters, onEstadoChange, onSortChange, tota
   return (
     <div className="glass-panel flex flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
       <div>
-        <p className="text-sm font-semibold text-slate-900">Resultados disponibles</p>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm font-semibold text-slate-900 dark:text-white">Resultados disponibles</p>
+        <p className="text-sm text-slate-500 dark:text-dm-400">
           {total} vehículo{total === 1 ? '' : 's'} encontrados
         </p>
       </div>

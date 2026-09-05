@@ -4,13 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ===== LIGHT MODE (Default) ===== */
 :root {
   color-scheme: light;
   font-family: 'Sora', sans-serif;
-  background:
-    radial-gradient(circle at top left, rgba(243, 106, 20, 0.16), transparent 28%),
-    linear-gradient(135deg, #f7f9f8 0%, #eef4f2 100%);
-  color: #111827;
 }
 
 html {
@@ -21,10 +18,24 @@ body {
   min-height: 100vh;
   margin: 0;
   background:
-    radial-gradient(circle at 100% 0%, rgba(95, 120, 113, 0.18), transparent 24%),
-    radial-gradient(circle at 0% 20%, rgba(243, 106, 20, 0.1), transparent 18%),
-    linear-gradient(180deg, #f8faf9 0%, #edf3f1 100%);
-  color: #111827;
+    radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.08), transparent 26%),
+    radial-gradient(circle at 0% 20%, rgba(245, 158, 11, 0.04), transparent 20%),
+    linear-gradient(180deg, #f8fafc 0%, #edf2f7 100%);
+  color: #0f172a;
+}
+
+/* ===== DARK MODE ===== */
+html.dark {
+  color-scheme: dark;
+  background-color: #09090b;
+}
+
+.dark body {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.06), transparent 28%),
+    radial-gradient(circle at 0% 20%, rgba(245, 158, 11, 0.03), transparent 20%),
+    #09090b;
+  color: #f8fafc;
 }
 
 #root {
@@ -36,33 +47,49 @@ body {
 }
 
 ::selection {
-  background: rgba(243, 106, 20, 0.18);
+  background: rgba(245, 158, 11, 0.25);
 }
 
 .section-shell {
   @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
 }
 
+/* Glass panel */
 .glass-panel {
-  @apply rounded-2xl border border-white/70 bg-white/85 shadow-md shadow-slate-900/10 backdrop-blur;
+  @apply rounded-2xl border border-slate-200/80 bg-white/90 shadow-md shadow-slate-900/5 backdrop-blur;
+  @apply dark:border-white/10 dark:bg-dm-900/70 dark:shadow-xl dark:shadow-black/50;
 }
 
+/* Inputs & Selects */
 .field-base {
-  @apply w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-accent-400 focus:ring-4 focus:ring-accent-100;
+  @apply w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition;
+  @apply focus:border-accent-500 focus:ring-4 focus:ring-accent-500/20;
+  @apply dark:border-dm-700 dark:bg-dm-950 dark:text-white dark:placeholder:text-dm-500 dark:focus:border-accent-400 dark:focus:ring-accent-500/20;
 }
 
+/* Primary Button */
 .btn-primary {
-  @apply inline-flex items-center justify-center rounded-2xl bg-accent-500 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition hover:-translate-y-0.5 hover:bg-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-200 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center rounded-2xl bg-accent-500 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition;
+  @apply hover:-translate-y-0.5 hover:bg-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-500/20 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 dark:focus:ring-accent-400/30;
 }
 
+/* Secondary Button */
 .btn-secondary {
-  @apply inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-300 hover:text-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-sm transition;
+  @apply hover:-translate-y-0.5 hover:border-slate-300 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-100 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply dark:border-dm-700 dark:bg-dm-900 dark:text-dm-200 dark:hover:border-dm-600 dark:hover:text-white dark:focus:ring-dm-700/30;
 }
 
+/* Skeleton */
 .skeleton {
   background: linear-gradient(90deg, rgba(226, 232, 240, 0.9) 0%, rgba(248, 250, 252, 1) 50%, rgba(226, 232, 240, 0.9) 100%);
   background-size: 400px 100%;
   animation: shimmer 1.4s infinite linear;
+}
+.dark .skeleton {
+  background: linear-gradient(90deg, rgba(39, 39, 42, 0.8) 0%, rgba(63, 63, 70, 1) 50%, rgba(39, 39, 42, 0.8) 100%);
+  background-size: 400px 100%;
 }
 
 .gallery-control {
@@ -70,5 +97,24 @@ body {
 }
 
 .gallery-thumb {
-  @apply h-14 w-20 shrink-0 overflow-hidden rounded-xl border bg-slate-100 shadow-sm transition hover:border-accent-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2;
+  @apply h-14 w-20 shrink-0 overflow-hidden rounded-xl border bg-slate-100 shadow-sm transition hover:border-accent-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2;
+  @apply dark:bg-dm-800 dark:border-dm-700 dark:hover:border-accent-400;
+}
+
+/* Swiper custom pagination */
+.swiper-pagination {
+  bottom: 16px !important;
+}
+.swiper-pagination-bullet {
+  background: #ffffff !important;
+  opacity: 0.5 !important;
+  width: 8px !important;
+  height: 8px !important;
+  transition: all 0.3s ease !important;
+}
+.swiper-pagination-bullet-active {
+  background: #f59e0b !important;
+  opacity: 1 !important;
+  width: 24px !important;
+  border-radius: 9999px !important;
 }

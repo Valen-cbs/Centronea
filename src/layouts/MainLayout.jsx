@@ -5,10 +5,10 @@ import Footer from '../components/Footer.jsx';
 export default function MainLayout() {
   return (
     <div className="relative min-h-screen overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 bg-grid-fade opacity-80" />
+      <div className="pointer-events-none absolute inset-0 bg-grid-fade opacity-70 dark:opacity-10" />
       <Header />
 
-      <main className="relative z-10 pb-16 pt-28">
+      <main className="relative z-10 pb-16 pt-24 sm:pt-28">
         <Outlet />
       </main>
 
