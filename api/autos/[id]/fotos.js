@@ -1,33 +1,13 @@
-import { getSql } from '../../lib/db.js';
+import { createRouter, apiHandler, HttpError } from '../../lib/apiHandler.js';
+import { getFotosByAutoId } from '../../repositories/autosRepository.js';
 
-export default async function handler(req, res) {
-  const { id } = req.query;
-  if (!id) return res.status(400).json({ error: 'ID de vehículo requerido' });
+export default createRouter({
+  // GET: Obtener fotos del auto
+  GET: apiHandler(async (req, res) => {
+    const { id } = req.query;
+    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
-  if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Método no permitido' });
-  }
-
-  try {
-    const sql = getSql();
-    const rows = await sql`SELECT fotos FROM autos WHERE id = ${id} LIMIT 1`;
-    const rawFotos = rows[0]?.fotos;
-
-    let fotos = [];
-    if (Array.isArray(rawFotos)) {
-      fotos = rawFotos;
-    } else if (typeof rawFotos === 'string') {
-      try {
-        const parsed = JSON.parse(rawFotos);
-        fotos = Array.isArray(parsed) ? parsed : [rawFotos];
-      } catch {
-        fotos = [rawFotos];
-      }
-    }
-
+    const fotos = await getFotosByAutoId(id);
     return res.status(200).json({ fotos });
-  } catch (err) {
-    console.error('Error en /api/autos/[id]/fotos GET:', err);
-    return res.status(500).json({ error: err.message || 'Error al obtener fotos' });
-  }
-}
+  }),
+});

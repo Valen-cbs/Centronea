@@ -1,24 +1,6 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { verifyToken } from './lib/auth.js';
-
-function getR2Client() {
-  const accountId = process.env.R2_ACCOUNT_ID;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-
-  if (!accountId || !accessKeyId || !secretAccessKey) {
-    throw new Error('Configuración de Cloudflare R2 incompleta en el servidor.');
-  }
-
-  return new S3Client({
-    region: 'auto',
-    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId,
-      secretAccessKey,
-    },
-  });
-}
+import { createRouter, apiHandler, HttpError } from './lib/apiHandler.js';
+import { uploadImage } from './services/storageService.js';
+import { uploadSchema } from './schemas/uploadSchemas.js';
 
 export const config = {
   api: {
@@ -28,56 +10,26 @@ export const config = {
   },
 };
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Método no permitido' });
-  }
+export default createRouter({
+  // POST: Subir imagen a Cloudflare R2 (Protegido y validado)
+  POST: apiHandler({ auth: true, body: uploadSchema }, async (req, res) => {
+    const { dataUrl, autoId } = req.body;
 
-  try {
-    await verifyToken(req);
-  } catch {
-    return res.status(401).json({ error: 'No autorizado. Inicia sesión nuevamente.' });
-  }
+    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (!match) {
+      throw new HttpError(400, 'Formato de imagen inválido');
+    }
 
-  const { dataUrl, autoId } = req.body ?? {};
+    const mimeType = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    let ext = 'jpg';
+    if (mimeType.includes('png')) ext = 'png';
+    else if (mimeType.includes('webp')) ext = 'webp';
 
-  if (!dataUrl || typeof dataUrl !== 'string') {
-    return res.status(400).json({ error: 'Falta la imagen' });
-  }
+    const folder = autoId ? `autos/${autoId}` : 'autos/uploads';
+    const key = `${folder}/foto-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}.${ext}`;
 
-  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-  if (!match) {
-    return res.status(400).json({ error: 'Formato de imagen inválido' });
-  }
-
-  const mimeType = match[1];
-  const buffer = Buffer.from(match[2], 'base64');
-  let ext = 'jpg';
-  if (mimeType.includes('png')) ext = 'png';
-  else if (mimeType.includes('webp')) ext = 'webp';
-
-  const folder = autoId ? `autos/${autoId}` : 'autos/uploads';
-  const key = `${folder}/foto-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}.${ext}`;
-
-  try {
-    const r2 = getR2Client();
-    const bucketName = process.env.R2_BUCKET_NAME || 'centronea-fotos';
-    const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
-
-    await r2.send(
-      new PutObjectCommand({
-        Bucket: bucketName,
-        Key: key,
-        Body: buffer,
-        ContentType: mimeType,
-        CacheControl: 'public, max-age=31536000, immutable',
-      })
-    );
-
-    const publicUrl = `${publicBase}/${key}`;
+    const publicUrl = await uploadImage(buffer, mimeType, key);
     return res.status(200).json({ ok: true, url: publicUrl, key });
-  } catch (err) {
-    console.error('Error subiendo imagen a R2:', err);
-    return res.status(500).json({ error: 'Error interno al guardar la imagen.' });
-  }
-}
+  }),
+});

@@ -1,90 +1,37 @@
-import { getSql } from '../lib/db.js';
-import { verifyToken } from '../lib/auth.js';
+import { createRouter, apiHandler, HttpError } from '../lib/apiHandler.js';
+import { getAutoById, updateAuto, deleteAuto } from '../repositories/autosRepository.js';
+import { autoUpdateSchema } from '../schemas/autoSchemas.js';
 
-export default async function handler(req, res) {
-  const { id } = req.query;
-  if (!id) return res.status(400).json({ error: 'ID de vehículo requerido' });
-
-  const sql = getSql();
-
+export default createRouter({
   // GET: Obtener detalle del auto
-  if (req.method === 'GET') {
-    try {
-      const rows = await sql`
-        SELECT
-          id, marca, modelo, anio, kilometros, precio, precio_ars,
-          descripcion, estado, fotos
-        FROM autos
-        WHERE id = ${id}
-        LIMIT 1
-      `;
+  GET: apiHandler(async (req, res) => {
+    const { id } = req.query;
+    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
-      if (!rows[0]) {
-        return res.status(404).json({ error: 'Vehículo no encontrado' });
-      }
-
-      res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
-      return res.status(200).json(rows[0]);
-    } catch (err) {
-      console.error('Error en /api/autos/[id] GET:', err);
-      return res.status(500).json({ error: 'Error interno al obtener vehículo.' });
-    }
-  }
-
-  // PUT: Actualizar vehículo (Protegido)
-  if (req.method === 'PUT') {
-    try {
-      await verifyToken(req);
-    } catch {
-      return res.status(401).json({ error: 'No autorizado' });
+    const auto = await getAutoById(id);
+    if (!auto) {
+      throw new HttpError(404, 'Vehículo no encontrado');
     }
 
-    const { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos } = req.body ?? {};
+    res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
+    return res.status(200).json(auto);
+  }),
 
-    if (!marca || !modelo || !anio) {
-      return res.status(400).json({ error: 'Marca, modelo y año son obligatorios.' });
-    }
+  // PUT: Actualizar vehículo (Protegido y validado)
+  PUT: apiHandler({ auth: true, body: autoUpdateSchema }, async (req, res) => {
+    const { id } = req.query;
+    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
-    try {
-      const fotosArray = Array.isArray(fotos) ? fotos : [];
-      await sql`
-        UPDATE autos
-        SET
-          marca = ${marca.trim()},
-          modelo = ${modelo.trim()},
-          anio = ${Number(anio)},
-          kilometros = ${kilometros ? Number(kilometros) : null},
-          precio = ${precio ? Number(precio) : null},
-          precio_ars = ${precio_ars ? Number(precio_ars) : null},
-          descripcion = ${(descripcion || '').trim()},
-          estado = ${estado || 'Usado'},
-          fotos = ${fotosArray}
-        WHERE id = ${id}
-      `;
-
-      return res.status(200).json({ ok: true });
-    } catch (err) {
-      console.error('Error en /api/autos/[id] PUT:', err);
-      return res.status(500).json({ error: 'Error interno al actualizar vehículo.' });
-    }
-  }
+    await updateAuto(id, req.body);
+    return res.status(200).json({ ok: true });
+  }),
 
   // DELETE: Eliminar vehículo (Protegido)
-  if (req.method === 'DELETE') {
-    try {
-      await verifyToken(req);
-    } catch {
-      return res.status(401).json({ error: 'No autorizado' });
-    }
+  DELETE: apiHandler({ auth: true }, async (req, res) => {
+    const { id } = req.query;
+    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
-    try {
-      await sql`DELETE FROM autos WHERE id = ${id}`;
-      return res.status(200).json({ ok: true });
-    } catch (err) {
-      console.error('Error en /api/autos/[id] DELETE:', err);
-      return res.status(500).json({ error: 'Error interno al eliminar vehículo.' });
-    }
-  }
-
-  return res.status(405).json({ error: 'Método no permitido' });
-}
+    await deleteAuto(id);
+    return res.status(200).json({ ok: true });
+  }),
+});
