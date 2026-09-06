@@ -20,7 +20,7 @@ import CentroAIRobot from './CentroAIRobot.jsx';
 const INITIAL_MESSAGE = {
   id: 'init-1',
   role: 'assistant',
-  content: '¡Hola! Soy **CentroAI**, tu asesor comercial virtual en Centronea 🚗🤖 (actualmente en **Fase Beta**).\n\nEstoy en etapa de prueba y aprendizaje bajo la supervisión directa de **Miguel** y nuestro equipo. Puedo contarte sobre autos en stock, requisitos de financiación en cuotas fijas o garantía técnica. ¿En qué te puedo ayudar hoy?',
+  content: '¡Hola! Soy **CentroAI**, tu asesor comercial virtual en Centronea 🚗🤖 (Fase Beta).\n\nEstoy acá para ayudarte a elegir tu próximo vehículo, consultar financiación en cuotas fijas o resolver cualquier duda de nuestro catálogo. ¿En qué te puedo orientar hoy?',
 };
 
 const SUGGESTIONS = [
@@ -46,9 +46,9 @@ export default function ChatAgent() {
     }
   }, [messages, isLoading, isOpen]);
 
-  // Enfocar input al abrir
+  // Enfocar input al abrir ÚNICAMENTE en desktop (evita desplegar el teclado en móviles)
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && typeof window !== 'undefined' && window.innerWidth >= 768) {
       setTimeout(() => inputRef.current?.focus(), 250);
     }
   }, [isOpen]);
@@ -267,11 +267,15 @@ const renderMessageContent = (content, setIsOpen) => {
   return (
     <>
       {/* Botón Flotante Llamativo de CentroAI */}
-      <div className="fixed bottom-4 sm:bottom-5 right-4 sm:right-5 z-40">
+      <div 
+        className={`fixed bottom-3 sm:bottom-5 right-3 sm:right-5 z-40 transition-all duration-300 ${
+          isOpen ? 'opacity-0 pointer-events-none translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
+        }`}
+      >
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          onClick={() => setIsOpen((prev) => !prev)}
+          onClick={() => setIsOpen(true)}
           className="relative flex items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-sky-600/30 border border-sky-400/30 backdrop-blur-xl group hover:border-sky-400/60 transition-all"
           aria-label="Abrir asistente virtual CentroAI"
         >
@@ -309,11 +313,11 @@ const renderMessageContent = (content, setIsOpen) => {
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 35, scale: 0.94 }}
+            initial={{ opacity: 0, y: 25, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.94 }}
-            transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="fixed bottom-20 sm:bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[440px] h-[480px] sm:h-[580px] max-h-[80vh] sm:max-h-[85vh] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl"
+            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 w-[calc(100vw-1rem)] sm:w-[420px] h-[440px] sm:h-[550px] max-h-[74vh] sm:max-h-[82vh] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl"
           >
             {/* Cabecera Estética */}
             <div className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-5 py-4 text-white flex items-center justify-between border-b border-slate-800/80">
@@ -387,14 +391,6 @@ const renderMessageContent = (content, setIsOpen) => {
                       }`}
                     >
                       {renderMessageContent(m.content, setIsOpen)}
-
-                      {/* Si el mensaje del asistente sugiere hablar con Miguel pero el markdown no tuvo link explícito */}
-                      {!isUser && 
-                        !m.content.includes('whatsapp:') && 
-                        !m.content.includes('wa.me') && 
-                        (m.content.toLowerCase().includes('miguel') || (m.content.toLowerCase().includes('whatsapp') && !m.content.toLowerCase().includes('boton'))) && (
-                          <MiguelWhatsAppButton />
-                      )}
                     </div>
                   </div>
                 );
