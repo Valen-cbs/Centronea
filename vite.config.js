@@ -54,6 +54,14 @@ function apiDevPlugin() {
             const { default: handler } = await server.ssrLoadModule('./api/autos.js');
             return handler(req, res);
           }
+          if (pathname === '/api/chat') {
+            const { default: handler } = await server.ssrLoadModule('./api/chat.js');
+            return handler(req, res);
+          }
+          if (pathname === '/api/config') {
+            const { default: handler } = await server.ssrLoadModule('./api/config.js');
+            return handler(req, res);
+          }
           const fotosMatch = pathname.match(/^\/api\/autos\/([^/]+)\/fotos$/);
           if (fotosMatch) {
             req.query.id = fotosMatch[1];

@@ -1,0 +1,14 @@
+import { z } from 'zod';
+
+export const chatRequestSchema = z.object({
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant', 'system']),
+        content: z.string().min(1, 'El mensaje no puede estar vacío').max(2500, 'El mensaje es demasiado largo'),
+      })
+    )
+    .min(1, 'Debe enviar al menos un mensaje')
+    .max(50, 'Demasiados mensajes en el historial'),
+  sessionId: z.string().max(100).optional(),
+});

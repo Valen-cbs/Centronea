@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import Footer from '../components/Footer.jsx';
+import ChatAgent from '../components/ChatAgent.jsx';
 
 export default function MainLayout() {
   return (
@@ -13,6 +14,8 @@ export default function MainLayout() {
       </main>
 
       <Footer />
+      <ChatAgent />
     </div>
   );
 }
+

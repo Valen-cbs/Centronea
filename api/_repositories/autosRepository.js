@@ -173,3 +173,38 @@ export async function getFotosByAutoId(id) {
   }
   return fotos;
 }
+
+export async function getAllAvailableCarsForAgent() {
+  const sql = getSql();
+  const rawRate = await getConfigValue('usd_to_ars_rate', 1450);
+  const rate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : 1450;
+
+  const rows = await sql`
+    SELECT
+      id, marca, modelo, anio, kilometros, precio, precio_ars,
+      descripcion, estado,
+      CASE
+        WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array' AND jsonb_array_length(to_jsonb(fotos)) > 0
+        THEN to_jsonb(fotos)->>0
+        ELSE NULL
+      END AS foto_principal
+    FROM autos
+    WHERE estado IS NULL OR estado != 'Vendido'
+    ORDER BY id DESC
+    LIMIT 200
+  `;
+
+  return rows.map((car) => ({
+    id: car.id,
+    marca: car.marca,
+    modelo: car.modelo,
+    anio: car.anio,
+    kilometros: car.kilometros,
+    precio_usd: car.precio ? Number(car.precio) : null,
+    precio_ars: car.precio_ars ? Number(car.precio_ars) : (car.precio ? Math.round(Number(car.precio) * rate) : null),
+    estado: car.estado || 'Disponible',
+    descripcion: car.descripcion,
+    foto_url: car.foto_principal || null,
+  }));
+}
+

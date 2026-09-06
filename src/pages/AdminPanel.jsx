@@ -6,6 +6,7 @@ import AutoForm from '../components/admin/AutoForm.jsx';
 import CarouselConfigModal from '../components/admin/CarouselConfigModal.jsx';
 import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import RateConfigModal from '../components/admin/RateConfigModal.jsx';
+import AgentPromptModal from '../components/admin/AgentPromptModal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import Toast from '../components/Toast.jsx';
@@ -36,6 +37,7 @@ export default function AdminPanel() {
 
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [carouselModalOpen, setCarouselModalOpen] = useState(false);
+  const [agentModalOpen, setAgentModalOpen] = useState(false);
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
 
@@ -116,6 +118,7 @@ export default function AdminPanel() {
         welcomeName={welcomeName}
         onOpenReport={() => navigate('/admin/report')}
         onOpenRateConfig={() => setConfigModalOpen(true)}
+        onOpenAgentConfig={() => setAgentModalOpen(true)}
         onOpenCarouselConfig={() => setCarouselModalOpen(true)}
         onLogout={() => {
           logout();
@@ -168,6 +171,14 @@ export default function AdminPanel() {
       {/* ===== MODAL: Carrusel ===== */}
       {carouselModalOpen && (
         <CarouselConfigModal onClose={() => setCarouselModalOpen(false)} />
+      )}
+
+      {/* ===== MODAL: Asesor Virtual (IA) ===== */}
+      {agentModalOpen && (
+        <AgentPromptModal
+          onClose={() => setAgentModalOpen(false)}
+          onSaved={(msg) => showToast(msg, 'success')}
+        />
       )}
 
       {/* ===== MODAL: Confirmación de Eliminación ===== */}
