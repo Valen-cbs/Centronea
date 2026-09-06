@@ -20,7 +20,7 @@ import CentroAIRobot from './CentroAIRobot.jsx';
 const INITIAL_MESSAGE = {
   id: 'init-1',
   role: 'assistant',
-  content: '¡Hola! Soy **CentroAI**, tu asesor comercial virtual en Centronea 🚗🤖 (Fase Beta).\n\nEstoy acá para ayudarte a elegir tu próximo vehículo, consultar financiación en cuotas fijas o resolver cualquier duda de nuestro catálogo. ¿En qué te puedo orientar hoy?',
+  content: '¡Hola! Soy **CentroAI**, tu asesor comercial virtual en Centronea 🚗🤖.\n\nEstoy acá para ayudarte a elegir tu próximo vehículo, consultar financiación en cuotas fijas o resolver cualquier duda técnica de nuestro catálogo. ¿En qué te puedo orientar hoy?',
 };
 
 const SUGGESTIONS = [
@@ -298,8 +298,8 @@ const renderMessageContent = (content, setIsOpen) => {
               <span className="text-sm font-bold bg-gradient-to-r from-sky-400 via-cyan-200 to-white bg-clip-text text-transparent">
                 CentroAI
               </span>
-              <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 font-semibold border border-amber-400/30">
-                BETA
+              <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-sky-500/20 text-sky-300 font-semibold border border-sky-400/30">
+                IA
               </span>
             </div>
             <span className="hidden sm:block text-xs text-slate-300 dark:text-slate-400 font-medium leading-none mt-0.5">
@@ -317,7 +317,7 @@ const renderMessageContent = (content, setIsOpen) => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 w-[calc(100vw-1rem)] sm:w-[420px] h-[440px] sm:h-[550px] max-h-[74vh] sm:max-h-[82vh] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl"
+            className="fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 w-[calc(100vw-1rem)] sm:w-[420px] h-[440px] sm:h-[550px] max-h-[74vh] sm:max-h-[82vh] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain"
           >
             {/* Cabecera Estética */}
             <div className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-5 py-4 text-white flex items-center justify-between border-b border-slate-800/80">
@@ -331,13 +331,13 @@ const renderMessageContent = (content, setIsOpen) => {
                     <h3 className="font-bold text-base bg-gradient-to-r from-white via-sky-100 to-sky-400 bg-clip-text text-transparent leading-tight">
                       CentroAI
                     </h3>
-                    <span className="text-[10px] bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 px-2 py-0.5 rounded-full font-medium border border-amber-400/30 flex items-center gap-1">
-                      <Sparkles className="w-2.5 h-2.5 text-amber-400" />
-                      Fase Beta
+                    <span className="text-[10px] bg-gradient-to-r from-sky-500/20 to-blue-500/20 text-sky-300 px-2 py-0.5 rounded-full font-medium border border-sky-400/30 flex items-center gap-1">
+                      <Sparkles className="w-2.5 h-2.5 text-amber-300" />
+                      Oficial
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 leading-tight">
-                    En desarrollo • Supervisado por Miguel
+                    Asesor virtual de Centronea Automotores
                   </p>
                 </div>
               </div>
@@ -359,17 +359,8 @@ const renderMessageContent = (content, setIsOpen) => {
               </div>
             </div>
 
-            {/* Banner informativo de Fase Beta */}
-            <div className="bg-amber-500/10 dark:bg-amber-500/5 border-b border-amber-500/20 px-4 py-1.5 flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-300">
-              <span className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                <span><strong>Fase Beta:</strong> Respuestas en validación continua por Miguel.</span>
-              </span>
-              <span className="text-[10px] opacity-75 hidden sm:inline">Centronea v2</span>
-            </div>
-
-            {/* Mensajes */}
-            <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-sm">
+            {/* Mensajes con aislamiento estricto de scroll (overscroll-contain) */}
+            <div className="flex-1 p-4 overflow-y-auto overscroll-contain touch-pan-y space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-sm">
               {messages.map((m) => {
                 const isUser = m.role === 'user';
                 return (
