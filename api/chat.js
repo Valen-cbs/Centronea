@@ -8,6 +8,10 @@ import { streamText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 
+export const config = {
+  maxDuration: 60,
+};
+
 // Obtiene la lista de candidatos de modelos gratuitos por orden de prioridad
 function getCandidateModels() {
   const candidates = [];
@@ -15,10 +19,13 @@ function getCandidateModels() {
 
   if (googleApiKey) {
     const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
-    // gemini-flash-lite-latest es ultra rápido y evita las saturaciones de Google
-    candidates.push({ name: 'google:gemini-flash-lite-latest', model: google('gemini-flash-lite-latest') });
+    // 1. gemini-3.6-flash: Máxima calidad de respuesta, razonamiento comercial profundo y redacción superior
     candidates.push({ name: 'google:gemini-3.6-flash', model: google('gemini-3.6-flash') });
+    // 2. gemini-flash-latest: Respaldo estándar de alta capacidad
     candidates.push({ name: 'google:gemini-flash-latest', model: google('gemini-flash-latest') });
+    // 3. Modelos Lite como respaldo ante picos de saturación de Google
+    candidates.push({ name: 'google:gemini-3.5-flash-lite', model: google('gemini-3.5-flash-lite') });
+    candidates.push({ name: 'google:gemini-flash-lite-latest', model: google('gemini-flash-lite-latest') });
   }
 
   const groqApiKey = process.env.GROQ_API_KEY;
