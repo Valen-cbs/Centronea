@@ -12,12 +12,19 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   
   // Custom hook for voice
   const {
-    isRecording,
-    transcript,
-    startRecording,
-    stopRecording,
-    error: voiceError
-  } = useVoiceInput();
+    isListening,
+    isProcessing,
+    startListening,
+    stopListening,
+    errorMessage: voiceError,
+    setErrorMessage
+  } = useVoiceInput({
+    onTranscript: (spokenText) => {
+      if (spokenText.trim()) {
+        processInstruction(spokenText);
+      }
+    }
+  });
 
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -76,13 +83,6 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       setAssistantMessage('Uy, hubo un error procesando eso. ¿Me lo podés repetir?');
     } finally {
       setIsGenerating(false);
-    }
-  };
-
-  const handleVoiceSubmit = () => {
-    stopRecording();
-    if (transcript) {
-      processInstruction(transcript);
     }
   };
 
@@ -253,23 +253,23 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
                 </div>
               </div>
               
-              {/* Mensaje del Usuario (Transcript) */}
-              {transcript && (
+              {/* Mensaje del Usuario */}
+              {isListening && (
                 <div className="flex gap-4 justify-end">
-                   <div className="rounded-2xl rounded-tr-none bg-accent-500 p-4 text-sm text-white shadow-md shadow-accent-500/20">
-                    {transcript}
+                   <div className="rounded-2xl rounded-tr-none bg-accent-500 p-4 text-sm text-white shadow-md shadow-accent-500/20 animate-pulse">
+                    Escuchando...
                   </div>
                 </div>
               )}
               
-              {isGenerating && (
+              {(isGenerating || isProcessing) && (
                  <div className="flex gap-4">
                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 dark:bg-accent-500/20 text-accent-600 dark:text-accent-400">
                      <Bot className="h-6 w-6" />
                    </div>
                    <div className="flex items-center gap-2 rounded-2xl rounded-tl-none bg-slate-100 dark:bg-dm-800 p-4 text-sm text-slate-800 dark:text-dm-200">
                      <Loader2 className="h-4 w-4 animate-spin" />
-                     Procesando detalles...
+                     {isProcessing ? 'Procesando audio...' : 'Procesando detalles...'}
                    </div>
                  </div>
               )}
@@ -285,23 +285,23 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
                   onChange={(e) => setTextInput(e.target.value)}
                   placeholder="Escribí los detalles o correcciones..."
                   className="flex-1 rounded-full border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-950 px-4 py-2.5 text-sm focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 dark:text-white"
-                  disabled={isRecording || isGenerating}
+                  disabled={isListening || isGenerating || isProcessing}
                 />
                 <button 
                   type="submit"
-                  disabled={isRecording || isGenerating || !textInput.trim()}
+                  disabled={isListening || isGenerating || isProcessing || !textInput.trim()}
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-50 dark:bg-dm-800 dark:text-dm-300"
                 >
                   <Send className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
-                  onMouseDown={startRecording}
-                  onMouseUp={handleVoiceSubmit}
-                  onTouchStart={startRecording}
-                  onTouchEnd={handleVoiceSubmit}
+                  onMouseDown={startListening}
+                  onMouseUp={() => stopListening(true)}
+                  onTouchStart={startListening}
+                  onTouchEnd={() => stopListening(true)}
                   className={`flex h-10 w-10 items-center justify-center rounded-full transition-all ${
-                    isRecording 
+                    isListening 
                       ? 'bg-rose-500 text-white animate-pulse shadow-lg shadow-rose-500/40 scale-110' 
                       : 'bg-accent-100 text-accent-600 hover:bg-accent-200 dark:bg-accent-500/20 dark:text-accent-400'
                   }`}
