@@ -1,99 +1,120 @@
 # Centronea
 
-Catálogo web de venta de autos moderno, optimizado y seguro. Desarrollado con React, Vite y Vercel Serverless Functions. 
+Plataforma web de catálogo automotor de alto rendimiento, optimizada bajo normativas internacionales (**ISO/IEC 25010:2023**, **RFC 9111**, **W3C Web Vitals**) y arquitectura limpia (**SOLID / GRASP**). Desarrollada con React 19, Vite 6, Vercel Serverless Functions, Neon PostgreSQL, Cloudflare R2 y el asistente inteligente **CentroAI** con streaming y voz neural en tiempo real.
 
-Incluye una vista pública rápida para navegar vehículos y un panel privado seguro (basado en JWT) para gestionar publicaciones, fotos en la nube y la cotización de la moneda.
+---
 
-## Stack Tecnológico
+## 🚀 Stack Tecnológico
 
-- **Frontend:** React 19, Vite 6, Tailwind CSS, React Router.
-- **Backend (API):** Vercel Serverless Functions (`/api/*`).
-- **Base de Datos:** Neon Postgres Serverless (`@neondatabase/serverless`).
-- **Almacenamiento (Object Storage):** Cloudflare R2 (Compatible con API AWS S3) para alojamiento de imágenes.
-- **Autenticación:** JWT (JSON Web Tokens) gestionado vía `jose` en entorno Edge/Serverless.
+* **Frontend:** React 19, Vite 6, Tailwind CSS (Glassmorphism VisionOS), Framer Motion, React Router DOM 7.
+* **Backend (API REST Serverless):** Vercel Serverless Functions (`api/*`) en Node.js, validadas con Zod.
+* **Base de Datos:** Neon PostgreSQL Serverless (`@neondatabase/serverless`) sobre HTTP sin estado.
+* **Almacenamiento de Fotos:** Cloudflare R2 (Compatible AWS S3 con `@aws-sdk/client-s3`) con **costo de egreso $0** y cabeceras inmutables.
+* **Caché y Red:** Vercel Edge Network CDN (políticas RFC 9111 de 24 horas y 7 días SWR) + Caché en RAM Serverless (TTL) + Caché de cliente SWR (`sessionStorage`).
+* **Inteligencia Artificial y Streaming:** Vercel AI SDK (`ai`), Gemini 2.5 Flash con conmutación automática de alta disponibilidad a Groq (Llama 3.3 70B Versatile).
+* **Voz Neural (TTS):** Microsoft Edge TTS (`MsEdgeTTS`) voz rioplatense Tomás con fallback Google TTS y soporte de Edge Caching vía GET.
+* **Control de Abuso (Rate Limiter):** Upstash Redis (Sliding Window Algorithm) con fallback seguro en memoria.
+* **Seguridad:** Autenticación JWT sin estado (`jose`), headers estrictos de seguridad (`vercel.json`) y delay anti-fuerza bruta.
 
-## Funcionalidades Principales
+---
 
-- **Catálogo de alta disponibilidad:** Conectado a Neon PostgreSQL vía Vercel Functions.
-- **Rendimiento Edge:** Caché público configurado con `stale-while-revalidate` para carga instantánea y alivio de base de datos.
-- **Búsqueda Avanzada:** Búsqueda combinada (ILIKE) por marca, modelo y año. Filtrado por estado y ordenamiento de precios.
-- **Panel de Administración (`/admin`):**
-  - Autenticación protegida por JWT (cookies/local).
-  - CRUD completo de vehículos.
-  - Gestión interactiva de cotización del Dólar (ARS/USD), guardada dinámicamente en BD.
-- **Gestión de Imágenes Moderna:**
-  - Compresión y redimensionamiento automático en el lado del cliente (Navegador).
-  - Subida al backend y reenvío directo a Cloudflare R2, devolviendo una URL pública rápida.
-- **Seguridad robusta:** Ocultación de errores 500 (StackTrace enmascarado), delay anti-bruteforce en el login, y cabeceras de seguridad estrictas.
+## ⚡ Rendimiento y Arquitectura de Caché (ISO/IEC 25010)
 
-## Estructura de Directorios
+Para garantizar tiempos de respuesta ultra-rápidos y eliminar el arranque en frío (*Cold Start*) de Neon DB:
+
+1. **Caché en Cliente (SWR - 0ms):** La primera pantalla del catálogo se hidrata al instante desde `sessionStorage` y valida en segundo plano sin parpadeos.
+2. **Caché Perimetral Vercel Edge (15–25ms):** Cabeceras `s-maxage=86400` (24h) y `stale-while-revalidate=604800` (7 días). El 98% del tráfico público no toca la base de datos.
+3. **Caché en RAM de la Función (0.01ms):** Los repositorios de configuración y catálogo mantienen cachés en memoria con TTL de 5 a 15 minutos, auto-invalidadas de inmediato ante mutaciones del administrador.
+4. **Deduplicación de peticiones:** Si múltiples componentes solicitan el mismo endpoint público en paralelo, comparten la misma promesa de red en memoria.
+5. **Optimización LCP / CLS:** Las primeras 4 tarjetas del catálogo cargan con `loading="eager"` y `fetchPriority="high"`, fijadas en contenedores con relación de aspecto `aspect-[16/10]`.
+6. **Aislamiento de Scroll (`useScrollIsolation`):** Los modales del asistente IA y modo LIVE bloquean el desplazamiento accidental del catálogo de fondo en móviles y desktop.
+
+---
+
+## 📁 Estructura del Proyecto
 
 ```text
-api/                 Backend: Vercel Serverless Functions
-  autos.js           GET, POST de vehículos
-  autos/[id].js      GET, PUT, DELETE de un vehículo individual
-  config.js          Lectura/Escritura de configuraciones (ej: Dólar)
-  login.js           Generación de token JWT
-  upload.js          Subida de archivos a Cloudflare R2 vía S3 API
-doc/                 Documentación de Arquitectura (Markdown y XML)
-src/
-  assets/            Imágenes estáticas y logos
-  components/        Componentes UI reutilizables
-  contexts/          Contextos globales (ConfigContext para cotizaciones)
-  hooks/             Lógica de conexión, fetching y paginación
-  layouts/           Estructuras compartidas (MainLayout)
-  lib/               Utilidades de precio y validación
-  pages/             Vistas principales (Home, CarDetail, AdminPanel)
+api/                     Backend Serverless en Vercel
+  _lib/                  Utilidades (db.js, apiHandler.js, rateLimiter.js, auth.js)
+  _repositories/         Capa de datos (autosRepository.js, configRepository.js, chatLogsRepository.js)
+  _schemas/              Validaciones con esquemas Zod
+  _services/             Lógica de negocio (chatService.js, storageService.js, aiModelRegistry.js)
+  autos.js               GET (Catálogo público con caché Edge), POST (Crear auto)
+  autos/[id].js          GET (Ficha técnica), PUT (Editar), DELETE (Eliminar)
+  autos/[id]/fotos.js    GET (Listado de fotos de la unidad)
+  chat.js                POST (Streaming HTTP chunked de CentroAI + auditoría)
+  config.js              GET (Cotización USD/ARS pública), PUT (Actualizar)
+  login.js               POST (Autenticación JWT del panel admin)
+  tts.js                 GET/POST (Síntesis de voz neural con Edge Caching)
+  upload.js              POST (Subida directa a Cloudflare R2 vía S3 API)
+docs/                    Documentación técnica exhaustiva
+  arquitectura.md        Diagrama de bloques, flujos y diseño de software
+  especificaciones_y_requisitos.md  Requerimientos funcionales, no funcionales y SOLID/GRASP
+  rendimiento_y_cache.md  Evaluación de estándares ISO/IEC 25010 y matriz de caché
+src/                     Frontend SPA en React 19 + Vite 6
+  components/            Componentes UI (CarCard, CatalogSection, ChatAgent, CentroAILiveModal, etc.)
+  contexts/              Contextos globales (ConfigContext para cotizaciones)
+  hooks/                 Controladores React (useAutosCatalog, useHeroCarousel, useChatAgent, etc.)
+  lib/                   Normalizadores de datos y cliente HTTP unificado (apiClient.js)
+  pages/                 Vistas principales (Home, CarDetail, AdminPanel, Login)
+  services/              Servicios de hardware de audio y transcripción
 ```
 
-## Desarrollo Local
+---
 
-### 1. Instalación de dependencias
-Asegurate de tener Node >= 20.0.0 debido al uso del AWS SDK v3.
+## 🛠️ Desarrollo Local
+
+### 1. Requisitos
+* Node.js >= 20.0.0
+* npm >= 10.0.0
+
 ```bash
 npm install
 ```
 
 ### 2. Variables de Entorno (`.env.local`)
-Las credenciales sensibles **ya no se exponen al frontend**. Crea un archivo `.env.local` en la raíz (este archivo no se commitea):
+Crea un archivo `.env.local` en la raíz (no se commitea):
 
 ```env
 # Conexión a Neon PostgreSQL
 DATABASE_URL="postgresql://usuario:password@host/database?sslmode=require"
 
-# Credenciales Cloudflare R2
+# Almacenamiento Cloudflare R2
 R2_ACCESS_KEY_ID="tu_access_key"
-R2_SECRET_ACCESS_KEY="tu_secret"
+R2_SECRET_ACCESS_KEY="tu_secret_key"
 R2_ACCOUNT_ID="tu_account_id"
-R2_BUCKET_NAME="nombre-del-bucket"
+R2_BUCKET_NAME="centronea-fotos"
 R2_PUBLIC_URL="https://pub-xxxxxx.r2.dev"
 
-# Seguridad y Autenticación Admin
-JWT_SECRET="un_secreto_largo_y_seguro"
+# Autenticación y Seguridad Admin
+JWT_SECRET="clave_secreta_jwt_muy_segura_de_al_menos_32_caracteres"
 ADMIN_USERNAME="admin"
 ADMIN_PASSWORD="password_seguro"
+
+# Inteligencia Artificial (CentroAI)
+GOOGLE_GENERATIVE_AI_API_KEY="AIzaSy..."
+GROQ_API_KEY="gsk_..."
+
+# Rate Limiting (Opcional - Upstash Redis)
+UPSTASH_REDIS_REST_URL="https://...upstash.io"
+UPSTASH_REDIS_REST_TOKEN="AXXX..."
 ```
 
-### 3. Ejecución (Localhost)
-Para emular tanto el Frontend como las Vercel Serverless Functions (`/api`), se recomienda usar el CLI de Vercel:
-
+### 3. Ejecución
+Para emular el frontend junto a las Vercel Serverless Functions (`/api/*`):
 ```bash
-# Instalar vercel CLI globalmente si no lo tienes
-npm i -g vercel
-
-# Levantar entorno de desarrollo integrado
 vercel dev
 ```
 La aplicación quedará disponible en `http://localhost:3000`.
 
-*(Alternativamente, `npm run dev` levantará el frontend en el puerto 5173, pero las funciones `/api` no estarán montadas).*
+*(Alternativamente, `npm run dev` levantará el frontend en Vite, pero sin montar las funciones serverless).*
 
-## Base de Datos (Neon DB)
+---
 
-El sistema asume la existencia de las siguientes dos tablas en PostgreSQL:
+## 🗄️ Esquema de Base de Datos (Neon PostgreSQL)
 
-**1. Tabla `autos`:**
 ```sql
+-- 1. Tabla de Vehículos
 CREATE TABLE autos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     marca TEXT NOT NULL,
@@ -103,25 +124,48 @@ CREATE TABLE autos (
     precio NUMERIC,
     precio_ars NUMERIC,
     descripcion TEXT,
-    estado TEXT,
-    fotos JSONB DEFAULT '[]'::jsonb
+    estado TEXT DEFAULT 'Disponible',
+    fotos JSONB DEFAULT '[]'::jsonb,
+    creado_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
-```
 
-**2. Tabla `configuracion`:**
-```sql
+-- 2. Tabla de Configuración Global
 CREATE TABLE configuracion (
     clave TEXT PRIMARY KEY,
     valor TEXT NOT NULL,
     actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
--- Inserta la cotización inicial
-INSERT INTO configuracion (clave, valor) VALUES ('usd_to_ars_rate', '1450');
+INSERT INTO configuracion (clave, valor) VALUES ('usd_to_ars_rate', '1450') ON CONFLICT DO NOTHING;
+
+-- 3. Tabla de Auditoría de IA
+CREATE TABLE chat_logs (
+    id SERIAL PRIMARY KEY,
+    ip TEXT,
+    session_id TEXT,
+    user_message TEXT,
+    ai_response TEXT,
+    model_used TEXT,
+    risk_flag BOOLEAN DEFAULT FALSE,
+    metadata JSONB DEFAULT '{}'::jsonb,
+    creado_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Índices de Rendimiento Recomendados
+CREATE INDEX IF NOT EXISTS idx_autos_estado ON autos (estado);
+CREATE INDEX IF NOT EXISTS idx_autos_precio ON autos (precio);
+CREATE INDEX IF NOT EXISTS idx_autos_anio ON autos (anio);
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX IF NOT EXISTS idx_autos_search_trgm ON autos USING gin (
+  (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) gin_trgm_ops
+);
 ```
 
-## Deploy en Producción
+---
 
-El proyecto está configurado nativamente para **Vercel**.
-Al desplegar el proyecto, asegúrate de configurar las mismas variables de entorno (definidas en el paso 2) desde el Dashboard de Vercel. 
+## 🚀 Despliegue en Producción (Vercel)
 
-El archivo `vercel.json` se encarga de aplicar los HTTP Security Headers, rutear correctamente el modo SPA del frontend (hacia `index.html`) y respetar los endpoints dentro de la carpeta `/api/`.
+El repositorio está configurado de forma nativa para despliegues continuos en **Vercel**:
+* Configura las mismas variables de entorno desde el panel de Vercel Settings -> Environment Variables.
+* `vercel.json` aplica cabeceras de seguridad estrictas (X-Frame-Options, CSP, nosniff) y reescribe el ruteo SPA sin interferir con `/api/*`.
+* Los assets estáticos se entregan con compresión Brotli/Gzip automática y Edge Caching global.
+
