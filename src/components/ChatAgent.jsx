@@ -327,7 +327,7 @@ export default function ChatAgent() {
             transition={{ duration: 0.22, ease: 'easeOut' }}
             className={`fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 pointer-events-none transition-all duration-300 ease-out ${
               isExpanded
-                ? 'w-[calc(100vw-1rem)] sm:w-[580px] lg:w-[620px]'
+                ? 'w-[calc(100vw-1rem)] sm:w-[680px] lg:w-[760px] xl:w-[820px]'
                 : 'w-[calc(100vw-1rem)] sm:w-[420px]'
             }`}
           >
@@ -371,7 +371,7 @@ export default function ChatAgent() {
             <div
               className={`relative w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain pointer-events-auto transition-all duration-300 ease-out ${
                 isExpanded
-                  ? 'h-[90vh] max-h-[90vh] sm:h-[720px] sm:max-h-[88vh]'
+                  ? 'h-[calc(100vh-5.5rem)] max-h-[calc(100vh-5.5rem)] sm:h-[calc(100vh-6rem)] sm:max-h-[760px]'
                   : 'h-[440px] sm:h-[550px] max-h-[72vh] sm:max-h-[80vh]'
               }`}
             >
@@ -383,14 +383,9 @@ export default function ChatAgent() {
                     <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-base bg-gradient-to-r from-white via-sky-100 to-sky-400 bg-clip-text text-transparent leading-tight">
-                        CentroAI
-                      </h3>
-                      <span className="text-[10px] bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded-full font-medium border border-sky-400/30 flex items-center gap-1">
-                        En línea
-                      </span>
-                    </div>
+                    <h3 className="font-bold text-base bg-gradient-to-r from-white via-sky-100 to-sky-400 bg-clip-text text-transparent leading-tight">
+                      CentroAI
+                    </h3>
                   </div>
                 </div>
 

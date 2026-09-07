@@ -426,7 +426,7 @@ export default function CentroAILiveModal({
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.92, opacity: 0, y: 20 }}
           transition={{ type: 'spring', damping: 25, stiffness: 280 }}
-          className="relative w-full max-w-2xl h-[92vh] max-h-[780px] flex flex-col justify-between rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/90 via-slate-950/95 to-black/95 shadow-2xl backdrop-blur-2xl overflow-hidden p-6 sm:p-8"
+          className="relative w-full max-w-2xl h-[92vh] max-h-[780px] flex flex-col justify-between rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/90 via-slate-950/95 to-black/95 shadow-2xl backdrop-blur-2xl overflow-hidden p-4 sm:p-8"
         >
           {/* Header Superior */}
           <div className="flex items-center justify-between w-full border-b border-white/10 pb-4">
@@ -448,16 +448,19 @@ export default function CentroAILiveModal({
               </div>
             </div>
 
-            {/* Botón Cerrar */}
+            {/* Botón Finalizar LIVE (compacto en mobile, completo en desktop) */}
             <button
+              type="button"
               onClick={() => {
                 stopAllAudio();
                 onClose();
               }}
-              className="p-2.5 rounded-2xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/10 transition-all hover:scale-105 active:scale-95 cursor-pointer"
-              title="Cerrar modo LIVE"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/10 hover:bg-rose-500/20 text-slate-200 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 text-xs sm:text-sm font-semibold transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs shrink-0"
+              title="Finalizar sesión en vivo"
             >
-              <X className="w-5 h-5" />
+              <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400 shrink-0" />
+              <span className="hidden sm:inline">Finalizar LIVE</span>
+              <span className="sm:hidden">Salir</span>
             </button>
           </div>
 
@@ -557,54 +560,11 @@ export default function CentroAILiveModal({
             </div>
           </div>
 
-          {/* Barra de Controles Inferior (Pura Interacción Manos Libres - Cero Inputs de Texto) */}
-          <div className="w-full border-t border-white/10 pt-5 flex items-center justify-between">
-            {/* Botón Silenciar / Activar Mic */}
-            <button
-              onClick={toggleMute}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-sm font-semibold transition-all cursor-pointer ${
-                isMuted
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
-                  : 'bg-white/5 text-slate-200 border-white/10 hover:bg-white/10'
-              }`}
-            >
-              {isMuted ? <MicOff className="w-4 h-4 text-amber-400" /> : <Mic className="w-4 h-4 text-emerald-400" />}
-              <span>{isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}</span>
-            </button>
-
-            {/* Botón Central de Acción rápida (Interrumpir o Enviar lo dicho) */}
-            {sessionState === 'speaking' ? (
-              <motion.button
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                onClick={handleOrbClick}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-semibold text-sm transition-all shadow-lg shadow-amber-500/10 cursor-pointer"
-              >
-                <Square className="w-3.5 h-3.5 fill-current" />
-                <span>Interrumpir</span>
-              </motion.button>
-            ) : sessionState === 'listening' ? (
-              <motion.button
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                onClick={handleOrbClick}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 font-semibold text-sm transition-all shadow-lg shadow-sky-500/10 cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{userTranscript ? 'Enviar consulta' : 'Tocá para enviar'}</span>
-              </motion.button>
-            ) : null}
-
-            {/* Botón Finalizar Sesión */}
-            <button
-              onClick={() => {
-                stopAllAudio();
-                onClose();
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/10 transition-all hover:scale-105 active:scale-95 cursor-pointer"
-            >
-              <span>Finalizar LIVE</span>
-            </button>
+          {/* Pie informativo minimalista y limpio (sin botones sobrecargados) */}
+          <div className="w-full border-t border-white/10 pt-3 pb-1 text-center">
+            <p className="text-xs text-slate-400 select-none">
+              Hablá con naturalidad • Tocá el orbe para hablar o interrumpir
+            </p>
           </div>
         </motion.div>
       </motion.div>
