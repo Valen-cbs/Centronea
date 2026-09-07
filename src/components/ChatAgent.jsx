@@ -387,60 +387,40 @@ export default function ChatAgent() {
                       <h3 className="font-bold text-base bg-gradient-to-r from-white via-sky-100 to-sky-400 bg-clip-text text-transparent leading-tight">
                         CentroAI
                       </h3>
-                      <span className="text-[10px] bg-gradient-to-r from-sky-500/20 to-blue-500/20 text-sky-300 px-2 py-0.5 rounded-full font-medium border border-sky-400/30 flex items-center gap-1">
+                      <span className="text-[10px] bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded-full font-medium border border-sky-400/30 flex items-center gap-1">
                         En línea
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 leading-tight">
-                      Asesor inteligente de Centronea
-                    </p>
                   </div>
                 </div>
 
-              <div className="flex items-center gap-1 sm:gap-1.5">
-                {/* Botón Lanzador CentroAI LIVE (Voz Pura Manos Libres) */}
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  type="button"
-                  onClick={() => setIsLiveOpen(true)}
-                  className="relative flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gradient-to-r from-red-600/30 via-rose-500/20 to-sky-500/30 border border-red-500/40 text-white text-xs font-bold shadow-md shadow-red-500/10 hover:border-red-400 transition-all cursor-pointer mr-0.5"
-                  title="Abrir CentroAI LIVE (Conversación por voz directa)"
-                >
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
-                  </span>
-                  <span className="tracking-wider bg-gradient-to-r from-white via-red-100 to-rose-200 bg-clip-text text-transparent">
-                    LIVE
-                  </span>
-                </motion.button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded((prev) => !prev)}
-                  title={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
-                  aria-label={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
-                  className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95"
-                >
-                  {isExpanded ? (
-                    <Minimize2 className="w-4 h-4" />
-                  ) : (
-                    <Maximize2 className="w-4 h-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isListening) stopListening(false);
-                    resetChat();
-                  }}
-                  title="Reiniciar chat"
-                  aria-label="Reiniciar chat"
-                  className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
+                {/* Controles de ventana ordenados y profesionales */}
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsExpanded((prev) => !prev)}
+                    title={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
+                    aria-label={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
+                    className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95 cursor-pointer"
+                  >
+                    {isExpanded ? (
+                      <Minimize2 className="w-4 h-4" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isListening) stopListening(false);
+                      resetChat();
+                    }}
+                    title="Reiniciar chat"
+                    aria-label="Reiniciar chat"
+                    className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95 cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
@@ -503,37 +483,10 @@ export default function ChatAgent() {
 
                 {/* Sugerencias Rápidas de CentroAI */}
                 {messages.length === 1 && (
-                  <div className="pt-2 space-y-2.5">
-                    {/* Tarjeta Prominente CentroAI LIVE */}
-                    <button
-                      type="button"
-                      onClick={() => setIsLiveOpen(true)}
-                      className="w-full flex items-center justify-between p-3 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border border-sky-500/30 hover:border-sky-400/70 shadow-lg group transition-all text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-400">
-                          <Radio className="w-4 h-4 text-sky-400 animate-pulse" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-white group-hover:text-sky-300 transition-colors">
-                              Hablar con CentroAI LIVE
-                            </span>
-                            <span className="text-[10px] uppercase font-extrabold tracking-wider px-1.5 py-0.2 rounded-full bg-red-500/20 text-red-400 border border-red-500/30">
-                              Voz Manos Libres
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-300 font-medium">
-                            Charlá en directo con voz ultra-realista sin tener que escribir
-                          </p>
-                        </div>
-                      </div>
-                      <ArrowRight className="w-4 h-4 text-sky-400 group-hover:translate-x-1 transition-transform shrink-0" />
-                    </button>
-
-                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5 pt-1">
+                  <div className="pt-1.5 space-y-2">
+                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
                       <HelpCircle className="w-3.5 h-3.5 text-sky-500" />
-                      Consultas frecuentes para CentroAI:
+                      Consultas frecuentes:
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {SUGGESTIONS.map((item, idx) => {
@@ -624,7 +577,9 @@ export default function ChatAgent() {
                       ))}
                     </div>
                   </div>
-                  <span className="text-[10px] text-rose-500/80 font-medium">Tocá la flechita para enviar</span>
+                  <span className="text-[11px] text-rose-500/90 dark:text-rose-300 font-medium">
+                    Hablá y tocá para enviar
+                  </span>
                 </motion.div>
               )}
 
@@ -636,7 +591,7 @@ export default function ChatAgent() {
                   className="px-4 py-2 bg-sky-500/10 dark:bg-sky-500/15 border-t border-sky-500/20 flex items-center gap-2 text-xs text-sky-600 dark:text-sky-400 overflow-hidden font-medium"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-sky-500 animate-spin" />
-                  <span className="font-semibold">Transcribiendo audio con CentroAI...</span>
+                  <span className="font-semibold">Procesando audio...</span>
                 </motion.div>
               )}
 
@@ -645,22 +600,17 @@ export default function ChatAgent() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="p-3.5 bg-amber-500/10 dark:bg-amber-500/15 border-t border-amber-500/30 text-xs overflow-hidden"
+                  className="p-3 bg-amber-500/10 dark:bg-amber-500/15 border-t border-amber-500/30 text-xs overflow-hidden"
                 >
                   <div className="flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                    <div className="flex-1 space-y-1">
+                    <div className="flex-1 space-y-0.5">
                       <p className="font-bold text-slate-900 dark:text-white">
-                        Micrófono bloqueado en tu navegador
+                        Micrófono bloqueado
                       </p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                        Para habilitarlo y dictar tus consultas:
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        Permití el acceso al micrófono en el ícono del candado arriba para hablar.
                       </p>
-                      <ol className="list-decimal list-inside text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 font-medium">
-                        <li>Hacé clic en el ícono del <strong>candado</strong> (o controles de sitio) al lado de la URL arriba.</li>
-                        <li>Cambiá <strong>Micrófono</strong> a <strong>Permitir</strong>.</li>
-                        <li>Recargá la página para empezar a hablar.</li>
-                      </ol>
                     </div>
                     <button
                       type="button"
@@ -670,7 +620,7 @@ export default function ChatAgent() {
                           setVoiceError('');
                         }
                       }}
-                      className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg transition shrink-0"
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg transition shrink-0 cursor-pointer"
                       title="Cerrar aviso"
                     >
                       <X className="w-4 h-4" />
@@ -680,7 +630,7 @@ export default function ChatAgent() {
               )}
             </AnimatePresence>
 
-            {/* Input para CentroAI */}
+            {/* Barra de Entrada de CentroAI (Ordenada, profesional y espaciosa) */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -689,47 +639,55 @@ export default function ChatAgent() {
                   return;
                 }
                 if (isListening) {
-                  // Si estaba grabando, detiene y envía automáticamente al obtener la transcripción
                   stopListening(true);
                   return;
                 }
                 handleSendMessage();
               }}
-              className="p-2.5 sm:p-3 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2"
+              className="p-2 sm:p-2.5 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2"
             >
-              {/* Botón de Micrófono / Grabación de Voz */}
+              {/* Botón de Micrófono (Tap to Talk / Tap to Send) */}
               {isVoiceSupported && (
                 <button
                   type="button"
                   onClick={() => {
                     setIsVoiceErrorDismissed(false);
                     if (isListening) {
-                      stopListening(false);
+                      // Tocar de nuevo envía inmediatamente lo dicho (ultra intuitivo)
+                      stopListening(true);
                     } else {
                       startListening(input);
                     }
                   }}
                   disabled={isLoading || isVoiceProcessing}
-                  title={isListening ? 'Cancelar dictado' : 'Hablar por micrófono con CentroAI'}
-                  aria-label={isListening ? 'Cancelar dictado' : 'Hablar por micrófono con CentroAI'}
-                  className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 select-none ${
+                  title={isListening ? 'Tocá para enviar' : 'Hablar por micrófono'}
+                  aria-label={isListening ? 'Tocá para enviar' : 'Hablar por micrófono'}
+                  className={`relative p-2 rounded-xl transition-all flex items-center justify-center shrink-0 select-none cursor-pointer active:scale-95 ${
                     isListening
-                      ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/40 ring-4 ring-rose-500/20 scale-105'
+                      ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 ring-2 ring-rose-400/50 animate-pulse'
                       : 'text-slate-500 hover:text-sky-500 hover:bg-sky-500/10 dark:text-slate-400 dark:hover:text-sky-400 dark:hover:bg-slate-800'
                   } disabled:opacity-40`}
                 >
-                  {isListening ? (
-                    <motion.div
-                      animate={{ scale: [1, 1.2, 1] }}
-                      transition={{ repeat: Infinity, duration: 1.2 }}
-                    >
-                      <Mic className="w-4 h-4 text-white" />
-                    </motion.div>
-                  ) : (
-                    <Mic className="w-4 h-4" />
-                  )}
+                  <Mic className="w-4 h-4" />
                 </button>
               )}
+
+              {/* Botón LIVE Reubicado: Elegante, no satura el header y está junto a los controles de voz */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (isListening) stopListening(false);
+                  setIsLiveOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-red-500/10 via-rose-500/10 to-sky-500/10 hover:from-red-500/20 hover:to-sky-500/20 text-red-500 dark:text-red-400 border border-red-500/20 hover:border-red-500/35 text-xs font-bold transition-all shrink-0 cursor-pointer active:scale-95"
+                title="Abrir CentroAI LIVE (Modo conversación por voz con orbe)"
+              >
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
+                </span>
+                <span className="tracking-wide">LIVE</span>
+              </button>
 
               <input
                 ref={inputRef}
@@ -738,41 +696,39 @@ export default function ChatAgent() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   isLoading
-                    ? 'CentroAI está respondiendo... (tocá el botón para cancelar)'
+                    ? 'CentroAI respondiendo...'
                     : isListening
-                    ? 'Escuchando... hablá y tocá la flechita para enviar'
+                    ? 'Hablá... tocá para enviar'
                     : isVoiceProcessing
-                    ? 'Transcribiendo tu voz...'
-                    : 'Preguntale a CentroAI sobre autos, cuotas...'
+                    ? 'Procesando tu voz...'
+                    : 'Escribí tu consulta...'
                 }
                 disabled={isLoading || isVoiceProcessing}
-                className={`flex-1 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 rounded-xl px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 border border-transparent disabled:opacity-50 transition ${
-                  isListening ? 'border-rose-400/40 bg-rose-50/20 dark:bg-rose-950/20' : ''
+                className={`flex-1 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 rounded-xl px-3 sm:px-3.5 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 border border-transparent disabled:opacity-50 transition ${
+                  isListening ? 'border-rose-400/50 bg-rose-50/20 dark:bg-rose-950/20' : ''
                 }`}
               />
 
-              {/* Botón de Enviar O Cancelar Respuesta según el estado de carga */}
+              {/* Botón de Enviar O Cancelar Respuesta */}
               {isLoading ? (
                 <button
                   type="button"
                   onClick={cancelResponse}
-                  className="p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 bg-slate-900 hover:bg-rose-600 text-white dark:bg-slate-800 dark:hover:bg-rose-600 ring-2 ring-rose-500/50 hover:ring-rose-500 shadow-rose-900/20 active:scale-95 group focus:outline-none focus:ring-2 focus:ring-rose-400"
-                  aria-label="Cancelar respuesta de CentroAI"
-                  title="Cancelar respuesta (detener generación)"
+                  className="p-2 sm:p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 bg-slate-900 hover:bg-rose-600 text-white dark:bg-slate-800 dark:hover:bg-rose-600 ring-2 ring-rose-500/50 active:scale-95 cursor-pointer"
+                  title="Detener respuesta"
                 >
-                  <Square className="w-3.5 h-3.5 fill-rose-400 text-rose-400 group-hover:fill-white group-hover:text-white transition-colors" />
+                  <Square className="w-3.5 h-3.5 fill-rose-400 text-rose-400" />
                 </button>
               ) : (
                 <button
                   type="submit"
                   disabled={(!input?.trim() && !isListening) || isVoiceProcessing}
-                  className={`p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 active:scale-95 ${
+                  className={`p-2 sm:p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 active:scale-95 cursor-pointer ${
                     isListening
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white ring-2 ring-emerald-400/40 shadow-emerald-600/30 animate-pulse'
-                      : 'bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white disabled:opacity-40 shadow-sky-600/20'
+                      ? 'bg-rose-500 hover:bg-rose-600 text-white ring-2 ring-rose-400/50 shadow-rose-500/30'
+                      : 'bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-35'
                   }`}
-                  aria-label={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
-                  title={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
+                  title={isListening ? 'Enviar lo dicho' : 'Enviar a CentroAI'}
                 >
                   <Send className="w-4 h-4" />
                 </button>

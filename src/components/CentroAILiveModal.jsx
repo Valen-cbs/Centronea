@@ -499,10 +499,10 @@ export default function CentroAILiveModal({
                   >
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center justify-center gap-1.5">
                       <Radio className="w-3.5 h-3.5 animate-pulse text-emerald-400" />
-                      Te estoy escuchando
+                      Te escucho
                     </p>
                     <p className="text-sm sm:text-base font-medium text-slate-200 line-clamp-2">
-                      {userTranscript || 'Decí algo como: "¿Qué camionetas 4x4 tenés en stock?"'}
+                      {userTranscript || 'Hablá y tocá para enviar'}
                     </p>
                   </motion.div>
                 ) : sessionState === 'thinking' ? (
@@ -542,9 +542,15 @@ export default function CentroAILiveModal({
                     key="idle-sub"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    className="text-xs text-slate-400"
+                    className="space-y-1"
                   >
-                    Tocá el orbe o activá el micrófono para hablar.
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                      Listo para escuchar
+                    </p>
+                    <p className="text-sm font-medium text-slate-300">
+                      Tocá de nuevo para consultar
+                    </p>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -577,15 +583,15 @@ export default function CentroAILiveModal({
                 <Square className="w-3.5 h-3.5 fill-current" />
                 <span>Interrumpir</span>
               </motion.button>
-            ) : sessionState === 'listening' && userTranscript ? (
+            ) : sessionState === 'listening' ? (
               <motion.button
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                onClick={() => handleFinishUserTurn(userTranscript)}
+                onClick={handleOrbClick}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 font-semibold text-sm transition-all shadow-lg shadow-sky-500/10 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Responder ya</span>
+                <span>{userTranscript ? 'Enviar consulta' : 'Tocá para enviar'}</span>
               </motion.button>
             ) : null}
 

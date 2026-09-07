@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react
 export const INITIAL_MESSAGE = {
   id: 'init-1',
   role: 'assistant',
-  content: '¡Hola! Soy **CentroAI**, tu asesor comercial virtual en Centronea 🚗🤖.\n\nEstoy acá para ayudarte a elegir tu próximo vehículo, consultar financiación en cuotas fijas o resolver cualquier duda técnica de nuestro catálogo. ¿En qué te puedo orientar hoy?',
+  content: '¡Hola! Soy **CentroAI** 🚗🤖 ¿En qué vehículo o consulta te puedo orientar hoy?',
 };
 
 export function useChatAgent(isOpen) {
