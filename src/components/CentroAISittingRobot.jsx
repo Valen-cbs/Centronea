@@ -120,6 +120,7 @@ export function getThinkingText(query = '') {
  */
 export default function CentroAISittingRobot({
   isThinking = false,
+  isListening = false,
   isOpen = false,
   lastQuery = '',
   className = '',
@@ -216,15 +217,26 @@ export default function CentroAISittingRobot({
 
       {/* Globo de diálogo flotante interactivo */}
       <AnimatePresence>
-        {(speechBubble || (isThinking && !speechBubble)) && (
+        {(speechBubble || isListening || (isThinking && !speechBubble)) && (
           <motion.div
             initial={{ opacity: 0, y: 10, scale: 0.85 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.85 }}
             transition={{ type: 'spring', damping: 16, stiffness: 200 }}
-            className="absolute -top-8 sm:-top-9 left-2 sm:left-1/2 sm:-translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-950/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border border-sky-400/50 backdrop-blur-md z-40 flex items-center gap-1.5 pointer-events-none drop-shadow-lg"
+            className={`absolute -top-8 sm:-top-9 left-2 sm:left-1/2 sm:-translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-950/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border backdrop-blur-md z-40 flex items-center gap-1.5 pointer-events-none drop-shadow-lg ${
+              isListening ? 'border-rose-400/80 ring-2 ring-rose-500/20' : 'border-sky-400/50'
+            }`}
           >
-            {isThinking && !speechBubble ? (
+            {isListening ? (
+              <>
+                <span className="text-rose-300 font-bold text-[11px]">¡Te escucho! 🎙️</span>
+                <span className="flex items-end gap-0.5 ml-0.5 h-3">
+                  <span className="w-1 h-2 rounded-full bg-rose-400 animate-pulse" />
+                  <span className="w-1 h-3 rounded-full bg-rose-500 animate-pulse [animation-delay:150ms]" />
+                  <span className="w-1 h-1.5 rounded-full bg-rose-400 animate-pulse [animation-delay:300ms]" />
+                </span>
+              </>
+            ) : isThinking && !speechBubble ? (
               <>
                 <span className="text-sky-300 font-bold text-[11px]">{getThinkingText(lastQuery)}</span>
                 <span className="flex gap-1 ml-0.5">
@@ -237,7 +249,9 @@ export default function CentroAISittingRobot({
               <span>{speechBubble}</span>
             )}
             {/* Puntero del globo apuntando hacia el robot */}
-            <div className="absolute -bottom-1 left-8 sm:left-1/2 sm:-translate-x-1/2 w-2.5 h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b border-sky-400/50" />
+            <div className={`absolute -bottom-1 left-8 sm:left-1/2 sm:-translate-x-1/2 w-2.5 h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b ${
+              isListening ? 'border-rose-400/80' : 'border-sky-400/50'
+            }`} />
           </motion.div>
         )}
       </AnimatePresence>

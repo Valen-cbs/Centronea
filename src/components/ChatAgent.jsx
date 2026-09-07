@@ -11,13 +11,15 @@ import {
   ShieldCheck,
   ArrowRight,
   HelpCircle,
-  ExternalLink
+  ExternalLink,
+  Mic
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
 import CentroAISittingRobot from './CentroAISittingRobot.jsx';
 import MiguelWhatsAppButton from './MiguelWhatsAppButton.jsx';
 import { useChatAgent } from '../hooks/useChatAgent.js';
+import { useVoiceInput } from '../hooks/useVoiceInput.js';
 
 const SUGGESTIONS = [
   { label: 'Ver autos en stock', icon: Car, prompt: '¿Qué autos tienen disponibles en stock actualmente?' },
@@ -132,6 +134,21 @@ export default function ChatAgent() {
     resetChat
   } = useChatAgent(isOpen);
 
+  const {
+    isListening,
+    isSupported: isVoiceSupported,
+    errorMessage: voiceError,
+    startListening,
+    stopListening,
+  } = useVoiceInput({
+    onTranscript: (spokenText) => {
+      setInput(spokenText);
+    },
+    onStop: () => {
+      inputRef.current?.focus();
+    },
+  });
+
   const lastUserQuery = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
 
   return (
@@ -191,7 +208,12 @@ export default function ChatAgent() {
           >
             {/* Robot sentado interactivo que se asoma y vive sobre el marco superior */}
             <div className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto">
-              <CentroAISittingRobot isOpen={isOpen} isThinking={isLoading} lastQuery={lastUserQuery} />
+              <CentroAISittingRobot
+                isOpen={isOpen}
+                isThinking={isLoading}
+                isListening={isListening}
+                lastQuery={lastUserQuery}
+              />
             </div>
 
             {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
@@ -339,23 +361,103 @@ export default function ChatAgent() {
               <div ref={messagesEndRef} />
             </div>
 
+            {/* Visualizador de estado cuando está escuchando o si hay error de permisos */}
+            <AnimatePresence>
+              {isListening && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="px-4 py-2 bg-rose-500/10 dark:bg-rose-500/15 border-t border-rose-500/20 flex items-center justify-between text-xs text-rose-600 dark:text-rose-400 overflow-hidden"
+                >
+                  <div className="flex items-center gap-2 font-medium">
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
+                    </span>
+                    <span className="font-semibold">Escuchando...</span>
+                    {/* Barras animadas de ecualizador de voz */}
+                    <div className="flex items-end gap-0.5 h-3.5 ml-1">
+                      {[0.4, 0.9, 0.5, 1, 0.6].map((h, i) => (
+                        <motion.span
+                          key={i}
+                          animate={{ height: ['20%', '100%', '30%'] }}
+                          transition={{
+                            repeat: Infinity,
+                            duration: 0.5 + i * 0.1,
+                            ease: 'easeInOut',
+                            repeatType: 'reverse',
+                          }}
+                          className="w-0.5 bg-rose-500 rounded-full"
+                          style={{ height: `${h * 100}%` }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <span className="text-[10px] text-rose-500/80 font-medium">Tocá el micro para frenar</span>
+                </motion.div>
+              )}
+
+              {voiceError && !isListening && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="px-4 py-2 bg-amber-500/10 border-t border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 font-medium truncate"
+                >
+                  {voiceError}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             {/* Input para CentroAI */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (isListening) stopListening();
                 handleSendMessage();
               }}
-              className="p-3 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2"
+              className="p-2.5 sm:p-3 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2"
             >
+              {/* Botón de Micrófono / Grabación de Voz */}
+              {isVoiceSupported && (
+                <button
+                  type="button"
+                  onClick={() => (isListening ? stopListening() : startListening(input))}
+                  disabled={isLoading}
+                  title={isListening ? 'Detener dictado' : 'Hablar por micrófono con CentroAI'}
+                  aria-label={isListening ? 'Detener dictado' : 'Hablar por micrófono con CentroAI'}
+                  className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 select-none ${
+                    isListening
+                      ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/40 ring-4 ring-rose-500/20 scale-105'
+                      : 'text-slate-500 hover:text-sky-500 hover:bg-sky-500/10 dark:text-slate-400 dark:hover:text-sky-400 dark:hover:bg-slate-800'
+                  } disabled:opacity-40`}
+                >
+                  {isListening ? (
+                    <motion.div
+                      animate={{ scale: [1, 1.2, 1] }}
+                      transition={{ repeat: Infinity, duration: 1.2 }}
+                    >
+                      <Mic className="w-4 h-4 text-white" />
+                    </motion.div>
+                  ) : (
+                    <Mic className="w-4 h-4" />
+                  )}
+                </button>
+              )}
+
               <input
                 ref={inputRef}
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Preguntale a CentroAI sobre autos, cuotas..."
+                placeholder={isListening ? 'Escuchando... hablá ahora' : 'Preguntale a CentroAI sobre autos, cuotas...'}
                 disabled={isLoading}
-                className="flex-1 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 rounded-xl px-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 border border-transparent disabled:opacity-50 transition"
+                className={`flex-1 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 rounded-xl px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 border border-transparent disabled:opacity-50 transition ${
+                  isListening ? 'border-rose-400/40 bg-rose-50/20 dark:bg-rose-950/20' : ''
+                }`}
               />
+
               <button
                 type="submit"
                 disabled={!input?.trim() || isLoading}
