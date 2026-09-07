@@ -139,11 +139,15 @@ export default function ChatAgent() {
     isProcessing: isVoiceProcessing,
     isSupported: isVoiceSupported,
     errorMessage: voiceError,
+    setErrorMessage: setVoiceError,
     startListening,
     stopListening,
   } = useVoiceInput({
-    onTranscript: (spokenText) => {
+    onTranscript: (spokenText, autoSend = false) => {
       setInput(spokenText);
+      if (autoSend && spokenText.trim()) {
+        handleSendMessage(spokenText.trim());
+      }
     },
     onStop: () => {
       inputRef.current?.focus();
@@ -395,7 +399,7 @@ export default function ChatAgent() {
                       ))}
                     </div>
                   </div>
-                  <span className="text-[10px] text-rose-500/80 font-medium">Tocá el micro para frenar</span>
+                  <span className="text-[10px] text-rose-500/80 font-medium">Tocá la flechita para enviar</span>
                 </motion.div>
               )}
 
@@ -416,9 +420,32 @@ export default function ChatAgent() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="px-4 py-2 bg-amber-500/10 border-t border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 font-medium truncate"
+                  className="p-3.5 bg-amber-500/10 dark:bg-amber-500/15 border-t border-amber-500/30 text-xs overflow-hidden"
                 >
-                  {voiceError}
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="flex-1 space-y-1">
+                      <p className="font-bold text-slate-900 dark:text-white">
+                        Micrófono bloqueado en tu navegador
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                        Para habilitarlo y dictar tus consultas:
+                      </p>
+                      <ol className="list-decimal list-inside text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 font-medium">
+                        <li>Hacé clic en el ícono del <strong>candado</strong> (o controles de sitio) al lado de la URL arriba.</li>
+                        <li>Cambiá <strong>Micrófono</strong> a <strong>Permitir</strong>.</li>
+                        <li>Recargá la página para empezar a hablar.</li>
+                      </ol>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceError('')}
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg transition shrink-0"
+                      title="Cerrar aviso"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -427,7 +454,11 @@ export default function ChatAgent() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (isListening) stopListening();
+                if (isListening) {
+                  // Si estaba grabando, detiene y envía automáticamente al obtener la transcripción
+                  stopListening(true);
+                  return;
+                }
                 handleSendMessage();
               }}
               className="p-2.5 sm:p-3 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2"
@@ -436,10 +467,10 @@ export default function ChatAgent() {
               {isVoiceSupported && (
                 <button
                   type="button"
-                  onClick={() => (isListening ? stopListening() : startListening(input))}
+                  onClick={() => (isListening ? stopListening(false) : startListening(input))}
                   disabled={isLoading || isVoiceProcessing}
-                  title={isListening ? 'Detener dictado' : 'Hablar por micrófono con CentroAI'}
-                  aria-label={isListening ? 'Detener dictado' : 'Hablar por micrófono con CentroAI'}
+                  title={isListening ? 'Cancelar dictado' : 'Hablar por micrófono con CentroAI'}
+                  aria-label={isListening ? 'Cancelar dictado' : 'Hablar por micrófono con CentroAI'}
                   className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 select-none ${
                     isListening
                       ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/40 ring-4 ring-rose-500/20 scale-105'
@@ -466,7 +497,7 @@ export default function ChatAgent() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   isListening
-                    ? 'Escuchando... hablá ahora'
+                    ? 'Escuchando... hablá y tocá la flechita para enviar'
                     : isVoiceProcessing
                     ? 'Transcribiendo tu voz...'
                     : 'Preguntale a CentroAI sobre autos, cuotas...'
@@ -479,9 +510,14 @@ export default function ChatAgent() {
 
               <button
                 type="submit"
-                disabled={!input?.trim() || isLoading}
-                className="p-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-40 text-white transition shadow-md shadow-sky-600/20 flex items-center justify-center shrink-0"
-                aria-label="Enviar a CentroAI"
+                disabled={(!input?.trim() && !isListening) || isLoading || isVoiceProcessing}
+                className={`p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 ${
+                  isListening
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white ring-2 ring-emerald-400/40 shadow-emerald-600/30 animate-pulse'
+                    : 'bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white disabled:opacity-40 shadow-sky-600/20'
+                }`}
+                aria-label={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
+                title={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
               >
                 <Send className="w-4 h-4" />
               </button>
