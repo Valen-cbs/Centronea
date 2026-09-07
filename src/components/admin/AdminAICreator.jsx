@@ -26,7 +26,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     descripcion: '',
   });
   const [assistantMessage, setAssistantMessage] = useState(
-    'Hola Miguel. Podés dictarme por micrófono o escribir los datos del auto (marca, modelo, año, km, precio en dólares o pesos). Yo armo la ficha acá abajo y vos podés corregir lo que quieras a mano antes de publicar.'
+    'Hola Miguel. Podés dictarme por micrófono o escribir los datos del auto (marca, modelo, año, estado nuevo/usado, km, precio en USD o pesos). Yo armo la ficha acá abajo y vos podés corregir lo que quieras a mano antes de publicar.'
   );
   const [isGenerating, setIsGenerating] = useState(false);
   const [textInput, setTextInput] = useState('');
@@ -108,21 +108,37 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       setAssistantMessage('Faltan datos obligatorios como la marca o el modelo. ¡Escribilos o decímelos!');
       return;
     }
+
+    const parsedAnio = parseInt(carData.anio, 10);
+    if (!carData.anio || Number.isNaN(parsedAnio) || parsedAnio < 1900 || parsedAnio > 2099) {
+      setAssistantMessage('Falta indicar un año de fabricación válido (ej: 2022).');
+      return;
+    }
+
+    if (!carData.estado?.trim()) {
+      setAssistantMessage('Falta definir el estado del vehículo (Nuevo o Usado).');
+      return;
+    }
+
     if (newFiles.length === 0) {
       setAssistantMessage('No te olvides de subir al menos una foto del auto.');
       return;
     }
 
-    const parsedAnio = parseInt(carData.anio, 10);
     const parsedKm = carData.kilometros !== '' ? parseInt(carData.kilometros, 10) : null;
     const parsedPrecio = carData.precio !== '' ? parseFloat(carData.precio) : null;
     const parsedPrecioArs = carData.precio_ars !== '' ? parseFloat(carData.precio_ars) : null;
+
+    if (parsedPrecio === null && parsedPrecioArs === null) {
+      setAssistantMessage('Recordá indicar al menos un precio de venta: en dólares (USD) o en pesos (ARS).');
+      return;
+    }
 
     onSubmit({
       values: {
         marca: carData.marca.trim(),
         modelo: carData.modelo.trim(),
-        anio: Number.isFinite(parsedAnio) ? parsedAnio : new Date().getFullYear(),
+        anio: parsedAnio,
         kilometros: Number.isFinite(parsedKm) ? parsedKm : null,
         precio: Number.isFinite(parsedPrecio) ? parsedPrecio : null,
         precio_ars: Number.isFinite(parsedPrecioArs) ? parsedPrecioArs : null,
@@ -378,7 +394,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
             {/* Estado */}
             <div className="sm:col-span-2 md:col-span-1">
               <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Estado
+                Estado <span className="text-rose-500">*</span>
               </label>
               <select
                 value={carData.estado || 'Usado'}

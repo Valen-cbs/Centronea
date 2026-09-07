@@ -31,11 +31,22 @@ ${JSON.stringify(currentState, null, 2)}
 Instrucción de Miguel:
 "${text}"
 
+Campos obligatorios y prioritarios de la ficha:
+1. Marca (ej: Toyota, Ford, Chevrolet)
+2. Modelo y versión (ej: Corolla XEI, Ranger XLT)
+3. Año de fabricación (ej: 2022)
+4. Estado ("Nuevo" para 0km / a estrenar, o "Usado")
+
+Reglas para el campo "estado":
+- Si Miguel menciona "0km", "cero km", "nuevo", "a estrenar" o "sin rodar": el estado DEBE ser "Nuevo". Si no especificó kilometraje, asigná kilometros: 0.
+- Si Miguel menciona kilometraje mayor a 0, o palabras como "usado", "segunda mano": el estado DEBE ser "Usado".
+- Si el estado no fue mencionado: si el kilometraje es mayor a 0 o el año es anterior al año corriente, asigná "Usado"; si currentState ya tenía un estado válido, conservalo.
+
 Actualizá los campos de la ficha aplicando la instrucción de Miguel sobre el estado actual.
 Si Miguel da datos nuevos, agregalos o sobreescribí los viejos.
 Si Miguel pide corregir algo, cambialo.
 Generá una descripción de venta profesional con viñetas y emojis si hay equipamiento.
-Y redactá una respuesta amigable, corta (máximo 2 oraciones) confirmando lo que hiciste o consultando si falta algún dato clave (ej. precio o año).
+En "respuestaAsistente": redactá una respuesta amigable y corta (máximo 2 oraciones) confirmando lo que hiciste y, si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo amablemente a Miguel para completar la ficha.
 
 Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdown extra fuera del JSON):
 {
