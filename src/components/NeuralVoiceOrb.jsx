@@ -34,7 +34,6 @@ function NeuralVoiceOrb({
           plasmaGradient: 'conic-gradient(from 180deg at 50% 50%, #10b981, #34d399, #059669, #6ee7b7, #10b981)',
           statusText: 'Tocá para enviar',
           statusDot: 'bg-emerald-400 animate-ping',
-          morphSpeed: 'animate-orb-morph',
           spinSpeed: 'animate-orb-spin',
         };
       case 'thinking':
@@ -45,7 +44,6 @@ function NeuralVoiceOrb({
           plasmaGradient: 'conic-gradient(from 0deg at 50% 50%, #f59e0b, #fef08a, #d97706, #fbbf24, #f59e0b)',
           statusText: 'CentroAI pensando...',
           statusDot: 'bg-accent-400 animate-spin',
-          morphSpeed: 'animate-orb-morph-fast',
           spinSpeed: 'animate-orb-spin-fast',
         };
       case 'speaking':
@@ -56,7 +54,6 @@ function NeuralVoiceOrb({
           plasmaGradient: 'conic-gradient(from 90deg at 50% 50%, #fbbf24, #f59e0b, #ea580c, #d97706, #fbbf24)',
           statusText: 'CentroAI hablando...',
           statusDot: 'bg-accent-400 animate-pulse',
-          morphSpeed: 'animate-orb-morph-fast',
           spinSpeed: 'animate-orb-spin',
         };
       case 'muted':
@@ -68,7 +65,6 @@ function NeuralVoiceOrb({
           plasmaGradient: 'conic-gradient(from 0deg at 50% 50%, #475569, #64748b, #334155, #475569)',
           statusText: 'En espera',
           statusDot: 'bg-slate-400',
-          morphSpeed: 'animate-orb-morph',
           spinSpeed: 'animate-orb-spin',
         };
     }
@@ -79,25 +75,24 @@ function NeuralVoiceOrb({
 
   return (
     <div className="relative flex flex-col items-center justify-center select-none py-8">
-      {/* Contenedor central del Orbe */}
+      {/* Contenedor central del Orbe - 100% Acelerado por GPU */}
       <motion.div
         className="relative flex items-center justify-center cursor-pointer group"
-        style={{ width: size, height: size }}
+        style={{ width: size, height: size, willChange: 'transform' }}
         animate={{ scale: reactiveScale }}
         transition={{ duration: 0.15, ease: 'easeOut' }}
         onClick={onClick}
         whileHover={{ scale: reactiveScale * 1.03 }}
         whileTap={{ scale: reactiveScale * 0.97 }}
       >
-        {/* Anillos de ondas expansivas reactivas continuas (sin parpadeos) */}
+        {/* Anillos de ondas expansivas reactivas (Compositor puro: transform + opacity) */}
         {(state === 'speaking' || state === 'listening') && (
           <>
             <div
               className="absolute inset-0 rounded-full animate-orb-ring pointer-events-none transition-opacity duration-300"
               style={{
                 border: `2px solid ${config.glowColor}`,
-                opacity: state === 'speaking' ? 0.75 : Math.max(0.25, Math.min(0.8, volume * 2.5)),
-                filter: 'blur(1px)',
+                opacity: state === 'speaking' ? 0.75 : Math.max(0.2, Math.min(0.8, volume * 2.5)),
               }}
             />
             <div
@@ -106,81 +101,59 @@ function NeuralVoiceOrb({
                 border: `1.5px solid ${config.glowOuter}`,
                 opacity: state === 'speaking' ? 0.6 : Math.max(0.15, Math.min(0.6, volume * 2)),
                 animationDelay: '1.2s',
-                filter: 'blur(2px)',
               }}
             />
           </>
         )}
 
-        {/* Halo exterior de resplandor difuso (Glow Aura) */}
+        {/* Halo exterior de resplandor difuso (Glow Aura mediante radial-gradient ultra-ligero sin blur pesado) */}
         <div
-          className="absolute -inset-10 rounded-full transition-all duration-700 pointer-events-none"
+          className="absolute -inset-8 rounded-full pointer-events-none transition-opacity duration-500"
           style={{
-            background: `radial-gradient(circle, ${config.glowColor} 0%, ${config.glowOuter} 55%, transparent 75%)`,
-            filter: 'blur(35px)',
-            opacity: state === 'speaking' || state === 'thinking' ? 0.95 : 0.65,
+            background: `radial-gradient(circle, ${config.glowColor} 0%, ${config.glowOuter} 45%, transparent 70%)`,
+            opacity: state === 'speaking' || state === 'thinking' ? 0.9 : 0.6,
           }}
         />
 
-        {/* Segundo Halo interno para profundidad */}
+        {/* Capa 1: Núcleo esférico fluido con gradiente y sombra sutil */}
         <div
-          className="absolute -inset-4 rounded-full transition-all duration-500 pointer-events-none"
-          style={{
-            background: `radial-gradient(circle, ${config.glowColor} 20%, transparent 70%)`,
-            filter: 'blur(18px)',
-            opacity: 0.8,
-          }}
-        />
-
-        {/* Capa 1: Superficie fluida morphing (Outer Plasma Membrane) */}
-        <div
-          className={`absolute inset-0 transition-all duration-700 shadow-2xl ${config.morphSpeed}`}
+          className="absolute inset-0 rounded-full shadow-xl transition-colors duration-500"
           style={{
             background: config.coreGradient,
-            boxShadow: `0 0 60px ${config.glowColor}, inset 0 0 40px rgba(255, 255, 255, 0.4)`,
-            filter: 'contrast(125%) saturate(140%)',
+            boxShadow: `0 0 35px ${config.glowColor}`,
           }}
         />
 
-        {/* Capa 2: Vórtice interno de plasma en contra-rotación */}
+        {/* Capa 2: Vórtice de plasma en rotación continua (100% GPU transform: rotate) */}
         <div
-          className={`absolute inset-2 rounded-full opacity-85 mix-blend-overlay ${config.spinSpeed}`}
+          className={`absolute inset-1.5 rounded-full opacity-75 ${config.spinSpeed}`}
           style={{
             background: config.plasmaGradient,
-            filter: 'blur(8px)',
+            willChange: 'transform',
           }}
         />
 
-        {/* Capa 3: Remolino de micro-gotas y gradiente líquido (Dynamic Shimmer) */}
+        {/* Capa 3: Brillo especular dinámico suave */}
         <div
-          className="absolute inset-4 rounded-full opacity-70 animate-orb-spin-reverse mix-blend-color-dodge pointer-events-none"
+          className="absolute inset-2 rounded-full pointer-events-none"
           style={{
-            background: 'radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.85) 0%, rgba(255,255,255,0) 60%)',
-            filter: 'blur(4px)',
+            background: 'radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.1) 40%, transparent 65%)',
           }}
         />
 
-        {/* Capa 4: Núcleo incandescente central (Hotspot) */}
-        <motion.div
-          className="absolute w-20 h-20 rounded-full pointer-events-none"
+        {/* Capa 4: Hotspot central brillante */}
+        <div
+          className={`absolute w-16 h-16 rounded-full pointer-events-none transition-transform duration-300 ${
+            state === 'thinking' ? 'animate-pulse' : ''
+          }`}
           style={{
-            background: 'radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.3) 50%, transparent 75%)',
-            filter: 'blur(6px)',
-          }}
-          animate={{
-            scale: state === 'thinking' ? [0.8, 1.25, 0.8] : [0.95, 1.08, 0.95],
-            opacity: state === 'thinking' ? [0.6, 1, 0.6] : [0.75, 0.95, 0.75],
-          }}
-          transition={{
-            duration: state === 'thinking' ? 1.5 : 3,
-            repeat: Infinity,
-            ease: 'easeInOut',
+            background: 'radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.25) 45%, transparent 70%)',
           }}
         />
 
         {/* Indicador táctil sutil en hover */}
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          <span className="text-[11px] font-semibold tracking-wider text-white/90 uppercase px-3 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 shadow-lg">
+          <span className="text-[11px] font-semibold tracking-wider text-white/90 uppercase px-3 py-1 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 shadow-lg">
             {state === 'speaking' ? 'Interrumpir' : state === 'listening' ? 'Tocá para enviar' : 'Tocá para consultar'}
           </span>
         </div>

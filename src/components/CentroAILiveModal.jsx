@@ -429,12 +429,21 @@ export default function CentroAILiveModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-2xl p-4 sm:p-6 overflow-hidden"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-hidden"
       >
-        {/* Fondo con resplandores cósmicos ambientales en la gama naranja de Centronea */}
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-accent-500/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-amber-500/5 rounded-full blur-[100px] pointer-events-none" />
+        {/* Fondo con resplandores cósmicos ambientales ultra-ligeros (radial-gradient puro sin blurs pesados) */}
+        <div 
+          className="absolute -top-40 -left-40 w-96 h-96 rounded-full pointer-events-none" 
+          style={{ background: 'radial-gradient(circle, rgba(245, 158, 11, 0.12) 0%, transparent 70%)' }} 
+        />
+        <div 
+          className="absolute -bottom-40 -right-40 w-96 h-96 rounded-full pointer-events-none" 
+          style={{ background: 'radial-gradient(circle, rgba(234, 88, 12, 0.08) 0%, transparent 70%)' }} 
+        />
+        <div 
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full pointer-events-none" 
+          style={{ background: 'radial-gradient(circle, rgba(245, 158, 11, 0.05) 0%, transparent 70%)' }} 
+        />
 
         {/* Ventana Principal */}
         <motion.div
@@ -442,7 +451,7 @@ export default function CentroAILiveModal({
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.92, opacity: 0, y: 20 }}
           transition={{ type: 'spring', damping: 25, stiffness: 280 }}
-          className="relative w-full max-w-2xl h-[92vh] max-h-[780px] flex flex-col justify-between rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/90 via-slate-950/95 to-black/95 shadow-2xl backdrop-blur-2xl overflow-hidden p-4 sm:p-8"
+          className="relative w-full max-w-2xl h-[92vh] max-h-[780px] flex flex-col justify-between rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/95 via-slate-950/98 to-black shadow-2xl overflow-hidden p-4 sm:p-8"
         >
           {/* Header Superior */}
           <div className="flex items-center justify-between w-full border-b border-white/10 pb-4">
