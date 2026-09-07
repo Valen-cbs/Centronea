@@ -28,10 +28,10 @@ export default function NeuralVoiceOrb({
     switch (state) {
       case 'listening':
         return {
-          glowColor: 'rgba(6, 182, 212, 0.45)', // Cyan
-          glowOuter: 'rgba(16, 185, 129, 0.35)', // Emerald
-          coreGradient: 'linear-gradient(135deg, #06b6d4 0%, #0284c7 40%, #10b981 100%)',
-          plasmaGradient: 'conic-gradient(from 180deg at 50% 50%, #06b6d4, #10b981, #38bdf8, #0ea5e9, #06b6d4)',
+          glowColor: 'rgba(16, 185, 129, 0.45)', // Emerald
+          glowOuter: 'rgba(5, 150, 105, 0.35)',
+          coreGradient: 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
+          plasmaGradient: 'conic-gradient(from 180deg at 50% 50%, #10b981, #34d399, #059669, #6ee7b7, #10b981)',
           statusText: 'Tocá para enviar',
           statusDot: 'bg-emerald-400 animate-ping',
           morphSpeed: 'animate-orb-morph',
@@ -39,23 +39,23 @@ export default function NeuralVoiceOrb({
         };
       case 'thinking':
         return {
-          glowColor: 'rgba(139, 92, 246, 0.55)', // Violet
-          glowOuter: 'rgba(236, 72, 153, 0.35)', // Pink/Fuchsia
-          coreGradient: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 40%, #ec4899 100%)',
-          plasmaGradient: 'conic-gradient(from 0deg at 50% 50%, #8b5cf6, #ec4899, #6366f1, #c084fc, #8b5cf6)',
+          glowColor: 'rgba(245, 158, 11, 0.6)', // Centronea Amber #f59e0b
+          glowOuter: 'rgba(251, 191, 36, 0.4)', // Warm Gold #fbbf24
+          coreGradient: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 50%, #d97706 100%)',
+          plasmaGradient: 'conic-gradient(from 0deg at 50% 50%, #f59e0b, #fef08a, #d97706, #fbbf24, #f59e0b)',
           statusText: 'CentroAI pensando...',
-          statusDot: 'bg-purple-400 animate-spin',
+          statusDot: 'bg-accent-400 animate-spin',
           morphSpeed: 'animate-orb-morph-fast',
           spinSpeed: 'animate-orb-spin-fast',
         };
       case 'speaking':
         return {
-          glowColor: 'rgba(56, 189, 248, 0.6)', // Sky Blue
-          glowOuter: 'rgba(245, 158, 11, 0.4)', // Amber touch
-          coreGradient: 'linear-gradient(135deg, #38bdf8 0%, #2563eb 45%, #f59e0b 95%)',
-          plasmaGradient: 'conic-gradient(from 90deg at 50% 50%, #38bdf8, #0284c7, #f59e0b, #60a5fa, #38bdf8)',
+          glowColor: 'rgba(245, 158, 11, 0.65)', // Centronea Amber #f59e0b
+          glowOuter: 'rgba(217, 119, 6, 0.45)', // Centronea Deep Orange #d97706
+          coreGradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 45%, #d97706 100%)',
+          plasmaGradient: 'conic-gradient(from 90deg at 50% 50%, #fbbf24, #f59e0b, #ea580c, #d97706, #fbbf24)',
           statusText: 'CentroAI hablando...',
-          statusDot: 'bg-sky-400 animate-pulse',
+          statusDot: 'bg-accent-400 animate-pulse',
           morphSpeed: 'animate-orb-morph-fast',
           spinSpeed: 'animate-orb-spin',
         };

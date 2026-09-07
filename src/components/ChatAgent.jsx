@@ -191,12 +191,20 @@ export default function ChatAgent() {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isButtonHovered, setIsButtonHovered] = useState(false);
   const [isLiveOpen, setIsLiveOpen] = useState(false);
+  const [showLiveLabel, setShowLiveLabel] = useState(false);
 
   const handleCloseChat = useCallback(() => setIsOpen(false), []);
 
   useEffect(() => {
     if (!isOpen) {
       setIsExpanded(false);
+      setShowLiveLabel(false);
+    } else {
+      setShowLiveLabel(true);
+      const timer = setTimeout(() => {
+        setShowLiveLabel(false);
+      }, 3000);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -319,23 +327,9 @@ export default function ChatAgent() {
           </div>
 
           <div className="flex flex-col text-left">
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-bold bg-gradient-to-r from-accent-400 via-amber-200 to-white bg-clip-text text-transparent">
-                CentroAI
-              </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsLiveOpen(true);
-                }}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[10px] font-bold border border-red-500/30 hover:bg-red-500/30 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs"
-                title="Abrir CentroAI LIVE (Modo conversación por voz)"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-ping" />
-                LIVE
-              </button>
-            </div>
+            <span className="text-sm font-bold bg-gradient-to-r from-accent-400 via-amber-200 to-white bg-clip-text text-transparent">
+              CentroAI
+            </span>
             <span className="hidden sm:block text-xs text-slate-300 dark:text-slate-400 font-medium leading-none mt-0.5">
               ¿Dudas con tu auto?
             </span>
@@ -770,20 +764,36 @@ export default function ChatAgent() {
                   <Send className="w-4 h-4" />
                 </button>
               ) : (
-                <button
+                <motion.button
+                  layout
+                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
                   type="button"
                   onClick={() => {
                     if (isListening) handleCancelVoice();
                     setIsLiveOpen(true);
                   }}
-                  className="p-2 sm:p-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 hover:border-red-500/50 text-red-500 dark:text-red-400 transition-all shrink-0 cursor-pointer active:scale-95 flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9"
+                  className="h-8 sm:h-9 min-w-[32px] sm:min-w-[36px] px-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 hover:border-red-500/50 text-red-500 dark:text-red-400 shrink-0 cursor-pointer active:scale-95 flex items-center justify-center overflow-hidden"
+                  title="Abrir CentroAI LIVE (Modo conversación por voz)"
                   aria-label="Modo conversación en vivo"
                 >
-                  <span className="relative flex h-2.5 w-2.5">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
                   </span>
-                </button>
+                  <AnimatePresence>
+                    {showLiveLabel && (
+                      <motion.span
+                        initial={{ opacity: 0, maxWidth: 0, marginLeft: 0 }}
+                        animate={{ opacity: 1, maxWidth: 50, marginLeft: 6 }}
+                        exit={{ opacity: 0, maxWidth: 0, marginLeft: 0 }}
+                        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                        className="text-[11px] sm:text-xs font-bold tracking-wider uppercase overflow-hidden whitespace-nowrap block"
+                      >
+                        LIVE
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
               )}
             </form>
             </div>

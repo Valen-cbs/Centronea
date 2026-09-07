@@ -415,10 +415,10 @@ export default function CentroAILiveModal({
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-2xl p-4 sm:p-6 overflow-hidden"
       >
-        {/* Fondo con resplandores cósmicos ambientales */}
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-sky-500/5 rounded-full blur-[100px] pointer-events-none" />
+        {/* Fondo con resplandores cósmicos ambientales en la gama naranja de Centronea */}
+        <div className="absolute -top-40 -left-40 w-96 h-96 bg-accent-500/15 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-amber-500/5 rounded-full blur-[100px] pointer-events-none" />
 
         {/* Ventana Principal */}
         <motion.div
@@ -431,14 +431,14 @@ export default function CentroAILiveModal({
           {/* Header Superior */}
           <div className="flex items-center justify-between w-full border-b border-white/10 pb-4">
             <div className="flex items-center gap-3">
-              <div className="relative flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-sky-500 to-cyan-400 p-0.5 shadow-lg shadow-sky-500/20">
+              <div className="relative flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-accent-500 via-amber-400 to-orange-500 p-0.5 shadow-lg shadow-accent-500/20">
                 <div className="w-full h-full rounded-[14px] bg-slate-950 flex items-center justify-center">
-                  <Bot className="w-5 h-5 text-sky-400" />
+                  <Bot className="w-5 h-5 text-accent-400" />
                 </div>
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-white tracking-wide">CentroAI</h3>
+                  <h3 className="text-base font-bold bg-gradient-to-r from-white via-amber-100 to-accent-400 bg-clip-text text-transparent tracking-wide">CentroAI</h3>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
                     LIVE
@@ -484,8 +484,8 @@ export default function CentroAILiveModal({
                     exit={{ opacity: 0 }}
                     className="space-y-1"
                   >
-                    <p className="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center justify-center gap-1.5">
-                      <MicOff className="w-3.5 h-3.5 text-amber-400" />
+                    <p className="text-xs font-semibold uppercase tracking-wider text-rose-400 flex items-center justify-center gap-1.5">
+                      <MicOff className="w-3.5 h-3.5 text-rose-400" />
                       Micrófono silenciado
                     </p>
                     <p className="text-sm font-medium text-slate-400">
@@ -516,8 +516,8 @@ export default function CentroAILiveModal({
                     exit={{ opacity: 0, y: -6 }}
                     className="space-y-1"
                   >
-                    <p className="text-xs font-semibold uppercase tracking-wider text-purple-400 flex items-center justify-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 animate-spin text-purple-400" />
+                    <p className="text-xs font-semibold uppercase tracking-wider text-accent-400 flex items-center justify-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 animate-spin text-accent-400" />
                       Consultando catálogo
                     </p>
                     <p className="text-sm sm:text-base font-medium text-slate-300 italic line-clamp-2">
@@ -532,8 +532,8 @@ export default function CentroAILiveModal({
                     exit={{ opacity: 0, y: -6 }}
                     className="space-y-1"
                   >
-                    <p className="text-xs font-semibold uppercase tracking-wider text-sky-400 flex items-center justify-center gap-1.5">
-                      <Volume2 className="w-3.5 h-3.5 animate-bounce text-sky-400" />
+                    <p className="text-xs font-semibold uppercase tracking-wider text-accent-400 flex items-center justify-center gap-1.5">
+                      <Volume2 className="w-3.5 h-3.5 animate-bounce text-accent-400" />
                       CentroAI respondiendo
                     </p>
                     <p className="text-sm sm:text-base font-medium text-slate-100 line-clamp-3">
@@ -548,7 +548,7 @@ export default function CentroAILiveModal({
                     className="space-y-1"
                   >
                     <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                      <Sparkles className="w-3.5 h-3.5 text-accent-400" />
                       Listo para escuchar
                     </p>
                     <p className="text-sm font-medium text-slate-300">
