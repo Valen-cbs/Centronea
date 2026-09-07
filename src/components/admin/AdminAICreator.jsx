@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Upload, Mic, Trash2, Send, Car, Loader2, ArrowRight } from 'lucide-react';
+import { Sparkles, Upload, Mic, Trash2, Send, Car, Loader2, ArrowRight, Bot, X } from 'lucide-react';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 
 export default function AdminAICreator({ onCancel, onSubmit, saving }) {
