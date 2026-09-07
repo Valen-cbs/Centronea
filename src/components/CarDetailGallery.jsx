@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import CarLightbox from './CarLightbox.jsx';
 
 export default function CarDetailGallery({
@@ -72,9 +73,13 @@ export default function CarDetailGallery({
           className="group relative cursor-zoom-in overflow-hidden rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24"
           title="Haz clic para ver en pantalla completa"
         >
-          <img
+          <motion.img
+            key={activePhoto}
             src={activePhoto}
             alt={`${marca} ${modelo}`}
+            initial={{ opacity: 0.85, scale: 0.985 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.25, ease: 'easeOut' }}
             className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           />
 

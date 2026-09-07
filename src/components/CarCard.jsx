@@ -6,6 +6,7 @@ import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
 import CarLightbox from './CarLightbox.jsx';
+import { useTiltSpotlight } from '../hooks/useTiltSpotlight.js';
 
 /**
  * Componente de tarjeta de vehículo.
@@ -20,6 +21,7 @@ export default function CarCard({ auto }) {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
+  const cardRef = useTiltSpotlight({ maxTilt: 3.5 });
 
   useEffect(() => {
     setPhotos(auto.fotos);
@@ -76,7 +78,23 @@ export default function CarCard({ auto }) {
 
   return (
     <>
-      <article className="glass-panel group relative flex h-full flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-panel dark:hover:border-accent-500/30">
+      <article
+        ref={cardRef}
+        style={{
+          transform: 'perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))',
+          transition: 'transform 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.3s ease',
+        }}
+        className="glass-panel group relative flex h-full flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl dark:hover:shadow-sky-500/10 dark:hover:border-sky-400/40"
+      >
+        {/* Spotlight especular que sigue al puntero */}
+        <div
+          className="pointer-events-none absolute -inset-px rounded-[inherit] z-20 transition-opacity duration-300 opacity-[var(--spotlight-opacity,0)]"
+          style={{
+            background:
+              'radial-gradient(500px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(56, 189, 248, 0.12), transparent 75%)',
+          }}
+        />
+
         <CarCardSlider
           photo={activePhoto}
           marca={auto.marca}

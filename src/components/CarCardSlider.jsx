@@ -67,6 +67,25 @@ export default function CarCardSlider({
           <ImageIcon className="h-3.5 w-3.5" />
           {activeIndex + 1}/{totalPhotos}
         </div>
+
+        {/* Paginación elástica dinámica estilo iOS */}
+        {hasMultiplePhotos && (
+          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-white/10 z-10 pointer-events-none transition-opacity duration-300">
+            {Array.from({ length: Math.min(totalPhotos, 6) }).map((_, i) => {
+              const isActive = i === activeIndex;
+              return (
+                <span
+                  key={i}
+                  className={`transition-all duration-300 rounded-full ${
+                    isActive
+                      ? 'w-3.5 h-1 bg-sky-400 shadow-sm shadow-sky-400'
+                      : 'w-1 h-1 bg-white/40'
+                  }`}
+                />
+              );
+            })}
+          </div>
+        )}
       </button>
 
       {hasMultiplePhotos && (
