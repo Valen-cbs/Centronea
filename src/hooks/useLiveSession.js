@@ -37,6 +37,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
   const micAnalyserRef = useRef(null);
   const micRafRef = useRef(null);
   const silenceTimerRef = useRef(null);
+  const liveAbortControllerRef = useRef(null);
   const hasSpokenRef = useRef(false);
   const lastSpokenTextRef = useRef('');
   const sessionStateRef = useRef(sessionState);
@@ -120,6 +121,10 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
 
   // Detener todos los procesos de audio y micrófono
   const stopAllAudio = useCallback(() => {
+    if (liveAbortControllerRef.current) {
+      try { liveAbortControllerRef.current.abort(); } catch (_) {}
+      liveAbortControllerRef.current = null;
+    }
     neuralSpeechPlayer.stop();
     stopMicAnalysis();
     if (silenceTimerRef.current) {
@@ -155,7 +160,8 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       console.warn('[useLiveSession] Error deteniendo grabador:', e);
     }
 
-    let finalText = (textFromWebSpeech || lastSpokenTextRef.current || '').trim();
+    const speechStr = typeof textFromWebSpeech === 'string' ? textFromWebSpeech : '';
+    let finalText = (speechStr || lastSpokenTextRef.current || '').trim();
 
     // 2. Si WebSpeech no dio texto pero se grabó audio en el micrófono, transcribir con Gemini (/api/transcribe)
     if (!finalText && audioBlob && audioBlob.size > 2000) {
@@ -187,6 +193,12 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     setUserTranscript(finalText);
     setAgentTranscript('Consultando catálogo...');
 
+    if (liveAbortControllerRef.current) {
+      try { liveAbortControllerRef.current.abort(); } catch (_) {}
+    }
+    const controller = new AbortController();
+    liveAbortControllerRef.current = controller;
+
     // 3. Consultar a Gemini (/api/chat)
     const updatedHistory = [
       ...conversationHistoryRef.current,
@@ -199,6 +211,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       const response = await chatApi.streamChat({
         messages: updatedHistory,
         sessionId: 'live-voice-session',
+        signal: controller.signal,
       });
 
       const reader = response.body.getReader();
@@ -206,13 +219,14 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       let fullResponse = '';
 
       while (true) {
+        if (controller.signal.aborted || !isOpenRef.current) break;
         const { value, done } = await reader.read();
         if (done) break;
         const chunk = decoder.decode(value, { stream: true });
         fullResponse += chunk;
       }
 
-      if (!isOpenRef.current) return;
+      if (!isOpenRef.current || controller.signal.aborted) return;
 
       setAgentTranscript(fullResponse);
       const withAssistant = [
@@ -246,6 +260,9 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         },
       });
     } catch (err) {
+      if (err?.name === 'AbortError' || !isOpenRef.current || controller.signal.aborted) {
+        return;
+      }
       console.error('[useLiveSession] Error procesando consulta:', err);
       if (isOpenRef.current) {
         setAgentTranscript('Disculpá, tuve una pequeña interrupción. ¿Podés repetirme tu consulta?');
@@ -402,7 +419,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     agentTranscript,
     handleOrbClick,
     toggleMute,
-    handleFinishUserTurn: () => handleFinishUserTurn(lastSpokenTextRef.current),
+    handleFinishUserTurn: (text) => handleFinishUserTurn(typeof text === 'string' ? text : lastSpokenTextRef.current),
     stopAllAudio,
     startListeningLoop,
   };
