@@ -95,9 +95,7 @@ export function useChatAgent(isOpen) {
     const text = (isDirectText ? textToSend : input || '').trim();
     if (!text || isLoading) return;
 
-    if (!isDirectText) {
-      setInput('');
-    }
+    setInput('');
 
     const userMsg = { id: `user-${Date.now()}`, role: 'user', content: text };
     await streamAssistantResponse([...messages, userMsg]);

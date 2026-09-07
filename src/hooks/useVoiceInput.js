@@ -33,6 +33,7 @@ export function useVoiceInput({
   const liveTextRef = useRef('');
   const shouldAutoSendRef = useRef(false);
   const silenceTimerRef = useRef(null);
+  const startTimeRef = useRef(0);
 
   // Verificación de soporte de hardware o speech
   useEffect(() => {
@@ -54,6 +55,7 @@ export function useVoiceInput({
   const stopListening = useCallback(async (autoSend = false) => {
     clearSilenceTimer();
     shouldAutoSendRef.current = autoSend;
+    const duration = Date.now() - (startTimeRef.current || 0);
 
     // 1. Detener dictado en vivo
     if (webSpeechRef.current) {
@@ -78,34 +80,50 @@ export function useVoiceInput({
 
     const willAutoSend = shouldAutoSendRef.current;
     const liveText = liveTextRef.current.trim();
+    const base = baseTextRef.current.trim();
 
-    // Si el reconocimiento en vivo ya capturó el texto con éxito, retornamos directamente
+    // 3. Si el reconocimiento en vivo ya capturó el texto con éxito, retornamos directamente
     if (liveText) {
-      const base = baseTextRef.current;
       const combined = base ? `${base} ${liveText}` : liveText;
+      liveTextRef.current = '';
+      baseTextRef.current = '';
       onTranscript?.(combined, willAutoSend);
       onStop?.();
       return;
     }
 
-    // Si hay audio grabado con tamaño suficiente, delegamos al servicio de IA (OCP)
-    if (audioBlob && audioBlob.size > 800) {
-      setIsProcessing(true);
-      try {
-        const transcribedText = await transcriptionService.transcribe(audioBlob);
-        if (transcribedText) {
-          const base = baseTextRef.current;
-          const combined = base ? `${base} ${transcribedText}` : transcribedText;
-          onTranscript?.(combined, willAutoSend);
-        }
-      } catch (transcribeErr) {
-        console.error('[useVoiceInput] Error en servicio de transcripción:', transcribeErr);
-        setErrorMessage('No se pudo procesar el audio con la IA.');
-      } finally {
-        setIsProcessing(false);
-        onStop?.();
+    // 4. Detección de click accidental o silencio sin voz
+    // Si la grabación duró menos de 750ms o el archivo es insignificante (< 1800 bytes de cabecera),
+    // reconocemos que no se dijo nada y volvemos al estado inicial sin consultar IA ni dejar bloqueado el chat
+    if (duration < 750 || !audioBlob || audioBlob.size < 1800) {
+      liveTextRef.current = '';
+      baseTextRef.current = '';
+      setIsProcessing(false);
+      onStop?.();
+      return;
+    }
+
+    // 5. Si hay audio grabado con tamaño y duración válidos, transcribimos con IA (Gemini Flash)
+    setIsProcessing(true);
+    try {
+      const transcribedText = (await transcriptionService.transcribe(audioBlob))?.trim();
+      const isSilence = !transcribedText || 
+        transcribedText.toUpperCase() === 'SILENCE' || 
+        transcribedText.toUpperCase() === 'NO_SPEECH';
+
+      if (!isSilence) {
+        const combined = base ? `${base} ${transcribedText}` : transcribedText;
+        onTranscript?.(combined, willAutoSend);
       }
-    } else {
+    } catch (transcribeErr) {
+      console.warn('[useVoiceInput] Transcripción no completada:', transcribeErr?.message);
+      if (duration > 2500) {
+        setErrorMessage('No pudimos entender el audio. Por favor intentá de nuevo.');
+      }
+    } finally {
+      liveTextRef.current = '';
+      baseTextRef.current = '';
+      setIsProcessing(false);
       onStop?.();
     }
   }, [onTranscript, onStop, transcriptionService]);
@@ -123,6 +141,7 @@ export function useVoiceInput({
     setErrorMessage('');
     liveTextRef.current = '';
     shouldAutoSendRef.current = false;
+    startTimeRef.current = Date.now();
     baseTextRef.current = currentInputText ? currentInputText.trim() : '';
 
     const recorder = recorderRef.current;
@@ -140,14 +159,22 @@ export function useVoiceInput({
 
     // 2. Iniciar dictado en vivo en navegadores compatibles (Web Speech)
     if (transcriptionService.getWebSpeech) {
+      if (webSpeechRef.current) {
+        webSpeechRef.current.abortListening();
+        webSpeechRef.current = null;
+      }
+
       const speechStrategy = transcriptionService.getWebSpeech();
       webSpeechRef.current = speechStrategy;
 
       speechStrategy.startListening({
         onTranscript: (speechPart) => {
-          liveTextRef.current = speechPart;
+          const cleanPart = (speechPart || '').trim();
+          if (!cleanPart) return;
+
+          liveTextRef.current = cleanPart;
           const base = baseTextRef.current;
-          const combined = base ? `${base} ${speechPart}` : speechPart;
+          const combined = base ? `${base} ${cleanPart}` : cleanPart;
           onTranscript?.(combined, false);
 
           // Pausar automáticamente tras 4 segundos de inactividad

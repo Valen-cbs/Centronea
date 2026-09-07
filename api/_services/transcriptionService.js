@@ -27,6 +27,10 @@ export class GeminiTranscriptionProvider {
   }
 
   async transcribe({ audioBuffer, mimeType, prompt }) {
+    if (!audioBuffer || audioBuffer.length < 2000) {
+      return '';
+    }
+
     const activeKey = this.apiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
     if (!activeKey) {
       throw new HttpError(503, 'Servicio de transcripción no configurado (falta GEMINI_API_KEY).');

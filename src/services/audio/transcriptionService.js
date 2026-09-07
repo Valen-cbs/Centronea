@@ -41,31 +41,47 @@ export class RemoteAITranscriptionStrategy {
    * @returns {Promise<string>}
    */
   async transcribe(audioBlob, options = {}) {
-    if (!audioBlob || audioBlob.size < 400) {
+    // Si el audio es menor a 1800 bytes, solo contiene cabeceras WebM/MP4 sin voz hablada inteligible
+    if (!audioBlob || audioBlob.size < 1800) {
       return '';
     }
 
     const base64Audio = await blobToBase64(audioBlob);
     if (!base64Audio) return '';
 
-    const response = await fetch(this.endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        audio: base64Audio,
-        mimeType: audioBlob.type || 'audio/webm',
-        prompt: options.prompt,
-        provider: this.provider,
-      }),
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `Error en transcripción (${response.status})`);
+    try {
+      const response = await fetch(this.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          audio: base64Audio,
+          mimeType: audioBlob.type || 'audio/webm',
+          prompt: options.prompt,
+          provider: this.provider,
+        }),
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Error en transcripción (${response.status})`);
+      }
+
+      const data = await response.json();
+      return (data.text || '').trim();
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        console.warn('[RemoteAITranscriptionStrategy] Timeout de transcripción alcanzado.');
+        return '';
+      }
+      throw err;
     }
-
-    const data = await response.json();
-    return (data.text || '').trim();
   }
 }
 
@@ -91,6 +107,9 @@ export class WebSpeechTranscriptionStrategy {
   startListening({ onTranscript, onError }) {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return null;
+
+    // Asegurar que cualquier sesión previa quede cancelada y sin listeners residuales
+    this.stopListening();
 
     try {
       const recognition = new SpeechRecognition();
@@ -119,6 +138,10 @@ export class WebSpeechTranscriptionStrategy {
       };
 
       recognition.onerror = (event) => {
+        // 'no-speech' es común cuando no se habla de inmediato; no debe considerarse un error fatal
+        if (event?.error === 'no-speech') {
+          return;
+        }
         onError?.(event);
       };
 
@@ -132,19 +155,28 @@ export class WebSpeechTranscriptionStrategy {
 
   stopListening() {
     if (this.recognition) {
-      try {
-        this.recognition.stop();
-      } catch {}
+      const rec = this.recognition;
       this.recognition = null;
+      // Desvincular listeners para evitar que callbacks demorados del navegador emitan texto residual
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {}
     }
   }
 
   abortListening() {
     if (this.recognition) {
-      try {
-        this.recognition.abort();
-      } catch {}
+      const rec = this.recognition;
       this.recognition = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try {
+        rec.abort();
+      } catch {}
     }
   }
 }

@@ -146,9 +146,11 @@ export default function ChatAgent() {
     stopListening,
   } = useVoiceInput({
     onTranscript: (spokenText, autoSend = false) => {
-      setInput(spokenText);
-      if (autoSend && spokenText.trim()) {
-        handleSendMessage(spokenText.trim());
+      const clean = (spokenText || '').trim();
+      if (!clean) return;
+      setInput(clean);
+      if (autoSend) {
+        handleSendMessage(clean);
       }
     },
     onStop: () => {

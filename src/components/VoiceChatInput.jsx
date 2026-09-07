@@ -36,9 +36,11 @@ export default function VoiceChatInput({
     stopListening,
   } = useVoiceInput({
     onTranscript: (spokenText, autoSend = false) => {
-      onChange?.(spokenText);
-      if (autoSend && spokenText.trim()) {
-        onSend?.(spokenText.trim());
+      const clean = (spokenText || '').trim();
+      if (!clean) return;
+      onChange?.(clean);
+      if (autoSend) {
+        onSend?.(clean);
       }
     },
     onStop: () => {

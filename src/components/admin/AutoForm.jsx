@@ -263,7 +263,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             <input
               ref={marcaInputRef}
               type="text"
-              placeholder="Ej: Toyota"
               value={values.marca}
               onChange={(event) => handleFieldChange('marca', event.target.value)}
               className={getFieldClass('marca')}
@@ -284,7 +283,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             <input
               ref={modeloInputRef}
               type="text"
-              placeholder="Ej: Hilux SRX 4x4"
               value={values.modelo}
               onChange={(event) => handleFieldChange('modelo', event.target.value)}
               className={getFieldClass('modelo')}
@@ -305,7 +303,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             <input
               ref={anioInputRef}
               type="number"
-              placeholder="Ej: 2022"
               value={values.anio}
               onChange={(event) => handleFieldChange('anio', event.target.value)}
               className={getFieldClass('anio')}
@@ -326,7 +323,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             <input
               ref={kmInputRef}
               type="number"
-              placeholder="Ej: 45000"
               value={values.kilometros}
               onChange={(event) => handleFieldChange('kilometros', event.target.value)}
               className={getFieldClass('kilometros')}
@@ -347,7 +343,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             <input
               ref={precioInputRef}
               type="number"
-              placeholder="Ej: 28500"
               value={values.precio}
               onChange={(event) => handleFieldChange('precio', event.target.value)}
               className={getFieldClass('precio')}
@@ -361,7 +356,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             </label>
             <input
               type="number"
-              placeholder="Ej: 35000000"
               value={values.precio_ars}
               onChange={(event) => handleFieldChange('precio_ars', event.target.value)}
               className={getFieldClass('precio')}
@@ -388,7 +382,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               value={values.descripcion}
               onChange={(event) => handleFieldChange('descripcion', event.target.value)}
               className="field-base min-h-36 resize-y"
-              placeholder="Describe el estado general, equipamiento, tapizados, service oficiales, etc."
             />
           </div>
 
