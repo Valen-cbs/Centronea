@@ -84,7 +84,13 @@ export default createRouter({
         res.write(value);
       }
       
-      // 4. Auditoría de Seguridad Post-Respuesta y Logging Asíncrono en Neon
+      // 4. Terminar el stream inmediatamente hacia el cliente para latencia percibida óptima
+      if (!res.writableEnded) {
+        res.end();
+      }
+
+      // 5. Auditoría de Seguridad Post-Respuesta y Logging Asíncrono en Neon
+      // Se ejecuta en segundo plano antes de que la función serverless finalice
       if (!clientAborted) {
         try {
           const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, availableCars);
@@ -104,10 +110,6 @@ export default createRouter({
         } catch (auditError) {
           console.error('[Chat API] Error en auditoría o guardado en DB:', auditError);
         }
-      }
-      
-      if (!res.writableEnded) {
-        res.end();
       }
     } catch (streamingError) {
       if (clientAborted || streamingError?.code === 'ERR_STREAM_DESTROYED') {

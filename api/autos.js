@@ -36,8 +36,8 @@ export default createRouter({
     );
 
     if (!isAdmin) {
-      // Caché Edge: 60s vida (rápida actualización), 1 día de fondo (evita arranques en frío)
-      res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=86400');
+      // Caché dual (Navegador 15s, Edge CDN 60s, revalidación en segundo plano 24h)
+      res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=86400');
     }
 
     return res.status(200).json(result);

@@ -10,26 +10,52 @@ function getAdminToken() {
   }
 }
 
+const inFlightRequests = new Map();
+
 async function request(endpoint, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
   const token = getAdminToken();
+
+  // Deduplicación en vuelo: si dos componentes solicitan el mismo GET público al mismo tiempo,
+  // reutilizan la misma promesa de red en lugar de abrir peticiones duplicadas a Vercel
+  const isDeduplicable = method === 'GET' && !token;
+  if (isDeduplicable && inFlightRequests.has(endpoint)) {
+    return inFlightRequests.get(endpoint);
+  }
+
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 
-  const response = await fetch(endpoint, {
-    ...options,
-    headers,
-  });
+  const executeRequest = async () => {
+    try {
+      const response = await fetch(endpoint, {
+        ...options,
+        headers,
+      });
 
-  const data = await response.json().catch(() => ({}));
+      const data = await response.json().catch(() => ({}));
 
-  if (!response.ok) {
-    throw new Error(data.error || `Error ${response.status}: ${response.statusText}`);
+      if (!response.ok) {
+        throw new Error(data.error || `Error ${response.status}: ${response.statusText}`);
+      }
+
+      return data;
+    } finally {
+      if (isDeduplicable) {
+        inFlightRequests.delete(endpoint);
+      }
+    }
+  };
+
+  const promise = executeRequest();
+  if (isDeduplicable) {
+    inFlightRequests.set(endpoint, promise);
   }
 
-  return data;
+  return promise;
 }
 
 export const api = {
@@ -96,16 +122,28 @@ export const chatApi = {
 
   /**
    * Sintetiza texto a voz neural argentina MP3 (/api/tts)
+   * Aprovecha la CDN Edge mediante GET cuando el texto es moderado (< 500 caracteres)
    * @param {{ text: string, voice?: string, signal?: AbortSignal }} params
    * @returns {Promise<ArrayBuffer>}
    */
   async synthesizeSpeech({ text, voice = 'es-AR-TomasNeural', signal }) {
-    const res = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voice }),
-      signal,
-    });
+    const isShortText = typeof text === 'string' && text.length > 0 && text.length < 500;
+
+    let res;
+    if (isShortText) {
+      const params = new URLSearchParams({ text, voice });
+      res = await fetch(`/api/tts?${params.toString()}`, {
+        method: 'GET',
+        signal,
+      });
+    } else {
+      res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voice }),
+        signal,
+      });
+    }
 
     if (!res.ok) {
       throw new Error(`Error HTTP ${res.status} al sintetizar voz`);
