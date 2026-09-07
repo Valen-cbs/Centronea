@@ -3,6 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
   Send, 
+  Square,
+  Maximize2,
+  Minimize2,
   Sparkles, 
   RotateCcw, 
   AlertCircle,
@@ -17,6 +20,7 @@ import {
 import { Link } from 'react-router-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
 import CentroAISittingRobot from './CentroAISittingRobot.jsx';
+import CentroAIPeekingRobot from './CentroAIPeekingRobot.jsx';
 import MiguelWhatsAppButton from './MiguelWhatsAppButton.jsx';
 import { useChatAgent } from '../hooks/useChatAgent.js';
 import { useVoiceInput } from '../hooks/useVoiceInput.js';
@@ -30,17 +34,25 @@ const SUGGESTIONS = [
 
 // Renderizador de Markdown simple para links, WhatsApp y negrita
 const renderMessageContent = (content, setIsOpen) => {
+  if (!content) return null;
+
   const lines = content.split('\n');
 
   return lines.map((line, lineIdx) => {
+    if (!line.trim()) {
+      return <div key={lineIdx} className="h-2" />;
+    }
+
+    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
     const parts = [];
     let lastIdx = 0;
-    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
     let match;
 
     while ((match = linkRegex.exec(line)) !== null) {
-      const [fullMatch, linkText, linkUrl] = match;
       const matchStart = match.index;
+      const fullMatch = match[0];
+      const linkText = match[1];
+      const linkUrl = match[2];
 
       if (matchStart > lastIdx) {
         parts.push(line.substring(lastIdx, matchStart));
@@ -121,6 +133,15 @@ const renderMessageContent = (content, setIsOpen) => {
 
 export default function ChatAgent() {
   const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isButtonHovered, setIsButtonHovered] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsExpanded(false);
+    }
+  }, [isOpen]);
+
   const {
     messages,
     input,
@@ -131,7 +152,8 @@ export default function ChatAgent() {
     inputRef,
     handleSendMessage,
     regenerateLastResponse,
-    resetChat
+    resetChat,
+    cancelResponse
   } = useChatAgent(isOpen);
 
   const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);
@@ -173,12 +195,21 @@ export default function ChatAgent() {
         className={`fixed bottom-3 sm:bottom-5 right-3 sm:right-5 z-40 transition-all duration-300 ${
           isOpen ? 'opacity-0 pointer-events-none translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
         }`}
+        onMouseEnter={() => setIsButtonHovered(true)}
+        onMouseLeave={() => setIsButtonHovered(false)}
       >
+        {/* Robot que se asoma periódicamente desde el chat al navegar por el catálogo o inmediatamente por hover */}
+        <CentroAIPeekingRobot
+          isOpen={isOpen}
+          isHoveredExternal={isButtonHovered}
+          onOpenChat={() => setIsOpen(true)}
+        />
+
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           onClick={() => setIsOpen(true)}
-          className="relative flex items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-sky-600/30 border border-sky-400/30 backdrop-blur-xl group hover:border-sky-400/60 transition-all"
+          className="relative z-10 flex items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-sky-600/30 border border-sky-400/30 backdrop-blur-xl group hover:border-sky-400/60 transition-all"
           aria-label="Abrir asistente virtual CentroAI"
         >
           {/* Anillo de resplandor animado */}
@@ -186,12 +217,7 @@ export default function ChatAgent() {
 
           {/* Personaje Robotito CentroAI */}
           <div className="relative flex items-center">
-            <div className="sm:hidden flex">
-              <CentroAIRobot size="sm" glow={true} />
-            </div>
-            <div className="hidden sm:flex">
-              <CentroAIRobot size="md" glow={true} />
-            </div>
+            <CentroAIRobot size="responsive" glow={true} />
             <span className="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 bg-emerald-400 rounded-full ring-2 ring-slate-900 animate-pulse" />
           </div>
 
@@ -219,20 +245,56 @@ export default function ChatAgent() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 w-[calc(100vw-1rem)] sm:w-[420px] pointer-events-none"
+            className={`fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 pointer-events-none transition-all duration-300 ease-out ${
+              isExpanded
+                ? 'w-[calc(100vw-1rem)] sm:w-[580px] lg:w-[620px]'
+                : 'w-[calc(100vw-1rem)] sm:w-[420px]'
+            }`}
           >
-            {/* Robot sentado interactivo que se asoma y vive sobre el marco superior */}
-            <div className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto">
-              <CentroAISittingRobot
-                isOpen={isOpen}
-                isThinking={isLoading || isVoiceProcessing}
-                isListening={isListening}
-                lastQuery={lastUserQuery}
-              />
-            </div>
+            {/* Robot sentado interactivo que se asoma y vive sobre el marco superior (desaparece con salto al agrandar la pantalla para no cortarse) */}
+            <AnimatePresence mode="wait">
+              {!isExpanded && (
+                <motion.div
+                  key="sitting-robot-ledge"
+                  initial={{ opacity: 0, x: 50, y: -35, scale: 0.5, rotate: 18 }}
+                  animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                  exit={{
+                    opacity: [1, 0.9, 0],
+                    x: [0, 40, 95], // Salto hacia el otro lado
+                    y: [0, -40, 25], // Salto en arco hacia arriba y luego cayendo detrás
+                    scale: [1, 1.06, 0.35], // Se achica en perspectiva alejándose
+                    rotate: [0, -12, 28], // Giro dinámico en el salto
+                    transition: {
+                      duration: 0.45,
+                      times: [0, 0.35, 1],
+                      ease: 'easeInOut',
+                    },
+                  }}
+                  transition={{
+                    type: 'spring',
+                    damping: 17,
+                    stiffness: 220,
+                  }}
+                  className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto"
+                >
+                  <CentroAISittingRobot
+                    isOpen={isOpen}
+                    isThinking={isLoading || isVoiceProcessing}
+                    isListening={isListening}
+                    lastQuery={lastUserQuery}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
-            <div className="relative w-full h-[440px] sm:h-[550px] max-h-[72vh] sm:max-h-[80vh] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain pointer-events-auto">
+            <div
+              className={`relative w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain pointer-events-auto transition-all duration-300 ease-out ${
+                isExpanded
+                  ? 'h-[90vh] max-h-[90vh] sm:h-[720px] sm:max-h-[88vh]'
+                  : 'h-[440px] sm:h-[550px] max-h-[72vh] sm:max-h-[80vh]'
+              }`}
+            >
               {/* Cabecera Estética */}
               <div className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-5 py-4 text-white flex items-center justify-between border-b border-slate-800/80">
                 <div className="flex items-center gap-3">
@@ -255,17 +317,38 @@ export default function ChatAgent() {
                   </div>
                 </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 sm:gap-1.5">
                 <button
-                  onClick={resetChat}
+                  type="button"
+                  onClick={() => setIsExpanded((prev) => !prev)}
+                  title={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
+                  aria-label={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
+                  className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95"
+                >
+                  {isExpanded ? (
+                    <Minimize2 className="w-4 h-4" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isListening) stopListening(false);
+                    resetChat();
+                  }}
                   title="Reiniciar chat"
-                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition"
+                  aria-label="Reiniciar chat"
+                  className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition"
+                  className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95"
+                  aria-label="Cerrar chat"
+                  title="Cerrar chat"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -302,16 +385,18 @@ export default function ChatAgent() {
                         {renderMessageContent(m.content, setIsOpen)}
                       </div>
 
-                      {/* Botón para volver a generar la respuesta si no conformó o para ver otras opciones */}
-                      {!isUser && isLast && !isLoading && messages.length > 1 && (
+                      {/* Botón para volver a generar la respuesta si no conformó o reintentar consulta cancelada */}
+                      {isLast && !isLoading && messages.length > 1 && (
                         <button
                           type="button"
                           onClick={regenerateLastResponse}
-                          title="Volver a generar otra respuesta"
-                          className="mt-1.5 ml-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-sky-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80"
+                          title={isUser ? 'Reintentar esta consulta' : 'Volver a generar otra respuesta'}
+                          className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-sky-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80 ${
+                            isUser ? 'mr-1' : 'ml-1'
+                          }`}
                         >
                           <RotateCcw className="w-3 h-3" />
-                          <span>Volver a generar respuesta</span>
+                          <span>{isUser ? 'Reintentar consulta' : 'Volver a generar respuesta'}</span>
                         </button>
                       )}
                     </div>
@@ -333,6 +418,14 @@ export default function ChatAgent() {
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-bounce" />
                     <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce [animation-delay:0.15s]" />
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:0.3s]" />
+                    <button
+                      type="button"
+                      onClick={cancelResponse}
+                      className="ml-2 pl-2 border-l border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition cursor-pointer"
+                      title="Cancelar respuesta"
+                    >
+                      Cancelar
+                    </button>
                   </div>
                 </div>
               )}
@@ -469,6 +562,10 @@ export default function ChatAgent() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (isLoading) {
+                  cancelResponse();
+                  return;
+                }
                 if (isListening) {
                   // Si estaba grabando, detiene y envía automáticamente al obtener la transcripción
                   stopListening(true);
@@ -518,7 +615,9 @@ export default function ChatAgent() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
-                  isListening
+                  isLoading
+                    ? 'CentroAI está respondiendo... (tocá el botón para cancelar)'
+                    : isListening
                     ? 'Escuchando... hablá y tocá la flechita para enviar'
                     : isVoiceProcessing
                     ? 'Transcribiendo tu voz...'
@@ -530,19 +629,32 @@ export default function ChatAgent() {
                 }`}
               />
 
-              <button
-                type="submit"
-                disabled={(!input?.trim() && !isListening) || isLoading || isVoiceProcessing}
-                className={`p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 ${
-                  isListening
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white ring-2 ring-emerald-400/40 shadow-emerald-600/30 animate-pulse'
-                    : 'bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white disabled:opacity-40 shadow-sky-600/20'
-                }`}
-                aria-label={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
-                title={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
-              >
-                <Send className="w-4 h-4" />
-              </button>
+              {/* Botón de Enviar O Cancelar Respuesta según el estado de carga */}
+              {isLoading ? (
+                <button
+                  type="button"
+                  onClick={cancelResponse}
+                  className="p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 bg-slate-900 hover:bg-rose-600 text-white dark:bg-slate-800 dark:hover:bg-rose-600 ring-2 ring-rose-500/50 hover:ring-rose-500 shadow-rose-900/20 active:scale-95 group focus:outline-none focus:ring-2 focus:ring-rose-400"
+                  aria-label="Cancelar respuesta de CentroAI"
+                  title="Cancelar respuesta (detener generación)"
+                >
+                  <Square className="w-3.5 h-3.5 fill-rose-400 text-rose-400 group-hover:fill-white group-hover:text-white transition-colors" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={(!input?.trim() && !isListening) || isVoiceProcessing}
+                  className={`p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 active:scale-95 ${
+                    isListening
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white ring-2 ring-emerald-400/40 shadow-emerald-600/30 animate-pulse'
+                      : 'bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white disabled:opacity-40 shadow-sky-600/20'
+                  }`}
+                  aria-label={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
+                  title={isListening ? 'Terminar y enviar mensaje de voz' : 'Enviar a CentroAI'}
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              )}
             </form>
             </div>
           </motion.div>

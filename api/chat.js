@@ -56,48 +56,73 @@ export default createRouter({
 
     let fullResponseText = firstChunk;
 
+    let clientAborted = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientAborted = true;
+      }
+    });
+
     try {
       if (firstChunk) {
         res.write(firstChunk);
       }
 
       while (true) {
+        if (clientAborted || res.destroyed || res.writableEnded) {
+          break;
+        }
+
         const { value, done } = await iterator.next();
         if (done) break;
+
+        if (clientAborted || res.destroyed || res.writableEnded) {
+          break;
+        }
+
         fullResponseText += value;
         res.write(value);
       }
       
       // 4. Auditoría de Seguridad Post-Respuesta y Logging Asíncrono en Neon
-      try {
-        const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, availableCars);
+      if (!clientAborted) {
+        try {
+          const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, availableCars);
 
-        await saveChatLog({
-          ip,
-          sessionId,
-          userMessage: lastUserMessage,
-          aiResponse: fullResponseText,
-          modelUsed: successfulModelName,
-          riskFlag,
-          metadata: {
-            reasons: reason,
-            carsCount: availableCars.length,
-          },
-        });
-      } catch (auditError) {
-        console.error('[Chat API] Error en auditoría o guardado en DB:', auditError);
+          await saveChatLog({
+            ip,
+            sessionId,
+            userMessage: lastUserMessage,
+            aiResponse: fullResponseText,
+            modelUsed: successfulModelName,
+            riskFlag,
+            metadata: {
+              reasons: reason,
+              carsCount: availableCars.length,
+            },
+          });
+        } catch (auditError) {
+          console.error('[Chat API] Error en auditoría o guardado en DB:', auditError);
+        }
       }
       
-      res.end();
+      if (!res.writableEnded) {
+        res.end();
+      }
     } catch (streamingError) {
+      if (clientAborted || streamingError?.code === 'ERR_STREAM_DESTROYED') {
+        return;
+      }
       console.error('[Chat API] Error durante el streaming:', streamingError);
       if (!res.headersSent) {
         return res.status(500).json({
           error: 'Hubo una interrupción en la respuesta. Por favor reintentá tu consulta.',
         });
       }
-      res.write('\n\n[Lo siento, hubo un problema técnico completando la respuesta. Por favor consultanos por WhatsApp.]');
-      res.end();
+      if (!res.writableEnded) {
+        res.write('\n\n[Lo siento, hubo un problema técnico completando la respuesta. Por favor consultanos por WhatsApp.]');
+        res.end();
+      }
     }
   }),
 });
