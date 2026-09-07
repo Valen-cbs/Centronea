@@ -136,6 +136,7 @@ export default function ChatAgent() {
 
   const {
     isListening,
+    isProcessing: isVoiceProcessing,
     isSupported: isVoiceSupported,
     errorMessage: voiceError,
     startListening,
@@ -210,7 +211,7 @@ export default function ChatAgent() {
             <div className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto">
               <CentroAISittingRobot
                 isOpen={isOpen}
-                isThinking={isLoading}
+                isThinking={isLoading || isVoiceProcessing}
                 isListening={isListening}
                 lastQuery={lastUserQuery}
               />
@@ -361,7 +362,7 @@ export default function ChatAgent() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Visualizador de estado cuando está escuchando o si hay error de permisos */}
+            {/* Visualizador de estado cuando está escuchando o procesando audio con Gemini */}
             <AnimatePresence>
               {isListening && (
                 <motion.div
@@ -398,7 +399,19 @@ export default function ChatAgent() {
                 </motion.div>
               )}
 
-              {voiceError && !isListening && (
+              {isVoiceProcessing && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="px-4 py-2 bg-sky-500/10 dark:bg-sky-500/15 border-t border-sky-500/20 flex items-center gap-2 text-xs text-sky-600 dark:text-sky-400 overflow-hidden font-medium"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-sky-500 animate-spin" />
+                  <span className="font-semibold">Transcribiendo audio con CentroAI...</span>
+                </motion.div>
+              )}
+
+              {voiceError && !isListening && !isVoiceProcessing && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
@@ -424,7 +437,7 @@ export default function ChatAgent() {
                 <button
                   type="button"
                   onClick={() => (isListening ? stopListening() : startListening(input))}
-                  disabled={isLoading}
+                  disabled={isLoading || isVoiceProcessing}
                   title={isListening ? 'Detener dictado' : 'Hablar por micrófono con CentroAI'}
                   aria-label={isListening ? 'Detener dictado' : 'Hablar por micrófono con CentroAI'}
                   className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 select-none ${
@@ -451,8 +464,14 @@ export default function ChatAgent() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={isListening ? 'Escuchando... hablá ahora' : 'Preguntale a CentroAI sobre autos, cuotas...'}
-                disabled={isLoading}
+                placeholder={
+                  isListening
+                    ? 'Escuchando... hablá ahora'
+                    : isVoiceProcessing
+                    ? 'Transcribiendo tu voz...'
+                    : 'Preguntale a CentroAI sobre autos, cuotas...'
+                }
+                disabled={isLoading || isVoiceProcessing}
                 className={`flex-1 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 rounded-xl px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 border border-transparent disabled:opacity-50 transition ${
                   isListening ? 'border-rose-400/40 bg-rose-50/20 dark:bg-rose-950/20' : ''
                 }`}

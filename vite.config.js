@@ -58,6 +58,10 @@ function apiDevPlugin() {
             const { default: handler } = await server.ssrLoadModule('./api/chat.js');
             return handler(req, res);
           }
+          if (pathname === '/api/transcribe') {
+            const { default: handler } = await server.ssrLoadModule('./api/transcribe.js');
+            return handler(req, res);
+          }
           if (pathname === '/api/config') {
             const { default: handler } = await server.ssrLoadModule('./api/config.js');
             return handler(req, res);
