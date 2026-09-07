@@ -1,0 +1,164 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ExternalLink, RotateCcw } from 'lucide-react';
+import CentroAIRobot from '../CentroAIRobot.jsx';
+import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
+
+/**
+ * Renderizador de Markdown simple para links, WhatsApp y negrita.
+ * Función pura y reutilizable para el contenido de los mensajes.
+ */
+export const renderMessageContent = (content, setIsOpen) => {
+  if (!content) return null;
+
+  const lines = content.split('\n');
+
+  return lines.map((line, lineIdx) => {
+    if (!line.trim()) {
+      return <div key={lineIdx} className="h-2" />;
+    }
+
+    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
+    const parts = [];
+    let lastIdx = 0;
+    let match;
+
+    while ((match = linkRegex.exec(line)) !== null) {
+      const matchStart = match.index;
+      const fullMatch = match[0];
+      const linkText = match[1];
+      const linkUrl = match[2];
+
+      if (matchStart > lastIdx) {
+        parts.push(line.substring(lastIdx, matchStart));
+      }
+
+      const isInternalCar = linkUrl.startsWith('/auto/');
+      const isWhatsApp = linkUrl.startsWith('whatsapp:') || linkUrl.includes('wa.me') || linkUrl.toLowerCase().includes('whatsapp');
+
+      if (isWhatsApp) {
+        let customUrl = null;
+        if (linkUrl.startsWith('http')) {
+          customUrl = linkUrl;
+        }
+        parts.push(
+          <MiguelWhatsAppButton
+            key={`${lineIdx}-${matchStart}`}
+            customUrl={customUrl}
+            customText={linkText !== 'Hablar con Miguel por WhatsApp' && linkText !== 'whatsapp:miguel' ? linkText : undefined}
+          />
+        );
+      } else if (isInternalCar) {
+        parts.push(
+          <Link
+            key={`${lineIdx}-${matchStart}`}
+            to={linkUrl}
+            onClick={() => setIsOpen?.(false)}
+            className="inline-flex items-center gap-1.5 my-0.5 px-2.5 py-1 rounded-lg bg-accent-500/10 hover:bg-accent-500/20 text-accent-600 dark:text-accent-400 font-semibold border border-accent-500/20 transition-all hover:scale-[1.02]"
+          >
+            <span>{linkText}</span>
+            <ArrowRight className="w-3.5 h-3.5 text-accent-500 inline" />
+          </Link>
+        );
+      } else {
+        parts.push(
+          <a
+            key={`${lineIdx}-${matchStart}`}
+            href={linkUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-accent-600 dark:text-accent-400 underline font-semibold hover:text-accent-700"
+          >
+            {linkText}
+            <ExternalLink className="w-3 h-3 inline" />
+          </a>
+        );
+      }
+
+      lastIdx = matchStart + fullMatch.length;
+    }
+
+    if (lastIdx < line.length) {
+      parts.push(line.substring(lastIdx));
+    }
+
+    const formattedParts = parts.map((part, pIdx) => {
+      if (typeof part !== 'string') return part;
+
+      const boldParts = part.split(/(\*\*[^*]+\*\*)/g);
+      return boldParts.map((bPart, bIdx) => {
+        if (bPart.startsWith('**') && bPart.endsWith('**')) {
+          return (
+            <strong key={`${lineIdx}-${pIdx}-${bIdx}`} className="font-semibold text-slate-950 dark:text-white">
+              {bPart.slice(2, -2)}
+            </strong>
+          );
+        }
+        return bPart;
+      });
+    });
+
+    return (
+      <p key={lineIdx} className={lineIdx > 0 ? 'mt-2' : ''}>
+        {formattedParts}
+      </p>
+    );
+  });
+};
+
+/**
+ * ChatMessageItem - Componente Atómico de Mensaje (SRP).
+ * Responsabilidad Única: Renderizar una burbuja individual de mensaje y su opción de reintento.
+ */
+const ChatMessageItem = React.memo(function ChatMessageItem({
+  message,
+  isUser,
+  isLast,
+  isLoading,
+  messagesLength,
+  onRegenerate,
+  onCloseChat,
+}) {
+  if (!isUser && !message.content) return null;
+
+  return (
+    <div
+      className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+    >
+      {!isUser && (
+        <div className="shrink-0 mt-1">
+          <CentroAIRobot size="xs" glow={false} animated={false} />
+        </div>
+      )}
+
+      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%]`}>
+        <div
+          className={`rounded-2xl px-4 py-3 shadow-sm ${
+            isUser
+              ? 'bg-gradient-to-r from-accent-600 to-amber-600 dark:from-accent-500 dark:to-amber-600 text-white shadow-sm shadow-accent-600/20 rounded-br-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
+          }`}
+        >
+          {renderMessageContent(message.content, onCloseChat)}
+        </div>
+
+        {/* Botón para volver a generar la respuesta o reintentar consulta */}
+        {isLast && !isLoading && messagesLength > 1 && (
+          <button
+            type="button"
+            onClick={onRegenerate}
+            title={isUser ? 'Reintentar esta consulta' : 'Volver a generar otra respuesta'}
+            className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-accent-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80 ${
+              isUser ? 'mr-1' : 'ml-1'
+            }`}
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{isUser ? 'Reintentar consulta' : 'Volver a generar respuesta'}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});
+
+export default ChatMessageItem;

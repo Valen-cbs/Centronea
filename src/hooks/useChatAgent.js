@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { chatApi } from '../lib/apiClient.js';
 
 export const INITIAL_MESSAGE = {
   id: 'init-1',
@@ -213,20 +214,11 @@ export function useChatAgent(isOpen) {
         .filter((m) => m.id !== 'init-1')
         .map((m) => ({ role: m.role, content: m.content }));
 
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: apiMessages,
-          sessionId: 'web-session',
-        }),
+      const response = await chatApi.streamChat({
+        messages: apiMessages,
+        sessionId: 'web-session',
         signal: controller.signal,
       });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Error al conectar con CentroAI.');
-      }
 
       const reader = response.body.getReader();
       readerRef.current = reader;

@@ -10,6 +10,7 @@
  */
 
 import { cleanTextForSpeech } from './speechSpeaker.js';
+import { chatApi } from '../../lib/apiClient.js';
 
 class NeuralSpeechPlayer {
   constructor() {
@@ -75,18 +76,11 @@ class NeuralSpeechPlayer {
     const signal = this.abortController.signal;
 
     try {
-      const res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: cleaned, voice }),
+      const arrayBuffer = await chatApi.synthesizeSpeech({
+        text: cleaned,
+        voice,
         signal,
       });
-
-      if (!res.ok) {
-        throw new Error(`Error HTTP ${res.status} al sintetizar voz`);
-      }
-
-      const arrayBuffer = await res.arrayBuffer();
       if (signal.aborted) return;
 
       const ctx = this.getAudioContext();

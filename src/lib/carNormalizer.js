@@ -86,6 +86,8 @@ export function formatKilometers(value) {
  * Principio DIP (Inversión de Dependencias):
  * Transforma la respuesta cruda de la base de datos o API en una entidad Car
  * inmutable, predecible y fuertemente tipada para todo el frontend.
+ * @param {Object} row - Fila cruda recibida de la API o base de datos.
+ * @returns {import('../types/domain.js').AutoCatalogItem|null}
  */
 export function normalizeAutoRow(row) {
   if (!row) return null;

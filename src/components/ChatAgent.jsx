@@ -2,189 +2,25 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
-  Send, 
-  Square,
-  Maximize2,
-  Minimize2,
+  Maximize2, 
+  Minimize2, 
   Sparkles, 
   RotateCcw, 
-  AlertCircle,
-  Car,
-  CreditCard,
-  ShieldCheck,
-  ArrowRight,
-  HelpCircle,
-  ExternalLink,
-  Mic,
-  ArrowDown,
-  Radio,
+  AlertCircle, 
+  ArrowDown 
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
 import CentroAISittingRobot from './CentroAISittingRobot.jsx';
 import CentroAIPeekingRobot from './CentroAIPeekingRobot.jsx';
 import CentroAILiveModal from './CentroAILiveModal.jsx';
 import MiguelWhatsAppButton from './MiguelWhatsAppButton.jsx';
+import ChatMessageItem from './chat/ChatMessageItem.jsx';
+import ChatSuggestionsBar from './chat/ChatSuggestionsBar.jsx';
+import ChatVoiceIndicator from './chat/ChatVoiceIndicator.jsx';
+import ChatInputForm from './chat/ChatInputForm.jsx';
 import { useChatAgent } from '../hooks/useChatAgent.js';
 import { useVoiceInput } from '../hooks/useVoiceInput.js';
 import { useScrollIsolation } from '../hooks/useScrollIsolation.js';
-
-const SUGGESTIONS = [
-  { label: 'Ver autos en stock', icon: Car, prompt: '¿Qué autos tienen disponibles en stock actualmente?' },
-  { label: 'Opciones de financiación', icon: CreditCard, prompt: '¿Cómo funciona la financiación y qué anticipo se necesita?' },
-  { label: 'Garantía y revisión', icon: ShieldCheck, prompt: '¿Qué garantía mecánica tienen los autos usados?' },
-  { label: 'Quiero entregar mi usado', icon: RotateCcw, prompt: '¿Aceptan permutas o autos usados como parte de pago?' },
-];
-
-// Renderizador de Markdown simple para links, WhatsApp y negrita
-const renderMessageContent = (content, setIsOpen) => {
-  if (!content) return null;
-
-  const lines = content.split('\n');
-
-  return lines.map((line, lineIdx) => {
-    if (!line.trim()) {
-      return <div key={lineIdx} className="h-2" />;
-    }
-
-    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
-    const parts = [];
-    let lastIdx = 0;
-    let match;
-
-    while ((match = linkRegex.exec(line)) !== null) {
-      const matchStart = match.index;
-      const fullMatch = match[0];
-      const linkText = match[1];
-      const linkUrl = match[2];
-
-      if (matchStart > lastIdx) {
-        parts.push(line.substring(lastIdx, matchStart));
-      }
-
-      const isInternalCar = linkUrl.startsWith('/auto/');
-      const isWhatsApp = linkUrl.startsWith('whatsapp:') || linkUrl.includes('wa.me') || linkUrl.toLowerCase().includes('whatsapp');
-
-      if (isWhatsApp) {
-        let customUrl = null;
-        if (linkUrl.startsWith('http')) {
-          customUrl = linkUrl;
-        }
-        parts.push(
-          <MiguelWhatsAppButton
-            key={`${lineIdx}-${matchStart}`}
-            customUrl={customUrl}
-            customText={linkText !== 'Hablar con Miguel por WhatsApp' && linkText !== 'whatsapp:miguel' ? linkText : undefined}
-          />
-        );
-      } else if (isInternalCar) {
-        parts.push(
-          <Link
-            key={`${lineIdx}-${matchStart}`}
-            to={linkUrl}
-            onClick={() => setIsOpen(false)}
-            className="inline-flex items-center gap-1.5 my-0.5 px-2.5 py-1 rounded-lg bg-accent-500/10 hover:bg-accent-500/20 text-accent-600 dark:text-accent-400 font-semibold border border-accent-500/20 transition-all hover:scale-[1.02]"
-          >
-            <span>{linkText}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-accent-500 inline" />
-          </Link>
-        );
-      } else {
-        parts.push(
-          <a
-            key={`${lineIdx}-${matchStart}`}
-            href={linkUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-accent-600 dark:text-accent-400 underline font-semibold hover:text-accent-700"
-          >
-            {linkText}
-            <ExternalLink className="w-3 h-3 inline" />
-          </a>
-        );
-      }
-
-      lastIdx = matchStart + fullMatch.length;
-    }
-
-    if (lastIdx < line.length) {
-      parts.push(line.substring(lastIdx));
-    }
-
-    const formattedParts = parts.map((part, pIdx) => {
-      if (typeof part !== 'string') return part;
-
-      const boldParts = part.split(/(\*\*[^*]+\*\*)/g);
-      return boldParts.map((bPart, bIdx) => {
-        if (bPart.startsWith('**') && bPart.endsWith('**')) {
-          return (
-            <strong key={`${lineIdx}-${pIdx}-${bIdx}`} className="font-semibold text-slate-950 dark:text-white">
-              {bPart.slice(2, -2)}
-            </strong>
-          );
-        }
-        return bPart;
-      });
-    });
-
-    return (
-      <p key={lineIdx} className={lineIdx > 0 ? 'mt-2' : ''}>
-        {formattedParts}
-      </p>
-    );
-  });
-};
-
-const ChatMessageItem = React.memo(function ChatMessageItem({
-  message,
-  isUser,
-  isLast,
-  isLoading,
-  messagesLength,
-  onRegenerate,
-  onCloseChat,
-}) {
-  if (!isUser && !message.content) return null;
-
-  return (
-    <div
-      className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
-    >
-      {!isUser && (
-        <div className="shrink-0 mt-1">
-          <CentroAIRobot size="xs" glow={false} animated={false} />
-        </div>
-      )}
-
-      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%]`}>
-        <div
-          className={`rounded-2xl px-4 py-3 shadow-sm ${
-            isUser
-              ? 'bg-gradient-to-r from-accent-600 to-amber-600 dark:from-accent-500 dark:to-amber-600 text-white shadow-sm shadow-accent-600/20 rounded-br-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
-          }`}
-        >
-          {renderMessageContent(message.content, onCloseChat)}
-        </div>
-
-        {/* Botón para volver a generar la respuesta si no conformó o reintentar consulta cancelada */}
-        {isLast && !isLoading && messagesLength > 1 && (
-          <button
-            type="button"
-            onClick={onRegenerate}
-            title={isUser ? 'Reintentar esta consulta' : 'Volver a generar otra respuesta'}
-            className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-accent-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80 ${
-              isUser ? 'mr-1' : 'ml-1'
-            }`}
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>{isUser ? 'Reintentar consulta' : 'Volver a generar respuesta'}</span>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-});
 
 export default function ChatAgent() {
   const [isOpen, setIsOpen] = useState(false);
@@ -499,27 +335,7 @@ export default function ChatAgent() {
 
                 {/* Sugerencias Rápidas de CentroAI */}
                 {messages.length === 1 && (
-                  <div className="pt-1.5 space-y-2">
-                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
-                      <HelpCircle className="w-3.5 h-3.5 text-accent-500" />
-                      Consultas frecuentes:
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {SUGGESTIONS.map((item, idx) => {
-                        const Icon = item.icon;
-                        return (
-                          <button
-                            key={idx}
-                            onClick={() => handleSendMessage(item.prompt)}
-                            className="flex items-center gap-2 text-left text-xs bg-white dark:bg-slate-900 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 transition-all shadow-xs hover:border-slate-300 dark:hover:border-slate-700 group cursor-pointer"
-                          >
-                            <Icon className="w-4 h-4 text-accent-500 group-hover:scale-110 transition-transform shrink-0" />
-                            <span className="font-medium leading-snug">{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <ChatSuggestionsBar onSelect={handleSendMessage} />
                 )}
 
                 {/* Tarjeta de Fallback a WhatsApp con Miguel */}
@@ -561,104 +377,31 @@ export default function ChatAgent() {
             </div>
 
             {/* Visualizador de estado cuando está escuchando o procesando audio con Gemini */}
-            <AnimatePresence>
-              {isListening && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="px-4 py-2 bg-rose-500/10 dark:bg-rose-500/15 border-t border-rose-500/20 flex items-center justify-between text-xs text-rose-600 dark:text-rose-400 overflow-hidden"
-                >
-                  <div className="flex items-center gap-2 font-medium">
-                    <span className="relative flex h-2.5 w-2.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
-                    </span>
-                    <span className="font-semibold">Escuchando...</span>
-                    {/* Barras animadas de ecualizador de voz */}
-                    <div className="flex items-end gap-0.5 h-3.5 ml-1">
-                      {[0.4, 0.9, 0.5, 1, 0.6].map((h, i) => (
-                        <motion.span
-                          key={i}
-                          animate={{ height: ['20%', '100%', '30%'] }}
-                          transition={{
-                            repeat: Infinity,
-                            duration: 0.5 + i * 0.1,
-                            ease: 'easeInOut',
-                            repeatType: 'reverse',
-                          }}
-                          className="w-0.5 bg-rose-500 rounded-full"
-                          style={{ height: `${h * 100}%` }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <span className="text-[11px] text-rose-500/90 dark:text-rose-300 font-medium">
-                    Hablá y tocá para enviar
-                  </span>
-                </motion.div>
-              )}
-
-              {isVoiceProcessing && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="px-4 py-2 bg-accent-500/10 dark:bg-accent-500/15 border-t border-accent-500/20 flex items-center gap-2 text-xs text-accent-600 dark:text-accent-400 overflow-hidden font-medium"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-accent-500 animate-spin shrink-0" />
-                  <span className="flex-1 font-semibold">Procesando audio...</span>
-                  <button
-                    type="button"
-                    onClick={handleCancelVoice}
-                    className="text-slate-400 hover:text-rose-500 p-1 rounded-lg transition shrink-0 cursor-pointer"
-                    title="Cancelar transcripción"
-                    aria-label="Cancelar transcripción"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </motion.div>
-              )}
-
-              {voiceError && !isVoiceErrorDismissed && !isListening && !isVoiceProcessing && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="p-3 bg-amber-500/10 dark:bg-amber-500/15 border-t border-amber-500/30 text-xs overflow-hidden"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                    <div className="flex-1 space-y-0.5">
-                      <p className="font-bold text-slate-900 dark:text-white">
-                        Micrófono bloqueado
-                      </p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        Permití el acceso al micrófono en el ícono del candado arriba para hablar.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsVoiceErrorDismissed(true);
-                        if (typeof setVoiceError === 'function') {
-                          setVoiceError('');
-                        }
-                      }}
-                      className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg transition shrink-0 cursor-pointer"
-                      title="Cerrar aviso"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <ChatVoiceIndicator
+              isListening={isListening}
+              isVoiceProcessing={isVoiceProcessing}
+              voiceError={voiceError}
+              isVoiceErrorDismissed={isVoiceErrorDismissed}
+              onDismissVoiceError={() => {
+                setIsVoiceErrorDismissed(true);
+                if (typeof setVoiceError === 'function') {
+                  setVoiceError('');
+                }
+              }}
+              onCancelVoice={handleCancelVoice}
+            />
 
             {/* Barra de Entrada de CentroAI (Ordenada, profesional y espaciosa) */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
+            <ChatInputForm
+              input={input}
+              setInput={setInput}
+              inputRef={inputRef}
+              isLoading={isLoading}
+              isListening={isListening}
+              isVoiceProcessing={isVoiceProcessing}
+              isVoiceSupported={isVoiceSupported}
+              showLiveLabel={showLiveLabel}
+              onSubmit={() => {
                 if (isLoading) {
                   cancelResponse();
                   return;
@@ -669,133 +412,21 @@ export default function ChatAgent() {
                 }
                 handleSendMessage();
               }}
-              className="p-2 sm:p-2.5 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2"
-            >
-              <input
-                ref={inputRef}
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && isListening) {
-                    e.preventDefault();
-                    handleCancelVoice();
-                  }
-                }}
-                placeholder={
-                  isLoading
-                    ? 'CentroAI respondiendo...'
-                    : isListening
-                    ? 'Escuchando tu voz...'
-                    : isVoiceProcessing
-                    ? 'Procesando tu voz...'
-                    : 'Escribí tu consulta...'
+              onCancelResponse={cancelResponse}
+              onCancelVoice={handleCancelVoice}
+              onToggleVoice={() => {
+                setIsVoiceErrorDismissed(false);
+                if (isListening) {
+                  stopListening(true);
+                } else {
+                  handleStartVoice();
                 }
-                disabled={isLoading || isVoiceProcessing}
-                className={`flex-1 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 rounded-xl px-3 sm:px-3.5 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 border border-transparent focus:border-slate-300 dark:focus:border-slate-700 disabled:opacity-50 transition ${
-                  isListening ? 'border-rose-400/50 bg-rose-50/20 dark:bg-rose-950/20' : ''
-                }`}
-              />
-
-              {/* Botón para Cancelar la grabación de voz sin procesar ni enviar nada */}
-              {isListening && (
-                <button
-                  type="button"
-                  onClick={handleCancelVoice}
-                  title="Cancelar y descartar audio"
-                  aria-label="Cancelar y descartar audio"
-                  className="p-2 sm:p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 select-none cursor-pointer active:scale-95 text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 dark:hover:bg-rose-950/30 border border-slate-200/80 dark:border-slate-800"
-                >
-                  <X className="w-4 h-4 text-rose-500 dark:text-rose-400" />
-                </button>
-              )}
-
-              {/* Botón de Micrófono (A la derecha del input, a la izquierda de enviar/live, tal cual ChatGPT) */}
-              {isVoiceSupported && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsVoiceErrorDismissed(false);
-                    if (isListening) {
-                      stopListening(true);
-                    } else {
-                      handleStartVoice();
-                    }
-                  }}
-                  disabled={isLoading || isVoiceProcessing}
-                  title={isListening ? 'Tocá para enviar lo grabado' : 'Hablar por micrófono'}
-                  aria-label={isListening ? 'Tocá para enviar lo grabado' : 'Hablar por micrófono'}
-                  className={`relative p-2 sm:p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 select-none cursor-pointer active:scale-95 ${
-                    isListening
-                      ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 ring-2 ring-rose-400/50 animate-pulse'
-                      : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  } disabled:opacity-40`}
-                >
-                  <Mic className="w-4 h-4" />
-                </button>
-              )}
-
-              {/* Botón de Acción a la derecha del todo:
-                  1. Si está respondiendo (isLoading): Detener respuesta
-                  2. Si hay texto escrito o escuchando: Botón Enviar
-                  3. Si no hay texto: Botón rojo con el punto brillando (sin texto LIVE) */}
-              {isLoading ? (
-                <button
-                  type="button"
-                  onClick={cancelResponse}
-                  className="p-2 sm:p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 bg-slate-900 hover:bg-rose-600 text-white dark:bg-slate-800 dark:hover:bg-rose-600 ring-2 ring-rose-500/50 active:scale-95 cursor-pointer"
-                  title="Detener respuesta"
-                  aria-label="Detener respuesta"
-                >
-                  <Square className="w-3.5 h-3.5 fill-rose-400 text-rose-400" />
-                </button>
-              ) : (input?.trim() || isListening) ? (
-                <button
-                  type="submit"
-                  disabled={(!input?.trim() && !isListening) || isVoiceProcessing}
-                  className={`p-2 sm:p-2.5 rounded-xl transition-all shadow-md flex items-center justify-center shrink-0 active:scale-95 cursor-pointer ${
-                    isListening
-                      ? 'bg-rose-500 hover:bg-rose-600 text-white ring-2 ring-rose-400/50 shadow-rose-500/30'
-                      : 'bg-accent-500 hover:bg-accent-600 text-white shadow-sm shadow-accent-500/25'
-                  }`}
-                  title={isListening ? 'Enviar lo grabado' : 'Enviar mensaje'}
-                  aria-label={isListening ? 'Enviar lo grabado' : 'Enviar mensaje'}
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-              ) : (
-                <motion.button
-                  layout
-                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                  type="button"
-                  onClick={() => {
-                    if (isListening) handleCancelVoice();
-                    setIsLiveOpen(true);
-                  }}
-                  className="h-8 sm:h-9 min-w-[32px] sm:min-w-[36px] px-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 hover:border-red-500/50 text-red-500 dark:text-red-400 shrink-0 cursor-pointer active:scale-95 flex items-center justify-center overflow-hidden"
-                  title="Abrir CentroAI LIVE (Modo conversación por voz)"
-                  aria-label="Modo conversación en vivo"
-                >
-                  <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
-                  </span>
-                  <AnimatePresence>
-                    {showLiveLabel && (
-                      <motion.span
-                        initial={{ opacity: 0, maxWidth: 0, marginLeft: 0 }}
-                        animate={{ opacity: 1, maxWidth: 50, marginLeft: 6 }}
-                        exit={{ opacity: 0, maxWidth: 0, marginLeft: 0 }}
-                        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                        className="text-[11px] sm:text-xs font-bold tracking-wider uppercase overflow-hidden whitespace-nowrap block"
-                      >
-                        LIVE
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </motion.button>
-              )}
-            </form>
+              }}
+              onOpenLive={() => {
+                if (isListening) handleCancelVoice();
+                setIsLiveOpen(true);
+              }}
+            />
             </div>
           </motion.div>
         )}
