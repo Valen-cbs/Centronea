@@ -32,7 +32,7 @@ export default function NeuralVoiceOrb({
           glowOuter: 'rgba(16, 185, 129, 0.35)', // Emerald
           coreGradient: 'linear-gradient(135deg, #06b6d4 0%, #0284c7 40%, #10b981 100%)',
           plasmaGradient: 'conic-gradient(from 180deg at 50% 50%, #06b6d4, #10b981, #38bdf8, #0ea5e9, #06b6d4)',
-          statusText: 'Escuchando...',
+          statusText: 'Tocá para enviar',
           statusDot: 'bg-emerald-400 animate-ping',
           morphSpeed: 'animate-orb-morph',
           spinSpeed: 'animate-orb-spin',
@@ -179,7 +179,7 @@ export default function NeuralVoiceOrb({
         {/* Indicador táctil sutil en hover */}
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
           <span className="text-[11px] font-semibold tracking-wider text-white/90 uppercase px-3 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 shadow-lg">
-            {state === 'speaking' ? 'Interrumpir' : state === 'listening' ? 'Hablá ahora' : 'Tocar'}
+            {state === 'speaking' ? 'Interrumpir' : state === 'listening' ? 'Tocá para enviar' : 'Tocá para consultar'}
           </span>
         </div>
       </motion.div>

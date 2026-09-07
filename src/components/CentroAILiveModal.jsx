@@ -502,10 +502,10 @@ export default function CentroAILiveModal({
                   >
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center justify-center gap-1.5">
                       <Radio className="w-3.5 h-3.5 animate-pulse text-emerald-400" />
-                      Te escucho
+                      Te escucho • Tocá para enviar
                     </p>
                     <p className="text-sm sm:text-base font-medium text-slate-200 line-clamp-2">
-                      {userTranscript || 'Hablá y tocá para enviar'}
+                      {userTranscript || 'Hablá o tocá el orbe para enviar'}
                     </p>
                   </motion.div>
                 ) : sessionState === 'thinking' ? (
@@ -558,13 +558,6 @@ export default function CentroAILiveModal({
                 )}
               </AnimatePresence>
             </div>
-          </div>
-
-          {/* Pie informativo minimalista y limpio (sin botones sobrecargados) */}
-          <div className="w-full border-t border-white/10 pt-3 pb-1 text-center">
-            <p className="text-xs text-slate-400 select-none">
-              Hablá con naturalidad • Tocá el orbe para hablar o interrumpir
-            </p>
           </div>
         </motion.div>
       </motion.div>
