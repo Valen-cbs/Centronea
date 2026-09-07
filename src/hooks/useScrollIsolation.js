@@ -15,7 +15,7 @@ import { useEffect } from 'react';
  * @param {boolean} params.isActive - Indica si el chat está abierto
  * @param {boolean} params.isExpanded - Indica si la ventana está en pantalla agrandada
  */
-export function useScrollIsolation({ containerRef, scrollableRef, isActive, isExpanded }) {
+export function useScrollIsolation({ containerRef, scrollableRef, isActive, isExpanded = true }) {
   // 1. Bloqueo estricto del scroll del fondo (catálogo) cuando el chat está agrandado
   useEffect(() => {
     if (!isActive || !isExpanded) return;

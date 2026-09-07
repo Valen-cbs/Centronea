@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import NeuralVoiceOrb from './NeuralVoiceOrb.jsx';
 import { useLiveSession } from '../hooks/useLiveSession.js';
+import { useScrollIsolation } from '../hooks/useScrollIsolation.js';
 
 /**
  * CentroAILiveModal - Modal de Voz Pura Manos Libres CentroAI LIVE (SRP View).
@@ -24,6 +25,15 @@ export default function CentroAILiveModal({
   onClose,
   initialMessages = [],
 }) {
+  const modalRef = useRef(null);
+
+  // Aislamiento estricto de scroll: previene que el catálogo de fondo se scrollee al interactuar con LIVE
+  useScrollIsolation({
+    containerRef: modalRef,
+    isActive: isOpen,
+    isExpanded: true,
+  });
+
   const {
     sessionState,
     isMuted,
@@ -36,8 +46,6 @@ export default function CentroAILiveModal({
     stopAllAudio,
   } = useLiveSession({ isOpen, initialMessages });
 
-  if (!isOpen) return null;
-
   const handleClose = () => {
     stopAllAudio();
     onClose();
@@ -45,12 +53,15 @@ export default function CentroAILiveModal({
 
   return (
     <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-hidden"
-      >
+      {isOpen && (
+        <motion.div
+          ref={modalRef}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-hidden overscroll-contain"
+        >
         {/* Fondo con resplandores cósmicos ambientales ultra-ligeros (radial-gradient puro sin blurs pesados) */}
         <div 
           className="absolute -top-40 -left-40 w-96 h-96 rounded-full pointer-events-none" 
@@ -254,6 +265,7 @@ export default function CentroAILiveModal({
           </div>
         </motion.div>
       </motion.div>
+      )}
     </AnimatePresence>
   );
 }
