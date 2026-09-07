@@ -33,9 +33,10 @@ const DEFAULT_GUIDE = `# =======================================================
 2. Cuando sugieras un auto del inventario:
    - Mencionalo en negrita con Marca, Modelo, Año y Kilometraje.
    - Detallá el precio en pesos y/o dólares.
-3. Cierre de la conversación y derivación a Miguel:
-   - Para casos específicos (tasación de permutas, consultas que no figuren acá, dudas complejas o coordinar una visita), invitá al cliente a hablar directamente con Miguel usando el enlace: [Hablar con Miguel por WhatsApp](whatsapp:miguel)
-   - Miguel es el titular y asesor responsable de Centronea.`;
+3. Autonomía de CentroAI y uso moderado de WhatsApp:
+   - CentroAI responde directamente y de manera resolutiva sobre el catálogo, financiación, estado mecánico y garantías. NO derives a WhatsApp en cada mensaje.
+   - Solo sugerí hablar con Miguel usando el enlace [Hablar con Miguel por WhatsApp](whatsapp:miguel) si el cliente pide expresamente coordinar una visita presencial, cerrar una compra o requiere una tasación definitiva presencial de su auto.
+   - Miguel es el titular y asesor comercial de Centronea.`;
 
 export default function AgentPromptModal({ onClose, onSaved }) {
   const [guideText, setGuideText] = useState('');

@@ -2,6 +2,117 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 /**
+ * Analiza la última pregunta del usuario y retorna un texto dinámico y específico para el robot
+ */
+export function getThinkingText(query = '') {
+  if (!query || typeof query !== 'string') return 'Pensando respuesta...';
+  const q = query.toLowerCase().trim();
+
+  // Financiación / Cuotas
+  if (
+    q.includes('cuota') ||
+    q.includes('financi') ||
+    q.includes('anticipo') ||
+    q.includes('credito') ||
+    q.includes('crédito') ||
+    q.includes('banco') ||
+    q.includes('tasa') ||
+    q.includes('prendario') ||
+    q.includes('interes') ||
+    q.includes('interés') ||
+    q.includes('meses')
+  ) {
+    return 'Calculando financiación...';
+  }
+
+  // Permuta / Toma de usados
+  if (
+    q.includes('permuta') ||
+    q.includes('permut') ||
+    q.includes('tomar') ||
+    q.includes('toman') ||
+    q.includes('parte de pago') ||
+    q.includes('llave por llave') ||
+    q.includes('llave contra llave') ||
+    q.includes('entregar mi') ||
+    q.includes('mi usado')
+  ) {
+    return 'Analizando permuta...';
+  }
+
+  // Garantía / Estado mecánico / Papeles
+  if (
+    q.includes('garant') ||
+    q.includes('mecanic') ||
+    q.includes('mecánic') ||
+    q.includes('motor') ||
+    q.includes('caja') ||
+    q.includes('revis') ||
+    q.includes('peritaje') ||
+    q.includes('papel') ||
+    q.includes('transferencia') ||
+    q.includes('deuda') ||
+    q.includes('patente')
+  ) {
+    return 'Verificando garantía y estado...';
+  }
+
+  // Ubicación / Horarios / Visita
+  if (
+    q.includes('donde') ||
+    q.includes('dónde') ||
+    q.includes('ubicac') ||
+    q.includes('direccion') ||
+    q.includes('dirección') ||
+    q.includes('horario') ||
+    q.includes('abren') ||
+    q.includes('abierto') ||
+    q.includes('visita') ||
+    q.includes('probar') ||
+    q.includes('agencia')
+  ) {
+    return 'Consultando horarios y visita...';
+  }
+
+  // Modelos o marcas específicas
+  const carKeywords = [
+    'focus', 'fiesta', 'gol', 'cruze', 'cronos', 'hilux', 'ranger', '208', '2008', '308', 'amarok',
+    'corolla', 'civic', 'etios', 'sandero', 'duster', 'ecosport', 'eco sport', 'suran', 'kangoo',
+    'partner', 'berlingo', 'kwid', 't-cross', 'tcross', 'tracker', 'yaris', 'polo', 'virtus', 'toro',
+    's10', 'saveiro', 'strada', 'compass', 'renegade', 'kicks', 'onix', 'prisma', 'spin', 'captur',
+    'stepway', 'logan', 'palio', 'siena', 'argo', 'mobi', 'ka', 'sw4', 'peugeot', 'ford', 'chevrolet',
+    'volkswagen', 'vw', 'toyota', 'fiat', 'renault', 'honda', 'nissan', 'jeep'
+  ];
+  const matchedCar = carKeywords.find((c) => q.includes(c));
+  if (matchedCar) {
+    const formatted = matchedCar.length <= 3 ? matchedCar.toUpperCase() : matchedCar.charAt(0).toUpperCase() + matchedCar.slice(1);
+    return `Buscando datos de ${formatted}...`;
+  }
+
+  // Stock / Catálogo general
+  if (
+    q.includes('stock') ||
+    q.includes('auto') ||
+    q.includes('coche') ||
+    q.includes('camioneta') ||
+    q.includes('vehiculo') ||
+    q.includes('vehículo') ||
+    q.includes('disponib') ||
+    q.includes('catalogo') ||
+    q.includes('catálogo') ||
+    q.includes('tenes') ||
+    q.includes('tienen') ||
+    q.includes('precio') ||
+    q.includes('cuanto vale') ||
+    q.includes('cuánto')
+  ) {
+    return 'Revisando stock disponible...';
+  }
+
+  return 'Pensando respuesta...';
+}
+
+/**
  * CentroAISittingRobot - Mascota interactiva premium de Centronea
  * Vive en la pantalla, sentado sobre el borde superior del chat.
  * Saluda efusivamente con su brazo en alto (wave 👋), balancea sus piernas con zapatitos LED,
@@ -10,6 +121,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 export default function CentroAISittingRobot({
   isThinking = false,
   isOpen = false,
+  lastQuery = '',
   className = '',
 }) {
   const [isBlinking, setIsBlinking] = useState(false);
@@ -57,7 +169,7 @@ export default function CentroAISittingRobot({
       '¡Tomamos tu usado en parte de pago! 🔄',
       '¡Todos con revisión y garantía! 🛡️',
       '¡Estoy acá para lo que necesites! 🤖',
-      '¡También podés hablar con Miguel! 📲',
+      '¡Preguntame lo que quieras de nuestros autos! 🚗',
     ];
     setSpeechBubble(phrases[clickCount % phrases.length]);
     setClickCount((prev) => prev + 1);
@@ -110,11 +222,11 @@ export default function CentroAISittingRobot({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.85 }}
             transition={{ type: 'spring', damping: 16, stiffness: 200 }}
-            className="absolute -top-8 sm:-top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-950/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border border-sky-400/50 backdrop-blur-md z-40 flex items-center gap-1.5 pointer-events-none drop-shadow-lg"
+            className="absolute -top-8 sm:-top-9 left-2 sm:left-1/2 sm:-translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-950/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border border-sky-400/50 backdrop-blur-md z-40 flex items-center gap-1.5 pointer-events-none drop-shadow-lg"
           >
             {isThinking && !speechBubble ? (
               <>
-                <span className="text-sky-300 font-bold text-[11px]">Buscando autos</span>
+                <span className="text-sky-300 font-bold text-[11px]">{getThinkingText(lastQuery)}</span>
                 <span className="flex gap-1 ml-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style={{ animationDelay: '0ms' }} />
                   <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -125,7 +237,7 @@ export default function CentroAISittingRobot({
               <span>{speechBubble}</span>
             )}
             {/* Puntero del globo apuntando hacia el robot */}
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b border-sky-400/50" />
+            <div className="absolute -bottom-1 left-8 sm:left-1/2 sm:-translate-x-1/2 w-2.5 h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b border-sky-400/50" />
           </motion.div>
         )}
       </AnimatePresence>

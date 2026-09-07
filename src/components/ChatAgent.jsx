@@ -132,6 +132,8 @@ export default function ChatAgent() {
     resetChat
   } = useChatAgent(isOpen);
 
+  const lastUserQuery = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+
   return (
     <>
       {/* Botón Flotante Llamativo de CentroAI */}
@@ -189,7 +191,7 @@ export default function ChatAgent() {
           >
             {/* Robot sentado interactivo que se asoma y vive sobre el marco superior */}
             <div className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto">
-              <CentroAISittingRobot isOpen={isOpen} isThinking={isLoading} />
+              <CentroAISittingRobot isOpen={isOpen} isThinking={isLoading} lastQuery={lastUserQuery} />
             </div>
 
             {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
