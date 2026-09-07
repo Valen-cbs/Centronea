@@ -68,7 +68,7 @@ const CatalogSection = forwardRef(function CatalogSection(
               }}
               className="h-full"
             >
-              <CarCard auto={auto} />
+              <CarCard auto={auto} priority={index < 4} />
             </motion.div>
           ))}
         </div>

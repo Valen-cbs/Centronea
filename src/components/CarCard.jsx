@@ -13,7 +13,7 @@ import { useTiltSpotlight } from '../hooks/useTiltSpotlight.js';
  * Principio DIP & SRP: Depende de la abstracción normalizada de auto
  * y delega el slider y lightbox a componentes especializados.
  */
-export default function CarCard({ auto }) {
+export default function CarCard({ auto, priority = false }) {
   const detailPath = `/auto/${auto.id}`;
   const [photos, setPhotos] = useState(auto.fotos);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -105,6 +105,7 @@ export default function CarCard({ auto }) {
           onOpenModal={openModal}
           onPrev={goToPrevious}
           onNext={goToNext}
+          priority={priority}
         />
 
         {/* Content */}

@@ -25,9 +25,11 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
   });
 
   // Si no tenemos suficientes autos cargados en el catálogo inicial (ej. pageSize 12),
-  // consultamos los 25 autos más caros del catálogo completo para garantizar los 4 ciclos de 5 autos
+  // consultamos los 25 autos más caros diferidamente para no competir con el render del catálogo principal
   useEffect(() => {
     let isMounted = true;
+    let timerId = null;
+
     async function loadTopCars() {
       if (topCatalogCars.length >= 20) return;
       try {
@@ -40,11 +42,32 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
         console.warn('[useHeroCarousel] Error al cargar los 25 autos principales:', err);
       }
     }
+
+    // Si ya tenemos suficientes autos iniciales para arrancar el Hero,
+    // postergamos la petición secundaria de 25 autos para no saturar Neon DB en el cold start
+    if (Array.isArray(initialCatalog) && initialCatalog.length >= 3) {
+      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+        const idleId = window.requestIdleCallback(() => {
+          timerId = setTimeout(loadTopCars, 2000);
+        });
+        return () => {
+          isMounted = false;
+          window.cancelIdleCallback(idleId);
+          if (timerId) clearTimeout(timerId);
+        };
+      }
+      timerId = setTimeout(loadTopCars, 2500);
+      return () => {
+        isMounted = false;
+        if (timerId) clearTimeout(timerId);
+      };
+    }
+
     loadTopCars();
     return () => {
       isMounted = false;
     };
-  }, [topCatalogCars.length]);
+  }, [topCatalogCars.length, initialCatalog]);
 
   // Si el catálogo de la página principal tiene autos disponibles y aún no cargó el fetch, usarlo provisoriamente
   useEffect(() => {

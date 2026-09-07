@@ -16,6 +16,7 @@ export default function CarCardSlider({
   onOpenModal,
   onPrev,
   onNext,
+  priority = false,
 }) {
   const swipeStartXRef = useRef(null);
   const hasMultiplePhotos = totalPhotos > 1;
@@ -54,9 +55,10 @@ export default function CarCardSlider({
         <img
           src={photo}
           alt={`${marca} ${modelo}`}
-          className="h-56 sm:h-60 w-full object-cover transition duration-500 group-hover:scale-105"
-          loading="lazy"
-          decoding="async"
+          className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition duration-500 group-hover:scale-105"
+          loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : 'auto'}
+          decoding={priority ? 'sync' : 'async'}
         />
         {/* Estado badge */}
         <div className="absolute left-3 top-3 rounded-full bg-white/90 dark:bg-dm-950/90 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow backdrop-blur">

@@ -1,5 +1,18 @@
 import { getSql } from '../_lib/db.js';
 
+let defaultCatalogCache = null;
+let defaultCatalogCacheTime = 0;
+const CATALOG_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos de retención en memoria RAM de la función Serverless
+
+/**
+ * Invalida la caché en memoria del catálogo.
+ * Se ejecuta automáticamente al crear, modificar o eliminar vehículos.
+ */
+export function invalidateCatalogCache() {
+  defaultCatalogCache = null;
+  defaultCatalogCacheTime = 0;
+}
+
 function buildOrderBy(rate) {
   return {
     published_desc: 'id DESC',
@@ -20,6 +33,24 @@ export async function getPaginatedCatalog({
   minPrice,
   maxPrice,
 }, isAdmin = false, rate = 1450) {
+  const isDefaultQuery =
+    !isAdmin &&
+    !query?.trim() &&
+    (!estado || estado === 'Todos') &&
+    (sortBy === 'price_desc' || !sortBy) &&
+    Number(page) === 1 &&
+    Number(pageSize) === 12 &&
+    !minPrice &&
+    !maxPrice;
+
+  const now = Date.now();
+  if (isDefaultQuery && defaultCatalogCache && (now - defaultCatalogCacheTime < CATALOG_CACHE_TTL_MS)) {
+    return {
+      data: defaultCatalogCache.data,
+      total: defaultCatalogCache.total,
+    };
+  }
+
   const sql = getSql();
   
   const queryPattern = query?.trim() ? `%${query.trim()}%` : null;
@@ -85,7 +116,13 @@ export async function getPaginatedCatalog({
     `,
   ]);
 
-  return { data, total: countResult[0]?.total ?? 0 };
+  const total = countResult[0]?.total ?? 0;
+  if (isDefaultQuery) {
+    defaultCatalogCache = { data, total };
+    defaultCatalogCacheTime = now;
+  }
+
+  return { data, total };
 }
 
 export async function getAutoById(id) {
@@ -122,6 +159,7 @@ export async function createAuto(autoData) {
     )
     RETURNING id
   `;
+  invalidateCatalogCache();
   return result[0]?.id;
 }
 
@@ -144,11 +182,13 @@ export async function updateAuto(id, autoData) {
       fotos = ${fotosArray}
     WHERE id = ${id}
   `;
+  invalidateCatalogCache();
 }
 
 export async function deleteAuto(id) {
   const sql = getSql();
   await sql`DELETE FROM autos WHERE id = ${id}`;
+  invalidateCatalogCache();
 }
 
 export async function getFotosByAutoId(id) {

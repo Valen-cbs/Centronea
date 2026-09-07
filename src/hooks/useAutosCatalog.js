@@ -3,6 +3,31 @@ import { normalizeAutoRow, normalizeCarPhotos } from '../lib/carImages.js';
 import { api } from '../lib/apiClient.js';
 import { parseOptionalNumber } from '../lib/priceUtils.js';
 
+const STORAGE_CATALOG_CACHE_KEY = 'centronea_default_catalog_cache_v1';
+
+function readStoredCatalog() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(STORAGE_CATALOG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.data) && parsed.data.length > 0) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+function saveStoredCatalog(data, total) {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(
+      STORAGE_CATALOG_CACHE_KEY,
+      JSON.stringify({ data, total, timestamp: Date.now() })
+    );
+  } catch {}
+}
+
 function parsePositiveInteger(value, fallback, max) {
   const parsedValue = Number.parseInt(value, 10);
   if (!Number.isFinite(parsedValue) || parsedValue < 1) {
@@ -11,16 +36,24 @@ function parsePositiveInteger(value, fallback, max) {
   return Math.min(parsedValue, max);
 }
 
-export async function fetchAutosRows(filters) {
-  return api.get('/api/autos', {
-    query: filters.query,
-    estado: filters.estado,
-    sortBy: filters.sortBy,
-    page: filters.page,
-    pageSize: filters.pageSize,
-    minPrice: filters.minPrice,
-    maxPrice: filters.maxPrice,
-  });
+/**
+ * Petición al catálogo con normalización estricta de la clave de caché:
+ * Omitimos parámetros por defecto para que la URL sea limpia ("/api/autos")
+ * y todos los clientes compartan exactamente la misma entrada en Vercel Edge CDN (RFC 9111).
+ */
+export async function fetchAutosRows(filters = {}) {
+  const cleanParams = {};
+
+  if (filters.query?.trim()) cleanParams.query = filters.query.trim();
+  if (filters.estado && filters.estado !== 'Todos') cleanParams.estado = filters.estado;
+  if (filters.sortBy && filters.sortBy !== 'price_desc') cleanParams.sortBy = filters.sortBy;
+  if (filters.page && Number(filters.page) !== 1) cleanParams.page = filters.page;
+  if (filters.pageSize && Number(filters.pageSize) !== 12) cleanParams.pageSize = filters.pageSize;
+  if (filters.minPrice) cleanParams.minPrice = filters.minPrice;
+  if (filters.maxPrice) cleanParams.maxPrice = filters.maxPrice;
+  if (filters.photos) cleanParams.photos = filters.photos;
+
+  return api.get('/api/autos', cleanParams);
 }
 
 export async function fetchAutoPhotosById(id) {
@@ -30,18 +63,30 @@ export async function fetchAutoPhotosById(id) {
 
 /**
  * Hook para el catálogo público de vehículos.
- * Principio SRP / GRASP: Controlador especializado únicamente en lectura, filtrado y paginación.
+ * Implementa el patrón Stale-While-Revalidate en cliente (ISO/IEC 25010 Time Behaviour)
+ * para renderizado instantáneo en 0ms y actualización suave en segundo plano.
  */
 export function useAutosCatalog(filters = {}) {
-  const [autos, setAutos] = useState([]);
-  const [pagination, setPagination] = useState({
+  const isDefaultView =
+    !filters.query?.trim() &&
+    (!filters.estado || filters.estado === 'Todos') &&
+    (!filters.sortBy || filters.sortBy === 'price_desc') &&
+    (!filters.page || Number(filters.page) === 1);
+
+  // Inicialización instantánea con caché local (0ms en visitas recurrentes o retroceso)
+  const initialCache = isDefaultView ? readStoredCatalog() : null;
+
+  const [autos, setAutos] = useState(() =>
+    initialCache?.data ? initialCache.data.map(normalizeAutoRow) : []
+  );
+  const [pagination, setPagination] = useState(() => ({
     page: 1,
     pageSize: 12,
-    total: 0,
-    totalPages: 1,
+    total: initialCache?.total ?? 0,
+    totalPages: initialCache?.total ? Math.max(1, Math.ceil(initialCache.total / 12)) : 1,
     hasMore: false,
-  });
-  const [loading, setLoading] = useState(true);
+  }));
+  const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState('');
 
   const queryFilters = useMemo(
@@ -66,14 +111,18 @@ export function useAutosCatalog(filters = {}) {
   );
 
   const fetchAutos = useCallback(async () => {
-    setLoading(true);
+    // Si ya tenemos datos de caché local para la vista por defecto, no mostramos el skeleton
+    if (!initialCache || !isDefaultView) {
+      setLoading(true);
+    }
     setError('');
 
     try {
       const result = await fetchAutosRows(queryFilters);
       const totalPages = Math.max(1, Math.ceil(result.total / queryFilters.pageSize));
 
-      setAutos((result.data || []).map(normalizeAutoRow));
+      const normalizedList = (result.data || []).map(normalizeAutoRow);
+      setAutos(normalizedList);
       setPagination({
         page: queryFilters.page,
         pageSize: queryFilters.pageSize,
@@ -81,13 +130,19 @@ export function useAutosCatalog(filters = {}) {
         totalPages,
         hasMore: queryFilters.page < totalPages,
       });
+
+      // Guardar en caché local si es la vista principal por defecto
+      if (isDefaultView && Array.isArray(result.data) && result.data.length > 0) {
+        saveStoredCatalog(result.data, result.total);
+      }
     } catch (fetchError) {
-      setError(fetchError.message || 'No se pudieron cargar los vehículos.');
-      setAutos([]);
+      if (autos.length === 0) {
+        setError(fetchError.message || 'No se pudieron cargar los vehículos.');
+      }
     } finally {
       setLoading(false);
     }
-  }, [queryFilters]);
+  }, [queryFilters, isDefaultView, initialCache, autos.length]);
 
   useEffect(() => {
     fetchAutos();

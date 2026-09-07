@@ -36,8 +36,11 @@ export default createRouter({
     );
 
     if (!isAdmin) {
-      // Caché dual (Navegador 15s, Edge CDN 60s, revalidación en segundo plano 24h)
-      res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=86400');
+      // Política RFC 9111 e ISO/IEC 25010 (Eficiencia de Desempeño):
+      // - Navegador: 2 min en memoria local (0ms en navegación atrás/adelante).
+      // - Vercel Edge CDN: 24 horas (86400s) de persistencia perimetral compartida.
+      // - Revalidación en fondo: 7 días (604800s) para garantizar 0ms de cold-start percibido.
+      res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=86400, stale-while-revalidate=604800');
     }
 
     return res.status(200).json(result);
