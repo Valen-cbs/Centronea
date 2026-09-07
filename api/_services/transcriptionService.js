@@ -27,12 +27,20 @@ export class GeminiTranscriptionProvider {
   }
 
   async transcribe({ audioBuffer, mimeType, prompt }) {
-    if (!this.apiKey) {
+    const activeKey = this.apiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
+    if (!activeKey) {
       throw new HttpError(503, 'Servicio de transcripción no configurado (falta GEMINI_API_KEY).');
     }
 
-    const google = createGoogleGenerativeAI({ apiKey: this.apiKey });
-    const model = google(this.modelName);
+    const google = createGoogleGenerativeAI({ apiKey: activeKey });
+    const candidateModels = [
+      this.modelName,
+      'gemini-3.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.6-flash',
+      'gemini-flash-latest',
+      'gemini-flash-lite-latest',
+    ].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i);
 
     const defaultPrompt = (
       'Sos un transcriptor de voz preciso para Centronea Concesionaria. ' +
@@ -41,20 +49,39 @@ export class GeminiTranscriptionProvider {
       'Si no se escucha voz humana inteligible, o solo hay silencio o ruido de fondo, respondé exactamente con: SILENCE'
     );
 
-    const result = await generateText({
-      model,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: prompt || defaultPrompt },
-            { type: 'file', data: audioBuffer, mediaType: mimeType || 'audio/webm' },
-          ],
-        },
-      ],
-    });
+    let rawText = '';
+    let lastError = null;
 
-    const rawText = (result.text || '').trim();
+    for (const modelName of candidateModels) {
+      try {
+        const model = google(modelName);
+        const result = await generateText({
+          model,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: prompt || defaultPrompt },
+                { type: 'file', data: audioBuffer, mediaType: mimeType || 'audio/webm' },
+              ],
+            },
+          ],
+          maxRetries: 0,
+        });
+
+        rawText = (result.text || '').trim();
+        break;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[Transcription Fallback] Modelo ${modelName} no disponible (${err?.message}), probando siguiente...`);
+      }
+    }
+
+    if (!rawText && lastError) {
+      console.error('[Transcription Error] Fallaron todos los modelos candidatos:', lastError);
+      throw new HttpError(503, 'Servicio de transcripción ocupado. Por favor reintentá.');
+    }
+
     const isSilent = rawText.toUpperCase().includes('SILENCE') || rawText === 'NO_SPEECH';
     return isSilent ? '' : rawText.replace(/^["']|["']$/g, '').trim();
   }

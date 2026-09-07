@@ -42,35 +42,7 @@ async function getCachedAgentContext() {
   return cachedContext.data;
 }
 
-// Obtiene la lista de candidatos de modelos gratuitos por orden de prioridad
-function getCandidateModels() {
-  const candidates = [];
-
-  // 1. Groq (Ultra-rápido ~300ms) si está configurado en .env
-  const groqApiKey = process.env.GROQ_API_KEY;
-  if (groqApiKey) {
-    const groq = createOpenAI({
-      baseURL: 'https://api.groq.com/openai/v1',
-      apiKey: groqApiKey,
-    });
-    candidates.push({ name: 'groq:llama-3.3-70b-versatile', model: groq('llama-3.3-70b-versatile') });
-    candidates.push({ name: 'groq:llama-3.1-8b-instant', model: groq('llama-3.1-8b-instant') });
-  }
-
-  // 2. Google Gemini (Prioridad a modelos Lite ultra-rápidos de producción)
-  const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
-  if (googleApiKey) {
-    const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
-    // 1. Modelos Lite ultra-rápidos (~1s): Máxima estabilidad en producción
-    candidates.push({ name: 'google:gemini-3.5-flash-lite', model: google('gemini-3.5-flash-lite') });
-    candidates.push({ name: 'google:gemini-flash-lite-latest', model: google('gemini-flash-lite-latest') });
-    // 2. Respaldo secundario si los anteriores no estuvieran disponibles
-    candidates.push({ name: 'google:gemini-3.6-flash', model: google('gemini-3.6-flash') });
-    candidates.push({ name: 'google:gemini-flash-latest', model: google('gemini-flash-latest') });
-  }
-
-  return candidates;
-}
+import { getCandidateModels } from './aiModelRegistry.js';
 
 export async function processChatStream(messages) {
   let availableCars = [];
