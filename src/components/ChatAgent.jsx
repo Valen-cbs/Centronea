@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
+import CentroAISittingRobot from './CentroAISittingRobot.jsx';
 import MiguelWhatsAppButton from './MiguelWhatsAppButton.jsx';
 import { useChatAgent } from '../hooks/useChatAgent.js';
 
@@ -184,30 +185,36 @@ export default function ChatAgent() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 w-[calc(100vw-1rem)] sm:w-[420px] h-[440px] sm:h-[550px] max-h-[74vh] sm:max-h-[82vh] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain"
+            className="fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 w-[calc(100vw-1rem)] sm:w-[420px] pointer-events-none"
           >
-            {/* Cabecera Estética */}
-            <div className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-5 py-4 text-white flex items-center justify-between border-b border-slate-800/80">
-              <div className="flex items-center gap-3">
-                <div className="relative">
-                  <CentroAIRobot size="sm" glow={true} />
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-base bg-gradient-to-r from-white via-sky-100 to-sky-400 bg-clip-text text-transparent leading-tight">
-                      CentroAI
-                    </h3>
-                    <span className="text-[10px] bg-gradient-to-r from-sky-500/20 to-blue-500/20 text-sky-300 px-2 py-0.5 rounded-full font-medium border border-sky-400/30 flex items-center gap-1">
-                      <Sparkles className="w-2.5 h-2.5 text-amber-300" />
-                      Oficial
-                    </span>
+            {/* Robot sentado interactivo que se asoma y vive sobre el marco superior */}
+            <div className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto">
+              <CentroAISittingRobot isOpen={isOpen} isThinking={isLoading} />
+            </div>
+
+            {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
+            <div className="relative w-full h-[440px] sm:h-[550px] max-h-[72vh] sm:max-h-[80vh] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain pointer-events-auto">
+              {/* Cabecera Estética */}
+              <div className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-5 py-4 text-white flex items-center justify-between border-b border-slate-800/80">
+                <div className="flex items-center gap-3">
+                  <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500/20 to-blue-600/20 border border-sky-400/30">
+                    <Sparkles className="w-4 h-4 text-sky-400 animate-pulse" />
+                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
                   </div>
-                  <p className="text-[11px] text-slate-400 leading-tight">
-                    Asesor virtual de Centronea Automotores
-                  </p>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-base bg-gradient-to-r from-white via-sky-100 to-sky-400 bg-clip-text text-transparent leading-tight">
+                        CentroAI
+                      </h3>
+                      <span className="text-[10px] bg-gradient-to-r from-sky-500/20 to-blue-500/20 text-sky-300 px-2 py-0.5 rounded-full font-medium border border-sky-400/30 flex items-center gap-1">
+                        En línea
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-tight">
+                      Asesor inteligente de Centronea
+                    </p>
+                  </div>
                 </div>
-              </div>
 
               <div className="flex items-center gap-1.5">
                 <button
@@ -356,6 +363,7 @@ export default function ChatAgent() {
                 <Send className="w-4 h-4" />
               </button>
             </form>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
