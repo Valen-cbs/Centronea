@@ -3,11 +3,11 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 /**
  * Hook de Entrada de Voz Profesional y Resiliente para CentroAI.
  * 
- * Estrategia Híbrida:
- * 1. Solicita permiso explícito al navegador mediante `navigator.mediaDevices.getUserMedia` (garantiza el diálogo nativo).
- * 2. Si el navegador soporta dictado en vivo (Chrome/Safari), transcribe en tiempo real.
- * 3. En paralelo, graba con MediaRecorder: si el dictado en vivo falla o está bloqueado (Brave/Linux/Firefox),
- *    transcribe el audio directamente mediante la API de Gemini en `/api/transcribe`.
+ * Capacidades:
+ * 1. Solicita permiso explícito con `getUserMedia`.
+ * 2. Graba con MediaRecorder y transcribe con Gemini Flash (`/api/transcribe`).
+ * 3. En navegadores con dictado en vivo nativo (Chrome/Safari), transcribe en paralelo.
+ * 4. Permite detener y enviar automáticamente al presionar la flechita de enviar (`stopListening(true)`).
  */
 export function useVoiceInput({ onTranscript, onStop }) {
   const [isListening, setIsListening] = useState(false);
@@ -19,11 +19,11 @@ export function useVoiceInput({ onTranscript, onStop }) {
   const recorderRef = useRef(null);
   const recognitionRef = useRef(null);
   const baseTextRef = useRef('');
-  const hadLiveTranscriptionRef = useRef(false);
+  const liveTextRef = useRef('');
+  const shouldAutoSendRef = useRef(false);
   const silenceTimerRef = useRef(null);
 
   useEffect(() => {
-    // Verificación de capacidades básicas
     const hasMedia = typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
     const hasSpeech = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
     const hasRecorder = typeof window !== 'undefined' && Boolean(window.MediaRecorder);
@@ -38,8 +38,9 @@ export function useVoiceInput({ onTranscript, onStop }) {
     }
   };
 
-  const stopListening = useCallback(() => {
+  const stopListening = useCallback((autoSend = false) => {
     clearSilenceTimer();
+    shouldAutoSendRef.current = autoSend;
 
     // Detener reconocimiento en vivo
     if (recognitionRef.current) {
@@ -66,33 +67,50 @@ export function useVoiceInput({ onTranscript, onStop }) {
   }, []);
 
   const startListening = useCallback(async (currentInputText = '') => {
-    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    if (typeof window === 'undefined') return;
+
+    if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      setErrorMessage('El micrófono requiere conexión segura (HTTPS).');
+      return;
+    }
+
+    const getUserMediaFn = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices)
+      || (navigator.getUserMedia ? (constraints) => new Promise((resolve, reject) => navigator.getUserMedia(constraints, resolve, reject)) : null)
+      || (navigator.webkitGetUserMedia ? (constraints) => new Promise((resolve, reject) => navigator.webkitGetUserMedia(constraints, resolve, reject)) : null);
+
+    if (!getUserMediaFn) {
       setErrorMessage('Tu navegador no permite acceso al micrófono.');
       return;
     }
 
     if (isListening) {
-      stopListening();
+      stopListening(false);
       return;
     }
 
     setErrorMessage('');
-    hadLiveTranscriptionRef.current = false;
+    liveTextRef.current = '';
+    shouldAutoSendRef.current = false;
     baseTextRef.current = currentInputText ? currentInputText.trim() : '';
 
     let stream = null;
     try {
-      // 1. FORZAR el diálogo nativo de permisos del navegador
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Solicitar acceso al micrófono - esto dispara el cartel nativo del navegador si no fue decidido
+      stream = await getUserMediaFn({ audio: true });
       streamRef.current = stream;
     } catch (err) {
       console.warn('[useVoiceInput] Error al solicitar micrófono:', err);
-      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        setErrorMessage('Permiso bloqueado. Para hablar, hacé clic en el candado/ícono de sitio de la barra de direcciones y permití el micrófono.');
-      } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+      const errName = err?.name || '';
+      const errMsg = (err?.message || '').toLowerCase();
+
+      if (errMsg.includes('permissions policy') || errMsg.includes('feature policy')) {
+        setErrorMessage('El servidor tiene bloqueado el micrófono mediante Permissions-Policy.');
+      } else if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        setErrorMessage('El micrófono está bloqueado en tu navegador para este sitio.');
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
         setErrorMessage('No se encontró ningún micrófono conectado en tu dispositivo.');
       } else {
-        setErrorMessage('No se pudo acceder al micrófono: ' + (err.message || err.name));
+        setErrorMessage('No se pudo acceder al micrófono: ' + (err?.message || errName));
       }
       setIsListening(false);
       return;
@@ -124,15 +142,21 @@ export function useVoiceInput({ onTranscript, onStop }) {
         };
 
         recorder.onstop = async () => {
-          // Si el dictado en vivo ya transcribió el texto con éxito, no necesitamos enviar a la API
-          if (hadLiveTranscriptionRef.current) {
+          const willAutoSend = shouldAutoSendRef.current;
+          const liveText = liveTextRef.current.trim();
+
+          // Si el dictado en vivo ya obtuvo texto, lo usamos inmediatamente
+          if (liveText) {
+            const base = baseTextRef.current;
+            const combined = base ? `${base} ${liveText}` : liveText;
+            onTranscript?.(combined, willAutoSend);
             onStop?.();
             return;
           }
 
           const audioBlob = new Blob(audioChunks, { type: recorderMimeType || 'audio/webm' });
           if (audioBlob.size < 800) {
-            // Audio vacío o muy corto
+            // Audio vacío o sin datos
             onStop?.();
             return;
           }
@@ -164,7 +188,7 @@ export function useVoiceInput({ onTranscript, onStop }) {
                   if (data.text) {
                     const base = baseTextRef.current;
                     const combined = base ? `${base} ${data.text}` : data.text;
-                    onTranscript?.(combined);
+                    onTranscript?.(combined, willAutoSend);
                   }
                 }
               } catch (apiErr) {
@@ -182,13 +206,13 @@ export function useVoiceInput({ onTranscript, onStop }) {
           }
         };
 
-        recorder.start(250); // Emitir chunks cada 250ms
+        recorder.start(250);
       } catch (recErr) {
         console.warn('[useVoiceInput] Error al iniciar MediaRecorder:', recErr);
       }
     }
 
-    // 3. Iniciar reconocimiento en tiempo real si el navegador lo tiene disponible
+    // 3. Iniciar reconocimiento en tiempo real si está disponible en el navegador
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
       try {
@@ -215,22 +239,19 @@ export function useVoiceInput({ onTranscript, onStop }) {
 
           const speechPart = (finalTranscript + (interimTranscript ? ' ' + interimTranscript : '')).trim();
           if (speechPart) {
-            hadLiveTranscriptionRef.current = true;
+            liveTextRef.current = speechPart;
             const base = baseTextRef.current;
             const combined = base ? `${base} ${speechPart}` : speechPart;
-            onTranscript?.(combined);
+            onTranscript?.(combined, false);
 
-            // Auto-pausa tras 4 segundos de silencio
             clearSilenceTimer();
             silenceTimerRef.current = setTimeout(() => {
-              stopListening();
+              stopListening(false);
             }, 4000);
           }
         };
 
         recognition.onerror = (event) => {
-          // Si Web Speech falla (ej: Brave o Linux Chromium que bloquean Google Speech),
-          // NO mostramos error de permiso porque MediaRecorder está grabando y Gemini transcribirá al parar.
           console.log('[useVoiceInput] Web Speech info/error:', event.error);
         };
 
@@ -241,7 +262,6 @@ export function useVoiceInput({ onTranscript, onStop }) {
     }
   }, [isListening, onTranscript, onStop, stopListening]);
 
-  // Limpieza al desmontar
   useEffect(() => {
     return () => {
       clearSilenceTimer();
@@ -261,6 +281,7 @@ export function useVoiceInput({ onTranscript, onStop }) {
     isProcessing,
     isSupported,
     errorMessage,
+    setErrorMessage,
     startListening,
     stopListening,
   };
