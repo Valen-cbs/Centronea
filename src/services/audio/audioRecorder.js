@@ -1,0 +1,185 @@
+/**
+ * AudioRecorder - Servicio de Captura de Audio de Hardware (GRASP / SRP).
+ * 
+ * Responsabilidad Única:
+ * Gestionar exclusivamente el ciclo de vida del hardware del micrófono y la grabación
+ * en streaming con MediaRecorder, devolviendo un Blob binario estandarizado.
+ * Totalmente desacoplado de React, APIs de red y modelos de IA.
+ */
+export class AudioRecorder {
+  constructor() {
+    this.stream = null;
+    this.mediaRecorder = null;
+    this.chunks = [];
+    this.mimeType = '';
+  }
+
+  /**
+   * Verifica si el navegador actual tiene soporte para capturar audio.
+   * @returns {boolean}
+   */
+  static isSupported() {
+    if (typeof window === 'undefined') return false;
+    const hasMedia = Boolean(
+      navigator.mediaDevices?.getUserMedia ||
+      navigator.getUserMedia ||
+      navigator.webkitGetUserMedia ||
+      navigator.mozGetUserMedia
+    );
+    const hasRecorder = typeof window.MediaRecorder !== 'undefined';
+    return hasMedia && hasRecorder;
+  }
+
+  /**
+   * Detecta el mejor formato de audio soportado por el navegador.
+   * @returns {string}
+   */
+  static getSupportedMimeType() {
+    if (typeof window === 'undefined' || typeof window.MediaRecorder === 'undefined') {
+      return '';
+    }
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4', // Primario en iOS Safari
+      'audio/ogg;codecs=opus',
+      'audio/wav',
+    ];
+
+    for (const candidate of candidates) {
+      if (MediaRecorder.isTypeSupported(candidate)) {
+        return candidate;
+      }
+    }
+    return '';
+  }
+
+  /**
+   * Solicita permiso al usuario y comienza la captura de audio.
+   * @returns {Promise<MediaStream>}
+   */
+  async start() {
+    if (this.isRecording()) {
+      return this.stream;
+    }
+
+    if (typeof window !== 'undefined' && !window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      throw new Error('El micrófono requiere conexión segura (HTTPS).');
+    }
+
+    const getUserMediaFn = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices)
+      || (navigator.getUserMedia ? (constraints) => new Promise((res, rej) => navigator.getUserMedia(constraints, res, rej)) : null)
+      || (navigator.webkitGetUserMedia ? (constraints) => new Promise((res, rej) => navigator.webkitGetUserMedia(constraints, res, rej)) : null);
+
+    if (!getUserMediaFn) {
+      throw new Error('Tu navegador no soporta captura de micrófono.');
+    }
+
+    this.chunks = [];
+    this.mimeType = AudioRecorder.getSupportedMimeType();
+
+    try {
+      this.stream = await getUserMediaFn({ audio: true });
+    } catch (err) {
+      const errName = err?.name || '';
+      const errMsg = (err?.message || '').toLowerCase();
+
+      if (errMsg.includes('permissions policy') || errMsg.includes('feature policy')) {
+        throw new Error('El servidor tiene bloqueado el micrófono mediante Permissions-Policy.');
+      }
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        throw new Error('El micrófono está bloqueado en tu navegador para este sitio.');
+      }
+      if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        throw new Error('No se encontró ningún micrófono conectado en tu dispositivo.');
+      }
+      throw new Error('No se pudo acceder al micrófono: ' + (err?.message || errName));
+    }
+
+    try {
+      const options = this.mimeType ? { mimeType: this.mimeType } : undefined;
+      this.mediaRecorder = new MediaRecorder(this.stream, options);
+
+      this.mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          this.chunks.push(event.data);
+        }
+      };
+
+      this.mediaRecorder.start(250); // Recolectar chunks cada 250ms
+      return this.stream;
+    } catch (recorderErr) {
+      this.releaseHardware();
+      throw new Error('No se pudo inicializar la grabación de audio: ' + recorderErr.message);
+    }
+  }
+
+  /**
+   * Detiene la grabación y devuelve el audio grabado como Blob.
+   * @returns {Promise<Blob>}
+   */
+  async stop() {
+    return new Promise((resolve) => {
+      if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
+        this.releaseHardware();
+        resolve(new Blob([], { type: this.mimeType || 'audio/webm' }));
+        return;
+      }
+
+      this.mediaRecorder.onstop = () => {
+        const audioBlob = new Blob(this.chunks, { type: this.mimeType || 'audio/webm' });
+        this.releaseHardware();
+        resolve(audioBlob);
+      };
+
+      try {
+        this.mediaRecorder.stop();
+      } catch {
+        this.releaseHardware();
+        resolve(new Blob(this.chunks, { type: this.mimeType || 'audio/webm' }));
+      }
+    });
+  }
+
+  /**
+   * Cancela la grabación actual y descarta los datos sin devolverlos.
+   */
+  cancel() {
+    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+      try {
+        this.mediaRecorder.stop();
+      } catch {}
+    }
+    this.chunks = [];
+    this.releaseHardware();
+  }
+
+  /**
+   * Libera las pistas del hardware para apagar el indicador de grabación del navegador.
+   */
+  releaseHardware() {
+    if (this.stream) {
+      try {
+        this.stream.getTracks().forEach((track) => track.stop());
+      } catch {}
+      this.stream = null;
+    }
+    this.mediaRecorder = null;
+  }
+
+  /**
+   * Indica si la grabación está actualmente activa.
+   * @returns {boolean}
+   */
+  isRecording() {
+    return Boolean(this.mediaRecorder && this.mediaRecorder.state === 'recording');
+  }
+
+  /**
+   * Obtiene el tipo MIME en uso.
+   * @returns {string}
+   */
+  getMimeType() {
+    return this.mimeType || 'audio/webm';
+  }
+}

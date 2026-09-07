@@ -92,7 +92,7 @@ export default function HeroSection({ heroCars = [], searchQuery = '', onSearch 
       {/* Barra de búsqueda en posición fija y estable */}
       <div className="mt-4 sm:mt-6 max-w-2xl mx-auto">
         <div className="glass-panel p-2.5 sm:p-4">
-          <SearchBar value={searchQuery} onSearch={onSearch} />
+          <SearchBar value={searchQuery} onSearch={onSearch} enableVoice />
         </div>
       </div>
     </section>

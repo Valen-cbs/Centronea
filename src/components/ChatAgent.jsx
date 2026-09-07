@@ -134,6 +134,8 @@ export default function ChatAgent() {
     resetChat
   } = useChatAgent(isOpen);
 
+  const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);
+
   const {
     isListening,
     isProcessing: isVoiceProcessing,
@@ -153,6 +155,12 @@ export default function ChatAgent() {
       inputRef.current?.focus();
     },
   });
+
+  useEffect(() => {
+    if (voiceError) {
+      setIsVoiceErrorDismissed(false);
+    }
+  }, [voiceError]);
 
   const lastUserQuery = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
 
@@ -415,7 +423,7 @@ export default function ChatAgent() {
                 </motion.div>
               )}
 
-              {voiceError && !isListening && !isVoiceProcessing && (
+              {voiceError && !isVoiceErrorDismissed && !isListening && !isVoiceProcessing && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
@@ -439,7 +447,12 @@ export default function ChatAgent() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setVoiceError('')}
+                      onClick={() => {
+                        setIsVoiceErrorDismissed(true);
+                        if (typeof setVoiceError === 'function') {
+                          setVoiceError('');
+                        }
+                      }}
                       className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg transition shrink-0"
                       title="Cerrar aviso"
                     >
@@ -467,7 +480,14 @@ export default function ChatAgent() {
               {isVoiceSupported && (
                 <button
                   type="button"
-                  onClick={() => (isListening ? stopListening(false) : startListening(input))}
+                  onClick={() => {
+                    setIsVoiceErrorDismissed(false);
+                    if (isListening) {
+                      stopListening(false);
+                    } else {
+                      startListening(input);
+                    }
+                  }}
                   disabled={isLoading || isVoiceProcessing}
                   title={isListening ? 'Cancelar dictado' : 'Hablar por micrófono con CentroAI'}
                   aria-label={isListening ? 'Cancelar dictado' : 'Hablar por micrófono con CentroAI'}

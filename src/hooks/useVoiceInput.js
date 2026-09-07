@@ -1,34 +1,43 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { AudioRecorder } from '../services/audio/audioRecorder.js';
+import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../services/audio/transcriptionService.js';
 
 /**
- * Hook de Entrada de Voz Profesional y Resiliente para CentroAI.
+ * useVoiceInput - Hook de Entrada de Voz (GRASP Controller / Inversión de Dependencias DIP).
  * 
- * Capacidades:
- * 1. Solicita permiso explícito con `getUserMedia`.
- * 2. Graba con MediaRecorder y transcribe con Gemini Flash (`/api/transcribe`).
- * 3. En navegadores con dictado en vivo nativo (Chrome/Safari), transcribe en paralelo.
- * 4. Permite detener y enviar automáticamente al presionar la flechita de enviar (`stopListening(true)`).
+ * Permite a cualquier componente de React (ChatAgent, SearchBar, paneles de administración, etc.)
+ * interactuar con el micrófono y el servicio de transcripción de IA mediante una interfaz limpia y declarativa.
+ * 
+ * Cumple con Open/Closed (OCP) al permitir inyectar estrategias de transcripción o grabadores personalizados.
+ * 
+ * @param {Object} options
+ * @param {(text: string, autoSend?: boolean) => void} [options.onTranscript] - Callback al recibir texto transcripto.
+ * @param {() => void} [options.onStop] - Callback al finalizar el ciclo de escucha.
+ * @param {AudioRecorder} [options.recorder] - Instancia personalizada del grabador (DIP).
+ * @param {any} [options.transcriptionService] - Estrategia de transcripción personalizada (OCP / DIP).
  */
-export function useVoiceInput({ onTranscript, onStop }) {
+export function useVoiceInput({
+  onTranscript,
+  onStop,
+  recorder: customRecorder,
+  transcriptionService = defaultTranscriptionService,
+} = {}) {
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const streamRef = useRef(null);
-  const recorderRef = useRef(null);
-  const recognitionRef = useRef(null);
+  const recorderRef = useRef(customRecorder || new AudioRecorder());
+  const webSpeechRef = useRef(null);
   const baseTextRef = useRef('');
   const liveTextRef = useRef('');
   const shouldAutoSendRef = useRef(false);
   const silenceTimerRef = useRef(null);
 
+  // Verificación de soporte de hardware o speech
   useEffect(() => {
-    const hasMedia = typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
-    const hasSpeech = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-    const hasRecorder = typeof window !== 'undefined' && Boolean(window.MediaRecorder);
-
-    setIsSupported(hasMedia && (hasSpeech || hasRecorder));
+    const supported = AudioRecorder.isSupported() || WebSpeechTranscriptionStrategy.isSupported();
+    setIsSupported(supported);
   }, []);
 
   const clearSilenceTimer = () => {
@@ -38,51 +47,74 @@ export function useVoiceInput({ onTranscript, onStop }) {
     }
   };
 
-  const stopListening = useCallback((autoSend = false) => {
+  /**
+   * Detiene la escucha y procesa la transcripción con la estrategia configurada.
+   * @param {boolean} [autoSend=false] - Si es true, activa la bandera para enviar automáticamente.
+   */
+  const stopListening = useCallback(async (autoSend = false) => {
     clearSilenceTimer();
     shouldAutoSendRef.current = autoSend;
 
-    // Detener reconocimiento en vivo
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {}
-      recognitionRef.current = null;
+    // 1. Detener dictado en vivo
+    if (webSpeechRef.current) {
+      webSpeechRef.current.stopListening();
+      webSpeechRef.current = null;
     }
 
-    // Detener grabador de audio
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+    // 2. Detener grabador de audio y obtener el Blob
+    const recorder = recorderRef.current;
+    let audioBlob = null;
+    if (recorder.isRecording()) {
       try {
-        recorderRef.current.stop();
-      } catch {}
-    }
-
-    // Liberar hardware del micrófono inmediatamente
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+        audioBlob = await recorder.stop();
+      } catch (err) {
+        console.warn('[useVoiceInput] Error al detener grabador:', err);
+      }
+    } else {
+      recorder.releaseHardware();
     }
 
     setIsListening(false);
-  }, []);
 
+    const willAutoSend = shouldAutoSendRef.current;
+    const liveText = liveTextRef.current.trim();
+
+    // Si el reconocimiento en vivo ya capturó el texto con éxito, retornamos directamente
+    if (liveText) {
+      const base = baseTextRef.current;
+      const combined = base ? `${base} ${liveText}` : liveText;
+      onTranscript?.(combined, willAutoSend);
+      onStop?.();
+      return;
+    }
+
+    // Si hay audio grabado con tamaño suficiente, delegamos al servicio de IA (OCP)
+    if (audioBlob && audioBlob.size > 800) {
+      setIsProcessing(true);
+      try {
+        const transcribedText = await transcriptionService.transcribe(audioBlob);
+        if (transcribedText) {
+          const base = baseTextRef.current;
+          const combined = base ? `${base} ${transcribedText}` : transcribedText;
+          onTranscript?.(combined, willAutoSend);
+        }
+      } catch (transcribeErr) {
+        console.error('[useVoiceInput] Error en servicio de transcripción:', transcribeErr);
+        setErrorMessage('No se pudo procesar el audio con la IA.');
+      } finally {
+        setIsProcessing(false);
+        onStop?.();
+      }
+    } else {
+      onStop?.();
+    }
+  }, [onTranscript, onStop, transcriptionService]);
+
+  /**
+   * Inicia el proceso de escucha del micrófono.
+   * @param {string} [currentInputText='']
+   */
   const startListening = useCallback(async (currentInputText = '') => {
-    if (typeof window === 'undefined') return;
-
-    if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      setErrorMessage('El micrófono requiere conexión segura (HTTPS).');
-      return;
-    }
-
-    const getUserMediaFn = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices)
-      || (navigator.getUserMedia ? (constraints) => new Promise((resolve, reject) => navigator.getUserMedia(constraints, resolve, reject)) : null)
-      || (navigator.webkitGetUserMedia ? (constraints) => new Promise((resolve, reject) => navigator.webkitGetUserMedia(constraints, resolve, reject)) : null);
-
-    if (!getUserMediaFn) {
-      setErrorMessage('Tu navegador no permite acceso al micrófono.');
-      return;
-    }
-
     if (isListening) {
       stopListening(false);
       return;
@@ -93,185 +125,53 @@ export function useVoiceInput({ onTranscript, onStop }) {
     shouldAutoSendRef.current = false;
     baseTextRef.current = currentInputText ? currentInputText.trim() : '';
 
-    let stream = null;
-    try {
-      // Solicitar acceso al micrófono - esto dispara el cartel nativo del navegador si no fue decidido
-      stream = await getUserMediaFn({ audio: true });
-      streamRef.current = stream;
-    } catch (err) {
-      console.warn('[useVoiceInput] Error al solicitar micrófono:', err);
-      const errName = err?.name || '';
-      const errMsg = (err?.message || '').toLowerCase();
+    const recorder = recorderRef.current;
 
-      if (errMsg.includes('permissions policy') || errMsg.includes('feature policy')) {
-        setErrorMessage('El servidor tiene bloqueado el micrófono mediante Permissions-Policy.');
-      } else if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-        setErrorMessage('El micrófono está bloqueado en tu navegador para este sitio.');
-      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
-        setErrorMessage('No se encontró ningún micrófono conectado en tu dispositivo.');
-      } else {
-        setErrorMessage('No se pudo acceder al micrófono: ' + (err?.message || errName));
-      }
+    // 1. Iniciar hardware de grabación
+    try {
+      await recorder.start();
+    } catch (err) {
+      setErrorMessage(err.message || 'Error al iniciar el micrófono.');
       setIsListening(false);
       return;
     }
 
     setIsListening(true);
 
-    // 2. Iniciar Grabador de Audio (MediaRecorder) como garantía universal
-    const audioChunks = [];
-    let recorderMimeType = '';
+    // 2. Iniciar dictado en vivo en navegadores compatibles (Web Speech)
+    if (transcriptionService.getWebSpeech) {
+      const speechStrategy = transcriptionService.getWebSpeech();
+      webSpeechRef.current = speechStrategy;
 
-    if (typeof window.MediaRecorder !== 'undefined') {
-      if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
-        recorderMimeType = 'audio/webm;codecs=opus';
-      } else if (MediaRecorder.isTypeSupported('audio/webm')) {
-        recorderMimeType = 'audio/webm';
-      } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
-        recorderMimeType = 'audio/mp4';
-      }
+      speechStrategy.startListening({
+        onTranscript: (speechPart) => {
+          liveTextRef.current = speechPart;
+          const base = baseTextRef.current;
+          const combined = base ? `${base} ${speechPart}` : speechPart;
+          onTranscript?.(combined, false);
 
-      try {
-        const recorder = new MediaRecorder(stream, recorderMimeType ? { mimeType: recorderMimeType } : undefined);
-        recorderRef.current = recorder;
-
-        recorder.ondataavailable = (event) => {
-          if (event.data && event.data.size > 0) {
-            audioChunks.push(event.data);
-          }
-        };
-
-        recorder.onstop = async () => {
-          const willAutoSend = shouldAutoSendRef.current;
-          const liveText = liveTextRef.current.trim();
-
-          // Si el dictado en vivo ya obtuvo texto, lo usamos inmediatamente
-          if (liveText) {
-            const base = baseTextRef.current;
-            const combined = base ? `${base} ${liveText}` : liveText;
-            onTranscript?.(combined, willAutoSend);
-            onStop?.();
-            return;
-          }
-
-          const audioBlob = new Blob(audioChunks, { type: recorderMimeType || 'audio/webm' });
-          if (audioBlob.size < 800) {
-            // Audio vacío o sin datos
-            onStop?.();
-            return;
-          }
-
-          // Transcribir mediante la API de Gemini
-          setIsProcessing(true);
-          try {
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-              const base64Data = (reader.result || '').toString().split(',')[1];
-              if (!base64Data) {
-                setIsProcessing(false);
-                onStop?.();
-                return;
-              }
-
-              try {
-                const res = await fetch('/api/transcribe', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    audio: base64Data,
-                    mimeType: audioBlob.type || 'audio/webm',
-                  }),
-                });
-
-                if (res.ok) {
-                  const data = await res.json();
-                  if (data.text) {
-                    const base = baseTextRef.current;
-                    const combined = base ? `${base} ${data.text}` : data.text;
-                    onTranscript?.(combined, willAutoSend);
-                  }
-                }
-              } catch (apiErr) {
-                console.error('[useVoiceInput] Error en /api/transcribe:', apiErr);
-              } finally {
-                setIsProcessing(false);
-                onStop?.();
-              }
-            };
-            reader.readAsDataURL(audioBlob);
-          } catch (blobErr) {
-            console.error('[useVoiceInput] Error leyendo blob de audio:', blobErr);
-            setIsProcessing(false);
-            onStop?.();
-          }
-        };
-
-        recorder.start(250);
-      } catch (recErr) {
-        console.warn('[useVoiceInput] Error al iniciar MediaRecorder:', recErr);
-      }
+          // Pausar automáticamente tras 4 segundos de inactividad
+          clearSilenceTimer();
+          silenceTimerRef.current = setTimeout(() => {
+            stopListening(false);
+          }, 4000);
+        },
+        onError: (speechError) => {
+          console.log('[useVoiceInput] Web Speech info:', speechError);
+        },
+      });
     }
+  }, [isListening, onTranscript, stopListening, transcriptionService]);
 
-    // 3. Iniciar reconocimiento en tiempo real si está disponible en el navegador
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      try {
-        const recognition = new SpeechRecognition();
-        recognitionRef.current = recognition;
-
-        recognition.lang = 'es-AR';
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.maxAlternatives = 1;
-
-        let finalTranscript = '';
-
-        recognition.onresult = (event) => {
-          let interimTranscript = '';
-          for (let i = event.resultIndex; i < event.results.length; ++i) {
-            const res = event.results[i];
-            if (res.isFinal) {
-              finalTranscript += (finalTranscript ? ' ' : '') + res[0].transcript.trim();
-            } else {
-              interimTranscript += res[0].transcript;
-            }
-          }
-
-          const speechPart = (finalTranscript + (interimTranscript ? ' ' + interimTranscript : '')).trim();
-          if (speechPart) {
-            liveTextRef.current = speechPart;
-            const base = baseTextRef.current;
-            const combined = base ? `${base} ${speechPart}` : speechPart;
-            onTranscript?.(combined, false);
-
-            clearSilenceTimer();
-            silenceTimerRef.current = setTimeout(() => {
-              stopListening(false);
-            }, 4000);
-          }
-        };
-
-        recognition.onerror = (event) => {
-          console.log('[useVoiceInput] Web Speech info/error:', event.error);
-        };
-
-        recognition.start();
-      } catch (speechErr) {
-        console.log('[useVoiceInput] SpeechRecognition start:', speechErr);
-      }
-    }
-  }, [isListening, onTranscript, onStop, stopListening]);
-
+  // Limpieza al desmontar el componente (evita que el micrófono quede abierto)
   useEffect(() => {
     return () => {
       clearSilenceTimer();
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
+      if (recorderRef.current) {
+        recorderRef.current.cancel();
       }
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
+      if (webSpeechRef.current) {
+        webSpeechRef.current.abortListening();
       }
     };
   }, []);

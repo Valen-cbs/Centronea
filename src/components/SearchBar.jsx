@@ -1,5 +1,6 @@
-import { Search, X } from 'lucide-react';
+import { Search, X, Mic, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useVoiceInput } from '../hooks/useVoiceInput.js';
 
 function useMediaQuery(query) {
   const [matches, setMatches] = useState(false);
@@ -52,6 +53,7 @@ export default function SearchBar({
   placeholder = 'Buscar por marca, modelo o año...',
   placeholderMobile = 'Buscar',
   variant = 'catalog',
+  enableVoice = false,
   className = '',
   inputClassName = '',
   iconClassName = '',
@@ -62,7 +64,27 @@ export default function SearchBar({
   const isMobile = useMediaQuery('(max-width: 640px)');
   const styles = SEARCH_BAR_STYLES[variant] ?? SEARCH_BAR_STYLES.catalog;
   const hasDraftValue = draftValue.length > 0;
-  const currentPlaceholder = isMobile ? placeholderMobile : placeholder;
+
+  const {
+    isListening,
+    isProcessing: isVoiceProcessing,
+    isSupported: isVoiceSupported,
+    startListening,
+    stopListening,
+  } = useVoiceInput({
+    onTranscript: (text) => {
+      setDraftValue(text);
+      onSearch?.(text);
+    },
+  });
+
+  const currentPlaceholder = isListening
+    ? 'Escuchando voz...'
+    : isVoiceProcessing
+    ? 'Procesando con IA...'
+    : isMobile
+    ? placeholderMobile
+    : placeholder;
 
   useEffect(() => {
     setDraftValue(value ?? '');
@@ -76,6 +98,9 @@ export default function SearchBar({
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    if (isListening) {
+      stopListening(false);
+    }
     commitSearch();
   };
 
@@ -105,7 +130,11 @@ export default function SearchBar({
         onChange={(event) => setDraftValue(event.target.value)}
         placeholder={currentPlaceholder}
         autoComplete="off"
-        className={mergeClasses(styles.input, inputClassName)}
+        className={mergeClasses(
+          styles.input,
+          enableVoice && isVoiceSupported ? (variant === 'catalog' ? 'pr-28 sm:pr-32' : 'pr-20 sm:pr-24') : '',
+          inputClassName
+        )}
       />
 
       <button
@@ -116,6 +145,33 @@ export default function SearchBar({
       >
         <Search className={variant === 'catalog' ? 'h-5 w-5 stroke-[2.2]' : 'h-4 w-4 stroke-[2.2]'} />
       </button>
+
+      {enableVoice && isVoiceSupported && (
+        <button
+          type="button"
+          onClick={() => (isListening ? stopListening(false) : startListening(draftValue))}
+          disabled={isVoiceProcessing}
+          aria-label={isListening ? 'Detener dictado por voz' : 'Buscar por voz con IA'}
+          title={isListening ? 'Detener dictado por voz' : 'Buscar por voz con IA'}
+          className={`absolute ${
+            variant === 'catalog'
+              ? hasDraftValue ? 'right-24 sm:right-28' : 'right-14 sm:right-16'
+              : hasDraftValue ? 'right-16 sm:right-18' : 'right-9 sm:right-10'
+          } top-1/2 -translate-y-1/2 inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full transition-all ${
+            isListening
+              ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 animate-pulse scale-105'
+              : isVoiceProcessing
+              ? 'bg-sky-500/20 text-sky-500'
+              : 'text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-slate-100 dark:hover:bg-dm-800'
+          }`}
+        >
+          {isVoiceProcessing ? (
+            <Loader2 className={variant === 'catalog' ? 'h-4 w-4 animate-spin' : 'h-3.5 w-3.5 animate-spin'} />
+          ) : (
+            <Mic className={variant === 'catalog' ? 'h-4 w-4 stroke-[2.2]' : 'h-3.5 w-3.5 stroke-[2.2]'} />
+          )}
+        </button>
+      )}
 
       {hasDraftValue && (
         <button
