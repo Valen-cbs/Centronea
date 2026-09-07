@@ -66,6 +66,10 @@ function apiDevPlugin() {
             const { default: handler } = await server.ssrLoadModule('./api/config.js');
             return handler(req, res);
           }
+          if (pathname === '/api/parse-car') {
+            const { default: handler } = await server.ssrLoadModule('./api/parse-car.js');
+            return handler(req, res);
+          }
           const fotosMatch = pathname.match(/^\/api\/autos\/([^/]+)\/fotos$/);
           if (fotosMatch) {
             req.query.id = fotosMatch[1];
