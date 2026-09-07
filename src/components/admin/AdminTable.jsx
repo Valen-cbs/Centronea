@@ -2,6 +2,8 @@ import MileageDisplay from '../MileageDisplay.jsx';
 import Pagination from '../Pagination.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 import SearchBar from '../SearchBar.jsx';
+import SegmentedTabs from '../SegmentedTabs.jsx';
+import SortSelect from '../SortSelect.jsx';
 
 const ADMIN_SORT_OPTIONS = [
   { value: 'published_desc', label: 'Carga de fotos: más nuevo primero' },
@@ -10,6 +12,12 @@ const ADMIN_SORT_OPTIONS = [
   { value: 'price_asc', label: 'Más barato a más caro' },
   { value: 'year_desc', label: 'Año más nuevo' },
   { value: 'year_asc', label: 'Año más antiguo' },
+];
+
+const ADMIN_ESTADO_TABS = [
+  { value: 'Todos', label: 'Todos' },
+  { value: 'Nuevo', label: '0km / Nuevos' },
+  { value: 'Usado', label: 'Usados' },
 ];
 
 function AdminDescription({ description }) {
@@ -35,6 +43,8 @@ export default function AdminTable({
   saving,
   searchValue = '',
   onSearch,
+  estado = 'Todos',
+  onEstadoChange,
   sortBy = 'published_desc',
   onSortChange,
   pagination,
@@ -52,22 +62,43 @@ export default function AdminTable({
   return (
     <div className="glass-panel overflow-hidden">
       {/* Top Header / Search & Sort */}
-      <div className="flex flex-col gap-4 border-b border-slate-100 dark:border-dm-800 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Autos publicados</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-dm-400">
-            {hasSearch
-              ? `${totalAutos} resultado${totalAutos === 1 ? '' : 's'} encontrado${totalAutos === 1 ? '' : 's'}.`
-              : totalAutos && hasPageItems
-                ? `Mostrando ${firstItem}-${lastItem} de ${totalAutos} autos.`
-                : totalAutos
-                  ? `${totalAutos} autos publicados.`
-                  : 'Gestiona el inventario visible en el catálogo principal.'}
-          </p>
+      <div className="flex flex-col gap-5 border-b border-slate-100 dark:border-dm-800 p-5 sm:p-6">
+        {/* Fila Superior: Título + Segmented Tabs de Estado */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-3">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Autos publicados</h2>
+              {totalAutos > 0 && (
+                <span className="inline-flex items-center justify-center rounded-full bg-accent-500/10 px-2.5 py-0.5 text-xs font-bold text-accent-700 dark:bg-accent-500/20 dark:text-accent-300">
+                  {totalAutos}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-slate-500 dark:text-dm-400">
+              {hasSearch
+                ? `${totalAutos} resultado${totalAutos === 1 ? '' : 's'} encontrado${totalAutos === 1 ? '' : 's'}.`
+                : totalAutos && hasPageItems
+                  ? `Mostrando ${firstItem}-${lastItem} de ${totalAutos} autos.`
+                  : totalAutos
+                    ? `${totalAutos} autos publicados.`
+                    : 'Gestiona el inventario visible en el catálogo principal.'}
+            </p>
+          </div>
+
+          {/* Segmented Control iOS consistente con Home */}
+          {onEstadoChange && (
+            <SegmentedTabs
+              tabs={ADMIN_ESTADO_TABS}
+              activeTab={estado}
+              onChange={onEstadoChange}
+              layoutId="adminEstadoFilter"
+            />
+          )}
         </div>
 
-        <div className="flex flex-col gap-1 w-full lg:max-w-2xl">
-          <div className="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_16.5rem]">
+        {/* Fila Inferior: Búsqueda y Ordenamiento */}
+        <div className="flex flex-col gap-1.5 w-full">
+          <div className="grid w-full gap-2.5 sm:grid-cols-[minmax(0,1fr)_18.5rem]">
             <SearchBar
               id="admin-auto-search"
               value={searchValue}
@@ -77,18 +108,13 @@ export default function AdminTable({
               variant="admin"
             />
 
-            <select
+            <SortSelect
               value={sortBy}
-              onChange={(event) => onSortChange(event.target.value)}
-              className="field-base h-10 py-2 text-xs sm:h-12 sm:text-sm"
-              aria-label="Criterio de ordenamiento"
-            >
-              {ADMIN_SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onChange={onSortChange}
+              options={ADMIN_SORT_OPTIONS}
+              ariaLabel="Criterio de ordenamiento"
+              size="admin"
+            />
           </div>
 
           {(sortBy === 'published_desc' || sortBy === 'published_asc') && (

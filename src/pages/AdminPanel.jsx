@@ -19,11 +19,13 @@ export default function AdminPanel() {
   const navigate = useNavigate();
   const { session, logout } = useAdminAuth();
   const [adminSearch, setAdminSearch] = useState('');
+  const [adminEstado, setAdminEstado] = useState('Todos');
   const [adminSortBy, setAdminSortBy] = useState('published_desc');
   const [adminPage, setAdminPage] = useState(1);
 
   const { autos, loading, saving, error, pagination, createAuto, updateAuto, deleteAuto } = useAdminAutos({
     query: adminSearch,
+    estado: adminEstado,
     sortBy: adminSortBy,
     page: adminPage,
     pageSize: ADMIN_PAGE_SIZE,
@@ -76,6 +78,11 @@ export default function AdminPanel() {
 
   const handleSearch = useCallback((next) => {
     setAdminSearch(next);
+    setAdminPage(1);
+  }, []);
+
+  const handleEstadoChange = useCallback((nextEstado) => {
+    setAdminEstado(nextEstado);
     setAdminPage(1);
   }, []);
 
@@ -143,7 +150,7 @@ export default function AdminPanel() {
 
       {loading ? (
         <LoadingGrid items={3} />
-      ) : autos.length || adminSearch.trim() || pagination.total > 0 ? (
+      ) : autos.length || adminSearch.trim() || adminEstado !== 'Todos' || pagination.total > 0 ? (
         <AdminTable
           autos={autos}
           onEdit={handleEdit}
@@ -151,6 +158,8 @@ export default function AdminPanel() {
           saving={saving}
           searchValue={adminSearch}
           onSearch={handleSearch}
+          estado={adminEstado}
+          onEstadoChange={handleEstadoChange}
           sortBy={adminSortBy}
           onSortChange={handleSortChange}
           pagination={pagination}

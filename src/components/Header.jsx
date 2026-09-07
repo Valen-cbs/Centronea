@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
+import { useScroll, useSpring, useTransform, motion } from 'framer-motion';
 import { useTheme } from '../contexts/ThemeContext.jsx';
 import heroLogo from '../assets/hero-car.webp';
 
@@ -9,6 +10,17 @@ export default function Header() {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const [isScrolled, setIsScrolled] = useState(false);
+
+  // Física de scroll para el rayo láser neón
+  const { scrollYProgress } = useScroll();
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 280,
+    damping: 30,
+    restDelta: 0.001,
+  });
+
+  const photonX = useTransform(smoothProgress, [0, 1], ['0%', '100%']);
+  const laserOpacity = useTransform(smoothProgress, [0, 0.012], [0, 1]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -46,7 +58,7 @@ export default function Header() {
     <header className="fixed inset-x-0 top-0 z-50 transition-all duration-300">
       <div className="section-shell pt-2 sm:pt-3.5">
         <div
-          className={`glass-panel flex items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 transition-all duration-300 ${
+          className={`glass-panel relative flex items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 transition-all duration-300 overflow-hidden ${
             isScrolled
               ? 'py-1.5 sm:py-2 shadow-xl shadow-slate-900/5 dark:shadow-sky-950/20 backdrop-blur-2xl bg-white/90 dark:bg-dm-950/90 border-slate-300/80 dark:border-white/15'
               : 'py-2 sm:py-2.5 shadow-md backdrop-blur-md bg-white/75 dark:bg-dm-950/75'
@@ -99,6 +111,27 @@ export default function Header() {
               Contacto
             </button>
           </nav>
+
+          {/* Línea Láser Neón de Progreso de Lectura con Fotón Guía (Estilo Linear / Vercel) */}
+          <motion.div
+            style={{ opacity: laserOpacity }}
+            className="absolute inset-x-0 bottom-0 h-[2px] bg-slate-200/30 dark:bg-white/5 pointer-events-none overflow-visible"
+          >
+            {/* Haz de luz láser con gradiente cyan a azul eléctrico y sombra difusa de neón */}
+            <motion.div
+              style={{ scaleX: smoothProgress, transformOrigin: 'left center' }}
+              className="h-full w-full bg-gradient-to-r from-blue-600 via-sky-400 to-cyan-300 shadow-[0_0_8px_#38bdf8,0_0_16px_rgba(56,189,248,0.7)]"
+            />
+
+            {/* Fotón Guía luminoso en la punta del rayo */}
+            <motion.div
+              style={{ left: photonX, x: '-50%' }}
+              className="absolute -top-[2.5px] w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#38bdf8,0_0_18px_#00f0ff] ring-1 ring-cyan-200 z-10 flex items-center justify-center pointer-events-none"
+            >
+              <span className="w-1 h-1 rounded-full bg-cyan-300" />
+              <span className="absolute -inset-1 rounded-full bg-cyan-400/50 animate-ping" />
+            </motion.div>
+          </motion.div>
         </div>
       </div>
     </header>
