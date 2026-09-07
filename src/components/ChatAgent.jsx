@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
@@ -15,7 +15,8 @@ import {
   ArrowRight,
   HelpCircle,
   ExternalLink,
-  Mic
+  Mic,
+  ArrowDown
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
@@ -131,10 +132,63 @@ const renderMessageContent = (content, setIsOpen) => {
   });
 };
 
+const ChatMessageItem = React.memo(function ChatMessageItem({
+  message,
+  isUser,
+  isLast,
+  isLoading,
+  messagesLength,
+  onRegenerate,
+  onCloseChat,
+}) {
+  if (!isUser && !message.content) return null;
+
+  return (
+    <div
+      className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+    >
+      {!isUser && (
+        <div className="shrink-0 mt-1">
+          <CentroAIRobot size="xs" glow={false} animated={false} />
+        </div>
+      )}
+
+      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%]`}>
+        <div
+          className={`rounded-2xl px-4 py-3 shadow-sm ${
+            isUser
+              ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
+          }`}
+        >
+          {renderMessageContent(message.content, onCloseChat)}
+        </div>
+
+        {/* Botón para volver a generar la respuesta si no conformó o reintentar consulta cancelada */}
+        {isLast && !isLoading && messagesLength > 1 && (
+          <button
+            type="button"
+            onClick={onRegenerate}
+            title={isUser ? 'Reintentar esta consulta' : 'Volver a generar otra respuesta'}
+            className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-sky-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80 ${
+              isUser ? 'mr-1' : 'ml-1'
+            }`}
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{isUser ? 'Reintentar consulta' : 'Volver a generar respuesta'}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});
+
 export default function ChatAgent() {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isButtonHovered, setIsButtonHovered] = useState(false);
+
+  const handleCloseChat = useCallback(() => setIsOpen(false), []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -148,13 +202,27 @@ export default function ChatAgent() {
     setInput,
     isLoading,
     errorFallback,
+    messagesContainerRef,
     messagesEndRef,
     inputRef,
+    showScrollBottom,
+    scrollToBottom,
+    handleScroll,
+    handleUserWheelOrTouch,
     handleSendMessage,
     regenerateLastResponse,
     resetChat,
     cancelResponse
   } = useChatAgent(isOpen);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        scrollToBottom(false);
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [isExpanded, isOpen, scrollToBottom]);
 
   const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);
 
@@ -356,117 +424,114 @@ export default function ChatAgent() {
             </div>
 
             {/* Mensajes con aislamiento estricto de scroll (overscroll-contain) */}
-            <div className="flex-1 p-4 overflow-y-auto overscroll-contain touch-pan-y space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-sm">
-              {messages.map((m, idx) => {
-                const isUser = m.role === 'user';
-                const isLast = idx === messages.length - 1;
-                // Si el asistente aún no tiene texto (esperando primer token), no mostramos una burbuja vacía
-                if (!isUser && !m.content) return null;
-
-                return (
-                  <div
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <div
+                ref={messagesContainerRef}
+                onScroll={handleScroll}
+                onWheel={handleUserWheelOrTouch}
+                onTouchMove={handleUserWheelOrTouch}
+                className="flex-1 p-4 overflow-y-auto overscroll-contain touch-pan-y space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-sm"
+              >
+                {messages.map((m, idx) => (
+                  <ChatMessageItem
                     key={m.id}
-                    className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
-                  >
-                    {!isUser && (
-                      <div className="shrink-0 mt-1">
-                        <CentroAIRobot size="xs" glow={false} animated={false} />
-                      </div>
-                    )}
+                    message={m}
+                    isUser={m.role === 'user'}
+                    isLast={idx === messages.length - 1}
+                    isLoading={isLoading}
+                    messagesLength={messages.length}
+                    onRegenerate={regenerateLastResponse}
+                    onCloseChat={handleCloseChat}
+                  />
+                ))}
 
-                    <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%]`}>
-                      <div
-                        className={`rounded-2xl px-4 py-3 shadow-sm ${
-                          isUser
-                            ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs'
-                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
-                        }`}
+                {/* Indicador de escribiendo con estilo CentroAI (visible mientras se espera la primera respuesta) */}
+                {isLoading && (
+                  messages[messages.length - 1]?.role === 'user' ||
+                  (messages[messages.length - 1]?.role === 'assistant' && !messages[messages.length - 1]?.content)
+                ) && (
+                  <div className="flex items-center gap-2.5 justify-start">
+                    <div className="shrink-0">
+                      <CentroAIRobot size="xs" glow={false} animated={true} />
+                    </div>
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl rounded-bl-xs px-4 py-3 flex items-center gap-2 shadow-sm">
+                      <span className="text-xs text-slate-400 font-medium mr-1">CentroAI está pensando</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-bounce" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce [animation-delay:0.15s]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:0.3s]" />
+                      <button
+                        type="button"
+                        onClick={cancelResponse}
+                        className="ml-2 pl-2 border-l border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition cursor-pointer"
+                        title="Cancelar respuesta"
                       >
-                        {renderMessageContent(m.content, setIsOpen)}
-                      </div>
-
-                      {/* Botón para volver a generar la respuesta si no conformó o reintentar consulta cancelada */}
-                      {isLast && !isLoading && messages.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={regenerateLastResponse}
-                          title={isUser ? 'Reintentar esta consulta' : 'Volver a generar otra respuesta'}
-                          className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-sky-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80 ${
-                            isUser ? 'mr-1' : 'ml-1'
-                          }`}
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          <span>{isUser ? 'Reintentar consulta' : 'Volver a generar respuesta'}</span>
-                        </button>
-                      )}
+                        Cancelar
+                      </button>
                     </div>
                   </div>
-                );
-              })}
+                )}
 
-              {/* Indicador de escribiendo con estilo CentroAI (visible mientras se espera la primera respuesta) */}
-              {isLoading && (
-                messages[messages.length - 1]?.role === 'user' ||
-                (messages[messages.length - 1]?.role === 'assistant' && !messages[messages.length - 1]?.content)
-              ) && (
-                <div className="flex items-center gap-2.5 justify-start">
-                  <div className="shrink-0">
-                    <CentroAIRobot size="xs" glow={false} animated={true} />
+                {/* Sugerencias Rápidas de CentroAI */}
+                {messages.length === 1 && (
+                  <div className="pt-2 space-y-2">
+                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
+                      <HelpCircle className="w-3.5 h-3.5 text-sky-500" />
+                      Consultas frecuentes para CentroAI:
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {SUGGESTIONS.map((item, idx) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => handleSendMessage(item.prompt)}
+                            className="flex items-center gap-2 text-left text-xs bg-white dark:bg-slate-900 hover:bg-sky-50/70 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 transition-all shadow-xs hover:border-sky-300 dark:hover:border-sky-500/40 group cursor-pointer"
+                          >
+                            <Icon className="w-4 h-4 text-sky-500 group-hover:scale-110 transition-transform shrink-0" />
+                            <span className="font-medium leading-snug">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl rounded-bl-xs px-4 py-3 flex items-center gap-2 shadow-sm">
-                    <span className="text-xs text-slate-400 font-medium mr-1">CentroAI está pensando</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-bounce" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce [animation-delay:0.15s]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:0.3s]" />
-                    <button
-                      type="button"
-                      onClick={cancelResponse}
-                      className="ml-2 pl-2 border-l border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition cursor-pointer"
-                      title="Cancelar respuesta"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              )}
+                )}
 
-              {/* Sugerencias Rápidas de CentroAI */}
-              {messages.length === 1 && (
-                <div className="pt-2 space-y-2">
-                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
-                    <HelpCircle className="w-3.5 h-3.5 text-sky-500" />
-                    Consultas frecuentes para CentroAI:
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {SUGGESTIONS.map((item, idx) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={idx}
-                          onClick={() => handleSendMessage(item.prompt)}
-                          className="flex items-center gap-2 text-left text-xs bg-white dark:bg-slate-900 hover:bg-sky-50/70 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 transition-all shadow-xs hover:border-sky-300 dark:hover:border-sky-500/40 group"
-                        >
-                          <Icon className="w-4 h-4 text-sky-500 group-hover:scale-110 transition-transform shrink-0" />
-                          <span className="font-medium leading-snug">{item.label}</span>
-                        </button>
-                      );
-                    })}
+                {/* Tarjeta de Fallback a WhatsApp con Miguel */}
+                {errorFallback && (
+                  <div className="mt-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex flex-col gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-amber-500" />
+                      <span className="font-medium">¿Preferís atención personalizada directa con el titular?</span>
+                    </div>
+                    <MiguelWhatsAppButton customText="Hola Miguel, vengo del sitio web de Centronea y me gustaría hacerte una consulta directa." />
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Tarjeta de Fallback a WhatsApp con Miguel */}
-              {errorFallback && (
-                <div className="mt-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex flex-col gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-500" />
-                    <span className="font-medium">¿Preferís atención personalizada directa con el titular?</span>
-                  </div>
-                  <MiguelWhatsAppButton customText="Hola Miguel, vengo del sitio web de Centronea y me gustaría hacerte una consulta directa." />
-                </div>
-              )}
+                <div ref={messagesEndRef} />
+              </div>
 
-              <div ref={messagesEndRef} />
+              {/* Botón flotante para descender cuando el usuario sube a leer */}
+              <AnimatePresence>
+                {showScrollBottom && (
+                  <motion.button
+                    type="button"
+                    initial={{ opacity: 0, y: 10, scale: 0.9 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.9 }}
+                    transition={{ duration: 0.15 }}
+                    onClick={() => scrollToBottom(true)}
+                    className="absolute bottom-3 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/90 dark:bg-slate-800/90 text-white shadow-lg border border-slate-700/60 text-xs backdrop-blur-md hover:bg-sky-600 dark:hover:bg-sky-600 transition-colors shadow-sky-950/30 active:scale-95 cursor-pointer"
+                    aria-label="Ir al último mensaje"
+                    title="Ir al último mensaje"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5 text-sky-400" />
+                    <span className="font-medium">Abajo</span>
+                    {isLoading && (
+                      <span className="w-2 h-2 rounded-full bg-sky-400 animate-ping" />
+                    )}
+                  </motion.button>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Visualizador de estado cuando está escuchando o procesando audio con Gemini */}

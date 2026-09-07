@@ -9,7 +9,8 @@
 }
 
 html {
-  scroll-behavior: smooth;
+  /* Scroll nativo de alto rendimiento: elimina el input lag y los tirones en mouse y trackpad */
+  scroll-behavior: auto;
 }
 
 body {

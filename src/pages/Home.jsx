@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import CatalogSection from '../components/CatalogSection.jsx';
 import HeroSection from '../components/HeroSection.jsx';
 import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
+import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
 
 export default function Home() {
   const location = useLocation();
@@ -24,20 +25,8 @@ export default function Home() {
 
   const { autos, loading, error, pagination } = useAutosCatalog(databaseFilters);
 
-  // Featured cars: from admin config (localStorage) or top 3-5 most expensive autos
-  const heroCars = useMemo(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem('centronea_hero_cars'));
-      if (Array.isArray(stored) && stored.length >= 3) {
-        const valid = stored.filter((c) => c && c.id && c.marca);
-        if (valid.length >= 3) return valid;
-      }
-    } catch {}
-    if (Array.isArray(autos) && autos.length > 0) {
-      return autos.slice(0, 5);
-    }
-    return [];
-  }, [autos]);
+  // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
+  const { heroCars } = useHeroCarousel({ autos });
 
   const scrollToCatalog = useCallback(() => {
     const el = catalogSectionRef.current;

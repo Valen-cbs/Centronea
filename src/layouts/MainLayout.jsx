@@ -5,7 +5,7 @@ import ChatAgent from '../components/ChatAgent.jsx';
 
 export default function MainLayout() {
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="relative min-h-screen overflow-x-clip">
       <div className="pointer-events-none absolute inset-0 bg-grid-fade opacity-70 dark:opacity-10" />
       <Header />
 

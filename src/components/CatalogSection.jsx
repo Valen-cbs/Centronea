@@ -62,6 +62,10 @@ const CatalogSection = forwardRef(function CatalogSection(
                 delay: Math.min(index * 0.04, 0.28),
                 ease: 'easeOut',
               }}
+              style={{
+                contentVisibility: 'auto',
+                containIntrinsicSize: '0 450px',
+              }}
               className="h-full"
             >
               <CarCard auto={auto} />

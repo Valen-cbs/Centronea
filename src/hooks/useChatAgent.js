@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 
 export const INITIAL_MESSAGE = {
   id: 'init-1',
@@ -11,16 +11,109 @@ export function useChatAgent(isOpen) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorFallback, setErrorFallback] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   
+  const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const abortControllerRef = useRef(null);
   const readerRef = useRef(null);
+  const isStreamingRef = useRef(false);
+  const isAutoScrollActiveRef = useRef(true);
+  const isProgrammaticScrollRef = useRef(false);
+  const programmaticScrollTimerRef = useRef(null);
+  const rafIdRef = useRef(null);
+  const prevIsOpenRef = useRef(isOpen);
 
-  // Auto-scroll al último mensaje
+  // Scrollear al fondo de forma controlada (instantáneo durante streaming, suave para acciones discretas de usuario)
+  const scrollToBottom = useCallback((smooth = true) => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    isAutoScrollActiveRef.current = true;
+    setShowScrollBottom(false);
+
+    if (smooth) {
+      isProgrammaticScrollRef.current = true;
+      if (programmaticScrollTimerRef.current) {
+        clearTimeout(programmaticScrollTimerRef.current);
+      }
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
+      programmaticScrollTimerRef.current = setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 400);
+    } else {
+      isProgrammaticScrollRef.current = false;
+      container.scrollTop = container.scrollHeight;
+    }
+  }, []);
+
+  // Detector de scroll manual del usuario (para no forzar el scroll si el usuario subió voluntariamente a leer)
+  const handleScroll = useCallback(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    // Si estamos en medio de un scroll programático suave hacia el fondo, ignoramos la animación intermedia
+    if (isProgrammaticScrollRef.current) {
+      if (distanceFromBottom <= 15) {
+        isProgrammaticScrollRef.current = false;
+      }
+      return;
+    }
+
+    const isNearBottom = distanceFromBottom <= 70;
+    isAutoScrollActiveRef.current = isNearBottom;
+    setShowScrollBottom(!isNearBottom);
+  }, []);
+
+  const handleUserWheelOrTouch = useCallback(() => {
+    if (isProgrammaticScrollRef.current) {
+      isProgrammaticScrollRef.current = false;
+    }
+  }, []);
+
+  // Salto instantáneo al fondo al abrir el chat (sin animación de 500ms que retrasa la vista)
   useEffect(() => {
-    if (isOpen) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (isOpen && !prevIsOpenRef.current) {
+      isAutoScrollActiveRef.current = true;
+      setShowScrollBottom(false);
+      if (messagesContainerRef.current) {
+        messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+      }
+      const timer = setTimeout(() => {
+        if (messagesContainerRef.current) {
+          messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+        }
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  // Auto-scroll sincronizado con las mutaciones del DOM antes de pintar
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    if (isAutoScrollActiveRef.current) {
+      if (isStreamingRef.current) {
+        // Fijación instantánea al fondo durante streaming continuo:
+        // Evita que cada nuevo chunk aborte la animación previa de 'smooth',
+        // eliminando por completo el efecto de tironeo, lag y que "le cueste bajar".
+        container.scrollTop = container.scrollHeight;
+      } else {
+        // Scroll fluido únicamente para eventos discretos (ej: envío de mensaje del usuario)
+        container.scrollTo({
+          top: container.scrollHeight,
+          behavior: 'smooth',
+        });
+      }
     }
   }, [messages, isLoading, isOpen]);
 
@@ -31,7 +124,7 @@ export function useChatAgent(isOpen) {
     }
   }, [isOpen]);
 
-  // Cancelar cualquier petición al desmontar el componente
+  // Cancelar cualquier petición y timers al desmontar el componente
   useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
@@ -42,10 +135,16 @@ export function useChatAgent(isOpen) {
           readerRef.current.cancel();
         } catch (_) {}
       }
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+      }
+      if (programmaticScrollTimerRef.current) {
+        clearTimeout(programmaticScrollTimerRef.current);
+      }
     };
   }, []);
 
-  const cancelResponse = () => {
+  const cancelResponse = useCallback(() => {
     // 1. Abortar la petición HTTP y cancelar el lector de streaming
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -57,12 +156,16 @@ export function useChatAgent(isOpen) {
       } catch (_) {}
       readerRef.current = null;
     }
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
 
     // 2. Parar estado de carga inmediatamente
     setIsLoading(false);
+    isStreamingRef.current = false;
 
     // 3. Si el último mensaje es del asistente sin contenido (estaba "pensando"), removerlo
-    // Si ya tenía contenido parcial generado, preservamos lo escrito
     setMessages((prev) => {
       const last = prev[prev.length - 1];
       if (last && last.role === 'assistant' && !last.content) {
@@ -75,7 +178,7 @@ export function useChatAgent(isOpen) {
     setTimeout(() => {
       inputRef.current?.focus();
     }, 50);
-  };
+  }, []);
 
   const streamAssistantResponse = async (historyMessages) => {
     // Si había una petición previa en vuelo, cancelarla
@@ -87,12 +190,19 @@ export function useChatAgent(isOpen) {
         readerRef.current.cancel();
       } catch (_) {}
     }
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     setIsLoading(true);
     setErrorFallback(false);
+    isStreamingRef.current = false;
+    isAutoScrollActiveRef.current = true;
+    setShowScrollBottom(false);
 
     const assistantMsgId = `asst-${Date.now()}`;
     const assistantMsg = { id: assistantMsgId, role: 'assistant', content: '' };
@@ -122,6 +232,25 @@ export function useChatAgent(isOpen) {
       readerRef.current = reader;
       const decoder = new TextDecoder();
       let streamedText = '';
+      let lastRenderedText = '';
+      isStreamingRef.current = true;
+
+      // Throttle de renderizado vía requestAnimationFrame:
+      // Agrupa micro-fragmentos HTTP por cuadro de animación (60/120 FPS)
+      // para no saturar el ciclo de render de React y permitir que el scroll sea fluido.
+      const scheduleUpdate = () => {
+        if (rafIdRef.current) return;
+        rafIdRef.current = requestAnimationFrame(() => {
+          rafIdRef.current = null;
+          if (controller.signal.aborted) return;
+          if (streamedText !== lastRenderedText) {
+            lastRenderedText = streamedText;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m))
+            );
+          }
+        });
+      };
 
       while (true) {
         if (controller.signal.aborted) {
@@ -138,14 +267,23 @@ export function useChatAgent(isOpen) {
         streamedText += chunk;
 
         if (!controller.signal.aborted) {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m))
-          );
+          scheduleUpdate();
         }
+      }
+
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+
+      // Aseguramos que la totalidad del texto quede persistida en el estado final
+      if (!controller.signal.aborted) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m))
+        );
       }
     } catch (err) {
       if (err.name === 'AbortError' || controller.signal.aborted) {
-        // Cancelado intencionalmente por el usuario (botón cancelar o reiniciar)
         return;
       }
       console.error('[CentroAI Error]:', err);
@@ -162,26 +300,33 @@ export function useChatAgent(isOpen) {
         )
       );
     } finally {
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
         readerRef.current = null;
         setIsLoading(false);
+        isStreamingRef.current = false;
       }
     }
   };
 
-  const handleSendMessage = async (textToSend) => {
+  const handleSendMessage = useCallback(async (textToSend) => {
     const isDirectText = typeof textToSend === 'string' && textToSend.trim() !== '';
     const text = (isDirectText ? textToSend : input || '').trim();
     if (!text || isLoading) return;
 
     setInput('');
+    isAutoScrollActiveRef.current = true;
+    setShowScrollBottom(false);
 
     const userMsg = { id: `user-${Date.now()}`, role: 'user', content: text };
     await streamAssistantResponse([...messages, userMsg]);
-  };
+  }, [input, isLoading, messages]);
 
-  const regenerateLastResponse = async () => {
+  const regenerateLastResponse = useCallback(async () => {
     if (isLoading || messages.length < 2) return;
     
     // Buscar el último mensaje del usuario
@@ -194,12 +339,15 @@ export function useChatAgent(isOpen) {
     }
     if (lastUserIndex === -1) return;
 
+    isAutoScrollActiveRef.current = true;
+    setShowScrollBottom(false);
+
     // Descartar la última respuesta del asistente y re-ejecutar desde el último mensaje de usuario
     const historyUntilUser = messages.slice(0, lastUserIndex + 1);
     await streamAssistantResponse(historyUntilUser);
-  };
+  }, [isLoading, messages]);
 
-  const resetChat = () => {
+  const resetChat = useCallback(() => {
     // Detener y abortar inmediatamente cualquier prompt o streaming en vuelo
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -211,11 +359,18 @@ export function useChatAgent(isOpen) {
       } catch (_) {}
       readerRef.current = null;
     }
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
     setIsLoading(false);
+    isStreamingRef.current = false;
+    isAutoScrollActiveRef.current = true;
+    setShowScrollBottom(false);
     setErrorFallback(false);
     setMessages([INITIAL_MESSAGE]);
     setInput('');
-  };
+  }, []);
 
   return {
     messages,
@@ -223,8 +378,13 @@ export function useChatAgent(isOpen) {
     setInput,
     isLoading,
     errorFallback,
+    messagesContainerRef,
     messagesEndRef,
     inputRef,
+    showScrollBottom,
+    scrollToBottom,
+    handleScroll,
+    handleUserWheelOrTouch,
     handleSendMessage,
     regenerateLastResponse,
     resetChat,
