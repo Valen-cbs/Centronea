@@ -13,12 +13,14 @@ import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../
  * @param {Object} options
  * @param {(text: string, autoSend?: boolean) => void} [options.onTranscript] - Callback al recibir texto transcripto.
  * @param {() => void} [options.onStop] - Callback al finalizar el ciclo de escucha.
+ * @param {(originalText: string) => void} [options.onCancel] - Callback al cancelar voluntariamente la escucha sin procesar.
  * @param {AudioRecorder} [options.recorder] - Instancia personalizada del grabador (DIP).
  * @param {any} [options.transcriptionService] - Estrategia de transcripción personalizada (OCP / DIP).
  */
 export function useVoiceInput({
   onTranscript,
   onStop,
+  onCancel,
   recorder: customRecorder,
   transcriptionService = defaultTranscriptionService,
 } = {}) {
@@ -34,6 +36,7 @@ export function useVoiceInput({
   const shouldAutoSendRef = useRef(false);
   const silenceTimerRef = useRef(null);
   const startTimeRef = useRef(0);
+  const isCancelledRef = useRef(false);
 
   // Verificación de soporte de hardware o speech
   useEffect(() => {
@@ -78,6 +81,8 @@ export function useVoiceInput({
 
     setIsListening(false);
 
+    if (isCancelledRef.current) return;
+
     const willAutoSend = shouldAutoSendRef.current;
     const liveText = liveTextRef.current.trim();
     const base = baseTextRef.current.trim();
@@ -104,9 +109,12 @@ export function useVoiceInput({
     }
 
     // 5. Si hay audio grabado con tamaño y duración válidos, transcribimos con IA (Gemini Flash)
+    if (isCancelledRef.current) return;
     setIsProcessing(true);
     try {
       const transcribedText = (await transcriptionService.transcribe(audioBlob))?.trim();
+      if (isCancelledRef.current) return;
+
       const isSilence = !transcribedText || 
         transcribedText.toUpperCase() === 'SILENCE' || 
         transcribedText.toUpperCase() === 'NO_SPEECH';
@@ -116,17 +124,53 @@ export function useVoiceInput({
         onTranscript?.(combined, willAutoSend);
       }
     } catch (transcribeErr) {
+      if (isCancelledRef.current) return;
       console.warn('[useVoiceInput] Transcripción no completada:', transcribeErr?.message);
       if (duration > 2500) {
         setErrorMessage('No pudimos entender el audio. Por favor intentá de nuevo.');
       }
     } finally {
-      liveTextRef.current = '';
-      baseTextRef.current = '';
-      setIsProcessing(false);
-      onStop?.();
+      if (!isCancelledRef.current) {
+        liveTextRef.current = '';
+        baseTextRef.current = '';
+        setIsProcessing(false);
+        onStop?.();
+      }
     }
   }, [onTranscript, onStop, transcriptionService]);
+
+  /**
+   * Cancela inmediatamente la escucha/grabación descartando el audio
+   * sin procesarlo por IA ni enviar ningún mensaje.
+   */
+  const cancelListening = useCallback(() => {
+    isCancelledRef.current = true;
+    clearSilenceTimer();
+    shouldAutoSendRef.current = false;
+    liveTextRef.current = '';
+
+    // 1. Abortar dictado en vivo
+    if (webSpeechRef.current) {
+      webSpeechRef.current.abortListening();
+      webSpeechRef.current = null;
+    }
+
+    // 2. Cancelar el grabador de audio liberando el micrófono
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.cancel();
+    }
+
+    setIsListening(false);
+    setIsProcessing(false);
+    setErrorMessage('');
+
+    const originalBase = baseTextRef.current;
+    baseTextRef.current = '';
+
+    onCancel?.(originalBase);
+    onStop?.();
+  }, [onCancel, onStop]);
 
   /**
    * Inicia el proceso de escucha del micrófono.
@@ -138,6 +182,7 @@ export function useVoiceInput({
       return;
     }
 
+    isCancelledRef.current = false;
     setErrorMessage('');
     liveTextRef.current = '';
     shouldAutoSendRef.current = false;
@@ -169,6 +214,7 @@ export function useVoiceInput({
 
       speechStrategy.startListening({
         onTranscript: (speechPart) => {
+          if (isCancelledRef.current) return;
           const cleanPart = (speechPart || '').trim();
           if (!cleanPart) return;
 
@@ -211,5 +257,6 @@ export function useVoiceInput({
     setErrorMessage,
     startListening,
     stopListening,
+    cancelListening,
   };
 }

@@ -239,15 +239,15 @@ export default function CentroAIPeekingRobot({
               e.stopPropagation();
               handleOpenChat();
             }}
-            className="absolute -top-10 sm:-top-11 right-[-8px] sm:right-[-22px] whitespace-nowrap px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full sm:rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-white text-[10px] sm:text-xs font-semibold shadow-2xl border border-sky-400/50 backdrop-blur-md z-30 flex items-center gap-1.5 cursor-pointer hover:border-sky-300 hover:scale-[1.02] transition-transform select-none drop-shadow-xl"
+            className="absolute -top-10 sm:-top-11 right-[-8px] sm:right-[-22px] whitespace-nowrap px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full sm:rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-white text-[10px] sm:text-xs font-semibold shadow-2xl border border-accent-400/50 backdrop-blur-md z-30 flex items-center gap-1.5 cursor-pointer hover:border-accent-300 hover:scale-[1.02] transition-transform select-none drop-shadow-xl"
             title="Hacé click para chatear con CentroAI"
           >
-            <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-sky-400 shrink-0 animate-pulse" />
-            <span className="bg-gradient-to-r from-sky-300 via-cyan-200 to-white bg-clip-text text-transparent">
+            <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-accent-400 shrink-0 animate-pulse" />
+            <span className="bg-gradient-to-r from-accent-300 via-amber-200 to-white bg-clip-text text-transparent">
               {currentPhrase}
             </span>
             {/* Puntero apuntando de forma precisa a la antena del robot */}
-            <div className="absolute -bottom-1 right-[46px] sm:right-[66px] w-2 sm:w-2.5 h-2 sm:h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b border-sky-400/50" />
+            <div className="absolute -bottom-1 right-[46px] sm:right-[66px] w-2 sm:w-2.5 h-2 sm:h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b border-accent-400/50" />
           </motion.div>
         )}
       </AnimatePresence>
@@ -278,7 +278,7 @@ export default function CentroAIPeekingRobot({
         title="CentroAI - Tu asesor virtual (hacé click para chatear)"
       >
         {/* Aura de resplandor Neón */}
-        <div className="absolute -inset-1 rounded-full bg-gradient-to-t from-sky-500/30 via-cyan-400/20 to-transparent blur-md -z-10 pointer-events-none" />
+        <div className="absolute -inset-1 rounded-full bg-gradient-to-t from-accent-500/30 via-orange-400/20 to-transparent blur-md -z-10 pointer-events-none" />
 
         <svg
           viewBox="0 0 110 95"

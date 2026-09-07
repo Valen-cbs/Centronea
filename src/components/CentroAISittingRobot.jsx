@@ -209,7 +209,7 @@ export default function CentroAISittingRobot({
             animate={{ opacity: 0, y: -45, scale: 1.3 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.9, ease: 'easeOut' }}
-            className="absolute top-2 right-4 text-sky-400 text-lg pointer-events-none z-50 drop-shadow-md"
+            className="absolute top-2 right-4 text-accent-400 text-lg pointer-events-none z-50 drop-shadow-md"
           >
             ✨
           </motion.div>
@@ -225,7 +225,7 @@ export default function CentroAISittingRobot({
             exit={{ opacity: 0, y: 6, scale: 0.85 }}
             transition={{ type: 'spring', damping: 16, stiffness: 200 }}
             className={`absolute -top-8 sm:-top-9 left-2 sm:left-1/2 sm:-translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-950/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border backdrop-blur-md z-40 flex items-center gap-1.5 pointer-events-none drop-shadow-lg ${
-              isListening ? 'border-rose-400/80 ring-2 ring-rose-500/20' : 'border-sky-400/50'
+              isListening ? 'border-rose-400/80 ring-2 ring-rose-500/20' : 'border-accent-400/50'
             }`}
           >
             {isListening ? (
@@ -239,11 +239,11 @@ export default function CentroAISittingRobot({
               </>
             ) : isThinking && !speechBubble ? (
               <>
-                <span className="text-sky-300 font-bold text-[11px]">{getThinkingText(lastQuery)}</span>
+                <span className="text-accent-300 font-bold text-[11px]">{getThinkingText(lastQuery)}</span>
                 <span className="flex gap-1 ml-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style={{ animationDelay: '300ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent-400 animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent-400 animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent-400 animate-bounce" style={{ animationDelay: '300ms' }} />
                 </span>
               </>
             ) : (
@@ -251,7 +251,7 @@ export default function CentroAISittingRobot({
             )}
             {/* Puntero del globo apuntando hacia el robot */}
             <div className={`absolute -bottom-1 left-8 sm:left-1/2 sm:-translate-x-1/2 w-2.5 h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b ${
-              isListening ? 'border-rose-400/80' : 'border-sky-400/50'
+              isListening ? 'border-rose-400/80' : 'border-accent-400/50'
             }`} />
           </motion.div>
         )}
@@ -261,12 +261,12 @@ export default function CentroAISittingRobot({
       <div 
         className={`absolute -inset-2 rounded-full blur-xl -z-10 transition-all duration-500 pointer-events-none ${
           isSpeaking
-            ? 'bg-gradient-to-t from-sky-400/50 via-cyan-400/40 to-emerald-500/30 scale-125 animate-pulse'
+            ? 'bg-gradient-to-t from-accent-400/50 via-orange-400/40 to-emerald-500/30 scale-125 animate-pulse'
             : isThinking
-            ? 'bg-gradient-to-t from-cyan-400/50 via-sky-500/40 to-blue-600/30 scale-120 animate-pulse'
+            ? 'bg-gradient-to-t from-amber-400/50 via-accent-500/40 to-orange-600/30 scale-120 animate-pulse'
             : isExcited
-            ? 'bg-gradient-to-t from-sky-400/40 via-cyan-400/25 to-transparent scale-110'
-            : 'bg-gradient-to-t from-sky-400/20 to-transparent scale-100'
+            ? 'bg-gradient-to-t from-accent-400/40 via-amber-400/25 to-transparent scale-110'
+            : 'bg-gradient-to-t from-accent-400/20 to-transparent scale-100'
         }`}
       />
 

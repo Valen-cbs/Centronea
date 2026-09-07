@@ -145,10 +145,14 @@ export class AudioRecorder {
    * Cancela la grabación actual y descarta los datos sin devolverlos.
    */
   cancel() {
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      try {
-        this.mediaRecorder.stop();
-      } catch {}
+    if (this.mediaRecorder) {
+      this.mediaRecorder.ondataavailable = null;
+      this.mediaRecorder.onstop = null;
+      if (this.mediaRecorder.state !== 'inactive') {
+        try {
+          this.mediaRecorder.stop();
+        } catch {}
+      }
     }
     this.chunks = [];
     this.releaseHardware();

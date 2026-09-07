@@ -96,7 +96,7 @@ export default function Header() {
                 <div
                   className="w-full h-full rounded-full blur-2xl pointer-events-none opacity-80 dark:opacity-90"
                   style={{
-                    background: 'radial-gradient(circle, rgba(56,189,248,0.45) 0%, rgba(14,165,233,0.2) 45%, transparent 70%)',
+                    background: 'radial-gradient(circle, rgba(245,158,11,0.45) 0%, rgba(217,119,6,0.2) 45%, transparent 70%)',
                   }}
                 />
               </motion.div>
@@ -106,7 +106,7 @@ export default function Header() {
           <div
             className={`glass-panel relative flex items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 transition-[padding,background-color,border-color,box-shadow] duration-200 ease-out overflow-hidden ${
               isScrolled
-                ? 'py-1.5 sm:py-2 shadow-xl shadow-slate-900/5 dark:shadow-sky-950/20 backdrop-blur-xl bg-white/90 dark:bg-dm-950/90 border-slate-300/80 dark:border-white/15'
+                ? 'py-1.5 sm:py-2 shadow-xl shadow-slate-900/5 dark:shadow-amber-950/20 backdrop-blur-xl bg-white/90 dark:bg-dm-950/90 border-slate-300/80 dark:border-white/15'
                 : 'py-2 sm:py-2.5 shadow-md backdrop-blur-xl bg-white/95 dark:bg-dm-950/95'
             }`}
           >
@@ -163,18 +163,18 @@ export default function Header() {
               style={{ opacity: laserOpacity }}
               className="absolute inset-x-0 bottom-0 h-[2px] bg-slate-200/30 dark:bg-white/5 pointer-events-none overflow-visible"
             >
-              {/* Haz de luz láser con gradiente cyan a azul eléctrico y sombra difusa de neón */}
+              {/* Haz de luz láser con gradiente ámbar a naranja y sombra difusa de neón */}
               <motion.div
                 style={{ scaleX: smoothProgress, transformOrigin: 'left center' }}
-                className="h-full w-full bg-gradient-to-r from-blue-600 via-sky-400 to-cyan-300 shadow-[0_0_8px_#38bdf8,0_0_16px_rgba(56,189,248,0.7)] will-change-transform"
+                className="h-full w-full bg-gradient-to-r from-amber-600 via-accent-500 to-orange-400 shadow-[0_0_8px_#f59e0b,0_0_16px_rgba(245,158,11,0.7)] will-change-transform"
               />
 
               {/* Fotón Guía luminoso en la punta del rayo */}
               <motion.div
                 style={{ left: photonX, x: '-50%' }}
-                className="absolute -top-[2.5px] w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#38bdf8,0_0_18px_#00f0ff] ring-1 ring-cyan-200 z-10 flex items-center justify-center pointer-events-none will-change-[left]"
+                className="absolute -top-[2.5px] w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#f59e0b,0_0_18px_#fbbf24] ring-1 ring-amber-300 z-10 flex items-center justify-center pointer-events-none will-change-[left]"
               >
-                <span className="w-1 h-1 rounded-full bg-cyan-300" />
+                <span className="w-1 h-1 rounded-full bg-accent-400" />
               </motion.div>
             </motion.div>
           </div>
