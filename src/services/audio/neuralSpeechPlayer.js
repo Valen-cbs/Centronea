@@ -114,7 +114,10 @@ class NeuralSpeechPlayer {
 
         // Bucle de análisis de nivel de audio para el efecto visual del Orbe
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
-        const checkLevel = () => {
+        let smoothedVol = 0;
+        let lastEmit = 0;
+
+        const checkLevel = (time) => {
           if (!this.isPlaying) return;
           analyser.getByteFrequencyData(dataArray);
 
@@ -123,8 +126,15 @@ class NeuralSpeechPlayer {
             sum += dataArray[i];
           }
           const avg = sum / dataArray.length;
-          const normalized = Math.min(1, avg / 85); // 0.0 a 1.0
-          this.emitVolume(normalized);
+          const normalized = Math.min(1, avg / 75); // 0.0 a 1.0
+
+          // Suavizado exponencial para evitar microcortes visuales
+          smoothedVol = smoothedVol * 0.65 + normalized * 0.35;
+
+          if (time - lastEmit > 33) {
+            lastEmit = time;
+            this.emitVolume(Number(smoothedVol.toFixed(2)));
+          }
 
           this.rafId = requestAnimationFrame(checkLevel);
         };

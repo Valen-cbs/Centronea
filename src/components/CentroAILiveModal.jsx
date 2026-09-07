@@ -68,7 +68,7 @@ export default function CentroAILiveModal({
   useEffect(() => {
     const unsubscribe = neuralSpeechPlayer.onVolume((vol) => {
       if (sessionStateRef.current === 'speaking') {
-        setLiveVolume(vol);
+        setLiveVolume((prev) => (Math.abs(vol - prev) > 0.02 ? vol : prev));
       }
     });
     return unsubscribe;
@@ -97,7 +97,10 @@ export default function CentroAILiveModal({
       micAnalyserRef.current = analyser;
 
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      const loop = () => {
+      let smoothed = 0;
+      let lastTime = 0;
+
+      const loop = (timestamp) => {
         if (!isOpenRef.current || sessionStateRef.current !== 'listening' || isMutedRef.current) {
           return;
         }
@@ -108,11 +111,20 @@ export default function CentroAILiveModal({
         }
         const avg = sum / dataArray.length;
         const normalized = Math.min(1, avg / 45);
-        setLiveVolume(normalized);
+
+        // Suavizado para que el orbe no vibre caóticamente
+        smoothed = smoothed * 0.7 + normalized * 0.3;
 
         // Detección de volumen de voz para browsers sin WebSpeech
-        if (normalized > 0.18) {
+        if (smoothed > 0.18) {
           hasSpokenRef.current = true;
+        }
+
+        // Throttle a ~30fps para mantener la UI a 60fps sin sobrecargar React
+        if (timestamp - lastTime > 33) {
+          lastTime = timestamp;
+          const rounded = Number(smoothed.toFixed(2));
+          setLiveVolume((prev) => (Math.abs(prev - rounded) > 0.02 ? rounded : prev));
         }
 
         micRafRef.current = requestAnimationFrame(loop);
@@ -150,7 +162,7 @@ export default function CentroAILiveModal({
       return;
     }
 
-    // 1. Detener grabador si estaba activo
+    // 1. Detener grabador si estaba activo para obtener audioBlob
     let audioBlob = null;
     try {
       if (recorderRef.current?.isRecording()) {
@@ -160,14 +172,12 @@ export default function CentroAILiveModal({
       console.warn('[CentroAILive] Error deteniendo grabador:', e);
     }
 
-    stopAllAudio();
-    setSessionState('thinking');
-
     let finalText = (textFromWebSpeech || lastSpokenTextRef.current || '').trim();
 
     // 2. Si WebSpeech no dio texto pero se grabó audio en el micrófono, transcribir con Gemini (/api/transcribe)
     if (!finalText && audioBlob && audioBlob.size > 2000) {
       try {
+        setSessionState('thinking');
         setUserTranscript('Transcribiendo audio...');
         finalText = (await defaultTranscriptionService.transcribe(audioBlob))?.trim();
       } catch (err) {
@@ -175,16 +185,22 @@ export default function CentroAILiveModal({
       }
     }
 
-    // Si no hubo voz inteligible, volver a escuchar pacientemente
+    // Si no hubo voz inteligible o es silencio, continuar escuchando sin parpadear
     if (!finalText || finalText.toUpperCase() === 'SILENCE' || finalText.toUpperCase() === 'NO_SPEECH') {
-      if (isOpenRef.current && !isMutedRef.current) {
-        startListeningLoop();
-      } else {
-        setSessionState('idle');
+      if (sessionStateRef.current !== 'listening' && isOpenRef.current && !isMutedRef.current) {
+        setSessionState('listening');
       }
+      try {
+        if (!recorderRef.current?.isRecording() && isOpenRef.current && !isMutedRef.current) {
+          recorderRef.current.start().catch(() => {});
+        }
+      } catch (_) {}
       return;
     }
 
+    // Confirmado que hay consulta del usuario: detener captura y pasar a pensar
+    stopAllAudio();
+    setSessionState('thinking');
     setUserTranscript(finalText);
     setAgentTranscript('Consultando catálogo...');
 
@@ -232,8 +248,7 @@ export default function CentroAILiveModal({
       conversationHistoryRef.current = withAssistant;
 
       // 4. Hablar en voz alta con voz ultra-realista argentina (Azure Neural $0 costo)
-      setSessionState('speaking');
-
+      // El estado pasa a 'speaking' exactamente cuando onStart comience la reproducción de audio
       await neuralSpeechPlayer.play(fullResponse, {
         voice: 'es-AR-TomasNeural',
         onStart: () => {
@@ -320,7 +335,8 @@ export default function CentroAILiveModal({
           lastSpokenTextRef.current = clean;
           setUserTranscript(clean);
 
-          // Reiniciar timer de silencio: 1.4s tras dejar de hablar dispara la respuesta automáticamente
+          // Reiniciar timer de silencio: 2.0s tras dejar de hablar dispara la respuesta automáticamente
+          // 2.0s permite pausas naturales de respiración sin cortar abruptamente la frase
           if (silenceTimerRef.current) {
             clearTimeout(silenceTimerRef.current);
           }
@@ -328,7 +344,7 @@ export default function CentroAILiveModal({
             if (sessionStateRef.current === 'listening') {
               handleFinishUserTurn(clean);
             }
-          }, 1400);
+          }, 2000);
         },
         onError: (e) => {
           console.log('[CentroAILive] WebSpeech info:', e?.error);
@@ -339,19 +355,19 @@ export default function CentroAILiveModal({
 
   // Manejar interrupción (Barge-in / Tocar orbe)
   const handleOrbClick = useCallback(() => {
-    if (sessionState === 'speaking') {
+    if (sessionStateRef.current === 'speaking') {
       // Interrumpir a CentroAI de inmediato y escuchar al usuario
       neuralSpeechPlayer.stop();
       startListeningLoop();
-    } else if (sessionState === 'listening') {
+    } else if (sessionStateRef.current === 'listening') {
       // Si el usuario ya habló o quiere forzar el envío, terminar turno de inmediato
       handleFinishUserTurn(lastSpokenTextRef.current);
-    } else if (sessionState === 'muted' || sessionState === 'idle') {
+    } else if (sessionStateRef.current === 'muted' || sessionStateRef.current === 'idle') {
       setIsMuted(false);
       isMutedRef.current = false;
       startListeningLoop();
     }
-  }, [sessionState, handleFinishUserTurn, startListeningLoop]);
+  }, [handleFinishUserTurn, startListeningLoop]);
 
   // Alternar silencio de micrófono de forma atómica y consistente
   const toggleMute = useCallback(() => {

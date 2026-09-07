@@ -17,7 +17,7 @@ import { motion } from 'framer-motion';
  * @param {() => void} [props.onClick]
  * @param {number} [props.size=260]
  */
-export default function NeuralVoiceOrb({
+function NeuralVoiceOrb({
   state = 'idle',
   volume = 0,
   onClick,
@@ -84,25 +84,27 @@ export default function NeuralVoiceOrb({
         className="relative flex items-center justify-center cursor-pointer group"
         style={{ width: size, height: size }}
         animate={{ scale: reactiveScale }}
-        transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+        transition={{ duration: 0.15, ease: 'easeOut' }}
         onClick={onClick}
-        whileHover={{ scale: reactiveScale * 1.04 }}
-        whileTap={{ scale: reactiveScale * 0.96 }}
+        whileHover={{ scale: reactiveScale * 1.03 }}
+        whileTap={{ scale: reactiveScale * 0.97 }}
       >
-        {/* Anillos de ondas expansivas reactivas (Acoustic Ripples) */}
-        {(state === 'speaking' || (state === 'listening' && volume > 0.05)) && (
+        {/* Anillos de ondas expansivas reactivas continuas (sin parpadeos) */}
+        {(state === 'speaking' || state === 'listening') && (
           <>
             <div
-              className="absolute inset-0 rounded-full animate-orb-ring pointer-events-none"
+              className="absolute inset-0 rounded-full animate-orb-ring pointer-events-none transition-opacity duration-300"
               style={{
                 border: `2px solid ${config.glowColor}`,
+                opacity: state === 'speaking' ? 0.75 : Math.max(0.25, Math.min(0.8, volume * 2.5)),
                 filter: 'blur(1px)',
               }}
             />
             <div
-              className="absolute inset-0 rounded-full animate-orb-ring pointer-events-none"
+              className="absolute inset-0 rounded-full animate-orb-ring pointer-events-none transition-opacity duration-300"
               style={{
                 border: `1.5px solid ${config.glowOuter}`,
+                opacity: state === 'speaking' ? 0.6 : Math.max(0.15, Math.min(0.6, volume * 2)),
                 animationDelay: '1.2s',
                 filter: 'blur(2px)',
               }}
@@ -194,3 +196,5 @@ export default function NeuralVoiceOrb({
     </div>
   );
 }
+
+export default React.memo(NeuralVoiceOrb);
