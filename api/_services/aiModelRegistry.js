@@ -23,11 +23,14 @@ export function getCandidateModels() {
   const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   if (googleApiKey) {
     const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
-    // Modelos estables y rápidos
-    candidates.push({ name: 'google:gemini-flash-latest', model: google('gemini-flash-latest') });
-    candidates.push({ name: 'google:gemini-flash-lite-latest', model: google('gemini-flash-lite-latest') });
+    // Modelos Flash-Lite ultra-rápidos (<1s) y con cuota fresca sin saturación
     candidates.push({ name: 'google:gemini-3.5-flash-lite', model: google('gemini-3.5-flash-lite') });
+    candidates.push({ name: 'google:gemini-3.1-flash-lite', model: google('gemini-3.1-flash-lite') });
+    candidates.push({ name: 'google:gemini-flash-lite-latest', model: google('gemini-flash-lite-latest') });
+    // Modelos secundarios de respaldo
     candidates.push({ name: 'google:gemini-3.6-flash', model: google('gemini-3.6-flash') });
+    candidates.push({ name: 'google:gemini-3.5-flash', model: google('gemini-3.5-flash') });
+    candidates.push({ name: 'google:gemini-flash-latest', model: google('gemini-flash-latest') });
   }
 
   return candidates;

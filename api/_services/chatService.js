@@ -88,7 +88,13 @@ export async function processChatStream(messages) {
       const iter = streamResult.textStream[Symbol.asyncIterator]();
       const first = await iter.next();
 
-      firstChunk = first.done ? '' : first.value;
+      // Si el stream terminó sin emitir texto (error 429, 503 o cuota agotada), pasar al siguiente modelo
+      if (first.done || !first.value) {
+        console.warn(`[Chat Fallback] Modelo ${candidate.name} no devolvió tokens, probando siguiente...`);
+        continue;
+      }
+
+      firstChunk = first.value;
       iterator = iter;
       successfulModelName = candidate.name;
       break; 
