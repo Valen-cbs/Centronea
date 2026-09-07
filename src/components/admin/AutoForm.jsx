@@ -386,7 +386,9 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Estado</label>
+            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">
+              Estado <span className="text-rose-500">*</span>
+            </label>
             <select
               value={values.estado}
               onChange={(event) => handleFieldChange('estado', event.target.value)}
