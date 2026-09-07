@@ -12,3 +12,11 @@ export {
   remoteAITranscriptionService,
   blobToBase64,
 } from './transcriptionService.js';
+export {
+  SpeechSpeaker,
+  defaultSpeechSpeaker,
+  cleanTextForSpeech,
+  findBestVoice,
+} from './speechSpeaker.js';
+export { neuralSpeechPlayer } from './neuralSpeechPlayer.js';
+

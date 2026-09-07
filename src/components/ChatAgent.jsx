@@ -16,12 +16,14 @@ import {
   HelpCircle,
   ExternalLink,
   Mic,
-  ArrowDown
+  ArrowDown,
+  Radio,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
 import CentroAISittingRobot from './CentroAISittingRobot.jsx';
 import CentroAIPeekingRobot from './CentroAIPeekingRobot.jsx';
+import CentroAILiveModal from './CentroAILiveModal.jsx';
 import MiguelWhatsAppButton from './MiguelWhatsAppButton.jsx';
 import { useChatAgent } from '../hooks/useChatAgent.js';
 import { useVoiceInput } from '../hooks/useVoiceInput.js';
@@ -187,6 +189,7 @@ export default function ChatAgent() {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isButtonHovered, setIsButtonHovered] = useState(false);
+  const [isLiveOpen, setIsLiveOpen] = useState(false);
 
   const handleCloseChat = useCallback(() => setIsOpen(false), []);
 
@@ -294,9 +297,18 @@ export default function ChatAgent() {
               <span className="text-sm font-bold bg-gradient-to-r from-sky-400 via-cyan-200 to-white bg-clip-text text-transparent">
                 CentroAI
               </span>
-              <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-sky-500/20 text-sky-300 font-semibold border border-sky-400/30">
-                IA
-              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsLiveOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[10px] font-bold border border-red-500/30 hover:bg-red-500/30 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs"
+                title="Abrir CentroAI LIVE (Modo conversación por voz)"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-ping" />
+                LIVE
+              </button>
             </div>
             <span className="hidden sm:block text-xs text-slate-300 dark:text-slate-400 font-medium leading-none mt-0.5">
               ¿Dudas con tu auto?
@@ -386,6 +398,24 @@ export default function ChatAgent() {
                 </div>
 
               <div className="flex items-center gap-1 sm:gap-1.5">
+                {/* Botón Lanzador CentroAI LIVE (Voz Pura Manos Libres) */}
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  type="button"
+                  onClick={() => setIsLiveOpen(true)}
+                  className="relative flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gradient-to-r from-red-600/30 via-rose-500/20 to-sky-500/30 border border-red-500/40 text-white text-xs font-bold shadow-md shadow-red-500/10 hover:border-red-400 transition-all cursor-pointer mr-0.5"
+                  title="Abrir CentroAI LIVE (Conversación por voz directa)"
+                >
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
+                  </span>
+                  <span className="tracking-wider bg-gradient-to-r from-white via-red-100 to-rose-200 bg-clip-text text-transparent">
+                    LIVE
+                  </span>
+                </motion.button>
+
                 <button
                   type="button"
                   onClick={() => setIsExpanded((prev) => !prev)}
@@ -473,8 +503,35 @@ export default function ChatAgent() {
 
                 {/* Sugerencias Rápidas de CentroAI */}
                 {messages.length === 1 && (
-                  <div className="pt-2 space-y-2">
-                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
+                  <div className="pt-2 space-y-2.5">
+                    {/* Tarjeta Prominente CentroAI LIVE */}
+                    <button
+                      type="button"
+                      onClick={() => setIsLiveOpen(true)}
+                      className="w-full flex items-center justify-between p-3 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border border-sky-500/30 hover:border-sky-400/70 shadow-lg group transition-all text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-400">
+                          <Radio className="w-4 h-4 text-sky-400 animate-pulse" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-white group-hover:text-sky-300 transition-colors">
+                              Hablar con CentroAI LIVE
+                            </span>
+                            <span className="text-[10px] uppercase font-extrabold tracking-wider px-1.5 py-0.2 rounded-full bg-red-500/20 text-red-400 border border-red-500/30">
+                              Voz Manos Libres
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-300 font-medium">
+                            Charlá en directo con voz ultra-realista sin tener que escribir
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-sky-400 group-hover:translate-x-1 transition-transform shrink-0" />
+                    </button>
+
+                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5 pt-1">
                       <HelpCircle className="w-3.5 h-3.5 text-sky-500" />
                       Consultas frecuentes para CentroAI:
                     </p>
@@ -725,6 +782,13 @@ export default function ChatAgent() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Modal Dedicado CentroAI LIVE (Voz Pura Manos Libres con Orbe Neuronal) */}
+      <CentroAILiveModal
+        isOpen={isLiveOpen}
+        onClose={() => setIsLiveOpen(false)}
+        initialMessages={messages}
+      />
     </>
   );
 }

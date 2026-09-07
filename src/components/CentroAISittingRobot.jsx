@@ -121,6 +121,7 @@ export function getThinkingText(query = '') {
 export default function CentroAISittingRobot({
   isThinking = false,
   isListening = false,
+  isSpeaking = false,
   isOpen = false,
   lastQuery = '',
   className = '',
@@ -259,7 +260,9 @@ export default function CentroAISittingRobot({
       {/* Halo de luz / Aura tecnológica de fondo */}
       <div 
         className={`absolute -inset-2 rounded-full blur-xl -z-10 transition-all duration-500 pointer-events-none ${
-          isThinking
+          isSpeaking
+            ? 'bg-gradient-to-t from-sky-400/50 via-cyan-400/40 to-emerald-500/30 scale-125 animate-pulse'
+            : isThinking
             ? 'bg-gradient-to-t from-cyan-400/50 via-sky-500/40 to-blue-600/30 scale-120 animate-pulse'
             : isExcited
             ? 'bg-gradient-to-t from-sky-400/40 via-cyan-400/25 to-transparent scale-110'
@@ -270,11 +273,11 @@ export default function CentroAISittingRobot({
       {/* SVG del Robot Sentado en el borde superior */}
       <motion.div
         animate={{
-          y: isThinking ? [0, -3, 0] : [0, -1.8, 0],
+          y: isSpeaking ? [0, -2.5, 0] : isThinking ? [0, -3, 0] : [0, -1.8, 0],
         }}
         transition={{
           repeat: Infinity,
-          duration: isThinking ? 1.2 : 3.0,
+          duration: isSpeaking ? 0.8 : isThinking ? 1.2 : 3.0,
           ease: 'easeInOut',
         }}
         className="w-full h-full"

@@ -37,6 +37,9 @@ function apiDevPlugin() {
             res.statusCode = code;
             return res;
           };
+          res.send = (data) => {
+            return res.end(data);
+          };
           res.json = (data) => {
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify(data));
@@ -60,6 +63,10 @@ function apiDevPlugin() {
           }
           if (pathname === '/api/transcribe') {
             const { default: handler } = await server.ssrLoadModule('./api/transcribe.js');
+            return handler(req, res);
+          }
+          if (pathname === '/api/tts') {
+            const { default: handler } = await server.ssrLoadModule('./api/tts.js');
             return handler(req, res);
           }
           if (pathname === '/api/config') {
