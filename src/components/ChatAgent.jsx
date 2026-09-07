@@ -1,11 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
   Send, 
   Sparkles, 
   RotateCcw, 
-  MessageCircle, 
   AlertCircle,
   Car,
   CreditCard,
@@ -16,12 +15,8 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
-
-const INITIAL_MESSAGE = {
-  id: 'init-1',
-  role: 'assistant',
-  content: '¡Hola! Soy **CentroAI**, tu asesor comercial virtual en Centronea 🚗🤖.\n\nEstoy acá para ayudarte a elegir tu próximo vehículo, consultar financiación en cuotas fijas o resolver cualquier duda técnica de nuestro catálogo. ¿En qué te puedo orientar hoy?',
-};
+import MiguelWhatsAppButton from './MiguelWhatsAppButton.jsx';
+import { useChatAgent } from '../hooks/useChatAgent.js';
 
 const SUGGESTIONS = [
   { label: 'Ver autos en stock', icon: Car, prompt: '¿Qué autos tienen disponibles en stock actualmente?' },
@@ -29,149 +24,6 @@ const SUGGESTIONS = [
   { label: 'Garantía y revisión', icon: ShieldCheck, prompt: '¿Qué garantía mecánica tienen los autos usados?' },
   { label: 'Quiero entregar mi usado', icon: RotateCcw, prompt: '¿Aceptan permutas o autos usados como parte de pago?' },
 ];
-
-export default function ChatAgent() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorFallback, setErrorFallback] = useState(false);
-  const messagesEndRef = useRef(null);
-  const inputRef = useRef(null);
-
-  // Auto-scroll al último mensaje
-  useEffect(() => {
-    if (isOpen) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [messages, isLoading, isOpen]);
-
-  // Enfocar input al abrir ÚNICAMENTE en desktop (evita desplegar el teclado en móviles)
-  useEffect(() => {
-    if (isOpen && typeof window !== 'undefined' && window.innerWidth >= 768) {
-      setTimeout(() => inputRef.current?.focus(), 250);
-    }
-  }, [isOpen]);
-
-  const handleSendMessage = async (textToSend) => {
-    const text = (textToSend || input).trim();
-    if (!text || isLoading) return;
-
-    setInput('');
-    setErrorFallback(false);
-
-    const userMsg = { id: `user-${Date.now()}`, role: 'user', content: text };
-    const updatedMessages = [...messages, userMsg];
-    setMessages(updatedMessages);
-    setIsLoading(true);
-
-    const assistantMsgId = `asst-${Date.now()}`;
-    const assistantMsg = { id: assistantMsgId, role: 'assistant', content: '' };
-    setMessages((prev) => [...prev, assistantMsg]);
-
-    try {
-      const apiMessages = updatedMessages
-        .filter((m) => m.id !== 'init-1')
-        .map((m) => ({ role: m.role, content: m.content }));
-
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: apiMessages,
-          sessionId: 'web-session',
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Error al conectar con CentroAI.');
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let streamedText = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        streamedText += chunk;
-
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m))
-        );
-      }
-    } catch (err) {
-      console.error('[CentroAI Error]:', err);
-      setErrorFallback(true);
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantMsgId
-            ? {
-                ...m,
-                content:
-                  'En este momento no pude completar la respuesta técnica. Por favor, hacé clic en el botón de WhatsApp abajo para hablar directamente con nuestro equipo de ventas humano.',
-              }
-            : m
-        )
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const resetChat = () => {
-    setMessages([INITIAL_MESSAGE]);
-    setErrorFallback(false);
-  };
-
-// Botón interactivo y llamativo para WhatsApp con Miguel (Titular)
-function MiguelWhatsAppButton({ customText, customUrl }) {
-  const defaultText = 'Hola Miguel, estuve consultando con CentroAI en la web de Centronea y me gustaría hacerte una consulta directa.';
-  const href = customUrl || `https://wa.me/543624966677?text=${encodeURIComponent(customText || defaultText)}`;
-
-  return (
-    <div className="my-2.5 not-prose w-full">
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        className="group relative flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/25 hover:shadow-emerald-500/40 border border-emerald-400/40 transition-all transform hover:-translate-y-0.5 active:scale-[0.98]"
-      >
-        {/* Glow animado de fondo */}
-        <span className="absolute -inset-0.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500 opacity-40 blur-sm group-hover:opacity-75 transition duration-500 -z-10" />
-
-        <div className="flex items-center gap-3">
-          <div className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/20 backdrop-blur-md text-white shadow-inner group-hover:scale-105 transition-transform shrink-0">
-            {/* Ícono oficial WhatsApp */}
-            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-              <path d="M12 2a9.9 9.9 0 0 0-8.5 15l-1.2 4.3 4.5-1.2A10 10 0 1 0 12 2Zm0 18.1a8 8 0 0 1-4.1-1.1l-.3-.2-2.7.7.7-2.6-.2-.3A8.2 8.2 0 1 1 12 20.1Zm4.4-6.1c-.2-.1-1.5-.8-1.7-.9-.2-.1-.4-.1-.6.1l-.8.9c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.1-.2 0-.4.1-.5l.6-.7c.1-.2.2-.4.1-.6l-.8-1.9c-.1-.3-.3-.3-.5-.3H8.4c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1 2.7a11 11 0 0 0 4.2 3.7c2.4.9 2.4.6 2.9.5.4 0 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.3-.2-.5-.3Z" />
-            </svg>
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-300 rounded-full ring-2 ring-emerald-700 animate-pulse" />
-          </div>
-
-          <div className="flex flex-col text-left">
-            <span className="text-xs sm:text-sm font-bold text-white leading-tight flex items-center gap-1.5">
-              Hablar con Miguel
-              <span className="text-[9px] sm:text-[10px] bg-white/25 px-1.5 py-0.2 rounded-full font-semibold uppercase tracking-wider">
-                Titular
-              </span>
-            </span>
-            <span className="text-[10px] sm:text-[11px] text-emerald-100 font-medium leading-tight mt-0.5">
-              WhatsApp directo • Atención personalizada
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-white/15 group-hover:bg-white/25 transition shrink-0">
-          <ArrowRight className="w-4 h-4 text-white group-hover:translate-x-0.5 transition-transform" />
-        </div>
-      </a>
-    </div>
-  );
-}
 
 // Renderizador de Markdown simple para links, WhatsApp y negrita
 const renderMessageContent = (content, setIsOpen) => {
@@ -263,6 +115,21 @@ const renderMessageContent = (content, setIsOpen) => {
     );
   });
 };
+
+export default function ChatAgent() {
+  const [isOpen, setIsOpen] = useState(false);
+  const {
+    messages,
+    input,
+    setInput,
+    isLoading,
+    errorFallback,
+    messagesEndRef,
+    inputRef,
+    handleSendMessage,
+    regenerateLastResponse,
+    resetChat
+  } = useChatAgent(isOpen);
 
   return (
     <>
@@ -361,8 +228,12 @@ const renderMessageContent = (content, setIsOpen) => {
 
             {/* Mensajes con aislamiento estricto de scroll (overscroll-contain) */}
             <div className="flex-1 p-4 overflow-y-auto overscroll-contain touch-pan-y space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-sm">
-              {messages.map((m) => {
+              {messages.map((m, idx) => {
                 const isUser = m.role === 'user';
+                const isLast = idx === messages.length - 1;
+                // Si el asistente aún no tiene texto (esperando primer token), no mostramos una burbuja vacía
+                if (!isUser && !m.content) return null;
+
                 return (
                   <div
                     key={m.id}
@@ -374,21 +245,39 @@ const renderMessageContent = (content, setIsOpen) => {
                       </div>
                     )}
 
-                    <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-3 shadow-sm ${
-                        isUser
-                          ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs'
-                          : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
-                      }`}
-                    >
-                      {renderMessageContent(m.content, setIsOpen)}
+                    <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%]`}>
+                      <div
+                        className={`rounded-2xl px-4 py-3 shadow-sm ${
+                          isUser
+                            ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs'
+                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
+                        }`}
+                      >
+                        {renderMessageContent(m.content, setIsOpen)}
+                      </div>
+
+                      {/* Botón para volver a generar la respuesta si no conformó o para ver otras opciones */}
+                      {!isUser && isLast && !isLoading && messages.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={regenerateLastResponse}
+                          title="Volver a generar otra respuesta"
+                          className="mt-1.5 ml-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-sky-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Volver a generar respuesta</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
               })}
 
-              {/* Indicador de escribiendo con estilo CentroAI */}
-              {isLoading && messages[messages.length - 1]?.role === 'user' && (
+              {/* Indicador de escribiendo con estilo CentroAI (visible mientras se espera la primera respuesta) */}
+              {isLoading && (
+                messages[messages.length - 1]?.role === 'user' ||
+                (messages[messages.length - 1]?.role === 'assistant' && !messages[messages.length - 1]?.content)
+              ) && (
                 <div className="flex items-center gap-2.5 justify-start">
                   <div className="shrink-0">
                     <CentroAIRobot size="xs" glow={false} animated={true} />
@@ -460,7 +349,7 @@ const renderMessageContent = (content, setIsOpen) => {
               />
               <button
                 type="submit"
-                disabled={!input.trim() || isLoading}
+                disabled={!input?.trim() || isLoading}
                 className="p-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-40 text-white transition shadow-md shadow-sky-600/20 flex items-center justify-center shrink-0"
                 aria-label="Enviar a CentroAI"
               >

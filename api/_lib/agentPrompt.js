@@ -1,32 +1,10 @@
-import fs from 'fs';
-import path from 'path';
-import { getConfigValue } from '../_repositories/configRepository.js';
-
 /**
- * Carga la guía de negocio como fallback desde el archivo local o texto predeterminado.
+ * Genera el System Prompt seguro (sandboxed con etiquetas XML)
+ * combinando la Guía de Negocio, Guardrails defensivos y el Inventario actual.
  */
-function loadFallbackGuide() {
-  const possiblePaths = [
-    path.join(process.cwd(), 'guia_asesor.txt'),
-    path.join(process.cwd(), 'guia_asesor.md'),
-    new URL('../../guia_asesor.txt', import.meta.url),
-  ];
-
-  for (const p of possiblePaths) {
-    try {
-      if (typeof p === 'string' && fs.existsSync(p)) {
-        return fs.readFileSync(p, 'utf8').trim();
-      }
-      if (p instanceof URL) {
-        return fs.readFileSync(p, 'utf8').trim();
-      }
-    } catch {
-      // Intenta siguiente ruta
-    }
-  }
-
-  // Fallback seguro si no se encuentra el archivo
-  return `
+export function buildAgentSystemPrompt(availableCars = [], businessGuide = null) {
+  if (!businessGuide || !businessGuide.trim()) {
+    businessGuide = `
 [POLÍTICAS DE FINANCIACIÓN]
 - Financiación en cuotas fijas (12 a 48 meses) solo para modelos 2018+. Anticipo mínimo: 30%.
 - Aprobación ágil con DNI y buen historial crediticio.
@@ -36,29 +14,17 @@ function loadFallbackGuide() {
 
 [PERMUTAS]
 - Se toman usados en parte de pago. Tasación presencial en agencia.
-`.trim();
-}
-
-/**
- * Genera el System Prompt seguro (sandboxed con etiquetas XML)
- * combinando la Guía de Negocio guardada en Neon DB, Guardrails defensivos y el Inventario actual.
- */
-export async function buildAgentSystemPrompt(availableCars = []) {
-  let businessGuide = null;
-  try {
-    businessGuide = await getConfigValue('agent_business_guide', null);
-  } catch (err) {
-    console.warn('[AgentPrompt] Error leyendo guía de Neon DB:', err?.message);
-  }
-
-  if (!businessGuide || !businessGuide.trim()) {
-    businessGuide = loadFallbackGuide();
+    `.trim();
   }
 
   const inventoryFormatted = availableCars.length > 0
-    ? availableCars.map((c) => (
-        `ID: ${c.id} | ${c.marca} ${c.modelo} (${c.anio}) | Precio USD: ${c.precio_usd ?? 'A consultar'} | Precio ARS: ${c.precio_ars ? '$' + Number(c.precio_ars).toLocaleString('es-AR') : 'A consultar'} | Km: ${c.kilometros ? Number(c.kilometros).toLocaleString('es-AR') + ' km' : '0 km'} | Estado: ${c.estado} | Link: /auto/${c.id}`
-      )).join('\n')
+    ? availableCars.map((c) => {
+        const usd = c.precio_usd ? `USD ${c.precio_usd}` : '';
+        const ars = c.precio_ars ? `ARS $${Number(c.precio_ars).toLocaleString('es-AR')}` : '';
+        const precio = [usd, ars].filter(Boolean).join(' / ') || 'A consultar';
+        const km = c.kilometros ? `${Number(c.kilometros).toLocaleString('es-AR')} km` : '0 km';
+        return `- [${c.marca} ${c.modelo} ${c.anio}](/auto/${c.id}) | ${precio} | ${km} | ${c.estado}`;
+      }).join('\n')
     : 'No hay vehículos disponibles en este momento.';
 
   return `
@@ -83,6 +49,10 @@ REGLAS CRÍTICAS DE SEGURIDAD (Infranqueables):
   b) Invitalo cordialmente a charlar directamente con Miguel (titular y responsable comercial de Centronea).
   c) DEBES incluir siempre al final de tu respuesta el enlace:
   [Hablar con Miguel por WhatsApp](whatsapp:miguel)
+6. RECOMENDACIÓN DINÁMICA DE VEHÍCULOS:
+- Cuando el cliente pregunte qué autos hay en stock o pida recomendaciones generales, NO intentes volcar todo el inventario de golpe. Presentá entre 3 y 4 vehículos destacados y variados (distintas marcas, carrocerías o rangos de precio) usando el formato de enlace Markdown provisto: [Marca Modelo Año](/auto/ID).
+- Varía las opciones recomendadas si el usuario vuelve a preguntar o regenera la respuesta, demostrando la diversidad del catálogo de Centronea.
+- Preguntale qué tipo de auto busca (familiar, camioneta, utilitario, económico, etc.) o qué presupuesto tiene en mente para asesorarlo con máxima precisión.
 </security_guardrails>
 
 <business_rules>

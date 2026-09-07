@@ -1,5 +1,4 @@
 import { getSql } from '../_lib/db.js';
-import { getConfigValue } from './configRepository.js';
 
 function buildOrderBy(rate) {
   return {
@@ -20,7 +19,7 @@ export async function getPaginatedCatalog({
   pageSize = 12,
   minPrice,
   maxPrice,
-}, isAdmin = false) {
+}, isAdmin = false, rate = 1450) {
   const sql = getSql();
   
   const queryPattern = query?.trim() ? `%${query.trim()}%` : null;
@@ -28,9 +27,6 @@ export async function getPaginatedCatalog({
   const offset = (page - 1) * pageSize;
   const minP = minPrice ? Number(minPrice) : null;
   const maxP = maxPrice ? Number(maxPrice) : null;
-  
-  const rawRate = await getConfigValue('usd_to_ars_rate', 1450);
-  const rate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : 1450;
   
   const orderByMap = buildOrderBy(rate);
   const orderByClause = orderByMap[sortBy] ?? orderByMap.price_desc;
@@ -174,10 +170,8 @@ export async function getFotosByAutoId(id) {
   return fotos;
 }
 
-export async function getAllAvailableCarsForAgent() {
+export async function getAllAvailableCarsForAgent(rate = 1450) {
   const sql = getSql();
-  const rawRate = await getConfigValue('usd_to_ars_rate', 1450);
-  const rate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : 1450;
 
   const rows = await sql`
     SELECT
