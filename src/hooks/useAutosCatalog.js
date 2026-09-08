@@ -3,7 +3,7 @@ import { normalizeAutoRow, normalizeCarPhotos } from '../lib/carImages.js';
 import { api } from '../lib/apiClient.js';
 import { parseOptionalNumber } from '../lib/priceUtils.js';
 
-const STORAGE_CATALOG_CACHE_KEY = 'centronea_default_catalog_cache_v1';
+const STORAGE_CATALOG_CACHE_KEY = 'centronea_default_catalog_cache_v2';
 
 function readStoredCatalog() {
   if (typeof window === 'undefined') return null;

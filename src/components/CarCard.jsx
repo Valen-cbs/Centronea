@@ -1,11 +1,11 @@
 import { Gauge } from 'lucide-react';
-import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchAutoPhotosById } from '../hooks/useAutos.js';
 import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
-const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
+import CarLightbox from './CarLightbox.jsx';
 import { useTiltSpotlight } from '../hooks/useTiltSpotlight.js';
 
 /**
@@ -23,13 +23,20 @@ export default function CarCard({ auto, priority = false }) {
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const cardRef = useTiltSpotlight({ maxTilt: 3.5 });
 
+  // Solo reiniciar estado cuando cambia de vehículo
   useEffect(() => {
-    setPhotos(auto.fotos);
     setActiveIndex(0);
     setCurrentImageIndex(0);
     setIsModalOpen(false);
     setIsLoadingPhotos(false);
-  }, [auto.id, auto.fotos]);
+  }, [auto.id]);
+
+  // Actualizar fotos si llegan datos actualizados del catálogo o Neon
+  useEffect(() => {
+    if (Array.isArray(auto.fotos) && auto.fotos.length > 0) {
+      setPhotos((prev) => (auto.fotos.length >= prev.length ? auto.fotos : prev));
+    }
+  }, [auto.fotos]);
 
   const hasMultiplePhotos = auto.fotos_total > 1;
   const activePhoto = photos[activeIndex] ?? auto.primaryPhoto;
@@ -54,20 +61,25 @@ export default function CarCard({ auto, priority = false }) {
   const openModal = async (initialIndex = activeIndex) => {
     setCurrentImageIndex(initialIndex);
     setIsModalOpen(true);
-    await ensureGalleryPhotos();
+    if (photos.length <= 1 && hasMultiplePhotos) {
+      const fullPhotos = await ensureGalleryPhotos();
+      if (fullPhotos && fullPhotos.length > 0) {
+        setPhotos(fullPhotos);
+      }
+    }
   };
 
   const closeModal = () => setIsModalOpen(false);
 
   const goToPrevious = async (event) => {
     if (event?.stopPropagation) event.stopPropagation();
-    const availablePhotos = await ensureGalleryPhotos();
+    const availablePhotos = photos.length > 1 ? photos : await ensureGalleryPhotos();
     setActiveIndex((prev) => (prev === 0 ? availablePhotos.length - 1 : prev - 1));
   };
 
   const goToNext = async (event) => {
     if (event?.stopPropagation) event.stopPropagation();
-    const availablePhotos = await ensureGalleryPhotos();
+    const availablePhotos = photos.length > 1 ? photos : await ensureGalleryPhotos();
     setActiveIndex((prev) => (prev === availablePhotos.length - 1 ? 0 : prev + 1));
   };
 
@@ -170,19 +182,15 @@ export default function CarCard({ auto, priority = false }) {
         </div>
       </article>
 
-      {isModalOpen && (
-        <Suspense fallback={null}>
-          <CarLightbox
-            isOpen={isModalOpen}
-            onClose={closeModal}
-            photos={photos}
-            currentIndex={currentImageIndex}
-            onNavigate={handleLightboxNavigate}
-            autoTitle={`${auto.marca} ${auto.modelo}`}
-            totalCount={auto.fotos_total}
-          />
-        </Suspense>
-      )}
+      <CarLightbox
+        isOpen={isModalOpen}
+        onClose={closeModal}
+        photos={photos}
+        currentIndex={currentImageIndex}
+        onNavigate={handleLightboxNavigate}
+        autoTitle={`${auto.marca} ${auto.modelo}`}
+        totalCount={auto.fotos_total}
+      />
     </>
   );
 }

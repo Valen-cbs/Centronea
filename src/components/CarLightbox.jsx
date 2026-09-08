@@ -26,11 +26,13 @@ export default function CarLightbox({
   const touchStartX = useRef(null);
   const activeThumbnailRef = useRef(null);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [direction, setDirection] = useState(0);
   const lastTapRef = useRef(0);
 
   const handlePrev = () => {
     if (!photos.length) return;
     setIsZoomed(false);
+    setDirection(-1);
     const nextIndex = currentIndex === 0 ? photos.length - 1 : currentIndex - 1;
     onNavigate(nextIndex);
   };
@@ -38,6 +40,7 @@ export default function CarLightbox({
   const handleNext = () => {
     if (!photos.length) return;
     setIsZoomed(false);
+    setDirection(1);
     const nextIndex = currentIndex === photos.length - 1 ? 0 : currentIndex + 1;
     onNavigate(nextIndex);
   };
@@ -181,14 +184,26 @@ export default function CarLightbox({
               </button>
             )}
 
-            {/* Imagen principal con física de resorte y drag vertical */}
+            {/* Imagen principal con física de resorte y drag bidireccional fluido estilo iOS Photos */}
             <motion.div
-              drag={!isZoomed ? 'y' : false}
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={0.75}
+              drag={!isZoomed ? true : false}
+              dragConstraints={{ top: 0, bottom: 0, left: 0, right: 0 }}
+              dragElastic={0.65}
               onDragEnd={(e, { offset, velocity }) => {
-                if (offset.y > 90 || velocity.y > 400) {
+                // Arrastre hacia abajo para cerrar (iOS swipe down to dismiss)
+                if (offset.y > 80 || velocity.y > 350) {
                   onClose();
+                  return;
+                }
+                // Arrastre horizontal hacia la izquierda para ir a siguiente (iOS swipe left)
+                if (offset.x < -35 || velocity.x < -250) {
+                  handleNext();
+                  return;
+                }
+                // Arrastre horizontal hacia la derecha para ir a anterior (iOS swipe right)
+                if (offset.x > 35 || velocity.x > 250) {
+                  handlePrev();
+                  return;
                 }
               }}
               animate={{ scale: isZoomed ? 1.8 : 1 }}
@@ -198,17 +213,41 @@ export default function CarLightbox({
                 isZoomed ? 'cursor-zoom-out' : ''
               }`}
             >
-              <motion.img
-                key={`lightbox-img-${currentIndex}`}
-                initial={{ opacity: 0.7, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0.7, scale: 0.96 }}
-                transition={{ duration: 0.22 }}
-                src={currentPhoto}
-                alt={autoTitle}
-                draggable={false}
-                className="max-h-[calc(100vh-13rem)] sm:max-h-[calc(100vh-12rem)] w-auto max-w-full select-none rounded-2xl object-contain shadow-2xl drop-shadow-2xl pointer-events-auto"
-              />
+              <AnimatePresence initial={false} custom={direction} mode="popLayout">
+                <motion.img
+                  key={`lightbox-img-${currentIndex}`}
+                  custom={direction}
+                  variants={{
+                    enter: (dir) => ({
+                      x: dir > 0 ? 70 : dir < 0 ? -70 : 0,
+                      opacity: 0,
+                      scale: 0.96,
+                    }),
+                    center: {
+                      x: 0,
+                      opacity: 1,
+                      scale: 1,
+                    },
+                    exit: (dir) => ({
+                      x: dir > 0 ? -70 : dir < 0 ? 70 : 0,
+                      opacity: 0,
+                      scale: 0.96,
+                    }),
+                  }}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={{
+                    x: { type: 'spring', stiffness: 350, damping: 32 },
+                    opacity: { duration: 0.2 },
+                    scale: { duration: 0.2 },
+                  }}
+                  src={currentPhoto}
+                  alt={autoTitle}
+                  draggable={false}
+                  className="max-h-[calc(100vh-13rem)] sm:max-h-[calc(100vh-12rem)] w-auto max-w-full select-none rounded-2xl object-contain shadow-2xl drop-shadow-2xl pointer-events-auto"
+                />
+              </AnimatePresence>
             </motion.div>
 
             {/* Flecha derecha en Desktop */}
@@ -271,6 +310,7 @@ export default function CarLightbox({
                     type="button"
                     onClick={() => {
                       setIsZoomed(false);
+                      setDirection(index > currentIndex ? 1 : -1);
                       onNavigate(index);
                     }}
                     className={`h-12 sm:h-14 w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border transition-all duration-300 ${

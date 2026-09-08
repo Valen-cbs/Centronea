@@ -19,11 +19,26 @@ export default function CarCardSlider({
   priority = false,
 }) {
   const swipeStartXRef = useRef(null);
+  const swipeStartYRef = useRef(null);
+  const isSwipingRef = useRef(false);
   const hasMultiplePhotos = totalPhotos > 1;
 
   const handleTouchStart = (event) => {
     if (!hasMultiplePhotos) return;
+    isSwipingRef.current = false;
     swipeStartXRef.current = event.touches[0].clientX;
+    swipeStartYRef.current = event.touches[0].clientY;
+  };
+
+  const handleTouchMove = (event) => {
+    if (!hasMultiplePhotos || swipeStartXRef.current === null) return;
+    const currentX = event.touches[0].clientX;
+    const currentY = event.touches[0].clientY;
+    const deltaX = Math.abs(currentX - swipeStartXRef.current);
+    const deltaY = Math.abs(currentY - swipeStartYRef.current);
+    if (deltaX > 10 && deltaX > deltaY) {
+      isSwipingRef.current = true;
+    }
   };
 
   const handleTouchEnd = (event) => {
@@ -31,41 +46,62 @@ export default function CarCardSlider({
     const swipeEndX = event.changedTouches[0].clientX;
     const swipeDistance = swipeEndX - swipeStartXRef.current;
     swipeStartXRef.current = null;
-    if (Math.abs(swipeDistance) < 40) return;
+    swipeStartYRef.current = null;
 
-    if (swipeDistance > 0) {
-      onPrev(event);
+    if (Math.abs(swipeDistance) >= 30) {
+      isSwipingRef.current = true;
+      if (swipeDistance > 0) {
+        onPrev(event);
+      } else {
+        onNext(event);
+      }
+      setTimeout(() => {
+        isSwipingRef.current = false;
+      }, 150);
     } else {
-      onNext(event);
+      isSwipingRef.current = false;
     }
+  };
+
+  const handleCardClick = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (isSwipingRef.current) {
+      isSwipingRef.current = false;
+      return;
+    }
+    onOpenModal(activeIndex);
   };
 
   return (
     <div
       className="relative overflow-hidden bg-slate-100 dark:bg-dm-800"
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
       <button
         type="button"
-        onClick={() => onOpenModal(activeIndex)}
+        onClick={handleCardClick}
         aria-label={`Abrir galería de ${marca} ${modelo}`}
-        className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2"
+        className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2 cursor-pointer"
       >
         <img
           src={photo}
           alt={`${marca} ${modelo}`}
-          className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition duration-500 group-hover:scale-105"
+          className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition duration-500 group-hover:scale-105 pointer-events-none"
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'auto'}
           decoding={priority ? 'sync' : 'async'}
         />
         {/* Estado badge */}
-        <div className="absolute left-3 top-3 rounded-full bg-white/90 dark:bg-dm-950/90 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow backdrop-blur">
+        <div className="absolute left-3 top-3 rounded-full bg-white/90 dark:bg-dm-950/90 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow backdrop-blur pointer-events-none">
           {estado}
         </div>
         {/* Counter badge */}
-        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur">
+        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur pointer-events-none">
           <ImageIcon className="h-3.5 w-3.5" />
           {activeIndex + 1}/{totalPhotos}
         </div>
@@ -94,19 +130,27 @@ export default function CarCardSlider({
         <>
           <button
             type="button"
-            onClick={onPrev}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onPrev(e);
+            }}
             aria-label="Ver foto anterior"
-            className="gallery-control left-2 sm:left-3 md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-90 md:focus:pointer-events-auto md:focus:opacity-100"
+            className="gallery-control left-2 sm:left-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4 pointer-events-none" />
           </button>
           <button
             type="button"
-            onClick={onNext}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onNext(e);
+            }}
             aria-label="Ver foto siguiente"
-            className="gallery-control right-2 sm:right-3 md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-90 md:focus:pointer-events-auto md:focus:opacity-100"
+            className="gallery-control right-2 sm:right-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4 pointer-events-none" />
           </button>
         </>
       )}

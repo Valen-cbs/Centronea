@@ -129,10 +129,7 @@ export async function getPaginatedCatalog({
         SELECT
           id, marca, modelo, anio, kilometros, precio, precio_ars,
           descripcion, estado,
-          CASE
-            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0 THEN ARRAY[fotos[1]]
-            ELSE ARRAY[]::text[]
-          END AS fotos,
+          COALESCE(fotos, ARRAY[]::text[]) AS fotos,
           COALESCE(cardinality(fotos), 0) AS fotos_total,
           COUNT(*) OVER()::int AS full_count
         FROM autos
@@ -147,10 +144,7 @@ export async function getPaginatedCatalog({
         SELECT
           id, marca, modelo, anio, kilometros, precio, precio_ars,
           descripcion, estado,
-          CASE
-            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0 THEN ARRAY[fotos[1]]
-            ELSE ARRAY[]::text[]
-          END AS fotos,
+          COALESCE(fotos, ARRAY[]::text[]) AS fotos,
           COALESCE(cardinality(fotos), 0) AS fotos_total,
           COUNT(*) OVER()::int AS full_count
         FROM autos

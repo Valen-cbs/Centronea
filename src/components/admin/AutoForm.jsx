@@ -63,11 +63,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     setExistingPhotos(normalizeExistingPhotos(currentAuto.fotos));
     setRemovedPhotos([]);
     setNewFiles([]);
-
-    const timer = setTimeout(() => {
-      marcaInputRef.current?.focus();
-    }, 350);
-    return () => clearTimeout(timer);
   }, [currentAuto]);
 
   useEffect(

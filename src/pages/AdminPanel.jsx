@@ -58,8 +58,10 @@ export default function AdminPanel() {
 
   const handleEdit = useCallback((auto) => {
     setEditingAuto(auto);
-    // Auto-scroll preciso directamente al formulario respetando el header pegajoso
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Auto-scroll preciso directamente al panel de arriba sin abrir el teclado
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }, []);
 
   const handleSubmit = async ({ id, values, existingPhotos, removedPhotos, newFiles }) => {
