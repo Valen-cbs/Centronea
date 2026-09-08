@@ -258,12 +258,7 @@ export default function CentroAILiveModal({
                   <Mic className="w-3.5 h-3.5 text-amber-400" />
                   <span>Reactivar micrófono</span>
                 </motion.button>
-              ) : (
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-[11px] sm:text-xs text-slate-400 select-none">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Manos libres activo • Detecta pausas automáticamente</span>
-                </div>
-              )}
+              ) : null}
             </div>
           </motion.div>
         </motion.div>
