@@ -15,6 +15,7 @@ export default function ChatInputForm({
   isVoiceProcessing,
   isVoiceSupported,
   showLiveLabel,
+  placeholder,
   onSubmit,
   onCancelResponse,
   onCancelVoice,
@@ -41,13 +42,13 @@ export default function ChatInputForm({
           }
         }}
         placeholder={
-          isLoading
-            ? 'CentroAI respondiendo...'
-            : isListening
+          isListening
             ? 'Escuchando tu voz...'
             : isVoiceProcessing
             ? 'Procesando tu voz...'
-            : 'Escribí tu consulta...'
+            : isLoading
+            ? 'CentroAI respondiendo...'
+            : (placeholder || 'Escribí tu consulta...')
         }
         disabled={isLoading || isVoiceProcessing}
         className={`flex-1 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 rounded-xl px-3 sm:px-3.5 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 border border-transparent focus:border-slate-300 dark:focus:border-slate-700 disabled:opacity-50 transition ${
@@ -114,7 +115,7 @@ export default function ChatInputForm({
         >
           <Send className="w-4 h-4" />
         </button>
-      ) : (
+      ) : onOpenLive ? (
         <motion.button
           layout
           transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
@@ -142,6 +143,16 @@ export default function ChatInputForm({
             )}
           </AnimatePresence>
         </motion.button>
+      ) : (
+        <button
+          type="submit"
+          disabled
+          className="p-2 sm:p-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 opacity-40 cursor-not-allowed"
+          title="Escribí o dictá para enviar"
+          aria-label="Enviar mensaje"
+        >
+          <Send className="w-4 h-4" />
+        </button>
       )}
     </form>
   );

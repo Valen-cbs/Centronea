@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles, Upload, Trash2, Car, Loader2, ArrowRight, Bot, X, Image as ImageIcon } from 'lucide-react';
-import VoiceChatInput from '../VoiceChatInput.jsx';
+import ChatInputForm from '../chat/ChatInputForm.jsx';
+import ChatVoiceIndicator from '../chat/ChatVoiceIndicator.jsx';
+import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { api } from '../../lib/apiClient.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 
@@ -30,6 +32,30 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   );
   const [isGenerating, setIsGenerating] = useState(false);
   const [textInput, setTextInput] = useState('');
+  const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);
+  const inputRef = useRef(null);
+
+  const {
+    isListening,
+    isProcessing: isVoiceProcessing,
+    isSupported: isVoiceSupported,
+    errorMessage: voiceError,
+    setErrorMessage: setVoiceError,
+    startListening,
+    stopListening,
+  } = useVoiceInput({
+    onTranscript: (spokenText, autoSend = false) => {
+      const clean = (spokenText || '').trim();
+      if (!clean) return;
+      setTextInput(clean);
+      if (autoSend) {
+        processInstruction(clean);
+      }
+    },
+    onStop: () => {
+      inputRef.current?.focus();
+    },
+  });
 
   const fileInputRef = useRef(null);
   const chatMessagesRef = useRef(null);
@@ -156,11 +182,9 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       <section className="glass-panel overflow-hidden border border-accent-500/30 bg-gradient-to-b from-white/95 to-slate-50/90 dark:from-dm-950/95 dark:to-dm-900/90 shadow-xl">
         <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-slate-900 dark:bg-black text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent-500 to-accent-600 text-white shadow-md shadow-accent-500/20">
-              <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
+            <Sparkles className="h-5 w-5 text-amber-400 shrink-0" />
             <div>
-              <h2 className="text-sm sm:text-base font-bold tracking-tight">
+              <h2 className="text-sm sm:text-base font-semibold tracking-tight text-white">
                 CentroAI Copilot
               </h2>
             </div>
@@ -214,16 +238,45 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
           </div>
         )}
 
-        {/* Input de Voz y Texto Desacoplado */}
-        <div className="border-t border-slate-200/80 dark:border-dm-800">
-          <VoiceChatInput
-            value={textInput}
-            onChange={setTextInput}
-            onSend={processInstruction}
+        {/* Input de Voz y Texto con idéntica distribución y estética al chat principal (sin modo LIVE) */}
+        <div className="border-t border-slate-200/80 dark:border-dm-800 bg-white dark:bg-slate-950">
+          <ChatVoiceIndicator
+            isListening={isListening}
+            isVoiceProcessing={isVoiceProcessing}
+            voiceError={voiceError}
+            isVoiceErrorDismissed={isVoiceErrorDismissed}
+            onDismissVoiceError={() => {
+              setIsVoiceErrorDismissed(true);
+              setVoiceError('');
+            }}
+            onCancelVoice={() => stopListening(false)}
+          />
+          <ChatInputForm
+            input={textInput}
+            setInput={setTextInput}
+            inputRef={inputRef}
             isLoading={isGenerating}
-            placeholder=""
-            listeningPlaceholder="Escuchando... dictá el auto y tocá la flechita para enviar"
-            processingPlaceholder="Transcribiendo tu audio con IA..."
+            isListening={isListening}
+            isVoiceProcessing={isVoiceProcessing}
+            isVoiceSupported={isVoiceSupported}
+            placeholder="Escribí o dictá los datos del auto (ej: Toyota Corolla 2021 XEI con 38000 km a 21000 USD)..."
+            onSubmit={() => {
+              if (isListening) {
+                stopListening(true);
+              } else {
+                processInstruction(textInput);
+              }
+            }}
+            onCancelResponse={() => setIsGenerating(false)}
+            onCancelVoice={() => stopListening(false)}
+            onToggleVoice={() => {
+              if (isListening) {
+                stopListening(true);
+              } else {
+                setIsVoiceErrorDismissed(false);
+                startListening(textInput);
+              }
+            }}
           />
         </div>
       </section>
