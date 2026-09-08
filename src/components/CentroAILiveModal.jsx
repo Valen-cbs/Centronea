@@ -6,7 +6,6 @@ import {
   MicOff, 
   Sparkles, 
   Radio, 
-  Square, 
   Volume2, 
   Bot 
 } from 'lucide-react';
@@ -234,19 +233,7 @@ export default function CentroAILiveModal({
 
             {/* Pie de Pantalla Minimalista: Micro-interacción limpia sin barras pesadas */}
             <div className="w-full flex items-center justify-center pt-2 pb-1 shrink-0">
-              {sessionState === 'speaking' ? (
-                <motion.button
-                  type="button"
-                  initial={{ scale: 0.9, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.9, opacity: 0 }}
-                  onClick={handleOrbClick}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-amber-500/20 text-amber-200 border border-white/15 text-xs font-medium backdrop-blur-md transition-all active:scale-95 cursor-pointer touch-manipulation shadow-lg"
-                >
-                  <Square className="w-3 h-3 fill-current text-amber-400" />
-                  <span>Tocá el orbe para interrumpir</span>
-                </motion.button>
-              ) : isMuted ? (
+              {isMuted ? (
                 <motion.button
                   type="button"
                   initial={{ scale: 0.9, opacity: 0 }}

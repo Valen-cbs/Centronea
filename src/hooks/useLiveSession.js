@@ -289,7 +289,12 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         // Bucle conversacional: Al terminar de hablar, volver a escuchar automáticamente
         isProcessingTurnRef.current = false;
         if (isOpenRef.current && !isMutedRef.current) {
-          startListeningLoopRef.current?.();
+          // Breve delay de 120ms para que decaiga el audio del parlante y no se auto-escuche
+          setTimeout(() => {
+            if (isOpenRef.current && !isMutedRef.current) {
+              startListeningLoopRef.current?.();
+            }
+          }, 120);
         } else if (isOpenRef.current) {
           sessionStateRef.current = 'idle';
           setSessionState('idle');

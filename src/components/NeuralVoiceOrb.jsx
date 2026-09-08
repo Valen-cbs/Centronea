@@ -52,8 +52,8 @@ function NeuralVoiceOrb({
           glowOuter: 'rgba(217, 119, 6, 0.45)', // Centronea Deep Orange #d97706
           coreGradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 45%, #d97706 100%)',
           plasmaGradient: 'conic-gradient(from 90deg at 50% 50%, #fbbf24, #f59e0b, #ea580c, #d97706, #fbbf24)',
-          statusText: 'CentroAI hablando...',
-          statusDot: 'bg-accent-400 animate-pulse',
+          statusText: 'Interrumpir',
+          statusDot: 'bg-amber-400 animate-pulse',
           spinSpeed: 'animate-orb-spin',
         };
       case 'muted':
@@ -151,9 +151,11 @@ function NeuralVoiceOrb({
           }}
         />
 
-        {/* Indicador táctil sutil en hover */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          <span className="text-[11px] font-semibold tracking-wider text-white/90 uppercase px-3 py-1 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 shadow-lg">
+        {/* Indicador táctil en el centro del orbe */}
+        <div className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 pointer-events-none ${
+          state === 'speaking' ? 'opacity-95' : 'opacity-0 group-hover:opacity-100'
+        }`}>
+          <span className="text-[11px] font-bold tracking-wider text-white uppercase px-3.5 py-1.5 rounded-full bg-black/65 backdrop-blur-md border border-white/25 shadow-xl">
             {state === 'speaking' ? 'Interrumpir' : state === 'listening' ? 'Tocá para enviar' : 'Tocá para consultar'}
           </span>
         </div>

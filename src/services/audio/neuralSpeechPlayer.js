@@ -152,7 +152,7 @@ class NeuralSpeechPlayer {
     }
 
     // Si no hubo texto que encolar y nada está reproduciéndose, finalizar
-    if (this.audioQueue.length === 0 && !this.isPlaying) {
+    if (this.audioQueue.length === 0 && !this.isPlaying && !this.isProcessingQueue) {
       this.streamCallbacks.onEnd?.();
     }
   }
@@ -227,9 +227,10 @@ class NeuralSpeechPlayer {
     }
 
     this.isProcessingQueue = false;
+    this.isPlaying = false;
 
     // Si el streaming del LLM terminó y ya no quedan oraciones en cola
-    if (!this.streamActive && this.audioQueue.length === 0 && !this.isPlaying) {
+    if (!this.streamActive && this.audioQueue.length === 0) {
       this.streamCallbacks.onEnd?.();
     }
   }
@@ -243,6 +244,7 @@ class NeuralSpeechPlayer {
     return new Promise((resolve) => {
       const signal = this.abortController?.signal;
       if (signal?.aborted) {
+        this.isPlaying = false;
         resolve();
         return;
       }
@@ -272,12 +274,22 @@ class NeuralSpeechPlayer {
 
         this.startVisualizer();
 
-        source.onended = () => {
+        let resolved = false;
+        const finishCurrentItem = () => {
+          if (resolved) return;
+          resolved = true;
           if (this.currentSource === source) {
             this.currentSource = null;
           }
+          this.isPlaying = false;
           resolve();
         };
+
+        source.onended = finishCurrentItem;
+
+        // Timer de seguridad: garantiza resolución ante cualquier eventualidad del navegador
+        const safetyTimeoutMs = Math.max(400, Math.ceil((audioData.duration || 1) * 1000) + 250);
+        setTimeout(finishCurrentItem, safetyTimeoutMs);
 
         source.start(0);
       } else {
@@ -294,20 +306,22 @@ class NeuralSpeechPlayer {
             this.streamCallbacks.onStart?.();
           }
 
-          audio.onended = () => {
+          let resolved = false;
+          const finishFallback = () => {
+            if (resolved) return;
+            resolved = true;
             URL.revokeObjectURL(url);
             this.currentAudioEl = null;
+            this.isPlaying = false;
             resolve();
           };
 
-          audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            this.currentAudioEl = null;
-            resolve();
-          };
+          audio.onended = finishFallback;
+          audio.onerror = finishFallback;
 
-          audio.play().catch(() => resolve());
+          audio.play().catch(() => finishFallback());
         } catch {
+          this.isPlaying = false;
           resolve();
         }
       }
