@@ -6,7 +6,7 @@ export default createRouter({
   // GET: devolver configuración pública
   GET: apiHandler(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=600');
     const config = await getAllConfig();
     return res.status(200).json(config);
   }),
@@ -14,6 +14,7 @@ export default createRouter({
   // PUT: actualizar un valor (protegido y validado con Zod)
   PUT: apiHandler({ auth: true, body: configUpdateSchema }, async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const { clave, valor } = req.body;
     await updateConfig(clave, valor);
     return res.status(200).json({ ok: true });

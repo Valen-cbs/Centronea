@@ -80,95 +80,97 @@ export async function getPaginatedCatalog({
   // Evita que autos publicados en una sola moneda queden excluidos erróneamente con NULL.
   const isArsFilter = (minP !== null && minP >= 100000) || (maxP !== null && maxP >= 100000);
 
-  const [data, countResult] = await Promise.all([
-    isAdmin
-      ? (isArsFilter
-        ? sql`
-          SELECT
-            id, marca, modelo, anio, kilometros, precio, precio_ars,
-            descripcion, estado, fotos
-          FROM autos
-          WHERE (${queryPattern}::text IS NULL
-                 OR marca ILIKE ${queryPattern}
-                 OR modelo ILIKE ${queryPattern}
-                 OR descripcion ILIKE ${queryPattern}
-                 OR estado ILIKE ${queryPattern}
-                 OR anio::text ILIKE ${queryPattern}
-                 OR kilometros::text ILIKE ${queryPattern}
-                 OR precio::text ILIKE ${queryPattern}
-                 OR precio_ars::text ILIKE ${queryPattern})
-            AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-            AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
-            AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
-          ORDER BY ${sql.unsafe(orderByClause)}
-          LIMIT ${pageSize} OFFSET ${offset}
-        `
-        : sql`
-          SELECT
-            id, marca, modelo, anio, kilometros, precio, precio_ars,
-            descripcion, estado, fotos
-          FROM autos
-          WHERE (${queryPattern}::text IS NULL
-                 OR marca ILIKE ${queryPattern}
-                 OR modelo ILIKE ${queryPattern}
-                 OR descripcion ILIKE ${queryPattern}
-                 OR estado ILIKE ${queryPattern}
-                 OR anio::text ILIKE ${queryPattern}
-                 OR kilometros::text ILIKE ${queryPattern}
-                 OR precio::text ILIKE ${queryPattern}
-                 OR precio_ars::text ILIKE ${queryPattern})
-            AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-            AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
-            AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
-          ORDER BY ${sql.unsafe(orderByClause)}
-          LIMIT ${pageSize} OFFSET ${offset}
-        `)
-      : (isArsFilter
-        ? sql`
-          SELECT
-            id, marca, modelo, anio, kilometros, precio, precio_ars,
-            descripcion, estado,
-            CASE
-              WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array' AND jsonb_array_length(to_jsonb(fotos)) > 0
-              THEN ARRAY[to_jsonb(fotos)->>0]
-              ELSE ARRAY[]::text[]
-            END AS fotos,
-            CASE
-              WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array'
-              THEN jsonb_array_length(to_jsonb(fotos))
-              ELSE 0
-            END AS fotos_total
-          FROM autos
-          WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
-            AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-            AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
-            AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
-          ORDER BY ${sql.unsafe(orderByClause)}
-          LIMIT ${pageSize} OFFSET ${offset}
-        `
-        : sql`
-          SELECT
-            id, marca, modelo, anio, kilometros, precio, precio_ars,
-            descripcion, estado,
-            CASE
-              WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array' AND jsonb_array_length(to_jsonb(fotos)) > 0
-              THEN ARRAY[to_jsonb(fotos)->>0]
-              ELSE ARRAY[]::text[]
-            END AS fotos,
-            CASE
-              WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array'
-              THEN jsonb_array_length(to_jsonb(fotos))
-              ELSE 0
-            END AS fotos_total
-          FROM autos
-          WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
-            AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-            AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
-            AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
-          ORDER BY ${sql.unsafe(orderByClause)}
-          LIMIT ${pageSize} OFFSET ${offset}
-        `),
-    isArsFilter
+  const rawRows = await (isAdmin
+    ? (isArsFilter
+      ? sql`
+        SELECT
+          id, marca, modelo, anio, kilometros, precio, precio_ars,
+          descripcion, estado, fotos,
+          COUNT(*) OVER()::int AS full_count
+        FROM autos
+        WHERE (${queryPattern}::text IS NULL
+               OR marca ILIKE ${queryPattern}
+               OR modelo ILIKE ${queryPattern}
+               OR descripcion ILIKE ${queryPattern}
+               OR estado ILIKE ${queryPattern}
+               OR anio::text ILIKE ${queryPattern}
+               OR kilometros::text ILIKE ${queryPattern}
+               OR precio::text ILIKE ${queryPattern}
+               OR precio_ars::text ILIKE ${queryPattern})
+          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+          AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
+          AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
+        ORDER BY ${sql.unsafe(orderByClause)}
+        LIMIT ${pageSize} OFFSET ${offset}
+      `
+      : sql`
+        SELECT
+          id, marca, modelo, anio, kilometros, precio, precio_ars,
+          descripcion, estado, fotos,
+          COUNT(*) OVER()::int AS full_count
+        FROM autos
+        WHERE (${queryPattern}::text IS NULL
+               OR marca ILIKE ${queryPattern}
+               OR modelo ILIKE ${queryPattern}
+               OR descripcion ILIKE ${queryPattern}
+               OR estado ILIKE ${queryPattern}
+               OR anio::text ILIKE ${queryPattern}
+               OR kilometros::text ILIKE ${queryPattern}
+               OR precio::text ILIKE ${queryPattern}
+               OR precio_ars::text ILIKE ${queryPattern})
+          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+          AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
+          AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+        ORDER BY ${sql.unsafe(orderByClause)}
+        LIMIT ${pageSize} OFFSET ${offset}
+      `)
+    : (isArsFilter
+      ? sql`
+        SELECT
+          id, marca, modelo, anio, kilometros, precio, precio_ars,
+          descripcion, estado,
+          CASE
+            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0 THEN ARRAY[fotos[1]]
+            ELSE ARRAY[]::text[]
+          END AS fotos,
+          COALESCE(cardinality(fotos), 0) AS fotos_total,
+          COUNT(*) OVER()::int AS full_count
+        FROM autos
+        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+          AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
+          AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
+        ORDER BY ${sql.unsafe(orderByClause)}
+        LIMIT ${pageSize} OFFSET ${offset}
+      `
+      : sql`
+        SELECT
+          id, marca, modelo, anio, kilometros, precio, precio_ars,
+          descripcion, estado,
+          CASE
+            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0 THEN ARRAY[fotos[1]]
+            ELSE ARRAY[]::text[]
+          END AS fotos,
+          COALESCE(cardinality(fotos), 0) AS fotos_total,
+          COUNT(*) OVER()::int AS full_count
+        FROM autos
+        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+          AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
+          AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+        ORDER BY ${sql.unsafe(orderByClause)}
+        LIMIT ${pageSize} OFFSET ${offset}
+      `));
+
+  let total = 0;
+  let data = [];
+
+  if (rawRows.length > 0) {
+    total = rawRows[0].full_count ?? 0;
+    data = rawRows.map(({ full_count, ...car }) => car);
+  } else if (offset > 0) {
+    // Si la página solicitada está fuera de rango pero la tabla tiene registros
+    const countResult = await (isArsFilter
       ? sql`
         SELECT COUNT(*)::int AS total
         FROM autos
@@ -184,10 +186,9 @@ export async function getPaginatedCatalog({
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
           AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
           AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
-      `,
-  ]);
-
-  const total = countResult[0]?.total ?? 0;
+      `);
+    total = countResult[0]?.total ?? 0;
+  }
   if (isDefaultQuery) {
     defaultCatalogCache = { data, total };
     defaultCatalogCacheTime = now;
@@ -297,8 +298,8 @@ export async function getAllAvailableCarsForAgent(rate = null) {
       id, marca, modelo, anio, kilometros, precio, precio_ars,
       descripcion, estado,
       CASE
-        WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array' AND jsonb_array_length(to_jsonb(fotos)) > 0
-        THEN to_jsonb(fotos)->>0
+        WHEN fotos IS NOT NULL AND cardinality(fotos) > 0
+        THEN fotos[1]
         ELSE NULL
       END AS foto_principal
     FROM autos

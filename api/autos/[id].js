@@ -13,7 +13,7 @@ export default createRouter({
       throw new HttpError(404, 'Vehículo no encontrado');
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=600');
     return res.status(200).json(auto);
   }),
 
@@ -22,6 +22,7 @@ export default createRouter({
     const { id } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     await updateAuto(id, req.body);
     return res.status(200).json({ ok: true });
   }),
@@ -31,6 +32,7 @@ export default createRouter({
     const { id } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     await deleteAuto(id);
     return res.status(200).json({ ok: true });
   }),

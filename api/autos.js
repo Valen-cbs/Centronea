@@ -34,11 +34,14 @@ export default createRouter({
     );
 
     if (!isAdmin) {
-      // Política RFC 9111 e ISO/IEC 25010 (Eficiencia de Desempeño):
-      // - Navegador: 2 min en memoria local (0ms en navegación atrás/adelante).
-      // - Vercel Edge CDN: 24 horas (86400s) de persistencia perimetral compartida.
-      // - Revalidación en fondo: 7 días (604800s) para garantizar 0ms de cold-start percibido.
-      res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=86400, stale-while-revalidate=604800');
+      // Política RFC 9111 de Alto Rendimiento:
+      // - Navegador: 60s en caché local (0ms en navegación atrás/adelante).
+      // - Vercel Edge CDN: 2 min (120s) absorbe picos masivos de tráfico protegiendo a Neon.
+      // - Revalidación en fondo (SWR): 10 min (600s) para respuesta inmediata mientras se refresca.
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=600');
+    } else {
+      // Admin: siempre datos en tiempo real sin caché intermedia
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     }
 
     return res.status(200).json(result);
