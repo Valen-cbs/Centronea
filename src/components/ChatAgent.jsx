@@ -344,14 +344,6 @@ export default function ChatAgent() {
                       <span className="w-1.5 h-1.5 rounded-full bg-accent-500 animate-bounce" />
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:0.15s]" />
                       <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce [animation-delay:0.3s]" />
-                      <button
-                        type="button"
-                        onClick={cancelResponse}
-                        className="ml-2 pl-2 border-l border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition cursor-pointer"
-                        title="Cancelar respuesta"
-                      >
-                        Cancelar
-                      </button>
                     </div>
                   </div>
                 )}

@@ -121,23 +121,8 @@ export default function CentroAILiveModal({
                 </div>
               </div>
 
-              {/* Acciones de Cabecera Accesibles (Silenciar / Cerrar) */}
+              {/* Acciones de Cabecera (Cerrar) */}
               <div className="flex items-center gap-2 shrink-0">
-                {/* Botón Silenciar / Activar Micrófono */}
-                <button
-                  type="button"
-                  onClick={toggleMute}
-                  className={`p-2.5 rounded-full border transition-all active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[40px] min-h-[40px] ${
-                    isMuted
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
-                      : 'bg-white/10 text-slate-300 border-white/10 hover:bg-white/15 hover:text-white'
-                  }`}
-                  title={isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
-                  aria-label={isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
-                >
-                  {isMuted ? <MicOff className="w-4 h-4 text-amber-400" /> : <Mic className="w-4 h-4 text-slate-300" />}
-                </button>
-
                 {/* Botón Cerrar */}
                 <button
                   type="button"
