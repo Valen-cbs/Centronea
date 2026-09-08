@@ -198,12 +198,33 @@ export class HybridTranscriptionStrategy {
     this.webSpeechStrategy = new WebSpeechTranscriptionStrategy(options.speech);
   }
 
+  /**
+   * Batch transcription contract (AudioTranscriber)
+   */
   async transcribe(audioBlob, options = {}) {
     return await this.remoteStrategy.transcribe(audioBlob, options);
   }
 
+  /**
+   * Obtiene la estrategia WebSpeech subyacente
+   */
   getWebSpeech() {
     return this.webSpeechStrategy;
+  }
+
+  /**
+   * Live streaming recognition contract (LiveSpeechRecognizer)
+   */
+  startListening(callbacks) {
+    return this.webSpeechStrategy.startListening(callbacks);
+  }
+
+  stopListening() {
+    return this.webSpeechStrategy.stopListening();
+  }
+
+  abortListening() {
+    return this.webSpeechStrategy.abortListening();
   }
 }
 

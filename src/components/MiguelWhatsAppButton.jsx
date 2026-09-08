@@ -1,9 +1,12 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
+import { useConfig } from '../contexts/ConfigContext.jsx';
 
 export default function MiguelWhatsAppButton({ customText, customUrl }) {
+  const { configMap } = useConfig();
+  const phone = (configMap?.whatsapp_phone || configMap?.agency_phone || '').replace(/\D/g, '');
   const defaultText = 'Hola Miguel, estuve consultando con CentroAI en la web de Centronea y me gustaría hacerte una consulta directa.';
-  const href = customUrl || `https://wa.me/543624966677?text=${encodeURIComponent(customText || defaultText)}`;
+  const href = customUrl || (phone ? `https://wa.me/${phone}?text=${encodeURIComponent(customText || defaultText)}` : '#');
 
   return (
     <div className="my-2.5 not-prose w-full">

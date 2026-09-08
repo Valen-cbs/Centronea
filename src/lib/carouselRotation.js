@@ -28,13 +28,16 @@ export const DEFAULT_CAROUSEL_CONFIG = {
  * Obtiene el precio efectivo normalizado para ordenamiento de mayor a menor.
  * Prioriza precio_ars; si está en USD, usa la cotización provista.
  */
-export function getEffectiveCarPrice(car, rate = 1450) {
+export function getEffectiveCarPrice(car, rate = null) {
   if (!car) return 0;
   const precioArs = Number(car.precio_ars);
   if (Number.isFinite(precioArs) && precioArs > 0) return precioArs;
 
   const precioUsd = Number(car.precio);
-  if (Number.isFinite(precioUsd) && precioUsd > 0) return precioUsd * rate;
+  if (Number.isFinite(precioUsd) && precioUsd > 0) {
+    const numRate = Number(rate);
+    return Number.isFinite(numRate) && numRate > 0 ? precioUsd * numRate : precioUsd;
+  }
 
   return 0;
 }
@@ -42,7 +45,7 @@ export function getEffectiveCarPrice(car, rate = 1450) {
 /**
  * Ordena un arreglo de autos de mayor a menor precio.
  */
-export function sortCarsByPriceDesc(cars = [], rate = 1450) {
+export function sortCarsByPriceDesc(cars = [], rate = null) {
   return [...cars].sort((a, b) => getEffectiveCarPrice(b, rate) - getEffectiveCarPrice(a, rate));
 }
 
@@ -58,7 +61,7 @@ export function buildCarouselCycles({
   initialCars = [],
   maxCycles = 4,
   carsPerCycle = 5,
-  rate = 1450,
+  rate = null,
 }) {
   // 1. Ordenamos todo el catálogo dinámicamente por precio descendente
   const sortedCatalog = sortCarsByPriceDesc(catalogCars, rate);
@@ -119,7 +122,7 @@ export function buildCarouselCycles({
  */
 export function getDayIndex(now = Date.now(), savedAt = null) {
   const dNow = new Date(now);
-  const dBase = savedAt ? new Date(savedAt) : new Date(2026, 0, 1);
+  const dBase = savedAt ? new Date(savedAt) : new Date(0);
   const nowMidnight = new Date(dNow.getFullYear(), dNow.getMonth(), dNow.getDate()).getTime();
   const baseMidnight = new Date(dBase.getFullYear(), dBase.getMonth(), dBase.getDate()).getTime();
   return Math.max(0, Math.floor((nowMidnight - baseMidnight) / (24 * 60 * 60 * 1000)));

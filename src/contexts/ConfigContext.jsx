@@ -1,18 +1,29 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../lib/apiClient.js';
 
-const DEFAULT_RATE = 1450;
+const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
 
 const ConfigContext = createContext({
-  usdToArsRate: DEFAULT_RATE,
+  usdToArsRate: null,
   carouselConfig: null,
+  configMap: {},
   refreshConfig: () => Promise.resolve(),
   updateCarouselConfig: () => Promise.resolve(),
 });
 
 export function ConfigProvider({ children }) {
-  const [usdToArsRate, setUsdToArsRate] = useState(DEFAULT_RATE);
+  const [usdToArsRate, setUsdToArsRate] = useState(() => {
+    try {
+      const stored = sessionStorage.getItem(RATE_STORAGE_KEY);
+      const parsed = Number(stored);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    } catch {}
+    return null;
+  });
+
+  const [configMap, setConfigMap] = useState({});
+
   const [carouselConfig, setCarouselConfig] = useState(() => {
     try {
       const stored = localStorage.getItem(CAROUSEL_STORAGE_KEY);
@@ -24,9 +35,15 @@ export function ConfigProvider({ children }) {
   const refreshConfig = useCallback(async () => {
     try {
       const data = await api.get('/api/config');
+      if (data && typeof data === 'object') {
+        setConfigMap(data);
+      }
       const rate = Number(data?.usd_to_ars_rate);
       if (Number.isFinite(rate) && rate > 0) {
         setUsdToArsRate(rate);
+        try {
+          sessionStorage.setItem(RATE_STORAGE_KEY, String(rate));
+        } catch {}
       }
       if (data?.centronea_carousel_config) {
         try {
@@ -38,7 +55,7 @@ export function ConfigProvider({ children }) {
         } catch {}
       }
     } catch (err) {
-      console.warn('No se pudo cargar la configuración, usando cotización por defecto.', err);
+      console.warn('No se pudo cargar la configuración desde Neon DB:', err);
     }
   }, []);
 
@@ -62,8 +79,8 @@ export function ConfigProvider({ children }) {
   }, [refreshConfig]);
 
   const value = React.useMemo(
-    () => ({ usdToArsRate, carouselConfig, refreshConfig, updateCarouselConfig }),
-    [usdToArsRate, carouselConfig, refreshConfig, updateCarouselConfig]
+    () => ({ usdToArsRate, carouselConfig, configMap, refreshConfig, updateCarouselConfig }),
+    [usdToArsRate, carouselConfig, configMap, refreshConfig, updateCarouselConfig]
   );
 
   return (

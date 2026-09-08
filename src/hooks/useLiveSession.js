@@ -3,6 +3,7 @@ import { chatApi } from '../lib/apiClient.js';
 import { neuralSpeechPlayer } from '../services/audio/neuralSpeechPlayer.js';
 import { AudioRecorder } from '../services/audio/audioRecorder.js';
 import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../services/audio/transcriptionService.js';
+import { VoiceActivityDetector } from '../services/audio/voiceActivityDetector.js';
 
 /**
  * useLiveSession - Custom Hook / GRASP Controller para la sesión en vivo de CentroAI.
@@ -33,9 +34,8 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
 
   const webSpeechRef = useRef(null);
   const recorderRef = useRef(new AudioRecorder());
+  const vadRef = useRef(new VoiceActivityDetector());
   const micStreamRef = useRef(null);
-  const micAnalyserRef = useRef(null);
-  const micRafRef = useRef(null);
   const silenceTimerRef = useRef(null);
   const liveAbortControllerRef = useRef(null);
   const hasSpokenRef = useRef(false);
@@ -61,128 +61,31 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     return unsubscribe;
   }, []);
 
-  // Monitor del nivel del micrófono del usuario cuando está en 'listening'
+  // Monitor del nivel del micrófono del usuario y VAD desacoplado
   const stopMicAnalysis = useCallback(() => {
-    if (micRafRef.current) {
-      cancelAnimationFrame(micRafRef.current);
-      micRafRef.current = null;
-    }
+    vadRef.current.stop();
   }, []);
 
   const startMicAnalysis = useCallback((stream) => {
-    stopMicAnalysis();
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx || !stream) return;
-
-      const audioCtx = neuralSpeechPlayer.getAudioContext() || new AudioCtx();
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 128;
-      analyser.smoothingTimeConstant = 0.7;
-      source.connect(analyser);
-      micAnalyserRef.current = analyser;
-
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      let smoothed = 0;
-      let lastTime = 0;
-
-      // Plan B: Calibración dinámica del piso de ruido ambiente (Noise Floor Tracker)
-      let noiseFloor = 0.04;
-      let calibrationFrames = 0;
-      let speechStartTime = 0;
-      let lastVoiceDetectedTime = 0;
-      let isVoiceActive = false;
-
-      const loop = (timestamp) => {
-        if (!isOpenRef.current || sessionStateRef.current !== 'listening' || isMutedRef.current) {
-          return;
-        }
-        analyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < dataArray.length; i++) {
-          sum += dataArray[i];
-        }
-        const avg = sum / dataArray.length;
-        const normalized = Math.min(1, avg / 45);
-
-        // Suavizado para que el orbe no vibre caóticamente
-        smoothed = smoothed * 0.7 + normalized * 0.3;
-
-        // --- PLAN B: SEGUIMIENTO ADAPTATIVO DEL RUIDO AMBIENTE ---
-        if (calibrationFrames < 25) {
-          calibrationFrames++;
-          noiseFloor = Math.min(0.20, Math.max(0.02, noiseFloor * 0.7 + normalized * 0.3));
-        } else if (!isVoiceActive && smoothed < noiseFloor + 0.05) {
-          // Adaptación continua muy lenta al ruido blanco constante (ventiladores, aire acondicionado)
-          noiseFloor = Math.min(0.20, Math.max(0.02, noiseFloor * 0.995 + normalized * 0.005));
-        }
-
-        // Umbrales dinámicos adaptados al entorno sonoro
-        const voiceThreshold = Math.max(0.12, noiseFloor + 0.07);
-        const silenceThreshold = Math.max(0.05, noiseFloor + 0.035);
-
-        const now = performance.now();
-
-        // --- PLAN A: DETECCIÓN DE ACTIVIDAD DE VOZ (VAD) ---
-        if (smoothed > voiceThreshold) {
-          if (!isVoiceActive) {
-            if (speechStartTime === 0) {
-              speechStartTime = now;
-            } else if (now - speechStartTime > 130) {
-              // Confirmado: el usuario comenzó a hablar (filtra ruidos aislados <130ms)
-              isVoiceActive = true;
-              hasSpokenRef.current = true;
-            }
-          }
-          lastVoiceDetectedTime = now;
-        } else {
-          // Si fue un ruido súbito y no se confirmó habla continua, reiniciar contador inicial
-          if (!isVoiceActive && speechStartTime !== 0 && now - speechStartTime > 200) {
-            speechStartTime = 0;
-          }
-        }
-
-        // --- PLAN A: DETECCIÓN AUTOMÁTICA DE SILENCIO (MANOS LIBRES ESTILO CHATGPT) ---
-        if (isVoiceActive && smoothed <= silenceThreshold && lastVoiceDetectedTime > 0) {
-          const silenceDuration = now - lastVoiceDetectedTime;
-          const totalSpeechDuration = now - speechStartTime;
-
-          // Solo enviar si el usuario articuló una frase sustancial (>300ms de habla)
-          if (totalSpeechDuration > 300) {
-            // Umbral de silencio dinámico:
-            // - Si ya tenemos texto capturado por WebSpeech: 800ms bastan
-            // - Si dependemos de audio grabado (Brave, iOS Safari, etc.): 1000ms
-            const requiredSilence = (lastSpokenTextRef.current && lastSpokenTextRef.current.length > 2)
-              ? 800
-              : 1000;
-
-            if (silenceDuration >= requiredSilence) {
-              isVoiceActive = false;
-              speechStartTime = 0;
-              lastVoiceDetectedTime = 0;
-
-              // Disparar fin de turno automático manos libres
-              handleFinishUserTurnRef.current?.(lastSpokenTextRef.current);
-              return;
-            }
-          }
-        }
-
-        // Throttle a ~30fps para mantener la UI a 60fps sin sobrecargar React
-        if (timestamp - lastTime > 33) {
-          lastTime = timestamp;
-          const rounded = Number(smoothed.toFixed(2));
-          setLiveVolume((prev) => (Math.abs(prev - rounded) > 0.02 ? rounded : prev));
-        }
-
-        micRafRef.current = requestAnimationFrame(loop);
-      };
-      micRafRef.current = requestAnimationFrame(loop);
-    } catch (e) {
-      console.warn('[useLiveSession] Error en análisis de micrófono:', e);
+    if (!isOpenRef.current || sessionStateRef.current !== 'listening' || isMutedRef.current) {
+      return;
     }
-  }, [stopMicAnalysis]);
+
+    vadRef.current.start({
+      stream,
+      audioCtx: neuralSpeechPlayer.getAudioContext(),
+      onVolume: (vol) => {
+        setLiveVolume((prev) => (Math.abs(prev - vol) > 0.02 ? vol : prev));
+      },
+      onSpeechStart: () => {
+        hasSpokenRef.current = true;
+      },
+      onSilenceDetected: (transcript) => {
+        handleFinishUserTurnRef.current?.(transcript || lastSpokenTextRef.current);
+      },
+      getTranscript: () => lastSpokenTextRef.current,
+    });
+  }, []);
 
   // Detener procesos de audio y silenciar micrófono temporalmente (entre turnos)
   const stopTurnAudio = useCallback(() => {

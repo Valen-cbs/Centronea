@@ -15,8 +15,12 @@ export {
 export {
   SpeechSpeaker,
   defaultSpeechSpeaker,
-  cleanTextForSpeech,
   findBestVoice,
 } from './speechSpeaker.js';
+export {
+  cleanTextForSpeech,
+  formatSpokenNumber,
+} from './speechCleaner.js';
 export { neuralSpeechPlayer } from './neuralSpeechPlayer.js';
+export { VoiceActivityDetector } from './voiceActivityDetector.js';
 

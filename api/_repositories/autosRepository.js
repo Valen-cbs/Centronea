@@ -1,4 +1,5 @@
 import { getSql } from '../_lib/db.js';
+import { getConfigValue } from './configRepository.js';
 
 let defaultCatalogCache = null;
 let defaultCatalogCacheTime = 0;
@@ -14,11 +15,12 @@ export function invalidateCatalogCache() {
 }
 
 function buildOrderBy(rate) {
+  const rateMultiplier = rate && Number(rate) > 0 ? ` * ${Number(rate)}` : '';
   return {
     published_desc: 'id DESC',
     published_asc: 'id ASC',
-    price_asc: `COALESCE(precio_ars, precio * ${rate}) ASC NULLS LAST, id DESC`,
-    price_desc: `COALESCE(precio_ars, precio * ${rate}) DESC NULLS LAST, id DESC`,
+    price_asc: `COALESCE(precio_ars, precio${rateMultiplier}) ASC NULLS LAST, id DESC`,
+    price_desc: `COALESCE(precio_ars, precio${rateMultiplier}) DESC NULLS LAST, id DESC`,
     year_asc: 'anio ASC NULLS LAST, id DESC',
     year_desc: 'anio DESC NULLS LAST, id DESC',
   };
@@ -32,7 +34,7 @@ export async function getPaginatedCatalog({
   pageSize = 12,
   minPrice,
   maxPrice,
-}, isAdmin = false, rate = 1450) {
+}, isAdmin = false, rate = null) {
   const isDefaultQuery =
     !isAdmin &&
     !query?.trim() &&
@@ -51,6 +53,16 @@ export async function getPaginatedCatalog({
     };
   }
 
+  // Resolución perezosa de la cotización: solo si se ordena o filtra por precio y hay cache miss
+  const needsRate = (sortBy === 'price_desc' || sortBy === 'price_asc' || !sortBy || minPrice || maxPrice);
+  let effectiveRate = null;
+  if (needsRate) {
+    const rawRate = Number.isFinite(Number(rate)) && Number(rate) > 0
+      ? Number(rate)
+      : await getConfigValue('usd_to_ars_rate', null);
+    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : null;
+  }
+
   const sql = getSql();
   
   const queryPattern = query?.trim() ? `%${query.trim()}%` : null;
@@ -59,12 +71,19 @@ export async function getPaginatedCatalog({
   const minP = minPrice ? Number(minPrice) : null;
   const maxP = maxPrice ? Number(maxPrice) : null;
   
-  const orderByMap = buildOrderBy(rate);
+  const orderByMap = buildOrderBy(effectiveRate);
   const orderByClause = orderByMap[sortBy] ?? orderByMap.price_desc;
+
+  // Filtro normalizado bimonetario (USD / ARS):
+  // Si el valor ingresado es >= 100.000, se interpreta como filtro en pesos (ARS).
+  // Si es menor, se interpreta como filtro en dólares (USD).
+  // Evita que autos publicados en una sola moneda queden excluidos erróneamente con NULL.
+  const isArsFilter = (minP !== null && minP >= 100000) || (maxP !== null && maxP >= 100000);
 
   const [data, countResult] = await Promise.all([
     isAdmin
-      ? sql`
+      ? (isArsFilter
+        ? sql`
           SELECT
             id, marca, modelo, anio, kilometros, precio, precio_ars,
             descripcion, estado, fotos
@@ -79,12 +98,33 @@ export async function getPaginatedCatalog({
                  OR precio::text ILIKE ${queryPattern}
                  OR precio_ars::text ILIKE ${queryPattern})
             AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-            AND (${minP}::numeric IS NULL OR precio >= ${minP})
-            AND (${maxP}::numeric IS NULL OR precio <= ${maxP})
+            AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
+            AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
           ORDER BY ${sql.unsafe(orderByClause)}
           LIMIT ${pageSize} OFFSET ${offset}
         `
-      : sql`
+        : sql`
+          SELECT
+            id, marca, modelo, anio, kilometros, precio, precio_ars,
+            descripcion, estado, fotos
+          FROM autos
+          WHERE (${queryPattern}::text IS NULL
+                 OR marca ILIKE ${queryPattern}
+                 OR modelo ILIKE ${queryPattern}
+                 OR descripcion ILIKE ${queryPattern}
+                 OR estado ILIKE ${queryPattern}
+                 OR anio::text ILIKE ${queryPattern}
+                 OR kilometros::text ILIKE ${queryPattern}
+                 OR precio::text ILIKE ${queryPattern}
+                 OR precio_ars::text ILIKE ${queryPattern})
+            AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+            AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
+            AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+          ORDER BY ${sql.unsafe(orderByClause)}
+          LIMIT ${pageSize} OFFSET ${offset}
+        `)
+      : (isArsFilter
+        ? sql`
           SELECT
             id, marca, modelo, anio, kilometros, precio, precio_ars,
             descripcion, estado,
@@ -101,19 +141,50 @@ export async function getPaginatedCatalog({
           FROM autos
           WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
             AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-            AND (${minP}::numeric IS NULL OR precio >= ${minP})
-            AND (${maxP}::numeric IS NULL OR precio <= ${maxP})
+            AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
+            AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
           ORDER BY ${sql.unsafe(orderByClause)}
           LIMIT ${pageSize} OFFSET ${offset}
-        `,
-    sql`
-      SELECT COUNT(*)::int AS total
-      FROM autos
-      WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
-        AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-        AND (${minP}::numeric IS NULL OR precio >= ${minP})
-        AND (${maxP}::numeric IS NULL OR precio <= ${maxP})
-    `,
+        `
+        : sql`
+          SELECT
+            id, marca, modelo, anio, kilometros, precio, precio_ars,
+            descripcion, estado,
+            CASE
+              WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array' AND jsonb_array_length(to_jsonb(fotos)) > 0
+              THEN ARRAY[to_jsonb(fotos)->>0]
+              ELSE ARRAY[]::text[]
+            END AS fotos,
+            CASE
+              WHEN fotos IS NOT NULL AND jsonb_typeof(to_jsonb(fotos)) = 'array'
+              THEN jsonb_array_length(to_jsonb(fotos))
+              ELSE 0
+            END AS fotos_total
+          FROM autos
+          WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+            AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+            AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
+            AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+          ORDER BY ${sql.unsafe(orderByClause)}
+          LIMIT ${pageSize} OFFSET ${offset}
+        `),
+    isArsFilter
+      ? sql`
+        SELECT COUNT(*)::int AS total
+        FROM autos
+        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+          AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
+          AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
+      `
+      : sql`
+        SELECT COUNT(*)::int AS total
+        FROM autos
+        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+          AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
+          AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+      `,
   ]);
 
   const total = countResult[0]?.total ?? 0;
@@ -210,7 +281,15 @@ export async function getFotosByAutoId(id) {
   return fotos;
 }
 
-export async function getAllAvailableCarsForAgent(rate = 1450) {
+export async function getAllAvailableCarsForAgent(rate = null) {
+  let effectiveRate = null;
+  if (rate && Number.isFinite(Number(rate)) && Number(rate) > 0) {
+    effectiveRate = Number(rate);
+  } else {
+    const rawRate = await getConfigValue('usd_to_ars_rate', null);
+    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : null;
+  }
+
   const sql = getSql();
 
   const rows = await sql`
@@ -235,7 +314,7 @@ export async function getAllAvailableCarsForAgent(rate = 1450) {
     anio: car.anio,
     kilometros: car.kilometros,
     precio_usd: car.precio ? Number(car.precio) : null,
-    precio_ars: car.precio_ars ? Number(car.precio_ars) : (car.precio ? Math.round(Number(car.precio) * rate) : null),
+    precio_ars: car.precio_ars ? Number(car.precio_ars) : (car.precio ? Math.round(Number(car.precio) * effectiveRate) : null),
     estado: car.estado || 'Disponible',
     descripcion: car.descripcion,
     foto_url: car.foto_principal || null,

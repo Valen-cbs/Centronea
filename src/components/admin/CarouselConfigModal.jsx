@@ -65,7 +65,7 @@ export default function CarouselConfigModal({ onClose }) {
       initialCars: selectedCars,
       maxCycles: 4,
       carsPerCycle: 5,
-      rate: usdToArsRate || 1450,
+      rate: usdToArsRate,
     });
   }, [autos, selectedCars, usdToArsRate]);
 

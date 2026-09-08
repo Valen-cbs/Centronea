@@ -27,11 +27,11 @@ async function getCachedAgentContext() {
   }
 
   const [rawRate, fetchedGuide] = await Promise.all([
-    getConfigValue('usd_to_ars_rate', 1450),
+    getConfigValue('usd_to_ars_rate', null),
     getConfigValue('agent_business_guide', null),
   ]);
 
-  const rate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : 1450;
+  const rate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : null;
   const availableCars = await getAllAvailableCarsForAgent(rate);
 
   cachedContext = {

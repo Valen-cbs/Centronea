@@ -69,6 +69,7 @@ export function useVoiceInput({
     const willAutoSend = shouldAutoSendRef.current;
     const liveText = liveTextRef.current.trim();
     const base = baseTextRef.current.trim();
+    const recorder = recorderRef.current;
 
     // 2. Si el reconocimiento en vivo ya capturó el texto con éxito, retornamos directamente sin esperar empaquetado de Blob
     if (liveText) {

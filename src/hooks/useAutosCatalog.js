@@ -52,6 +52,7 @@ export async function fetchAutosRows(filters = {}) {
   if (filters.minPrice) cleanParams.minPrice = filters.minPrice;
   if (filters.maxPrice) cleanParams.maxPrice = filters.maxPrice;
   if (filters.photos) cleanParams.photos = filters.photos;
+  if (filters.rate) cleanParams.rate = filters.rate;
 
   return api.get('/api/autos', cleanParams);
 }

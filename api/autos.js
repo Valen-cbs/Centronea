@@ -1,6 +1,5 @@
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { getPaginatedCatalog, createAuto } from './_repositories/autosRepository.js';
-import { getConfigValue } from './_repositories/configRepository.js';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.js';
 
 export default createRouter({
@@ -18,8 +17,7 @@ export default createRouter({
     } = req.query;
 
     const isAdmin = photos === 'all';
-    const rawRate = await getConfigValue('usd_to_ars_rate', 1450);
-    const rate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : 1450;
+    const clientRate = Number(req.query.rate) > 0 ? Number(req.query.rate) : null;
 
     const result = await getPaginatedCatalog(
       {
@@ -32,7 +30,7 @@ export default createRouter({
         maxPrice,
       },
       isAdmin,
-      rate
+      clientRate
     );
 
     if (!isAdmin) {

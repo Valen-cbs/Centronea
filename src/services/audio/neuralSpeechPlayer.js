@@ -18,7 +18,7 @@
  *    y vacía la cola de audio ante cualquier gesto o voz del usuario.
  */
 
-import { cleanTextForSpeech } from './speechSpeaker.js';
+import { cleanTextForSpeech } from './speechCleaner.js';
 import { chatApi } from '../../lib/apiClient.js';
 
 class NeuralSpeechPlayer {

@@ -9,6 +9,7 @@ export const autoQuerySchema = z.object({
   minPrice: z.coerce.number().positive().optional(),
   maxPrice: z.coerce.number().positive().optional(),
   photos: z.string().optional().default(''),
+  rate: z.coerce.number().positive().optional(),
 });
 
 export const autoCreateSchema = z.object({

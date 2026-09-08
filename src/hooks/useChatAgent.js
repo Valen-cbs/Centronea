@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { chatApi } from '../lib/apiClient.js';
+import { useChatScroll } from './useChatScroll.js';
 
 export const INITIAL_MESSAGE = {
   id: 'init-1',
@@ -12,111 +13,29 @@ export function useChatAgent(isOpen) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorFallback, setErrorFallback] = useState(false);
-  const [showScrollBottom, setShowScrollBottom] = useState(false);
   
-  const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const abortControllerRef = useRef(null);
   const readerRef = useRef(null);
   const isStreamingRef = useRef(false);
-  const isAutoScrollActiveRef = useRef(true);
-  const isProgrammaticScrollRef = useRef(false);
-  const programmaticScrollTimerRef = useRef(null);
   const rafIdRef = useRef(null);
-  const prevIsOpenRef = useRef(isOpen);
 
-  // Scrollear al fondo de forma controlada (instantáneo durante streaming, suave para acciones discretas de usuario)
-  const scrollToBottom = useCallback((smooth = true) => {
-    const container = messagesContainerRef.current;
-    if (!container) return;
-
-    isAutoScrollActiveRef.current = true;
-    setShowScrollBottom(false);
-
-    if (smooth) {
-      isProgrammaticScrollRef.current = true;
-      if (programmaticScrollTimerRef.current) {
-        clearTimeout(programmaticScrollTimerRef.current);
-      }
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: 'smooth',
-      });
-      programmaticScrollTimerRef.current = setTimeout(() => {
-        isProgrammaticScrollRef.current = false;
-      }, 400);
-    } else {
-      isProgrammaticScrollRef.current = false;
-      container.scrollTop = container.scrollHeight;
-    }
-  }, []);
-
-  // Detector de scroll manual del usuario (para no forzar el scroll si el usuario subió voluntariamente a leer)
-  const handleScroll = useCallback(() => {
-    const container = messagesContainerRef.current;
-    if (!container) return;
-
-    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
-
-    // Si estamos en medio de un scroll programático suave hacia el fondo, ignoramos la animación intermedia
-    if (isProgrammaticScrollRef.current) {
-      if (distanceFromBottom <= 15) {
-        isProgrammaticScrollRef.current = false;
-      }
-      return;
-    }
-
-    const isNearBottom = distanceFromBottom <= 70;
-    isAutoScrollActiveRef.current = isNearBottom;
-    setShowScrollBottom(!isNearBottom);
-  }, []);
-
-  const handleUserWheelOrTouch = useCallback(() => {
-    if (isProgrammaticScrollRef.current) {
-      isProgrammaticScrollRef.current = false;
-    }
-  }, []);
-
-  // Salto instantáneo al fondo al abrir el chat (sin animación de 500ms que retrasa la vista)
-  useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current) {
-      isAutoScrollActiveRef.current = true;
-      setShowScrollBottom(false);
-      if (messagesContainerRef.current) {
-        messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-      }
-      const timer = setTimeout(() => {
-        if (messagesContainerRef.current) {
-          messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-        }
-      }, 50);
-      return () => clearTimeout(timer);
-    }
-    prevIsOpenRef.current = isOpen;
-  }, [isOpen]);
-
-  // Auto-scroll sincronizado con las mutaciones del DOM antes de pintar
-  useLayoutEffect(() => {
-    if (!isOpen) return;
-    const container = messagesContainerRef.current;
-    if (!container) return;
-
-    if (isAutoScrollActiveRef.current) {
-      if (isStreamingRef.current) {
-        // Fijación instantánea al fondo durante streaming continuo:
-        // Evita que cada nuevo chunk aborte la animación previa de 'smooth',
-        // eliminando por completo el efecto de tironeo, lag y que "le cueste bajar".
-        container.scrollTop = container.scrollHeight;
-      } else {
-        // Scroll fluido únicamente para eventos discretos (ej: envío de mensaje del usuario)
-        container.scrollTo({
-          top: container.scrollHeight,
-          behavior: 'smooth',
-        });
-      }
-    }
-  }, [messages, isLoading, isOpen]);
+  // Delegación de desplazamiento del DOM a useChatScroll (SOLID: SRP)
+  const {
+    messagesContainerRef,
+    showScrollBottom,
+    setShowScrollBottom,
+    isAutoScrollActiveRef,
+    scrollToBottom,
+    handleScroll,
+    handleUserWheelOrTouch,
+  } = useChatScroll({
+    isOpen,
+    messages,
+    isLoading,
+    isStreaming: isStreamingRef,
+  });
 
   // Enfocar input al abrir ÚNICAMENTE en desktop (evita desplegar el teclado en móviles)
   useEffect(() => {
@@ -125,7 +44,7 @@ export function useChatAgent(isOpen) {
     }
   }, [isOpen]);
 
-  // Cancelar cualquier petición y timers al desmontar el componente
+  // Cancelar cualquier petición y streaming al desmontar el componente
   useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
@@ -138,9 +57,6 @@ export function useChatAgent(isOpen) {
       }
       if (rafIdRef.current) {
         cancelAnimationFrame(rafIdRef.current);
-      }
-      if (programmaticScrollTimerRef.current) {
-        clearTimeout(programmaticScrollTimerRef.current);
       }
     };
   }, []);

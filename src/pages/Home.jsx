@@ -26,7 +26,7 @@ export default function Home() {
   const { autos, loading, error, pagination } = useAutosCatalog(databaseFilters);
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
-  const { heroCars } = useHeroCarousel({ autos });
+  const { heroCars } = useHeroCarousel({ autos, totalAutos: pagination.total });
 
   const scrollToCatalog = useCallback(() => {
     const el = catalogSectionRef.current;

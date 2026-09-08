@@ -2,11 +2,12 @@ import { getSql } from '../_lib/db.js';
 
 let cachedConfigMap = null;
 let lastCacheTime = 0;
+let inFlightConfigPromise = null;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos de retención en memoria de la función Serverless
 
 /**
  * Obtiene toda la configuración pública.
- * Utiliza caché en memoria para evitar llamadas redundantes a Neon.
+ * Utiliza caché en memoria y coalescencia de promesas para evitar llamadas concurrentes a Neon.
  */
 export async function getAllConfig() {
   const now = Date.now();
@@ -14,18 +15,28 @@ export async function getAllConfig() {
     return { ...cachedConfigMap };
   }
 
-  const sql = getSql();
-  try {
-    const rows = await sql`SELECT clave, valor FROM configuracion`;
-    cachedConfigMap = Object.fromEntries(rows.map((r) => [r.clave, r.valor]));
-    lastCacheTime = now;
-    return { ...cachedConfigMap };
-  } catch (err) {
-    if (cachedConfigMap) {
-      return { ...cachedConfigMap };
-    }
-    throw err;
+  if (inFlightConfigPromise) {
+    return inFlightConfigPromise;
   }
+
+  inFlightConfigPromise = (async () => {
+    const sql = getSql();
+    try {
+      const rows = await sql`SELECT clave, valor FROM configuracion`;
+      cachedConfigMap = Object.fromEntries(rows.map((r) => [r.clave, r.valor]));
+      lastCacheTime = Date.now();
+      return { ...cachedConfigMap };
+    } catch (err) {
+      if (cachedConfigMap) {
+        return { ...cachedConfigMap };
+      }
+      throw err;
+    } finally {
+      inFlightConfigPromise = null;
+    }
+  })();
+
+  return inFlightConfigPromise;
 }
 
 /**

@@ -1,22 +1,24 @@
 import { MessageCircle } from 'lucide-react';
 import { useMemo } from 'react';
+import { useConfig } from '../contexts/ConfigContext.jsx';
 
-const DEFAULT_WHATSAPP_PHONE = '543624966677';
-
-export function buildWhatsappHref(auto, currentUrl, phone = DEFAULT_WHATSAPP_PHONE) {
+export function buildWhatsappHref(auto, currentUrl, phone) {
   if (!auto) return '#';
   const url = currentUrl || (typeof window !== 'undefined' ? window.location.href : '');
   const message = `Hola Centronea, me interesa consultar por el estado y disponibilidad de este auto: ${auto.marca} ${auto.modelo} ${auto.anio}. URL: ${url}`;
-  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+  const cleanPhone = (phone || '').replace(/\D/g, '');
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 }
 
 export default function WhatsAppButton({
   auto,
   url,
-  phone = DEFAULT_WHATSAPP_PHONE,
+  phone: propPhone,
   className = '',
   label = 'Consultar por WhatsApp',
 }) {
+  const { configMap } = useConfig();
+  const phone = propPhone || configMap?.whatsapp_phone || configMap?.agency_phone || '';
   const href = useMemo(() => buildWhatsappHref(auto, url, phone), [auto, url, phone]);
 
   return (

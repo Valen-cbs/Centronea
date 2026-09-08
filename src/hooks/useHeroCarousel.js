@@ -10,7 +10,7 @@ import {
 const STORAGE_KEY = 'centronea_carousel_config';
 const LEGACY_STORAGE_KEY = 'centronea_hero_cars';
 
-export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
+export function useHeroCarousel({ autos: initialCatalog = [], totalAutos } = {}) {
   const { carouselConfig: contextConfig, usdToArsRate } = useConfig();
   const [topCatalogCars, setTopCatalogCars] = useState(
     Array.isArray(initialCatalog) && initialCatalog.length >= 20 ? initialCatalog : []
@@ -32,8 +32,16 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
 
     async function loadTopCars() {
       if (topCatalogCars.length >= 20) return;
+      // Si la cantidad total de autos en la BD ya está completamente cubierta por el catálogo inicial, no repetir consulta
+      if (totalAutos !== undefined && totalAutos <= initialCatalog.length) return;
+      if (Array.isArray(initialCatalog) && initialCatalog.length > 0 && initialCatalog.length < 12) return;
+
       try {
-        const response = await fetchAutosRows({ pageSize: 25, sortBy: 'price_desc' });
+        const response = await fetchAutosRows({
+          pageSize: 25,
+          sortBy: 'price_desc',
+          rate: usdToArsRate || undefined,
+        });
         const list = response?.autos || response?.data || [];
         if (isMounted && Array.isArray(list) && list.length > 0) {
           setTopCatalogCars(list);
@@ -67,7 +75,7 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
     return () => {
       isMounted = false;
     };
-  }, [topCatalogCars.length, initialCatalog]);
+  }, [topCatalogCars.length, initialCatalog, totalAutos, usdToArsRate]);
 
   // Si el catálogo de la página principal tiene autos disponibles y aún no cargó el fetch, usarlo provisoriamente
   useEffect(() => {
@@ -107,7 +115,7 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
       initialCars: activeConfig.initialCars,
       maxCycles: activeConfig.maxCycles || 4,
       carsPerCycle: activeConfig.carsPerCycle || 5,
-      rate: usdToArsRate || 1450,
+      rate: usdToArsRate,
     });
   }, [topCatalogCars, activeConfig.initialCars, activeConfig.maxCycles, activeConfig.carsPerCycle, usdToArsRate]);
 
