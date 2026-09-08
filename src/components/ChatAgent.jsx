@@ -255,17 +255,22 @@ export default function ChatAgent() {
                   }}
                 >
                   <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                    <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-accent-500/20 to-orange-600/20 border border-accent-400/30 shrink-0">
-                      <Sparkles className="w-4 h-4 text-accent-400 animate-pulse" />
-                      <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
+                    <div className="relative flex items-center justify-center shrink-0">
+                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-bold text-sm sm:text-base bg-gradient-to-r from-white via-amber-100 to-accent-400 bg-clip-text text-transparent leading-tight truncate">
-                        CentroAI
-                      </h3>
-                      <span className="hidden sm:inline-block text-[10px] text-emerald-400 font-medium tracking-wide">
-                        Asesor Virtual Online
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-sm sm:text-base text-white leading-tight">
+                          CentroAI
+                        </h3>
+                        <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 text-[10px] font-medium border border-emerald-500/20">
+                          Online
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-tight truncate mt-0.5">
+                        Asesor virtual de Centronea
+                      </p>
                     </div>
                   </div>
 
