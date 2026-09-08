@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { normalizeAutoRow, normalizeCarPhotos } from '../lib/carImages.js';
 import { api } from '../lib/apiClient.js';
 import { parseOptionalNumber } from '../lib/priceUtils.js';
@@ -90,6 +90,9 @@ export function useAutosCatalog(filters = {}) {
   const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState('');
 
+  const autosLengthRef = useRef(autos.length);
+  autosLengthRef.current = autos.length;
+
   const queryFilters = useMemo(
     () => ({
       query: filters.query?.trim() ?? '',
@@ -137,13 +140,13 @@ export function useAutosCatalog(filters = {}) {
         saveStoredCatalog(result.data, result.total);
       }
     } catch (fetchError) {
-      if (autos.length === 0) {
+      if (autosLengthRef.current === 0) {
         setError(fetchError.message || 'No se pudieron cargar los vehículos.');
       }
     } finally {
       setLoading(false);
     }
-  }, [queryFilters, isDefaultView, initialCache, autos.length]);
+  }, [queryFilters, isDefaultView, initialCache]);
 
   useEffect(() => {
     fetchAutos();

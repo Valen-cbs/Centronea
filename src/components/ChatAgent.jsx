@@ -12,7 +12,7 @@ import {
 import CentroAIRobot from './CentroAIRobot.jsx';
 import CentroAISittingRobot from './CentroAISittingRobot.jsx';
 import CentroAIPeekingRobot from './CentroAIPeekingRobot.jsx';
-import CentroAILiveModal from './CentroAILiveModal.jsx';
+const CentroAILiveModal = React.lazy(() => import('./CentroAILiveModal.jsx'));
 import MiguelWhatsAppButton from './MiguelWhatsAppButton.jsx';
 import ChatMessageItem from './chat/ChatMessageItem.jsx';
 import ChatSuggestionsBar from './chat/ChatSuggestionsBar.jsx';
@@ -448,11 +448,15 @@ export default function ChatAgent() {
       </AnimatePresence>
 
       {/* Modal Dedicado CentroAI LIVE (Voz Pura Manos Libres con Orbe Neuronal) */}
-      <CentroAILiveModal
-        isOpen={isLiveOpen}
-        onClose={() => setIsLiveOpen(false)}
-        initialMessages={messages}
-      />
+      {isLiveOpen && (
+        <React.Suspense fallback={null}>
+          <CentroAILiveModal
+            isOpen={isLiveOpen}
+            onClose={() => setIsLiveOpen(false)}
+            initialMessages={messages}
+          />
+        </React.Suspense>
+      )}
     </>
   );
 }

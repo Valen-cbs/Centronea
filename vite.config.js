@@ -112,5 +112,24 @@ export default defineConfig(({ mode }) => {
       host: true,
       port: 5173,
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('framer-motion') || id.includes('motion-dom')) {
+                return 'vendor-motion';
+              }
+              if (id.includes('lucide-react')) {
+                return 'vendor-icons';
+              }
+              if (id.includes('react') || id.includes('react-dom') || id.includes('react-router')) {
+                return 'vendor-react';
+              }
+            }
+          },
+        },
+      },
+    },
   };
 });

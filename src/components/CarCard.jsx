@@ -1,11 +1,11 @@
 import { Gauge } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchAutoPhotosById } from '../hooks/useAutos.js';
 import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
-import CarLightbox from './CarLightbox.jsx';
+const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 import { useTiltSpotlight } from '../hooks/useTiltSpotlight.js';
 
 /**
@@ -170,15 +170,19 @@ export default function CarCard({ auto, priority = false }) {
         </div>
       </article>
 
-      <CarLightbox
-        isOpen={isModalOpen}
-        onClose={closeModal}
-        photos={photos}
-        currentIndex={currentImageIndex}
-        onNavigate={handleLightboxNavigate}
-        autoTitle={`${auto.marca} ${auto.modelo}`}
-        totalCount={auto.fotos_total}
-      />
+      {isModalOpen && (
+        <Suspense fallback={null}>
+          <CarLightbox
+            isOpen={isModalOpen}
+            onClose={closeModal}
+            photos={photos}
+            currentIndex={currentImageIndex}
+            onNavigate={handleLightboxNavigate}
+            autoTitle={`${auto.marca} ${auto.modelo}`}
+            totalCount={auto.fotos_total}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
