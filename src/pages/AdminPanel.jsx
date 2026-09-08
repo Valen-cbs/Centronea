@@ -123,7 +123,7 @@ export default function AdminPanel() {
   };
 
   return (
-    <main className="section-shell space-y-8 py-10">
+    <main className="section-shell space-y-4 sm:space-y-6 lg:space-y-8 py-4 sm:py-7 lg:py-10">
       <AdminHeader
         welcomeName={welcomeName}
         onOpenReport={() => navigate('/admin/report')}
@@ -144,30 +144,30 @@ export default function AdminPanel() {
 
       <div ref={formRef} className="scroll-mt-28">
         {!editingAuto && (
-          <div className="flex justify-center mb-6">
-            <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1 dark:bg-dm-900 border border-slate-200 dark:border-dm-800">
+          <div className="flex justify-center mb-3 sm:mb-5">
+            <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1 dark:bg-dm-900 border border-slate-200 dark:border-dm-800 shadow-xs">
               <button
                 type="button"
                 onClick={() => setCreationMode('manual')}
-                className={`flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-all ${
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-full px-3.5 py-1.5 sm:px-5 sm:py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer ${
                   creationMode === 'manual'
                     ? 'bg-white text-slate-900 shadow-sm dark:bg-dm-800 dark:text-white ring-1 ring-slate-900/5 dark:ring-white/10'
                     : 'text-slate-500 hover:text-slate-700 dark:text-dm-400 dark:hover:text-dm-200'
                 }`}
               >
-                <Edit3 className="w-4 h-4" />
+                <Edit3 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 Carga Manual
               </button>
               <button
                 type="button"
                 onClick={() => setCreationMode('ai')}
-                className={`flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-all ${
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-full px-3.5 py-1.5 sm:px-5 sm:py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer ${
                   creationMode === 'ai'
                     ? 'bg-gradient-to-r from-accent-500 to-accent-600 text-white shadow-md shadow-accent-500/20 ring-1 ring-accent-500/50'
                     : 'text-slate-500 hover:text-accent-600 dark:text-dm-400 dark:hover:text-accent-400'
                 }`}
               >
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 Carga con IA
               </button>
             </div>

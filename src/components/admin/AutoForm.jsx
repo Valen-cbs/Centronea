@@ -240,10 +240,10 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     }`;
 
   return (
-    <section className="glass-panel p-6">
-      <div className="mb-6 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+    <section className="glass-panel p-4 sm:p-6 lg:p-7">
+      <div className="mb-4 sm:mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
+          <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
         </div>
 
         {currentAuto && (
@@ -253,8 +253,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
         )}
       </div>
 
-      <form noValidate onSubmit={handleSubmit} className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <form noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
+        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
           {/* Marca */}
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">
@@ -374,19 +374,19 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
         </div>
 
         {/* Descripción y Estado */}
-        <div className="grid gap-4 xl:grid-cols-[1fr_220px]">
+        <div className="grid gap-3 sm:gap-4 xl:grid-cols-[1fr_220px]">
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">Descripción</label>
+            <label className="mb-1.5 sm:mb-2 block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">Descripción</label>
             <textarea
-              rows="5"
+              rows="3"
               value={values.descripcion}
               onChange={(event) => handleFieldChange('descripcion', event.target.value)}
-              className="field-base min-h-36 resize-y"
+              className="field-base min-h-24 sm:min-h-32 resize-y"
             />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800 dark:text-dm-200">
+            <label className="mb-1.5 sm:mb-2 block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">
               Estado <span className="text-rose-500">*</span>
             </label>
             <select
@@ -403,7 +403,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
 
         {/* Administrador de Fotos */}
         <div className="space-y-2">
-          <label className="block text-sm font-semibold text-slate-800 dark:text-dm-200">
+          <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">
             Fotos del vehículo <span className="text-rose-500">*</span>
           </label>
           <ImageManager
@@ -415,8 +415,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             onReorderExistingPhotos={handleReorderExistingPhotos}
           />
           {fieldErrors.fotos && (
-            <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-4 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">
-              <AlertCircle className="h-5 w-5 shrink-0 text-rose-500" />
+            <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">
+              <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-rose-500" />
               <span>{fieldErrors.fotos}</span>
             </div>
           )}
@@ -424,13 +424,13 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
 
         {/* Error general del servidor (si falla la red o BD) */}
         {serverError && (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 p-4 text-sm font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-2.5">
-            <AlertCircle className="h-5 w-5 shrink-0" />
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
             <span>{serverError}</span>
           </div>
         )}
 
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex flex-col gap-2.5 sm:flex-row pt-1">
           <button type="submit" disabled={saving} className="btn-primary">
             {saving ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
           </button>

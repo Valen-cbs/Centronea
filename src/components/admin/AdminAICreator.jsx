@@ -150,36 +150,36 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6">
       
       {/* 1. CABECERA Y CONSOLA DE CENTROAI (Copilot Superior) */}
       <section className="glass-panel overflow-hidden border border-accent-500/30 bg-gradient-to-b from-white/95 to-slate-50/90 dark:from-dm-950/95 dark:to-dm-900/90 shadow-xl">
-        <header className="px-5 py-4 bg-slate-900 dark:bg-black text-white flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent-500 to-accent-600 text-white shadow-md shadow-accent-500/20">
-              <Sparkles className="h-5 w-5" />
+        <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-slate-900 dark:bg-black text-white flex items-center justify-between">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent-500 to-accent-600 text-white shadow-md shadow-accent-500/20">
+              <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold tracking-tight">
+              <h2 className="text-sm sm:text-base font-bold tracking-tight">
                 CentroAI Copilot
               </h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => fichaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs text-white transition border border-white/10"
+              className="flex items-center gap-1 sm:gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs text-white transition border border-white/10 cursor-pointer"
               title="Bajar directo a la ficha editable"
             >
-              <span>👇 Ver ficha abajo</span>
+              <span>👇 Ver ficha</span>
             </button>
 
             <button
               onClick={onCancel}
               type="button"
-              className="flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs text-white transition"
+              className="flex items-center gap-1 sm:gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs text-white transition cursor-pointer"
               title="Cancelar y volver a la tabla"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -192,23 +192,23 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
         {(assistantMessage || isGenerating) && (
           <div 
             ref={chatMessagesRef}
-            className="p-5 max-h-48 overflow-y-auto overscroll-contain space-y-3"
+            className="p-3.5 sm:p-5 max-h-36 sm:max-h-48 overflow-y-auto overscroll-contain space-y-2.5 sm:space-y-3"
           >
             {assistantMessage && (
               <div className="flex gap-3 items-start">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-100 dark:bg-accent-500/20 text-accent-600 dark:text-accent-400">
                   <Bot className="h-4 w-4" />
                 </div>
-                <div className="flex-1 rounded-2xl rounded-tl-none bg-slate-100 dark:bg-dm-800 p-3.5 text-xs sm:text-sm text-slate-800 dark:text-dm-200 leading-relaxed shadow-sm">
+                <div className="bg-slate-100 dark:bg-dm-900 rounded-2xl rounded-tl-none p-3 text-xs sm:text-sm text-slate-800 dark:text-dm-100 max-w-2xl leading-relaxed">
                   {assistantMessage}
                 </div>
               </div>
             )}
 
             {isGenerating && (
-              <div className="flex gap-3 items-center text-xs text-accent-600 dark:text-accent-400 pl-11">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Analizando datos y completando la ficha...</span>
+              <div className="flex gap-3 items-center text-slate-500 dark:text-dm-400 text-xs sm:text-sm">
+                <Loader2 className="w-4 h-4 animate-spin text-accent-500" />
+                <span>Analizando datos del vehículo con CentroAI...</span>
               </div>
             )}
           </div>
@@ -229,7 +229,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       </section>
 
       {/* 2. FICHA DEL VEHÍCULO Y FOTOS (Centro de Edición y Publicación) */}
-      <section ref={fichaRef} className="glass-panel p-5 sm:p-7 space-y-6 scroll-mt-24">
+      <section ref={fichaRef} className="glass-panel p-4 sm:p-6 lg:p-7 space-y-4 sm:space-y-6 scroll-mt-24">
         
         {/* Cabecera de la ficha */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 dark:border-dm-800 pb-4">

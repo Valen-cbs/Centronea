@@ -62,21 +62,21 @@ html.dark {
 
 /* Inputs & Selects */
 .field-base {
-  @apply w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition;
+  @apply w-full rounded-xl sm:rounded-2xl border border-slate-200 bg-white px-3.5 py-2 sm:px-4 sm:py-2.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition;
   @apply focus:border-accent-500 focus:ring-4 focus:ring-accent-500/20;
   @apply dark:border-dm-700 dark:bg-dm-950 dark:text-white dark:placeholder:text-dm-500 dark:focus:border-accent-400 dark:focus:ring-accent-500/20;
 }
 
 /* Primary Button */
 .btn-primary {
-  @apply inline-flex items-center justify-center rounded-2xl bg-accent-500 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition;
+  @apply inline-flex items-center justify-center rounded-xl sm:rounded-2xl bg-accent-500 px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition;
   @apply hover:-translate-y-0.5 hover:bg-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-500/20 disabled:cursor-not-allowed disabled:opacity-60;
   @apply dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 dark:focus:ring-accent-400/30;
 }
 
 /* Secondary Button */
 .btn-secondary {
-  @apply inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-sm transition;
+  @apply inline-flex items-center justify-center rounded-xl sm:rounded-2xl border border-slate-200 bg-white px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-slate-700 shadow-sm transition;
   @apply hover:-translate-y-0.5 hover:border-slate-300 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-100 disabled:cursor-not-allowed disabled:opacity-60;
   @apply dark:border-dm-700 dark:bg-dm-900 dark:text-dm-200 dark:hover:border-dm-600 dark:hover:text-white dark:focus:ring-dm-700/30;
 }
