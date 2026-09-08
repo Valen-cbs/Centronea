@@ -123,17 +123,23 @@ export class WebSpeechTranscriptionStrategy {
 
       recognition.onresult = (event) => {
         let interimTranscript = '';
+        let hasFinalInBatch = false;
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           const res = event.results[i];
           if (res.isFinal) {
             finalTranscript += (finalTranscript ? ' ' : '') + res[0].transcript.trim();
+            hasFinalInBatch = true;
           } else {
             interimTranscript += res[0].transcript;
           }
         }
         const speech = (finalTranscript + (interimTranscript ? ' ' + interimTranscript : '')).trim();
         if (speech) {
-          onTranscript?.(speech);
+          onTranscript?.(speech, {
+            isFinal: hasFinalInBatch && !interimTranscript.trim(),
+            finalTranscript: finalTranscript.trim(),
+            interimTranscript: interimTranscript.trim(),
+          });
         }
       };
 

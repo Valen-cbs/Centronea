@@ -23,13 +23,14 @@ export default createRouter({
       });
     }
 
-    const { messages, sessionId } = req.body;
+    const { messages, sessionId, mode } = req.body;
+    const isLive = mode === 'live' || sessionId === 'live-voice-session';
     const lastUserMessage = messages.filter((m) => m.role === 'user').slice(-1)[0]?.content || '';
 
     let streamData;
     try {
       // 2. Delegar la lógica de negocio al Servicio
-      streamData = await processChatStream(messages);
+      streamData = await processChatStream(messages, { sessionId, mode, isLive });
     } catch (error) {
       if (error instanceof ChatServiceError) {
         return res.status(error.status).json({

@@ -44,7 +44,8 @@ async function getCachedAgentContext() {
 
 import { getCandidateModels } from './aiModelRegistry.js';
 
-export async function processChatStream(messages) {
+export async function processChatStream(messages, options = {}) {
+  const isLive = Boolean(options.isLive || options.sessionId === 'live-voice-session');
   let availableCars = [];
   let businessGuide = null;
   
@@ -57,9 +58,10 @@ export async function processChatStream(messages) {
   }
 
   // Generación Pura y Síncrona del Prompt (SRP cumplido)
-  const systemPrompt = buildAgentSystemPrompt(availableCars, businessGuide);
+  const systemPrompt = buildAgentSystemPrompt(availableCars, businessGuide, { isLive });
   
-  const conversationMessages = messages.slice(-10).map((m) => ({
+  // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos
+  const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => ({
     role: m.role,
     content: m.content,
   }));
@@ -80,8 +82,8 @@ export async function processChatStream(messages) {
         model: candidate.model,
         system: systemPrompt,
         messages: conversationMessages,
-        temperature: 0.65,
-        maxTokens: 600,
+        temperature: isLive ? 0.45 : 0.65,
+        maxTokens: isLive ? 140 : 600,
         maxRetries: 0, // No esperar reintentos largos; saltar inmediatamente al siguiente candidato
       });
 

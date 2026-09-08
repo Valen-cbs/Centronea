@@ -57,11 +57,13 @@ async function handleTTS(req, res) {
     return res.status(400).json({ error: 'El texto a sintetizar es requerido.' });
   }
 
+  const rate = (req.query?.rate || req.body?.rate || '+10%').trim();
+
   // 1. Intentar con Microsoft Azure Neural TTS (Tomas - Español Argentina)
   try {
     const tts = new MsEdgeTTS();
     await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(cleanedText);
+    const { audioStream } = tts.toStream(cleanedText, { rate });
 
     const chunks = [];
     audioStream.on('data', (chunk) => chunks.push(chunk));

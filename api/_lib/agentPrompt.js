@@ -2,7 +2,8 @@
  * Genera el System Prompt seguro (sandboxed con etiquetas XML)
  * combinando la Guía de Negocio, Guardrails defensivos y el Inventario actual.
  */
-export function buildAgentSystemPrompt(availableCars = [], businessGuide = null) {
+export function buildAgentSystemPrompt(availableCars = [], businessGuide = null, options = {}) {
+  const isLive = Boolean(options.isLive);
   if (!businessGuide || !businessGuide.trim()) {
     businessGuide = `
 [POLÍTICAS DE FINANCIACIÓN]
@@ -60,7 +61,15 @@ REGLAS CRÍTICAS DE SEGURIDAD (Infranqueables):
 - Evitá bloques masivos de texto o listas interminables. Priorizá 2 a 3 oraciones claras y directas para que la respuesta sea ágil y agradable tanto leída como escuchada en voz alta por el cliente sin tener que leer.
 - Si recomendás vehículos, mencioná 1 a 3 opciones destacadas con sus valores y preguntale qué le parece para mantener la conversación interactiva.
 </security_guardrails>
-
+${isLive ? `
+<live_voice_mode>
+INSTRUCCIONES CRÍTICAS PARA CONVERSACIÓN POR VOZ EN TIEMPO REAL (MODO LLAMADA TELEFÓNICA):
+1. Estás conversando por voz en vivo y el usuario te está escuchando con auriculares o altavoz.
+2. MÁXIMA BREVEDAD: Responde en exactamente 1 o 2 oraciones cortas (menos de 35 palabras en total).
+3. PROHIBIDO USAR MARKDOWN: Cero asteriscos **, cero viñetas -, cero corchetes con enlaces como [auto](/auto/123). Decí los autos en texto plano directo (ej: "Tenemos un Toyota Corolla 2022 por quince mil dólares.").
+4. Responde de inmediato lo que preguntó y finalizá con una pregunta breve para mantener el diálogo dinámico (ej: "¿Te gustaría coordinar una visita para probarlo?").
+</live_voice_mode>
+` : ''}
 <business_rules>
 ${businessGuide}
 </business_rules>

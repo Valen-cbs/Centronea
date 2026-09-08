@@ -55,10 +55,11 @@ export class AudioRecorder {
   }
 
   /**
-   * Solicita permiso al usuario y comienza la captura de audio.
+   * Solicita permiso al usuario y comienza la captura de audio (o reutiliza un MediaStream existente).
+   * @param {MediaStream} [existingStream]
    * @returns {Promise<MediaStream>}
    */
-  async start() {
+  async start(existingStream = null) {
     if (this.isRecording()) {
       return this.stream;
     }
@@ -71,29 +72,35 @@ export class AudioRecorder {
       || (navigator.getUserMedia ? (constraints) => new Promise((res, rej) => navigator.getUserMedia(constraints, res, rej)) : null)
       || (navigator.webkitGetUserMedia ? (constraints) => new Promise((res, rej) => navigator.webkitGetUserMedia(constraints, res, rej)) : null);
 
-    if (!getUserMediaFn) {
+    if (!existingStream && !getUserMediaFn) {
       throw new Error('Tu navegador no soporta captura de micrófono.');
     }
 
     this.chunks = [];
     this.mimeType = AudioRecorder.getSupportedMimeType();
 
-    try {
-      this.stream = await getUserMediaFn({ audio: true });
-    } catch (err) {
-      const errName = err?.name || '';
-      const errMsg = (err?.message || '').toLowerCase();
+    if (existingStream && existingStream.active) {
+      this.stream = existingStream;
+      this.isSharedStream = true;
+    } else {
+      this.isSharedStream = false;
+      try {
+        this.stream = await getUserMediaFn({ audio: true });
+      } catch (err) {
+        const errName = err?.name || '';
+        const errMsg = (err?.message || '').toLowerCase();
 
-      if (errMsg.includes('permissions policy') || errMsg.includes('feature policy')) {
-        throw new Error('El servidor tiene bloqueado el micrófono mediante Permissions-Policy.');
+        if (errMsg.includes('permissions policy') || errMsg.includes('feature policy')) {
+          throw new Error('El servidor tiene bloqueado el micrófono mediante Permissions-Policy.');
+        }
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          throw new Error('El micrófono está bloqueado en tu navegador para este sitio.');
+        }
+        if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          throw new Error('No se encontró ningún micrófono conectado en tu dispositivo.');
+        }
+        throw new Error('No se pudo acceder al micrófono: ' + (err?.message || errName));
       }
-      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-        throw new Error('El micrófono está bloqueado en tu navegador para este sitio.');
-      }
-      if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
-        throw new Error('No se encontró ningún micrófono conectado en tu dispositivo.');
-      }
-      throw new Error('No se pudo acceder al micrófono: ' + (err?.message || errName));
     }
 
     try {
@@ -162,13 +169,14 @@ export class AudioRecorder {
    * Libera las pistas del hardware para apagar el indicador de grabación del navegador.
    */
   releaseHardware() {
-    if (this.stream) {
+    if (this.stream && !this.isSharedStream) {
       try {
         this.stream.getTracks().forEach((track) => track.stop());
       } catch {}
-      this.stream = null;
     }
+    this.stream = null;
     this.mediaRecorder = null;
+    this.isSharedStream = false;
   }
 
   /**

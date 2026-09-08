@@ -11,4 +11,5 @@ export const chatRequestSchema = z.object({
     .min(1, 'Debe enviar al menos un mensaje')
     .max(50, 'Demasiados mensajes en el historial'),
   sessionId: z.string().max(100).optional(),
+  mode: z.enum(['chat', 'live']).optional(),
 });

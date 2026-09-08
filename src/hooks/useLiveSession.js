@@ -150,28 +150,24 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       return;
     }
 
-    // 1. Detener grabador si estaba activo para obtener audioBlob
-    let audioBlob = null;
-    try {
-      if (recorderRef.current?.isRecording()) {
-        audioBlob = await recorderRef.current.stop();
-      }
-    } catch (e) {
-      console.warn('[useLiveSession] Error deteniendo grabador:', e);
-    }
-
     const speechStr = typeof textFromWebSpeech === 'string' ? textFromWebSpeech : '';
     let finalText = (speechStr || lastSpokenTextRef.current || '').trim();
 
-    // 2. Si WebSpeech no dio texto pero se grabó audio en el micrófono, transcribir con Gemini (/api/transcribe)
-    if (!finalText && audioBlob && audioBlob.size > 2000) {
+    // 1. Solo si no hay texto de WebSpeech, detener grabador para transcribir con Gemini de respaldo
+    if (!finalText && recorderRef.current?.isRecording()) {
       try {
         setSessionState('thinking');
         setUserTranscript('Transcribiendo audio...');
-        finalText = (await defaultTranscriptionService.transcribe(audioBlob))?.trim();
+        const audioBlob = await recorderRef.current.stop();
+        if (audioBlob && audioBlob.size > 1800) {
+          finalText = (await defaultTranscriptionService.transcribe(audioBlob))?.trim();
+        }
       } catch (err) {
         console.warn('[useLiveSession] Error en transcripción remota:', err);
       }
+    } else if (recorderRef.current?.isRecording()) {
+      // Si ya teníamos el texto de WebSpeech, detener el grabador en segundo plano sin bloquear
+      recorderRef.current.stop().catch(() => {});
     }
 
     // Si no hubo voz inteligible o es silencio, continuar escuchando sin parpadear
@@ -179,11 +175,6 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       if (sessionStateRef.current !== 'listening' && isOpenRef.current && !isMutedRef.current) {
         setSessionState('listening');
       }
-      try {
-        if (!recorderRef.current?.isRecording() && isOpenRef.current && !isMutedRef.current) {
-          recorderRef.current.start().catch(() => {});
-        }
-      } catch (_) {}
       return;
     }
 
@@ -191,7 +182,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     stopAllAudio();
     setSessionState('thinking');
     setUserTranscript(finalText);
-    setAgentTranscript('Consultando catálogo...');
+    setAgentTranscript('Consultando...');
 
     if (liveAbortControllerRef.current) {
       try { liveAbortControllerRef.current.abort(); } catch (_) {}
@@ -199,7 +190,31 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     const controller = new AbortController();
     liveAbortControllerRef.current = controller;
 
-    // 3. Consultar a Gemini (/api/chat)
+    // 2. Iniciar inmediatamente el reproductor en modo streaming de oraciones (Pipelining)
+    neuralSpeechPlayer.startStream({
+      voice: 'es-AR-TomasNeural',
+      onStart: () => {
+        if (isOpenRef.current) {
+          setSessionState('speaking');
+        }
+      },
+      onEnd: () => {
+        // Bucle conversacional: Al terminar de hablar, volver a escuchar automáticamente
+        if (isOpenRef.current && !isMutedRef.current) {
+          startListeningLoop();
+        } else if (isOpenRef.current) {
+          setSessionState('idle');
+        }
+      },
+      onError: (err) => {
+        console.warn('[useLiveSession] Error en reproductor neural:', err);
+        if (isOpenRef.current && !isMutedRef.current) {
+          startListeningLoop();
+        }
+      },
+    });
+
+    // 3. Consultar a Gemini / Groq (/api/chat) con streaming
     const updatedHistory = [
       ...conversationHistoryRef.current,
       { role: 'user', content: finalText },
@@ -224,42 +239,25 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         if (done) break;
         const chunk = decoder.decode(value, { stream: true });
         fullResponse += chunk;
+
+        // PIPELINING DIRECTO: Inyectar chunks al reproductor para sintetizar y reproducir en vuelo
+        neuralSpeechPlayer.feedChunk(chunk);
+        setAgentTranscript(fullResponse);
       }
+
+      // Notificar al reproductor que el LLM completó su generación
+      neuralSpeechPlayer.finishStream();
 
       if (!isOpenRef.current || controller.signal.aborted) return;
 
-      setAgentTranscript(fullResponse);
       const withAssistant = [
         ...updatedHistory,
         { role: 'assistant', content: fullResponse },
       ];
       setConversationHistory(withAssistant);
       conversationHistoryRef.current = withAssistant;
-
-      // 4. Hablar en voz alta con voz ultra-realista argentina (Azure Neural $0 costo)
-      await neuralSpeechPlayer.play(fullResponse, {
-        voice: 'es-AR-TomasNeural',
-        onStart: () => {
-          if (isOpenRef.current) {
-            setSessionState('speaking');
-          }
-        },
-        onEnd: () => {
-          // Bucle conversacional: Al terminar de hablar, volver a escuchar automáticamente
-          if (isOpenRef.current && !isMutedRef.current) {
-            startListeningLoop();
-          } else if (isOpenRef.current) {
-            setSessionState('idle');
-          }
-        },
-        onError: (err) => {
-          console.warn('[useLiveSession] Error en reproductor:', err);
-          if (isOpenRef.current && !isMutedRef.current) {
-            startListeningLoop();
-          }
-        },
-      });
     } catch (err) {
+      neuralSpeechPlayer.stop();
       if (err?.name === 'AbortError' || !isOpenRef.current || controller.signal.aborted) {
         return;
       }
@@ -288,9 +286,10 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     lastSpokenTextRef.current = '';
     hasSpokenRef.current = false;
 
-    // 1. Obtener stream de audio para el visualizador reactivo del Orbe
+    // 1. Obtener stream de audio único para el visualizador reactivo del Orbe
+    let stream = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!isOpenRef.current || isMutedRef.current) {
         stream.getTracks().forEach((t) => {
           try { t.stop(); } catch (_) {}
@@ -303,22 +302,24 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       console.warn('[useLiveSession] Permiso de micrófono no otorgado:', err);
     }
 
-    // 2. Iniciar grabador de audio de respaldo (AudioRecorder)
-    try {
-      if (!recorderRef.current.isRecording()) {
-        await recorderRef.current.start();
+    // 2. Iniciar grabador de respaldo reutilizando el mismo stream (cero doble getUserMedia)
+    if (stream) {
+      try {
+        if (!recorderRef.current.isRecording()) {
+          await recorderRef.current.start(stream);
+        }
+      } catch (recErr) {
+        console.warn('[useLiveSession] AudioRecorder start:', recErr);
       }
-    } catch (recErr) {
-      console.warn('[useLiveSession] AudioRecorder start:', recErr);
     }
 
-    // 3. Iniciar reconocimiento WebSpeech (si el navegador lo soporta)
+    // 3. Iniciar reconocimiento WebSpeech nativo con VAD dinámico de ultra-baja latencia
     if (WebSpeechTranscriptionStrategy.isSupported()) {
       const strategy = new WebSpeechTranscriptionStrategy({ lang: 'es-AR' });
       webSpeechRef.current = strategy;
 
       strategy.startListening({
-        onTranscript: (speech) => {
+        onTranscript: (speech, meta = {}) => {
           const clean = (speech || '').trim();
           if (!clean) return;
 
@@ -326,15 +327,23 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
           lastSpokenTextRef.current = clean;
           setUserTranscript(clean);
 
-          // Reiniciar timer de silencio: 2.0s tras dejar de hablar dispara la respuesta automáticamente
+          // Reiniciar timer de silencio con timeout adaptativo de respuesta inmediata
           if (silenceTimerRef.current) {
             clearTimeout(silenceTimerRef.current);
           }
+
+          // Si es final de oración emitido por el navegador (o tiene signo de pregunta), 650ms-750ms
+          // Si es texto intermedio en pronunciación, 1100ms
+          const endsWithPunctuation = /[.?!]$/.test(clean);
+          const silenceDelay = meta.isFinal
+            ? (endsWithPunctuation ? 650 : 750)
+            : 1100;
+
           silenceTimerRef.current = setTimeout(() => {
             if (sessionStateRef.current === 'listening') {
               handleFinishUserTurn(clean);
             }
-          }, 2000);
+          }, silenceDelay);
         },
         onError: (e) => {
           console.log('[useLiveSession] WebSpeech info:', e?.error);
