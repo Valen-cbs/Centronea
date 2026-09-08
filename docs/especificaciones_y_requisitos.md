@@ -57,7 +57,11 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
   - Uso intensivo de *Glassmorphism* (paneles translúcidos con desenfoque de fondo y bordes iluminados).
   - Sombras difusas y gradientes dinámicos.
 - **Animaciones Fluidas:** Transiciones de página, apertura de modales, alertas y estados de botones impulsados por `framer-motion` a 60fps.
-- **Responsive Design:** Interfaces completamente adaptables (Mobile-first). Filtros colapsables y modales adaptativos en pantallas pequeñas.
+- **Responsive Design & Safe Area Compliance:**
+  - Interfaces completamente adaptables (Mobile-first). Filtros colapsables y modales adaptativos en pantallas pequeñas.
+  - **Dynamic Viewport Units (`dvh`):** El widget de CentroAI (modo expandido) y el modal CentroAI LIVE utilizan unidades de viewport dinámicas (`100dvh` y `calc(100dvh - ...)`) para recalcular fluidamente la altura visible cuando las barras de herramientas de navegadores móviles (Brave, Safari iOS, Chrome) se expanden o colapsan.
+  - **Zonas Seguras (`safe-area-inset`):** Integración de `paddingTop: max(env(safe-area-inset-top), ...)` y `paddingBottom: max(env(safe-area-inset-bottom), ...)` garantizando que los botones de control (cerrar, reiniciar, minimizar, dictar) jamás queden tapados por muescas físicas (notches), barras de direcciones o barras de gestos virtuales.
+  - **Touch Targets Optimizados:** Botones interactivos con targets mínimos accesibles (≥38x38px) y clase `touch-manipulation` para anular latencias de doble tap en pantallas táctiles.
 
 ### 3.2. Rendimiento y Conformidad (ISO/IEC 25010:2023 & RFC 9111)
 - **Time Behaviour (Comportamiento Temporal):**

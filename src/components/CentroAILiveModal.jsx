@@ -60,7 +60,7 @@ export default function CentroAILiveModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-hidden overscroll-contain"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 overflow-hidden overscroll-contain pt-[max(env(safe-area-inset-top,0px),0.75rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)]"
         >
         {/* Fondo con resplandores cósmicos ambientales ultra-ligeros (radial-gradient puro sin blurs pesados) */}
         <div 
@@ -82,10 +82,10 @@ export default function CentroAILiveModal({
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.92, opacity: 0, y: 20 }}
           transition={{ type: 'spring', damping: 25, stiffness: 280 }}
-          className="relative w-full max-w-2xl h-[92vh] max-h-[780px] flex flex-col justify-between rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/95 via-slate-950/98 to-black shadow-2xl overflow-hidden p-4 sm:p-8"
+          className="relative w-full max-w-2xl h-[min(780px,calc(100dvh-1.5rem))] max-h-[min(780px,calc(100dvh-1.5rem))] sm:h-[min(780px,90dvh)] flex flex-col justify-between rounded-2xl sm:rounded-3xl border border-white/15 bg-gradient-to-b from-slate-900/95 via-slate-950/98 to-black shadow-2xl overflow-hidden p-4 sm:p-8"
         >
           {/* Header Superior */}
-          <div className="flex items-center justify-between w-full border-b border-white/10 pb-4">
+          <div className="flex items-center justify-between w-full border-b border-white/10 pb-4 shrink-0">
             <div className="flex items-center gap-3">
               <div className="relative flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-accent-500 via-amber-400 to-orange-500 p-0.5 shadow-lg shadow-accent-500/20">
                 <div className="w-full h-full rounded-[14px] bg-slate-950 flex items-center justify-center">
@@ -108,7 +108,7 @@ export default function CentroAILiveModal({
             <button
               type="button"
               onClick={handleClose}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/10 hover:bg-rose-500/20 text-slate-200 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 text-xs sm:text-sm font-semibold transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs shrink-0"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/10 hover:bg-rose-500/20 text-slate-200 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 text-xs sm:text-sm font-semibold transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs shrink-0 touch-manipulation min-w-[36px] min-h-[36px]"
               title="Finalizar sesión en vivo"
             >
               <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400 shrink-0" />
@@ -219,7 +219,7 @@ export default function CentroAILiveModal({
             <button
               type="button"
               onClick={toggleMute}
-              className={`flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition-all cursor-pointer touch-manipulation min-h-[40px] ${
                 isMuted
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
                   : 'bg-white/5 text-slate-200 border-white/10 hover:bg-white/10'
@@ -236,7 +236,7 @@ export default function CentroAILiveModal({
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 onClick={handleOrbClick}
-                className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/10 cursor-pointer"
+                className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/10 cursor-pointer touch-manipulation min-h-[40px]"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
                 <span>Interrumpir</span>
@@ -247,7 +247,7 @@ export default function CentroAILiveModal({
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 onClick={handleFinishUserTurn}
-                className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-sky-500/10 cursor-pointer"
+                className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-sky-500/10 cursor-pointer touch-manipulation min-h-[40px]"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Responder ya</span>
@@ -258,7 +258,7 @@ export default function CentroAILiveModal({
             <button
               type="button"
               onClick={handleClose}
-              className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm border border-white/10 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm border border-white/10 transition-all hover:scale-105 active:scale-95 cursor-pointer touch-manipulation min-h-[40px]"
             >
               <span>Salir</span>
             </button>

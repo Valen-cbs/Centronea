@@ -27,7 +27,7 @@ export default function ChatInputForm({
         e.preventDefault();
         onSubmit();
       }}
-      className="p-2 sm:p-2.5 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2"
+      className="p-2 sm:p-2.5 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2 shrink-0 pb-[max(env(safe-area-inset-bottom,0px),0.5rem)]"
     >
       <input
         ref={inputRef}

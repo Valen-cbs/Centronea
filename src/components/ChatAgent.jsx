@@ -175,115 +175,138 @@ export default function ChatAgent() {
 
       {/* Ventana de Chat de CentroAI */}
       <AnimatePresence>
+        {/* Backdrop oscuro suave cuando está agrandado en desktop para enfocar la conversación */}
+        {isOpen && isExpanded && (
+          <motion.div
+            key="chat-expanded-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setIsExpanded(false)}
+            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-opacity hidden sm:block pointer-events-auto"
+            aria-hidden="true"
+          />
+        )}
+
         {isOpen && (
           <motion.div
+            key="chat-main-window"
             initial={{ opacity: 0, y: 25, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className={`fixed bottom-2 sm:bottom-4 right-2 sm:right-5 z-50 pointer-events-none transition-all duration-300 ease-out ${
-              isExpanded
-                ? 'w-[calc(100vw-1rem)] sm:w-[680px] lg:w-[760px] xl:w-[820px]'
-                : 'w-[calc(100vw-1rem)] sm:w-[420px]'
-            }`}
-          >
-            {/* Robot sentado interactivo que se asoma y vive sobre el marco superior (desaparece con salto al agrandar la pantalla para no cortarse) */}
-            <AnimatePresence mode="wait">
-              {!isExpanded && (
-                <motion.div
-                  key="sitting-robot-ledge"
-                  initial={{ opacity: 0, x: 50, y: -35, scale: 0.5, rotate: 18 }}
-                  animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
-                  exit={{
-                    opacity: [1, 0.9, 0],
-                    x: [0, 40, 95], // Salto hacia el otro lado
-                    y: [0, -40, 25], // Salto en arco hacia arriba y luego cayendo detrás
-                    scale: [1, 1.06, 0.35], // Se achica en perspectiva alejándose
-                    rotate: [0, -12, 28], // Giro dinámico en el salto
-                    transition: {
-                      duration: 0.45,
-                      times: [0, 0.35, 1],
-                      ease: 'easeInOut',
-                    },
-                  }}
-                  transition={{
-                    type: 'spring',
-                    damping: 17,
-                    stiffness: 220,
-                  }}
-                  className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto"
-                >
-                  <CentroAISittingRobot
-                    isOpen={isOpen}
-                    isThinking={isLoading || isVoiceProcessing}
-                    isListening={isListening}
-                    lastQuery={lastUserQuery}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
-            <div
-              ref={chatWindowRef}
-              className={`relative w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain pointer-events-auto transition-all duration-300 ease-out ${
+            className={`fixed z-50 pointer-events-none transition-all duration-300 ease-out ${
                 isExpanded
-                  ? 'h-[calc(100vh-5.5rem)] max-h-[calc(100vh-5.5rem)] sm:h-[calc(100vh-6rem)] sm:max-h-[760px]'
-                  : 'h-[440px] sm:h-[550px] max-h-[72vh] sm:max-h-[80vh]'
+                  ? 'inset-0 sm:inset-auto sm:bottom-5 sm:right-5 w-full sm:w-[680px] lg:w-[760px] xl:w-[820px] sm:max-w-[calc(100vw-2.5rem)] flex flex-col justify-end'
+                  : 'bottom-2 sm:bottom-5 right-2 sm:right-5 left-2 sm:left-auto w-auto sm:w-[420px]'
               }`}
             >
-              {/* Cabecera Estética */}
-              <div className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-5 py-4 text-white flex items-center justify-between border-b border-slate-800/80">
-                <div className="flex items-center gap-3">
-                  <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-accent-500/20 to-orange-600/20 border border-accent-400/30">
-                    <Sparkles className="w-4 h-4 text-accent-400 animate-pulse" />
-                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
+              {/* Robot sentado interactivo que se asoma y vive sobre el marco superior (desaparece con salto al agrandar la pantalla para no cortarse) */}
+              <AnimatePresence mode="wait">
+                {!isExpanded && (
+                  <motion.div
+                    key="sitting-robot-ledge"
+                    initial={{ opacity: 0, x: 50, y: -35, scale: 0.5, rotate: 18 }}
+                    animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                    exit={{
+                      opacity: [1, 0.9, 0],
+                      x: [0, 40, 95], // Salto hacia el otro lado
+                      y: [0, -40, 25], // Salto en arco hacia arriba y luego cayendo detrás
+                      scale: [1, 1.06, 0.35], // Se achica en perspectiva alejándose
+                      rotate: [0, -12, 28], // Giro dinámico en el salto
+                      transition: {
+                        duration: 0.45,
+                        times: [0, 0.35, 1],
+                        ease: 'easeInOut',
+                      },
+                    }}
+                    transition={{
+                      type: 'spring',
+                      damping: 17,
+                      stiffness: 220,
+                    }}
+                    className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto"
+                  >
+                    <CentroAISittingRobot
+                      isOpen={isOpen}
+                      isThinking={isLoading || isVoiceProcessing}
+                      isListening={isListening}
+                      lastQuery={lastUserQuery}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
+              <div
+                ref={chatWindowRef}
+                className={`relative w-full bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl overscroll-contain pointer-events-auto transition-all duration-300 ease-out ${
+                  isExpanded
+                    ? 'h-full h-[100dvh] max-h-[100dvh] rounded-none sm:rounded-3xl border-0 sm:border sm:h-[min(780px,calc(100dvh-4.5rem))] sm:max-h-[min(780px,calc(100dvh-4.5rem))]'
+                    : 'h-[min(500px,calc(100dvh-5.5rem))] max-h-[calc(100dvh-5.5rem)] sm:h-[550px] sm:max-h-[calc(100dvh-6rem)] rounded-3xl border'
+                }`}
+              >
+                {/* Cabecera Estética */}
+                <div
+                  className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-4 sm:px-5 py-3 sm:py-3.5 text-white flex items-center justify-between border-b border-slate-800/80 shrink-0 z-20"
+                  style={{
+                    paddingTop: isExpanded ? 'max(env(safe-area-inset-top, 0px), 0.875rem)' : undefined,
+                  }}
+                >
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-accent-500/20 to-orange-600/20 border border-accent-400/30 shrink-0">
+                      <Sparkles className="w-4 h-4 text-accent-400 animate-pulse" />
+                      <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base bg-gradient-to-r from-white via-amber-100 to-accent-400 bg-clip-text text-transparent leading-tight truncate">
+                        CentroAI
+                      </h3>
+                      <span className="hidden sm:inline-block text-[10px] text-emerald-400 font-medium tracking-wide">
+                        Asesor Virtual Online
+                      </span>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="font-bold text-base bg-gradient-to-r from-white via-amber-100 to-accent-400 bg-clip-text text-transparent leading-tight">
-                      CentroAI
-                    </h3>
+
+                  {/* Controles de ventana ordenados, accesibles y con target táctil óptimo */}
+                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsExpanded((prev) => !prev)}
+                      title={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
+                      aria-label={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
+                      className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 active:bg-slate-700/80 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
+                    >
+                      {isExpanded ? (
+                        <Minimize2 className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                      ) : (
+                        <Maximize2 className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isListening) stopListening(false);
+                        resetChat();
+                      }}
+                      title="Reiniciar chat"
+                      aria-label="Reiniciar chat"
+                      className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 active:bg-slate-700/80 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
+                    >
+                      <RotateCcw className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsOpen(false)}
+                      className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 active:bg-rose-500/20 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
+                      aria-label="Cerrar chat"
+                      title="Cerrar chat"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
                   </div>
                 </div>
-
-                {/* Controles de ventana ordenados y profesionales */}
-                <div className="flex items-center gap-1 sm:gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsExpanded((prev) => !prev)}
-                    title={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
-                    aria-label={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
-                    className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95 cursor-pointer"
-                  >
-                    {isExpanded ? (
-                      <Minimize2 className="w-4 h-4" />
-                    ) : (
-                      <Maximize2 className="w-4 h-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isListening) stopListening(false);
-                      resetChat();
-                    }}
-                    title="Reiniciar chat"
-                    aria-label="Reiniciar chat"
-                    className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                  </button>
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition active:scale-95"
-                  aria-label="Cerrar chat"
-                  title="Cerrar chat"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
 
             {/* Mensajes con aislamiento estricto de scroll (overscroll-contain) */}
             <div className="relative flex-1 min-h-0 flex flex-col overscroll-contain">
