@@ -66,8 +66,27 @@ export function useVoiceInput({
       webSpeechRef.current = null;
     }
 
-    // 2. Detener grabador de audio y obtener el Blob
-    const recorder = recorderRef.current;
+    const willAutoSend = shouldAutoSendRef.current;
+    const liveText = liveTextRef.current.trim();
+    const base = baseTextRef.current.trim();
+
+    // 2. Si el reconocimiento en vivo ya capturó el texto con éxito, retornamos directamente sin esperar empaquetado de Blob
+    if (liveText) {
+      if (recorder.isRecording()) {
+        recorder.stop().catch(() => {});
+      } else {
+        recorder.releaseHardware();
+      }
+      setIsListening(false);
+      const combined = base ? `${base} ${liveText}` : liveText;
+      liveTextRef.current = '';
+      baseTextRef.current = '';
+      onTranscript?.(combined, willAutoSend);
+      onStop?.();
+      return;
+    }
+
+    // 3. Si no hubo texto en vivo, detener grabador para obtener Blob de audio y procesar con Gemini
     let audioBlob = null;
     if (recorder.isRecording()) {
       try {
@@ -80,22 +99,6 @@ export function useVoiceInput({
     }
 
     setIsListening(false);
-
-    if (isCancelledRef.current) return;
-
-    const willAutoSend = shouldAutoSendRef.current;
-    const liveText = liveTextRef.current.trim();
-    const base = baseTextRef.current.trim();
-
-    // 3. Si el reconocimiento en vivo ya capturó el texto con éxito, retornamos directamente
-    if (liveText) {
-      const combined = base ? `${base} ${liveText}` : liveText;
-      liveTextRef.current = '';
-      baseTextRef.current = '';
-      onTranscript?.(combined, willAutoSend);
-      onStop?.();
-      return;
-    }
 
     // 4. Detección de click accidental o silencio sin voz
     // Si la grabación duró menos de 750ms o el archivo es insignificante (< 1800 bytes de cabecera),
@@ -213,7 +216,7 @@ export function useVoiceInput({
       webSpeechRef.current = speechStrategy;
 
       speechStrategy.startListening({
-        onTranscript: (speechPart) => {
+        onTranscript: (speechPart, meta = {}) => {
           if (isCancelledRef.current) return;
           const cleanPart = (speechPart || '').trim();
           if (!cleanPart) return;
@@ -223,11 +226,12 @@ export function useVoiceInput({
           const combined = base ? `${base} ${cleanPart}` : cleanPart;
           onTranscript?.(combined, false);
 
-          // Pausar automáticamente tras 4 segundos de inactividad
+          // Pausar automáticamente con timeout adaptativo
           clearSilenceTimer();
+          const delay = meta.isFinal ? 2200 : 3800;
           silenceTimerRef.current = setTimeout(() => {
             stopListening(false);
-          }, 4000);
+          }, delay);
         },
         onError: (speechError) => {
           console.log('[useVoiceInput] Web Speech info:', speechError);
