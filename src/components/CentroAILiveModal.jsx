@@ -117,7 +117,7 @@ export default function CentroAILiveModal({
                       {isMuted ? 'Silenciado' : sessionState === 'speaking' ? 'Hablando' : sessionState === 'thinking' ? 'Pensando' : 'En Vivo'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 truncate">Voz continua en tiempo real</p>
+                  <p className="text-xs text-slate-400 truncate">Voz manos libres en tiempo real</p>
                 </div>
               </div>
 
@@ -174,7 +174,7 @@ export default function CentroAILiveModal({
                     >
                       <p className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center justify-center gap-1.5">
                         <Radio className="w-3.5 h-3.5 animate-pulse text-emerald-400" />
-                        {userTranscript ? 'Escuchándote' : 'Listo para escucharte'}
+                        {userTranscript ? 'Escuchándote...' : 'Listo para escucharte'}
                       </p>
                       <p className="text-base sm:text-lg font-medium text-slate-100 line-clamp-3">
                         {userTranscript || 'Hacé tu consulta sobre autos, precios o financiación'}
@@ -224,7 +224,7 @@ export default function CentroAILiveModal({
                         En espera
                       </p>
                       <p className="text-sm font-medium text-slate-300">
-                        Tocá el orbe para comenzar a hablar
+                        Comenzá a hablar o hacé tu consulta
                       </p>
                     </motion.div>
                   )}
@@ -261,7 +261,7 @@ export default function CentroAILiveModal({
               ) : (
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-[11px] sm:text-xs text-slate-400 select-none">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Hablá con libertad • Tocá el orbe para responder</span>
+                  <span>Manos libres activo • Detecta pausas automáticamente</span>
                 </div>
               )}
             </div>
