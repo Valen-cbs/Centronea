@@ -60,10 +60,16 @@ export async function processChatStream(messages, options = {}) {
   // Generación Pura y Síncrona del Prompt (SRP cumplido)
   const systemPrompt = buildAgentSystemPrompt(availableCars, businessGuide, { isLive });
   
-  // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos
+  // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos y limpiando artefactos visuales previos
   const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => ({
     role: m.role,
-    content: m.content,
+    content: isLive && m.role === 'assistant'
+      ? m.content
+          .replace(/\[\s*(?:ver\s+auto|ver\s+ficha|ver\s+m[aá]s|click|hablar\s+con\s+miguel)[^\]]*\]\([^)]*\)/gi, '')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .replace(/(?:[-–—|•/,\.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+ficha|ver\s+m[aá]s|hac[eé]\s+clic)\b\.?/gi, '')
+          .trim()
+      : m.content,
   }));
 
   const candidates = getCandidateModels();

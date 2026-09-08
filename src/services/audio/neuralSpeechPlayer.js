@@ -120,11 +120,11 @@ class NeuralSpeechPlayer {
       match = this.pendingText.match(sentenceRegex);
     }
 
-    // Cláusula de seguridad: Si una oración es muy larga (>100 caracteres) y tiene coma,
-    // se divide para empezar a sintetizar la primera parte y reducir aún más el TTFA
-    if (this.pendingText.length > 100) {
+    // Cláusula de seguridad: Si una oración es muy larga (>140 caracteres) y tiene coma,
+    // se divide para empezar a sintetizar la primera parte y reducir aún más el TTFA sin quebrar oraciones cortas
+    if (this.pendingText.length > 140) {
       const commaIdx = this.pendingText.indexOf(', ');
-      if (commaIdx > 30) {
+      if (commaIdx > 45) {
         const clause = this.pendingText.slice(0, commaIdx + 1);
         this.pendingText = this.pendingText.slice(commaIdx + 2);
         const cleaned = cleanTextForSpeech(clause);

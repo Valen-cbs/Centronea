@@ -9,15 +9,47 @@
  * 4. Control Total de Interrupción (Barge-in): Si el usuario habla o cancela, se corta instantáneamente sin solapamientos.
  */
 
-// Regex para limpiar markdown, enlaces, emojis y caracteres no pronunciables
+// Regex para limpiar markdown, emojis y caracteres no pronunciables
 const EMOJI_REGEX = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1FA00}-\u{1FAFF}\u{1F000}-\u{1F02F}\u{1F0A0}-\u{1F0FF}]/gu;
-const MARKDOWN_LINK_REGEX = /\[([^\]]+)\]\([^)]+\)/g;
-const URL_REGEX = /https?:\/\/\S+/gi;
+const URL_REGEX = /https?:\/\/\S+|whatsapp:\S+/gi;
 const XML_TAGS_REGEX = /<[^>]+>/g;
 const BULLET_REGEX = /^[ \t]*[-*•][ \t]+/gm;
 
+// Regex para enlaces Markdown de interfaz de usuario / llamadas a la acción (ej: [Ver auto](/auto/1), [Hablar con Miguel](whatsapp:miguel))
+const CTA_LINK_REGEX = /\[\s*(?:ver\s+auto|ver\s+el\s+auto|ver\s+veh[ií]culo|ver\s+ficha(?:\s+t[eé]cnica)?|ver\s+m[aá]s|ver\s+detalle|m[aá]s\s+info(?:rmaci[oó]n)?|click\s+ac[aá]|hac[eé]\s+clic[^\]]*|hablar\s+con\s+miguel[^\]]*|whatsapp[^\]]*|consultar\s+ac[aá]|ir\s+a\s+la\s+ficha|abrir\s+cat[aá]logo)\s*\]\([^)]*\)/gi;
+
+// Regex para frases textuales residuales de botones de pantalla
+const RESIDUAL_CTA_REGEX = /(?:[-–—|•/,\.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+veh[ií]culo|ver\s+ficha(?:\s+t[eé]cnica)?|ver\s+m[aá]s|ver\s+detalle|hac[eé]\s+clic\s+ac[aá]|hac[eé]\s+clic|click\s+ac[aá]|toc[aá]\s+el\s+bot[oó]n|toc[aá]\s+el\s+enlace|en\s+el\s+siguiente\s+link|abrir\s+enlace)\b\.?/gi;
+
+function formatSpokenNumber(numStr) {
+  const clean = String(numStr).replace(/\./g, '').replace(/,/g, '');
+  const n = parseInt(clean, 10);
+  if (isNaN(n)) return numStr;
+  if (n >= 1000000) {
+    const millions = Math.floor(n / 1000000);
+    const remainder = n % 1000000;
+    if (remainder === 0) {
+      return `${millions} millones`;
+    }
+    const thousands = Math.round(remainder / 1000);
+    if (thousands === 0) return `${millions} millones`;
+    return `${millions} millones ${thousands} mil`;
+  }
+  if (n >= 1000) {
+    const thousands = Math.floor(n / 1000);
+    const remainder = n % 1000;
+    if (remainder === 0) {
+      return `${thousands} mil`;
+    }
+    return `${thousands} mil ${remainder}`;
+  }
+  return String(n);
+}
+
 /**
  * Normaliza el texto generado por el LLM para que se escuche como una persona real hablando.
+ * Remueve artefactos visuales ("ver auto", botones, enlaces) y traduce precios/términos
+ * a un dialecto rioplatense cálido, fluido y cercano.
  * @param {string} text 
  * @returns {string}
  */
@@ -26,49 +58,84 @@ export function cleanTextForSpeech(text) {
 
   let cleaned = text;
 
-  // 1. Reemplazar enlaces Markdown por solo el texto del enlace (ej: [Renault Alaskan](/auto/1) -> Renault Alaskan)
-  cleaned = cleaned.replace(MARKDOWN_LINK_REGEX, '$1');
+  // 1. Eliminar enlaces que sean botones o llamadas a la acción visuales ([Ver auto], [Hablar con Miguel], etc.)
+  cleaned = cleaned.replace(CTA_LINK_REGEX, '');
 
-  // 2. Eliminar URLs directas
+  // 2. Extraer texto limpio de enlaces de autos (ej: [Toyota Yaris 2022](/auto/12) -> Toyota Yaris 2022)
+  cleaned = cleaned.replace(/\[([^\]]+)\]\([^)]+\)/g, (_, linkText) => {
+    const trimmed = linkText.replace(/\s*[-–—|•/]\s*(?:ver\s+auto|ver\s+el\s+auto|ver\s+ficha|ver\s+m[aá]s|ver\s+detalle|m[aá]s\s+info|click|hac[eé]\s+clic).*$/i, '').trim();
+    if (/^(?:ver\s+auto|ver\s+veh[ií]culo|ver\s+ficha|ver\s+m[aá]s|ver\s+detalle|click|hac[eé]\s+clic|hablar|whatsapp)$/i.test(trimmed)) {
+      return '';
+    }
+    return trimmed;
+  });
+
+  // 3. Eliminar frases residuales de botones de pantalla ("ver auto", "hacé clic", etc.)
+  cleaned = cleaned.replace(RESIDUAL_CTA_REGEX, '');
+
+  // 4. Eliminar URLs directas y etiquetas XML
   cleaned = cleaned.replace(URL_REGEX, '');
-
-  // 3. Eliminar etiquetas XML o de sistema
   cleaned = cleaned.replace(XML_TAGS_REGEX, '');
 
-  // 4. Eliminar asteriscos de negrita/cursiva y almohadillas de títulos
+  // 5. Eliminar estilos de markdown (negritas, cursivas, títulos, viñetas)
   cleaned = cleaned.replace(/\*{1,3}([^*]+)\*{1,3}/g, '$1');
   cleaned = cleaned.replace(/_{1,3}([^_]+)_{1,3}/g, '$1');
+  cleaned = cleaned.replace(/~{1,2}([^~]+)~{1,2}/g, '$1');
   cleaned = cleaned.replace(/^#{1,6}\s+/gm, '');
-
-  // 5. Normalizar viñetas a pausas naturales
   cleaned = cleaned.replace(BULLET_REGEX, '');
 
-  // 6. Eliminar emojis para evitar que el sintetizador diga "automóvil sonriente destellos"
+  // 6. Eliminar emojis
   cleaned = cleaned.replace(EMOJI_REGEX, '');
 
-  // 7. Normalizar expresiones monetarias y automotrices argentinas
-  // Dólares: USD 15.000 / USD 15000 -> 15 mil dólares
-  cleaned = cleaned.replace(/USD\s*(\d{1,3}(?:\.\d{3})+|\d+)/gi, (match, num) => {
-    return `${num} dólares`;
+  // 7. Normalizar barras y separadores de tabla para pausas naturales
+  cleaned = cleaned.replace(/\s*\|\s*/g, ', ');
+  cleaned = cleaned.replace(/\s*\/(\s*(?:ARS|USD|\$|\d))/gi, ' o $1');
+  cleaned = cleaned.replace(/\s*\/\s*/g, ' o ');
+
+  // 8. Normalización de precios y números a fonética rioplatense fluida
+  cleaned = cleaned.replace(/(?:USD\s*|\bU\$D\s*)(\d{1,3}(?:\.\d{3})+|\d+)/gi, (_, num) => {
+    return `${formatSpokenNumber(num)} dólares`;
+  });
+  cleaned = cleaned.replace(/(\d{1,3}(?:\.\d{3})+|\d+)\s*(?:USD|d[oó]lares\s*estadounidenses)\b/gi, (_, num) => {
+    return `${formatSpokenNumber(num)} dólares`;
   });
 
-  // Pesos: $15.000.000 o ARS $15.000.000
-  cleaned = cleaned.replace(/(?:ARS\s*)?\$(\d{1,3}(?:\.\d{3})+|\d+)/gi, (match, num) => {
-    return `${num} pesos`;
+  cleaned = cleaned.replace(/(?:ARS\s*)?\$(\d{1,3}(?:\.\d{3})+|\d+)/gi, (_, num) => {
+    const spoken = formatSpokenNumber(num);
+    return `${spoken}${spoken.endsWith('millones') ? ' de pesos' : ' pesos'}`;
+  });
+  cleaned = cleaned.replace(/(\d{1,3}(?:\.\d{3})+|\d+)\s*pesos\b/gi, (_, num) => {
+    const spoken = formatSpokenNumber(num);
+    return `${spoken}${spoken.endsWith('millones') ? ' de pesos' : ' pesos'}`;
   });
 
-  // Kilómetros: 45.000 km -> 45 mil kilómetros
-  cleaned = cleaned.replace(/(\d+)\s*km\b/gi, '$1 kilómetros');
-
-  // 0km -> cero kilómetro
+  // Kilómetros
   cleaned = cleaned.replace(/\b0\s*km\b/gi, 'cero kilómetro');
+  cleaned = cleaned.replace(/(\d{1,3}(?:\.\d{3})+|\d+)\s*(?:km|kil[oó]metros)\b/gi, (_, num) => {
+    return `${formatSpokenNumber(num)} kilómetros`;
+  });
 
-  // DNI -> de ene i
+  // Términos y siglas automotrices argentinas
+  cleaned = cleaned.replace(/\b4x4\b/gi, 'cuatro por cuatro');
+  cleaned = cleaned.replace(/\b4x2\b/gi, 'cuatro por dos');
   cleaned = cleaned.replace(/\bDNI\b/gi, 'de ene i');
+  cleaned = cleaned.replace(/\bGNC\b/gi, 'ge ene ce');
+  cleaned = cleaned.replace(/\bTDI\b/gi, 'te de i');
+  cleaned = cleaned.replace(/\bTSI\b/gi, 'te ese i');
+  cleaned = cleaned.replace(/\bAT\b/g, 'automático');
+  cleaned = cleaned.replace(/\bMT\b/g, 'manual');
+  cleaned = cleaned.replace(/\bCV\b/g, 'caballos');
+  cleaned = cleaned.replace(/\bHP\b/gi, 'caballos');
+  cleaned = cleaned.replace(/\bc\/u\b/gi, 'cada uno');
+  cleaned = cleaned.replace(/\bcdo\b/gi, 'de contado');
 
-  // 8. Limpiar saltos de línea repetidos y espacios extras
+  // 9. Puntuación y espaciado natural
+  cleaned = cleaned.replace(/[ \t]+/g, ' ');
+  cleaned = cleaned.replace(/\s*,\s*,+/g, ',');
   cleaned = cleaned.replace(/\n+/g, '. ');
-  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  cleaned = cleaned.replace(/\s*([.,?!])\s*/g, '$1 ');
+  cleaned = cleaned.replace(/\s*[-–—]\s*$/g, '.');
+  cleaned = cleaned.trim();
 
   return cleaned;
 }
