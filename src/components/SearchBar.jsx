@@ -161,8 +161,8 @@ export default function SearchBar({
             isListening
               ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 animate-pulse scale-105'
               : isVoiceProcessing
-              ? 'bg-sky-500/20 text-sky-500'
-              : 'text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-slate-100 dark:hover:bg-dm-800'
+              ? 'bg-accent-500/20 text-accent-500'
+              : 'text-slate-400 hover:text-accent-600 dark:hover:text-accent-400 hover:bg-slate-100 dark:hover:bg-dm-800'
           }`}
         >
           {isVoiceProcessing ? (

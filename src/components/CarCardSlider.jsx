@@ -80,7 +80,7 @@ export default function CarCardSlider({
                   key={i}
                   className={`transition-all duration-300 rounded-full ${
                     isActive
-                      ? 'w-3.5 h-1 bg-sky-400 shadow-sm shadow-sky-400'
+                      ? 'w-3.5 h-1 bg-accent-400 shadow-sm shadow-accent-400'
                       : 'w-1 h-1 bg-white/40'
                   }`}
                 />

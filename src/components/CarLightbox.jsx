@@ -136,7 +136,7 @@ export default function CarLightbox({
           {/* Barra superior con contador y botón cerrar */}
           <div className="relative z-20 flex w-full max-w-6xl items-center justify-between gap-4 pt-1 sm:pt-0">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xl backdrop-blur-md">
-              <ImageIcon className="h-4 w-4 text-sky-400" />
+              <ImageIcon className="h-4 w-4 text-accent-400" />
               <span>
                 {currentIndex + 1} de {totalCount || photos.length}
               </span>
@@ -275,7 +275,7 @@ export default function CarLightbox({
                     }}
                     className={`h-12 sm:h-14 w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border transition-all duration-300 ${
                       isActive
-                        ? 'border-sky-400 ring-2 ring-sky-400/60 scale-105 shadow-lg shadow-sky-500/20'
+                        ? 'border-accent-400 ring-2 ring-accent-400/60 scale-105 shadow-lg shadow-accent-500/20'
                         : 'border-white/10 opacity-50 hover:opacity-100 hover:scale-100'
                     }`}
                   >
