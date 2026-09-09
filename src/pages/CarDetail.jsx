@@ -1,5 +1,5 @@
 import { ArrowLeft, CalendarDays, Gauge, ImageIcon, Tag } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import CarDetailGallery from '../components/CarDetailGallery.jsx';
@@ -10,6 +10,7 @@ import PriceDisplay from '../components/PriceDisplay.jsx';
 import WhatsAppButton from '../components/WhatsAppButton.jsx';
 import ShareCarButton from '../components/ShareCarButton.jsx';
 import { useAutoDetail } from '../hooks/useAutoDetail.js';
+import { usePageSeo } from '../hooks/usePageSeo.js';
 
 export default function CarDetail() {
   const { id } = useParams();
@@ -19,15 +20,57 @@ export default function CarDetail() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [id]);
 
-  useEffect(() => {
-    if (!auto) return;
-    const previousTitle = document.title;
-    document.title = `${auto.marca} ${auto.modelo} (${auto.anio}) | Centronea`;
+  const seoData = useMemo(() => {
+    if (!auto) return null;
+    const title = `${auto.marca} ${auto.modelo} (${auto.anio})`;
+    const priceText = auto.precio
+      ? `$${Number(auto.precio).toLocaleString('es-AR')} USD`
+      : auto.precio_ars
+      ? `$${Number(auto.precio_ars).toLocaleString('es-AR')} ARS`
+      : '';
+    const kmText =
+      auto.kilometros !== null && auto.kilometros !== undefined
+        ? `${Number(auto.kilometros).toLocaleString('es-AR')} km`
+        : '';
+    const description = [title, priceText, kmText, 'Centronea Automotores en Resistencia, Chaco']
+      .filter(Boolean)
+      .join(' • ');
+    const ogImage = auto.fotos?.[0] || 'https://centronea.com/logo.png';
+    const canonicalUrl = `https://centronea.com/auto/${auto.id}`;
 
-    return () => {
-      document.title = previousTitle || 'Centronea | Venta de Autos';
+    const schemaData = {
+      '@context': 'https://schema.org',
+      '@type': 'Car',
+      name: title,
+      brand: { '@type': 'Brand', name: auto.marca },
+      model: auto.modelo,
+      modelDate: auto.anio ? String(auto.anio) : undefined,
+      mileageFromOdometer:
+        auto.kilometros !== null && auto.kilometros !== undefined
+          ? {
+              '@type': 'QuantitativeValue',
+              value: Number(auto.kilometros),
+              unitCode: 'KMT',
+            }
+          : undefined,
+      offers: {
+        '@type': 'Offer',
+        priceCurrency: auto.precio ? 'USD' : 'ARS',
+        price: auto.precio || auto.precio_ars,
+        availability: 'https://schema.org/InStock',
+        itemCondition:
+          auto.estado === 'Nuevo'
+            ? 'https://schema.org/NewCondition'
+            : 'https://schema.org/UsedCondition',
+      },
+      image: auto.fotos || [],
+      description: auto.descripcion || description,
     };
+
+    return { title, description, canonicalUrl, ogImage, schemaData };
   }, [auto]);
+
+  usePageSeo(seoData || {});
 
   if (loading) {
     return <CarDetailSkeleton />;

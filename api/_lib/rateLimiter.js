@@ -1,49 +1,56 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 
-// Fallback en memoria si no están configuradas las credenciales de Upstash
-const memoryCache = new Map();
+// Fallbacks en memoria si no están configuradas las credenciales de Upstash
+const chatMemoryCache = new Map();
+const loginMemoryCache = new Map();
 
-let ratelimitInstance = null;
+let chatRatelimitInstance = null;
+let loginRatelimitInstance = null;
 
-function getUpstashRatelimit() {
-  if (ratelimitInstance) return ratelimitInstance;
+function getUpstashChatRatelimit() {
+  if (chatRatelimitInstance) return chatRatelimitInstance;
 
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
 
   if (url && token) {
     const redis = new Redis({ url, token });
-    ratelimitInstance = new Ratelimit({
+    chatRatelimitInstance = new Ratelimit({
       redis,
       limiter: Ratelimit.slidingWindow(10, '60 s'), // Máximo 10 mensajes por minuto por IP
       analytics: true,
       prefix: 'centronea_chat',
     });
-    return ratelimitInstance;
+    return chatRatelimitInstance;
   }
 
   return null;
 }
 
-/**
- * Valida si la IP tiene permiso para enviar un mensaje.
- * @param {string} ip
- * @returns {Promise<{ success: boolean, limit: number, remaining: number, reset: number }>}
- */
-export async function checkRateLimit(ip = 'anonymous') {
-  const upstash = getUpstashRatelimit();
+function getUpstashLoginRatelimit() {
+  if (loginRatelimitInstance) return loginRatelimitInstance;
 
-  if (upstash) {
-    return await upstash.limit(ip);
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  if (url && token) {
+    const redis = new Redis({ url, token });
+    loginRatelimitInstance = new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(5, '60 s'), // Máximo 5 intentos por minuto por IP
+      analytics: true,
+      prefix: 'centronea_login',
+    });
+    return loginRatelimitInstance;
   }
 
-  // Fallback en memoria local (para desarrollo o si Upstash no está configurado)
-  const now = Date.now();
-  const windowMs = 60 * 1000;
-  const maxRequests = 10;
+  return null;
+}
 
-  const userRecord = memoryCache.get(ip) || { count: 0, resetTime: now + windowMs };
+function evaluateMemoryRateLimit(cacheMap, ip, maxRequests, windowMs = 60 * 1000) {
+  const now = Date.now();
+  const userRecord = cacheMap.get(ip) || { count: 0, resetTime: now + windowMs };
 
   if (now > userRecord.resetTime) {
     userRecord.count = 1;
@@ -52,7 +59,7 @@ export async function checkRateLimit(ip = 'anonymous') {
     userRecord.count += 1;
   }
 
-  memoryCache.set(ip, userRecord);
+  cacheMap.set(ip, userRecord);
 
   if (userRecord.count > maxRequests) {
     return {
@@ -69,4 +76,31 @@ export async function checkRateLimit(ip = 'anonymous') {
     remaining: maxRequests - userRecord.count,
     reset: Math.ceil((userRecord.resetTime - now) / 1000),
   };
+}
+
+/**
+ * Valida si la IP tiene permiso para enviar un mensaje en el chat.
+ * @param {string} ip
+ * @returns {Promise<{ success: boolean, limit: number, remaining: number, reset: number }>}
+ */
+export async function checkRateLimit(ip = 'anonymous') {
+  const upstash = getUpstashChatRatelimit();
+  if (upstash) {
+    return await upstash.limit(ip);
+  }
+  return evaluateMemoryRateLimit(chatMemoryCache, ip, 10);
+}
+
+/**
+ * Valida si la IP tiene permiso para realizar un intento de inicio de sesión.
+ * Límite estricto de 5 intentos por minuto.
+ * @param {string} ip
+ * @returns {Promise<{ success: boolean, limit: number, remaining: number, reset: number }>}
+ */
+export async function checkLoginRateLimit(ip = 'anonymous') {
+  const upstash = getUpstashLoginRatelimit();
+  if (upstash) {
+    return await upstash.limit(ip);
+  }
+  return evaluateMemoryRateLimit(loginMemoryCache, ip, 5);
 }

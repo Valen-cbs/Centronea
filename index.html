@@ -12,10 +12,12 @@
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#020617" />
     <meta
       name="description"
-      content="Centronea, catálogo de venta de autos nuevos y usados en Resistencia, Chaco."
+      content="Centronea, catálogo de venta de autos nuevos y usados en Resistencia, Chaco. Encontrá tu próximo vehículo con financiación y permuta."
     />
+    <link rel="canonical" href="https://centronea.com/" />
     
     <!-- Open Graph básicos para WhatsApp/Facebook -->
     <meta property="og:title" content="Centronea | Venta de Autos" />
@@ -23,19 +25,36 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://centronea.com/" />
     <meta property="og:image" content="https://centronea.com/logo.png" />
-    <meta property="og:site_name" content="Centronea" />
+    <meta property="og:site_name" content="Centronea Automotores" />
     
     <link rel="icon" href="/favicon.ico" />
 
-    <!-- Google Fonts con pre-conexión para evitar bloqueo de renderizado (FCP/LCP) -->
+    <!-- Preconexión perimetral para acelerar fuentes y fotos de Cloudflare R2 (LCP/FCP) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://pub-af6ef44dc4734a1194252c21c7bf52e8.r2.dev" crossorigin />
+    <link rel="dns-prefetch" href="https://pub-af6ef44dc4734a1194252c21c7bf52e8.r2.dev" />
+
+    <!-- Google Fonts con carga asíncrona no bloqueante y font-display: swap -->
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Sora:wght@300;400;500;600;700&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Sora:wght@300;400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Sora:wght@300;400;500;600;700&display=swap"
+      />
+    </noscript>
 
-    <title>Centronea</title>
+    <title>Centronea | Venta de Autos</title>
   </head>
   <body>
     <div id="root"></div>

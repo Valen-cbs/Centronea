@@ -5,6 +5,7 @@ import CatalogSection from '../components/CatalogSection.jsx';
 import HeroSection from '../components/HeroSection.jsx';
 import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
 import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
+import { usePageSeo } from '../hooks/usePageSeo.js';
 
 export default function Home() {
   const location = useLocation();
@@ -27,6 +28,30 @@ export default function Home() {
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
   const { heroCars } = useHeroCarousel({ autos, totalAutos: pagination.total });
+
+  usePageSeo({
+    title: 'Catálogo de Autos Nuevos y Usados Seleccionados',
+    description:
+      'Centronea, catálogo de venta de autos nuevos y usados seleccionados en Resistencia, Chaco. Encontrá tu próximo vehículo con financiación y toma de permuta.',
+    canonicalUrl: 'https://centronea.com/',
+    ogImage: 'https://centronea.com/logo.png',
+    schemaData: {
+      '@context': 'https://schema.org',
+      '@type': 'AutoDealer',
+      name: 'Centronea Automotores',
+      image: 'https://centronea.com/logo.png',
+      url: 'https://centronea.com',
+      telephone: '+5493624000000',
+      description:
+        'Catálogo de venta de autos nuevos y usados seleccionados en Resistencia, Chaco. Financiación prendaria y toma de usados.',
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: 'Resistencia',
+        addressRegion: 'Chaco',
+        addressCountry: 'AR',
+      },
+    },
+  });
 
   const scrollToCatalog = useCallback(() => {
     const el = catalogSectionRef.current;

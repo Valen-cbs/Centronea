@@ -22,6 +22,7 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 - **Filtros Avanzados y Búsqueda:** Búsqueda por texto (marca/modelo) y filtrado combinado (nuevos/usados, rango de precios, ordenamiento).
 - **Búsqueda por Voz:** Integración de un micrófono en la barra de búsqueda principal que permite buscar vehículos dictando mediante voz.
 - **Detalle del Vehículo (CarLightbox):** Vista inmersiva con carrusel deslizable de imágenes, detalles técnicos, y llamado a la acción (CTA) directo a WhatsApp pre-cargado con el modelo del auto.
+- **SEO Técnico & OpenGraph Social:** Indexación mediante `robots.txt` y sitemap XML dinámico (`/sitemap.xml`), generación de metadatos OpenGraph dinámicos para previsualizaciones en WhatsApp y redes sociales (`/api/og-preview.js`), e inyección de datos estructurados Schema.org (`AutoDealer` y `Car`).
 - **Carrusel Hero configurable:** Sección principal destacada configurable desde el panel de administración.
 
 ### 2.2. Módulo de Inteligencia Artificial (CentroAI)
@@ -78,10 +79,14 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 - **Almacenamiento de Fotos (Cloudflare R2):** Imágenes servidas con `Cache-Control: public, max-age=31536000, immutable` y **costo $0 de egress**.
 
 ### 3.3. Seguridad (Security)
-- **Cabeceras HTTP (Security Headers):** Configuración en `vercel.json` con mitigación de XSS (`nosniff`, `X-Frame-Options`).
+- **Cabeceras HTTP Estrictas (Security Headers):** Configuración en `vercel.json` con Content Security Policy (CSP) calibrada, HSTS (2 años preload), mitigación de XSS (`nosniff`, `X-Frame-Options: SAMEORIGIN`) y `Referrer-Policy: strict-origin-when-cross-origin`.
 - **Políticas de Permisos (Permissions-Policy):** Control explícito de accesos al hardware (`microphone=(self)`).
-- **Rate Limiting:** Prevención de DDoS y fuerza bruta en los endpoints `/api/login` y `/api/chat` usando IP tracking con Upstash Redis.
-- **Manejo de Secretos:** Claves de APIs (AWS, Neon, Gemini, JWT Secret) almacenadas de forma segura en las variables de entorno de Vercel.
+- **Control de Abuso y Fuerza Bruta (Rate Limiting):** Prevención de abusos y ataques de fuerza bruta en los endpoints `/api/login` (5 req/min) y `/api/chat` (10 req/min) mediante Upstash Redis con fallback en memoria.
+- **Autenticación Criptográfica Defensiva:** Comparación de contraseñas resistente a ataques de temporización (`crypto.timingSafeEqual`) y tokens JWT con expiración estricta (`jose`).
+- **Manejo de Secretos:** Claves de APIs (AWS, Neon, Gemini, Groq, JWT Secret) aisladas del bundle de cliente en variables de entorno de Vercel.
+
+### 3.4. Confiabilidad y Calidad de Código (Reliability & Testing)
+- **Suite Automatizada de Pruebas (Vitest):** Cobertura unitaria de esquemas Zod (auth, catalog, uploads, config), evaluación del comportamiento del rate limiter ante saturación de peticiones y validación criptográfica de tokens y funciones defensivas.
 
 ---
 

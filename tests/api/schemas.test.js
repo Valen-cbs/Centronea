@@ -1,0 +1,145 @@
+import { describe, it, expect } from 'vitest';
+import { loginSchema } from '../../api/_schemas/authSchemas.js';
+import {
+  autoCreateSchema,
+  autoQuerySchema,
+  autoUpdateSchema,
+} from '../../api/_schemas/autoSchemas.js';
+import { configUpdateSchema } from '../../api/_schemas/configSchemas.js';
+import { uploadSchema } from '../../api/_schemas/uploadSchemas.js';
+
+describe('Auth Schemas (loginSchema)', () => {
+  it('debe validar exitosamente un usuario y contraseña válidos', () => {
+    const result = loginSchema.safeParse({
+      username: ' admin ',
+      password: 'password123',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.username).toBe('admin');
+      expect(result.data.password).toBe('password123');
+    }
+  });
+
+  it('debe fallar si el usuario está vacío', () => {
+    const result = loginSchema.safeParse({
+      username: '   ',
+      password: 'password123',
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('debe fallar si la contraseña está ausente', () => {
+    const result = loginSchema.safeParse({
+      username: 'admin',
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('Auto Schemas (autoCreateSchema & autoUpdateSchema)', () => {
+  const validAuto = {
+    marca: 'Toyota',
+    modelo: 'Corolla',
+    anio: '2021',
+    kilometros: '45000',
+    precio: '18500',
+    precio_ars: null,
+    descripcion: 'Impecable estado, service oficial',
+    estado: 'Usado',
+    fotos: ['https://pub-ejemplo.r2.dev/foto1.webp'],
+  };
+
+  it('debe validar y coercer los tipos numéricos correctamente en autoCreateSchema', () => {
+    const result = autoCreateSchema.safeParse(validAuto);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.anio).toBe(2021);
+      expect(result.data.kilometros).toBe(45000);
+      expect(result.data.precio).toBe(18500);
+      expect(result.data.marca).toBe('Toyota');
+    }
+  });
+
+  it('debe rechazar la publicación de un auto sin fotos', () => {
+    const invalidAuto = { ...validAuto, fotos: [] };
+    const result = autoCreateSchema.safeParse(invalidAuto);
+    expect(result.success).toBe(false);
+  });
+
+  it('debe rechazar kilometraje negativo', () => {
+    const invalidAuto = { ...validAuto, kilometros: -100 };
+    const result = autoCreateSchema.safeParse(invalidAuto);
+    expect(result.success).toBe(false);
+  });
+
+  it('debe rechazar un año fuera del rango razonable', () => {
+    const invalidAuto = { ...validAuto, anio: 1850 };
+    const result = autoCreateSchema.safeParse(invalidAuto);
+    expect(result.success).toBe(false);
+  });
+
+  it('debe proveer valores por defecto en autoQuerySchema', () => {
+    const result = autoQuerySchema.safeParse({});
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.page).toBe(1);
+      expect(result.data.pageSize).toBe(12);
+      expect(result.data.sortBy).toBe('price_desc');
+      expect(result.data.estado).toBe('Todos');
+    }
+  });
+});
+
+describe('Config Schemas (configUpdateSchema)', () => {
+  it('debe permitir actualizar una clave de texto genérica', () => {
+    const result = configUpdateSchema.safeParse({
+      clave: 'telefono_contacto',
+      valor: '+5493624123456',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('debe validar que usd_to_ars_rate sea un número mayor a 0', () => {
+    const valid = configUpdateSchema.safeParse({
+      clave: 'usd_to_ars_rate',
+      valor: '1350.50',
+    });
+    expect(valid.success).toBe(true);
+
+    const invalidZero = configUpdateSchema.safeParse({
+      clave: 'usd_to_ars_rate',
+      valor: 0,
+    });
+    expect(invalidZero.success).toBe(false);
+
+    const invalidNegative = configUpdateSchema.safeParse({
+      clave: 'usd_to_ars_rate',
+      valor: '-1200',
+    });
+    expect(invalidNegative.success).toBe(false);
+
+    const invalidText = configUpdateSchema.safeParse({
+      clave: 'usd_to_ars_rate',
+      valor: 'invalido',
+    });
+    expect(invalidText.success).toBe(false);
+  });
+});
+
+describe('Upload Schemas (uploadSchema)', () => {
+  it('debe validar un payload de imagen con dataUrl', () => {
+    const result = uploadSchema.safeParse({
+      dataUrl: 'data:image/webp;base64,UklGRk...',
+      autoId: 10,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('debe fallar si dataUrl no se suministra', () => {
+    const result = uploadSchema.safeParse({
+      autoId: 10,
+    });
+    expect(result.success).toBe(false);
+  });
+});

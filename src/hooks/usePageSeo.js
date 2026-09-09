@@ -1,0 +1,84 @@
+import { useEffect } from 'react';
+
+const DEFAULT_TITLE = 'Centronea | Venta de Autos Nuevos y Usados en Chaco';
+const DEFAULT_DESC =
+  'Centronea, catálogo de venta de autos nuevos y usados en Resistencia, Chaco. Encontrá tu próximo vehículo con financiación y permuta.';
+const DEFAULT_IMAGE = 'https://centronea.com/logo.png';
+const DEFAULT_URL = 'https://centronea.com/';
+
+function setMetaTag(attrName, attrValue, content) {
+  let element = document.querySelector(`meta[${attrName}="${attrValue}"]`);
+  if (!element) {
+    element = document.createElement('meta');
+    element.setAttribute(attrName, attrValue);
+    document.head.appendChild(element);
+  }
+  element.setAttribute('content', content);
+}
+
+function setCanonical(url) {
+  let element = document.querySelector('link[rel="canonical"]');
+  if (!element) {
+    element = document.createElement('link');
+    element.setAttribute('rel', 'canonical');
+    document.head.appendChild(element);
+  }
+  element.setAttribute('href', url);
+}
+
+function setJsonLd(schemaData) {
+  const SCRIPT_ID = 'centronea-schema-jsonld';
+  let script = document.getElementById(SCRIPT_ID);
+  if (!schemaData) {
+    if (script) script.remove();
+    return;
+  }
+  if (!script) {
+    script = document.createElement('script');
+    script.id = SCRIPT_ID;
+    script.type = 'application/ld+json';
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify(schemaData);
+}
+
+/**
+ * Hook para gestión dinámica de SEO, Open Graph y Schema.org JSON-LD en cliente.
+ */
+export function usePageSeo({
+  title,
+  description,
+  canonicalUrl,
+  ogImage,
+  schemaData,
+} = {}) {
+  useEffect(() => {
+    const finalTitle = title ? `${title} | Centronea` : DEFAULT_TITLE;
+    const finalDesc = description || DEFAULT_DESC;
+    const finalImage = ogImage || DEFAULT_IMAGE;
+    const finalUrl = canonicalUrl || DEFAULT_URL;
+
+    document.title = finalTitle;
+    setMetaTag('name', 'description', finalDesc);
+    setMetaTag('property', 'og:title', finalTitle);
+    setMetaTag('property', 'og:description', finalDesc);
+    setMetaTag('property', 'og:image', finalImage);
+    setMetaTag('property', 'og:url', finalUrl);
+    setCanonical(finalUrl);
+
+    if (schemaData) {
+      setJsonLd(schemaData);
+    }
+
+    return () => {
+      document.title = DEFAULT_TITLE;
+      setMetaTag('name', 'description', DEFAULT_DESC);
+      setMetaTag('property', 'og:title', DEFAULT_TITLE);
+      setMetaTag('property', 'og:description', DEFAULT_DESC);
+      setMetaTag('property', 'og:image', DEFAULT_IMAGE);
+      setMetaTag('property', 'og:url', DEFAULT_URL);
+      setCanonical(DEFAULT_URL);
+      setJsonLd(null);
+    };
+  }, [title, description, canonicalUrl, ogImage, schemaData]);
+}

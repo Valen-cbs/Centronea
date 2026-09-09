@@ -73,6 +73,14 @@ function apiDevPlugin() {
             const { default: handler } = await server.ssrLoadModule('./api/config.js');
             return handler(req, res);
           }
+          if (pathname === '/api/sitemap' || pathname === '/sitemap.xml') {
+            const { default: handler } = await server.ssrLoadModule('./api/sitemap.js');
+            return handler(req, res);
+          }
+          if (pathname === '/api/og-preview') {
+            const { default: handler } = await server.ssrLoadModule('./api/og-preview.js');
+            return handler(req, res);
+          }
           if (pathname === '/api/parse-car') {
             const { default: handler } = await server.ssrLoadModule('./api/parse-car.js');
             return handler(req, res);
@@ -119,6 +127,12 @@ export default defineConfig(({ mode }) => {
             if (id.includes('node_modules')) {
               if (id.includes('framer-motion') || id.includes('motion-dom')) {
                 return 'vendor-motion';
+              }
+              if (id.includes('swiper')) {
+                return 'vendor-swiper';
+              }
+              if (id.includes('@dnd-kit')) {
+                return 'vendor-dnd';
               }
               if (id.includes('lucide-react')) {
                 return 'vendor-icons';

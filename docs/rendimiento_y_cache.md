@@ -143,3 +143,19 @@ Previamente, [`ChatAgent.jsx`](file:///home/valen/Centronea/src/components/ChatA
 1. **Filtros Sargables:** En [`autosRepository.js`](file:///home/valen/Centronea/api/_repositories/autosRepository.js), las condiciones de filtrado bimonetario (`minPrice`, `maxPrice`) se desacoplaron de funciones dinámicas envolventes (`COALESCE(...) * rate`), permitiendo que el optimizador de PostgreSQL utilice escaneos de rango sobre los índices B-Tree `idx_autos_precio` y `idx_autos_precio_ars`.
 2. **Logging Serverless No Bloqueante:** En [`api/chat.js`](file:///home/valen/Centronea/api/chat.js), la llamada a `saveChatLog` se despacha mediante la utilidad `waitUntil` del paquete `@vercel/functions`. Esto permite cerrar la respuesta HTTP hacia el cliente sin demora, completando la auditoría en Neon de forma asíncrona dentro del ciclo de vida del runtime serverless.
 
+---
+
+## 10. Optimización de Rollup Chunks, Font Loading Asíncrono y Web Vitals (Auditoría 360°)
+
+1. **Desacople Granular de Vendor Chunks (`vite.config.js`):**
+   * Previamente, librerías de interfaz especializadas como `@dnd-kit` (utilizada únicamente en la reordenación de fotos del panel administrador) se compilaban dentro del bundle principal.
+   * Se calibró `manualChunks` en Rollup aislando `@dnd-kit` en `vendor-dnd` (43.64 kB) y `swiper` en `vendor-swiper` (94.16 kB).
+   * **Impacto Directo:**
+     * `vendor-react` se redujo un **-25.7%** (de 317 kB a 235 kB).
+     * `AdminPanel.js` se redujo un **-34.8%** (de 124.7 kB a 81.2 kB).
+     * `Home.js` se redujo un **-36.9%** (de 33.3 kB a 21.0 kB).
+2. **Carga No Bloqueante de Tipografías (`index.html`):**
+   * La hoja de estilos de Google Fonts ahora utiliza precarga asíncrona (`media="print" onload="this.media='all'"`) y la directiva `font-display: swap`. Esto asegura que el texto se renderice de forma instantánea sin bloquear el hilo principal (First Contentful Paint).
+3. **Preconexión Anticipada a la CDN de Fotos:**
+   * Se incorporó `<link rel="preconnect" href="https://pub-af6ef44dc4734a1194252c21c7bf52e8.r2.dev" crossorigin />` en el `<head>`, ahorrando entre 150ms y 300ms de negociación TLS al cargar las fotos del catálogo.
+

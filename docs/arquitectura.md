@@ -149,5 +149,48 @@ CREATE INDEX IF NOT EXISTS idx_autos_search_trgm ON autos USING gin (
 | `/api/autos/[id]/fotos` | `GET` | 120 seg | 300 seg | 24 horas | Listado completo de fotos de la unidad. |
 | `/api/config` | `GET` | 60 seg | 300 seg | 24 horas | Cotización USD y carrusel; baja tasa de cambio. |
 | `/api/tts` (texto < 500 car.) | `GET` | 24 horas | 24 horas | No | Audios de voz neural; idénticos para el mismo texto. |
+| `/api/sitemap` (`/sitemap.xml`) | `GET` | 1 hora | 4 horas | 24 horas | Índice XML de autos activos para buscadores. |
+| `/api/og-preview` (Social Bots) | `GET` | 5 min | 30 min | 24 horas | Metadatos y tarjetas enriquecidas para WhatsApp/redes. |
 | `/api/chat` | `POST` | No (`no-cache`) | No | No | Streaming interactivo en tiempo real con SSE/Chunked. |
 | Cloudflare R2 Fotos | `GET` | 1 año (`immutable`) | 1 año | No | Imágenes estáticas hash/timestamped en el bucket. |
+
+---
+
+## 5. SEO Técnico, Rastreo y OpenGraph para Redes Sociales
+
+1. **Rastreo e Indexación:**
+   * [`public/robots.txt`](file:///home/valen/Centronea/public/robots.txt): Configuración explícita para motores de búsqueda, permitiendo el catálogo público y bloqueando `/admin`, `/login` y `/api/`.
+   * [`api/sitemap.js`](file:///home/valen/Centronea/api/sitemap.js): Endpoint dinámico mapeado a `/sitemap.xml` vía Vercel rewrites con caché perimetral, que consulta las unidades activas en Neon DB y genera el estándar XML con prioridades calibradas.
+2. **Soporte para Rastreadores de WhatsApp y Redes Sociales:**
+   * Dado que los scrapers de WhatsApp, Facebook, Telegram, Twitter, LinkedIn y Discord no ejecutan JavaScript, se implementó [`api/og-preview.js`](file:///home/valen/Centronea/api/og-preview.js) asistido por una regla condicional en `vercel.json` (`has: user-agent`).
+   * Cuando un bot solicita `/auto/:id`, el servidor devuelve un HTML ultraligero con `og:title`, `og:image` (foto de portada de Cloudflare R2), precio formateado y kilometraje, generando una previsualización atractiva al compartir vehículos.
+3. **Marcado Estructurado Schema.org JSON-LD:**
+   * Hook desacoplado [`src/hooks/usePageSeo.js`](file:///home/valen/Centronea/src/hooks/usePageSeo.js) que inyecta en tiempo real metadatos enriquecidos:
+     * `schema.org/AutoDealer` en la página principal ([`Home.jsx`](file:///home/valen/Centronea/src/pages/Home.jsx)).
+     * `schema.org/Car` en la ficha de detalle ([`CarDetail.jsx`](file:///home/valen/Centronea/src/pages/CarDetail.jsx)) con marca, modelo, año, kilometraje, fotos y ofertas de precio bimonetario.
+
+---
+
+## 6. Seguridad Perimetral, Cabeceras HTTP y Autenticación Defensiva
+
+1. **Cabeceras Perimetrales Estrictas (`vercel.json`):**
+   * **Content-Security-Policy (CSP):** Control granular de orígenes autorizados para scripts (Vercel Analytics, Google Tag Manager), estilos y fuentes (Google Fonts), imágenes (Cloudflare R2, dominio propio), y endpoints de IA/TTS.
+   * **Strict-Transport-Security (HSTS):** Forzado de HTTPS con vigencia de 2 años (`max-age=63072000; includeSubDomains; preload`).
+   * **X-Content-Type-Options:** `nosniff`.
+   * **Referrer-Policy:** `strict-origin-when-cross-origin`.
+   * **Permissions-Policy:** `camera=(), microphone=(self), geolocation=()`.
+2. **Protección contra Fuerza Bruta en Autenticación (`api/login.js`):**
+   * Rate limiting con algoritmo de ventana deslizante (`checkLoginRateLimit`) limitado a un máximo de **5 intentos por minuto por IP**. Ante exceso, responde con HTTP 429 y cabecera `Retry-After`.
+3. **Resistencia a Ataques de Temporización (Timing Attacks):**
+   * Validación de credenciales mediante `crypto.timingSafeEqual` sobre digests SHA-256 de longitud constante, anulando cualquier fuga por canal lateral.
+4. **Soporte de Entorno Dual:**
+   * Soporte unificado para `ADMIN_JWT_SECRET` y `JWT_SECRET` en la firma y verificación sin estado (`jose`).
+
+---
+
+## 7. Calidad de Software y Suite de Pruebas Automatizadas (Vitest)
+
+El proyecto cuenta con una suite de pruebas unitarias configurada sobre **Vitest** ([`vitest.config.js`](file:///home/valen/Centronea/vitest.config.js)):
+* **Validaciones Zod ([`tests/api/schemas.test.js`](file:///home/valen/Centronea/tests/api/schemas.test.js)):** Coerción de tipos, validación de rangos numéricos de precio/kilometraje/año, y obligatoriedad de fotografías.
+* **Control de Tasa ([`tests/api/rateLimiter.test.js`](file:///home/valen/Centronea/tests/api/rateLimiter.test.js)):** Verificación del límite de 5 intentos para login, 10 para chat y aislamiento entre IPs.
+* **Seguridad ([`tests/api/security.test.js`](file:///home/valen/Centronea/tests/api/security.test.js)):** Verificación de igualdad timing-safe y ciclo de vida de tokens JWT.

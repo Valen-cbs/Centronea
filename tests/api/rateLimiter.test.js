@@ -1,0 +1,54 @@
+import { describe, it, expect } from 'vitest';
+import {
+  checkRateLimit,
+  checkLoginRateLimit,
+} from '../../api/_lib/rateLimiter.js';
+
+describe('Rate Limiter (In-Memory Fallback)', () => {
+  it('debe permitir hasta 5 intentos en login y bloquear en el 6to', async () => {
+    const testIp = `test-login-ip-${Date.now()}`;
+
+    // Primeros 5 intentos deben ser permitidos
+    for (let i = 1; i <= 5; i++) {
+      const res = await checkLoginRateLimit(testIp);
+      expect(res.success).toBe(true);
+      expect(res.limit).toBe(5);
+      expect(res.remaining).toBe(5 - i);
+    }
+
+    // El 6to intento debe ser denegado
+    const blockedRes = await checkLoginRateLimit(testIp);
+    expect(blockedRes.success).toBe(false);
+    expect(blockedRes.remaining).toBe(0);
+    expect(blockedRes.reset).toBeGreaterThan(0);
+  });
+
+  it('debe permitir hasta 10 mensajes en chat y bloquear en el 11vo', async () => {
+    const testIp = `test-chat-ip-${Date.now()}`;
+
+    for (let i = 1; i <= 10; i++) {
+      const res = await checkRateLimit(testIp);
+      expect(res.success).toBe(true);
+      expect(res.limit).toBe(10);
+      expect(res.remaining).toBe(10 - i);
+    }
+
+    const blockedRes = await checkRateLimit(testIp);
+    expect(blockedRes.success).toBe(false);
+    expect(blockedRes.remaining).toBe(0);
+    expect(blockedRes.reset).toBeGreaterThan(0);
+  });
+
+  it('no debe mezclar contadores entre IPs distintas', async () => {
+    const ipA = `test-ip-a-${Date.now()}`;
+    const ipB = `test-ip-b-${Date.now()}`;
+
+    const resA = await checkLoginRateLimit(ipA);
+    const resB = await checkLoginRateLimit(ipB);
+
+    expect(resA.success).toBe(true);
+    expect(resB.success).toBe(true);
+    expect(resA.remaining).toBe(4);
+    expect(resB.remaining).toBe(4);
+  });
+});
