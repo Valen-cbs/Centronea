@@ -20,13 +20,15 @@ export function invalidateCatalogCache() {
   agentCarsCacheTime = 0;
 }
 
+const DEFAULT_FALLBACK_RATE = 1350;
+
 function buildOrderBy(rate) {
-  const rateMultiplier = rate && Number(rate) > 0 ? ` * ${Number(rate)}` : '';
+  const safeRate = Number.isFinite(Number(rate)) && Number(rate) > 0 ? Number(rate) : DEFAULT_FALLBACK_RATE;
   return {
     published_desc: 'id DESC',
     published_asc: 'id ASC',
-    price_asc: `COALESCE(precio_ars, precio${rateMultiplier}) ASC NULLS LAST, id DESC`,
-    price_desc: `COALESCE(precio_ars, precio${rateMultiplier}) DESC NULLS LAST, id DESC`,
+    price_asc: `COALESCE(precio_ars, precio * ${safeRate}) ASC NULLS LAST, id DESC`,
+    price_desc: `COALESCE(precio_ars, precio * ${safeRate}) DESC NULLS LAST, id DESC`,
     year_asc: 'anio ASC NULLS LAST, id DESC',
     year_desc: 'anio DESC NULLS LAST, id DESC',
   };
@@ -40,6 +42,7 @@ export async function getPaginatedCatalog({
   pageSize = 12,
   minPrice,
   maxPrice,
+  currency,
 }, isAdmin = false, rate = null) {
   const isDefaultQuery =
     !isAdmin &&
@@ -49,7 +52,8 @@ export async function getPaginatedCatalog({
     Number(page) === 1 &&
     Number(pageSize) === 12 &&
     !minPrice &&
-    !maxPrice;
+    !maxPrice &&
+    !currency;
 
   const now = Date.now();
   if (isDefaultQuery && defaultCatalogCache && (now - defaultCatalogCacheTime < CATALOG_CACHE_TTL_MS)) {
@@ -66,7 +70,7 @@ export async function getPaginatedCatalog({
     const rawRate = Number.isFinite(Number(rate)) && Number(rate) > 0
       ? Number(rate)
       : await getConfigValue('usd_to_ars_rate', null);
-    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : null;
+    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : DEFAULT_FALLBACK_RATE;
   }
 
   const sql = getSql();
@@ -80,25 +84,32 @@ export async function getPaginatedCatalog({
   const orderByMap = buildOrderBy(effectiveRate);
   const orderByClause = orderByMap[sortBy] ?? orderByMap.price_desc;
 
-  // Filtro normalizado bimonetario (USD / ARS):
-  // Si el valor ingresado es >= 100.000, se interpreta como filtro en pesos (ARS).
-  // Si es menor, se interpreta como filtro en dólares (USD).
-  const isArsFilter = (minP !== null && minP >= 100000) || (maxP !== null && maxP >= 100000);
+  // Filtro normalizado bimonetario robusto (USD / ARS):
+  // 1. Si se envía parámetro explícito currency ('USD' o 'ARS'), se respeta de forma determinista.
+  // 2. Si no se especifica:
+  //    - En Argentina ningún vehículo se publica por menos de $1.000.000 ARS (~$750 USD).
+  //    - Mientras que vehículos de alta gama o camionetas en USD superan frecuentemente los USD 100.000.
+  //    - Por lo tanto, valores >= 1.000.000 corresponden inequívocamente a pesos (ARS).
+  //    - Valores menores a 1.000.000 se procesan como dólares (USD).
+  const safeRate = effectiveRate || DEFAULT_FALLBACK_RATE;
+  const isArsFilter = currency
+    ? String(currency).toUpperCase() === 'ARS'
+    : ((minP !== null && minP >= 1000000) || (maxP !== null && maxP >= 1000000));
 
   // Pre-calcular los umbrales en JS para evitar operaciones 'unknown * unknown' o divisiones por cero en PostgreSQL.
   // Ambos valores se pasan como parámetros numéricos tipados individuales (::numeric).
   const minUsd = minP !== null
-    ? (isArsFilter ? (effectiveRate ? minP / effectiveRate : null) : minP)
+    ? (isArsFilter ? Math.round(minP / safeRate) : minP)
     : null;
   const maxUsd = maxP !== null
-    ? (isArsFilter ? (effectiveRate ? maxP / effectiveRate : null) : maxP)
+    ? (isArsFilter ? Math.round(maxP / safeRate) : maxP)
     : null;
 
   const minArs = minP !== null
-    ? (isArsFilter ? minP : (effectiveRate ? minP * effectiveRate : null))
+    ? (isArsFilter ? minP : Math.round(minP * safeRate))
     : null;
   const maxArs = maxP !== null
-    ? (isArsFilter ? maxP : (effectiveRate ? maxP * effectiveRate : null))
+    ? (isArsFilter ? maxP : Math.round(maxP * safeRate))
     : null;
 
   const rawRows = await (isAdmin
@@ -289,9 +300,10 @@ export async function getAllAvailableCarsForAgent(rate = null) {
     effectiveRate = Number(rate);
   } else {
     const rawRate = await getConfigValue('usd_to_ars_rate', null);
-    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : null;
+    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : DEFAULT_FALLBACK_RATE;
   }
 
+  const agentSafeRate = effectiveRate || DEFAULT_FALLBACK_RATE;
   const sql = getSql();
 
   const rows = await sql`
@@ -315,8 +327,8 @@ export async function getAllAvailableCarsForAgent(rate = null) {
     modelo: car.modelo,
     anio: car.anio,
     kilometros: car.kilometros,
-    precio_usd: car.precio ? Number(car.precio) : null,
-    precio_ars: car.precio_ars ? Number(car.precio_ars) : (car.precio ? Math.round(Number(car.precio) * effectiveRate) : null),
+    precio_usd: car.precio ? Number(car.precio) : (car.precio_ars ? Math.round(Number(car.precio_ars) / agentSafeRate) : null),
+    precio_ars: car.precio_ars ? Number(car.precio_ars) : (car.precio ? Math.round(Number(car.precio) * agentSafeRate) : null),
     estado: car.estado || 'Disponible',
     descripcion: car.descripcion,
     foto_url: car.foto_principal || null,

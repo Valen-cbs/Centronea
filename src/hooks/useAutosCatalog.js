@@ -51,6 +51,7 @@ export async function fetchAutosRows(filters = {}) {
   if (filters.pageSize && Number(filters.pageSize) !== 12) cleanParams.pageSize = filters.pageSize;
   if (filters.minPrice) cleanParams.minPrice = filters.minPrice;
   if (filters.maxPrice) cleanParams.maxPrice = filters.maxPrice;
+  if (filters.currency) cleanParams.currency = filters.currency;
   if (filters.photos) cleanParams.photos = filters.photos;
   if (filters.rate) cleanParams.rate = filters.rate;
 

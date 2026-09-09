@@ -23,31 +23,44 @@ function findAutoInLocalCache(targetId) {
 export function useAutoDetail(id) {
   const location = useLocation();
 
-  // 1. Hidratación instantánea (0ms) desde state de React Router o caché de sesión del catálogo
-  const [auto, setAuto] = useState(() => {
+  const resolveInitialAuto = (targetId) => {
     const stateAuto = location.state?.auto;
-    if (stateAuto && String(stateAuto.id) === String(id)) {
+    if (stateAuto && String(stateAuto.id) === String(targetId)) {
       return normalizeAutoRow(stateAuto);
     }
-    return findAutoInLocalCache(id);
-  });
+    return findAutoInLocalCache(targetId);
+  };
 
-  // Si ya disponemos de los datos del vehículo (vía state o caché), no bloqueamos con skeleton
+  // 1. Sincronización instantánea (0ms) ante montajes y cambios de id en navegación interna
+  const [prevId, setPrevId] = useState(id);
+  const [auto, setAuto] = useState(() => resolveInitialAuto(id));
   const [loading, setLoading] = useState(() => !auto);
   const [error, setError] = useState('');
 
+  // Patrón oficial de React: ajuste síncrono durante render si el id cambia
+  // Evita mostrar el auto anterior (stale data) y reevalúa caché de sesión de inmediato
+  if (prevId !== id) {
+    setPrevId(id);
+    const cached = resolveInitialAuto(id);
+    setAuto(cached);
+    setLoading(!cached);
+    setError('');
+  }
+
   useEffect(() => {
     let isMounted = true;
+    const currentTargetId = id;
+    const initialData = resolveInitialAuto(currentTargetId);
 
     const fetchAuto = async () => {
-      // Solo mostramos loading completo si aún no tenemos ningún dato previo en memoria
-      if (!auto) {
+      // Solo mostramos skeleton si no disponemos de datos previos para este auto específico
+      if (!initialData) {
         setLoading(true);
       }
       setError('');
 
       try {
-        const normalizedId = Number.isNaN(Number(id)) ? id : Number(id);
+        const normalizedId = Number.isNaN(Number(currentTargetId)) ? currentTargetId : Number(currentTargetId);
         const row = await api.get(`/api/autos/${normalizedId}`);
 
         if (!isMounted) {
@@ -66,7 +79,7 @@ export function useAutoDetail(id) {
         }
 
         // Si ya teníamos el auto precargado, mantenemos los datos visibles y registramos el error
-        if (!auto) {
+        if (!initialData) {
           setError(fetchError.message || 'No se pudo cargar el vehículo.');
           setAuto(null);
         }
@@ -82,7 +95,7 @@ export function useAutoDetail(id) {
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [id, location.state]);
 
   return {
     auto,

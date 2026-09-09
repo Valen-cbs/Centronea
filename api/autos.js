@@ -13,6 +13,7 @@ export default createRouter({
       pageSize,
       minPrice,
       maxPrice,
+      currency,
       photos,
     } = req.query;
 
@@ -28,6 +29,7 @@ export default createRouter({
         pageSize,
         minPrice,
         maxPrice,
+        currency,
       },
       isAdmin,
       clientRate

@@ -8,6 +8,7 @@ export const autoQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).optional().default(12),
   minPrice: z.coerce.number().positive().optional(),
   maxPrice: z.coerce.number().positive().optional(),
+  currency: z.string().optional(),
   photos: z.string().optional().default(''),
   rate: z.coerce.number().positive().optional(),
 });
