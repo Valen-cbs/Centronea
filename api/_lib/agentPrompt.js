@@ -22,6 +22,7 @@ export function buildAgentSystemPrompt(availableCars = [], businessGuide = null,
     ? availableCars.map((c) => {
         const usd = c.precio_usd ? `USD ${c.precio_usd}` : '';
         const ars = c.precio_ars ? `ARS $${Number(c.precio_ars).toLocaleString('es-AR')}` : '';
+        const precio = [usd, ars].filter(Boolean).join(' / ') || 'Consultar';
         const km = c.kilometros !== null && c.kilometros !== undefined
           ? `${Number(c.kilometros).toLocaleString('es-AR')} km`
           : (c.estado === 'Nuevo' ? '0 km' : 'No especificado');

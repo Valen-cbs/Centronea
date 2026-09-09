@@ -59,11 +59,13 @@ export default createRouter({
     let fullResponseText = firstChunk;
 
     let clientAborted = false;
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        clientAborted = true;
-      }
-    });
+    if (typeof res.on === 'function') {
+      res.on('close', () => {
+        if (!res.writableEnded) {
+          clientAborted = true;
+        }
+      });
+    }
 
     try {
       if (firstChunk) {
