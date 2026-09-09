@@ -30,18 +30,21 @@ Centronea opera bajo un esquema _Serverless_ distribuido de alto rendimiento y b
 
 1. **Frontend (Cliente):**
    * **React 19 + Vite 6:** Motor de la Single Page Application (SPA).
+   * **Code Splitting Dinámico:** Desacople del componente interactivo de chat (`ChatWindow.jsx`) y reconocimiento de voz mediante `React.lazy()` y prefetch preventivo en hover.
    * **Tailwind CSS:** Estilos con estética Glassmorphism (VisionOS).
    * **Framer Motion:** Animaciones a 60fps con control de scroll isolation.
-   * **React Router DOM 7:** Ruteo SPA del lado del cliente.
+   * **React Router DOM 7:** Ruteo SPA del lado del cliente con propagación de estado optimista para navegación en 0ms.
 
 2. **Backend (API REST Serverless):**
    * **Vercel Serverless Functions (`/api/*`):** Endpoints desacoplados ejecutados bajo demanda en Node.js.
+   * **Background Task Dispatching (`@vercel/functions`):** Uso de `waitUntil` para auditoría y logging post-respuesta sin bloquear streams HTTP.
    * **Enrutador unificado (`_lib/apiHandler.js`):** Manejo centralizado de métodos HTTP, validación con Zod, autenticación JWT y normalización de errores.
    * **Autenticación:** JWT vía librería `jose`, verificado sin estado en milisegundos.
 
 3. **Base de Datos (PostgreSQL):**
    * **Neon PostgreSQL Serverless:** Conexión vía protocolo SQL sobre HTTP (`@neondatabase/serverless`), eliminando el riesgo de saturación del pool de conexiones.
    * **Tablas:** `autos` (catálogo e inventario), `configuracion` (parámetros globales), `chat_logs` (auditoría de conversaciones de IA).
+   * **Consultas Sargables:** Cláusulas de filtrado por precio optimizadas para index range scans en `precio` y `precio_ars`.
 
 4. **Almacenamiento Multimedia (Object Storage):**
    * **Cloudflare R2:** Compatible con la API AWS S3 (`@aws-sdk/client-s3`).
@@ -59,26 +62,27 @@ Centronea opera bajo un esquema _Serverless_ distribuido de alto rendimiento y b
 ## 2. Flujo de Datos y Ciclo de Vida
 
 ### 2.1. Navegación del Catálogo Público
-1. El usuario accede a la web. Vercel Edge entrega el HTML y los bundles estáticos minificados.
+1. El usuario accede a la web. Vercel Edge entrega el HTML y los bundles estáticos minificados (con un chunk crítico de solo ~22 kB).
 2. El hook `useAutosCatalog` dispara `api.get('/api/autos')`.
-3. **Paso por Vercel Edge:** Si la consulta (con sus parámetros de filtro y página) ya fue solicitada en los últimos 60 segundos por cualquier visitante, el nodo perimetral devuelve la respuesta JSON en ~20ms sin activar funciones serverless ni la base de datos.
-4. **Revalidación en segundo plano (`stale-while-revalidate`):** Entre el segundo 60 y las 24 horas, Vercel entrega la respuesta guardada de inmediato y ejecuta en segundo plano la función para refrescar la caché con Neon.
-5. **Caché en Navegador (`max-age=15`):** Si el usuario entra al detalle de un auto y vuelve atrás, el catálogo se reconstruye en 0ms desde el disco/memoria del navegador.
-6. **Entrega de Fotos:** Las fotos no viajan en el payload JSON; el catálogo solo incluye la URL pública de la primera foto. El navegador la descarga en paralelo directamente desde Cloudflare R2 CDN.
+3. **Paso por Vercel Edge:** Si la consulta ya fue solicitada en los últimos 2 minutos por cualquier visitante, el nodo perimetral devuelve la respuesta JSON en ~15-25ms sin activar funciones serverless ni la base de datos.
+4. **Revalidación en segundo plano (`stale-while-revalidate`):** Durante una ventana de 24 horas, Vercel entrega la respuesta en caché de inmediato y refresca los datos con Neon en segundo plano.
+5. **Caché en Navegador (`max-age=60`):** En retrocesos de página, el catálogo se reconstruye en 0ms desde memoria local/sessionStorage.
+6. **Entrega de Fotos:** Las fotos no viajan completas en el catálogo general; solo se entrega la primera foto de portada (`ARRAY[fotos[1]]`), reduciendo el JSON un ~70%. El navegador la descarga directamente desde Cloudflare R2 CDN.
+7. **Navegación Instantánea a Detalle (0ms):** Al hacer clic en un auto, `CarCard` o `HeroSection` transmiten el auto mediante `state: { auto: car }`. `useAutoDetail` monta inmediatamente los datos existentes sin mostrar skeleton screen mientras descarga la galería completa en background.
 
 ### 2.2. Panel de Administración y Mutaciones
 1. El administrador inicia sesión en `/admin` mediante `/api/login` (verificación de credenciales con delay anti-fuerza bruta).
 2. Se emite un JWT que se conserva en la sesión del administrador.
 3. Para operaciones `POST`, `PUT`, `DELETE` en `/api/autos` o `/api/config`:
-   * No se aplica caché Edge (todas las mutaciones son inmediatas).
-   * La caché interna en memoria de la función Serverless se invalida al instante (`updateConfig`).
+   * No se aplica caché Edge (`no-store, no-cache, must-revalidate`).
+   * La caché interna en memoria de la función Serverless se invalida al instante (`invalidateCatalogCache()`).
 
 ### 2.3. Asistente CentroAI (Chat y Modo Live)
 1. El usuario envía un mensaje de texto o audio (vía Web Speech API / dictado).
 2. Se valida el rate limit en `/api/chat` (máximo 10 mensajes por minuto por IP).
-3. Se recupera el contexto de stock de autos disponibles desde `chatService.js` (con TTL de 60s en memoria para no bombardear a Neon).
+3. Se recupera el contexto de stock de autos disponibles desde `autosRepository.js` (con TTL de 5 minutos en memoria para no saturar a Neon).
 4. Se genera el stream HTTP de texto continuo hacia la interfaz.
-5. Al terminar la generación de tokens, el stream se cierra con `res.end()` para liberar la interfaz del usuario inmediatamente, y se registra la auditoría en la tabla `chat_logs` de forma asíncrona.
+5. Al terminar la generación de tokens, el stream se cierra con `res.end()` y se despacha la auditoría post-respuesta mediante `waitUntil` de `@vercel/functions`, liberando al cliente sin retrasos.
 6. En modo de voz / LIVE, el audio se solicita vía `GET /api/tts?text=...&voice=...`, permitiendo a Vercel Edge CDN cachear el archivo MP3 sintetizado por 24 horas.
 
 ---
@@ -92,7 +96,7 @@ CREATE TABLE autos (
     marca TEXT NOT NULL,
     modelo TEXT NOT NULL,
     anio INTEGER NOT NULL,
-    kilometros INTEGER NOT NULL,
+    kilometros INTEGER, -- Permite 0 para vehículos 'Nuevo' y null si no aplica
     precio NUMERIC,
     precio_ars NUMERIC,
     descripcion TEXT,
@@ -126,6 +130,7 @@ CREATE TABLE chat_logs (
 ```sql
 CREATE INDEX IF NOT EXISTS idx_autos_estado ON autos (estado);
 CREATE INDEX IF NOT EXISTS idx_autos_precio ON autos (precio);
+CREATE INDEX IF NOT EXISTS idx_autos_precio_ars ON autos (precio_ars);
 CREATE INDEX IF NOT EXISTS idx_autos_anio ON autos (anio);
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX IF NOT EXISTS idx_autos_search_trgm ON autos USING gin (
@@ -139,9 +144,9 @@ CREATE INDEX IF NOT EXISTS idx_autos_search_trgm ON autos USING gin (
 
 | Endpoint | Método | Caché Navegador | Caché Edge Vercel | Revalidación (SWR) | Justificación |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `/api/autos` | `GET` | 15 seg | 60 seg | 24 horas | Catálogo público: alta lectura, cambios poco frecuentes. |
-| `/api/autos/[id]` | `GET` | 30 seg | 120 seg | 24 horas | Ficha técnica individual del vehículo. |
-| `/api/autos/[id]/fotos` | `GET` | 60 seg | 300 seg | 24 horas | Listado de URLs de fotos del auto. |
+| `/api/autos` (Público) | `GET` | 60 seg | 120 seg | 24 horas | Catálogo público: alta lectura, cambios poco frecuentes. |
+| `/api/autos/[id]` | `GET` | 60 seg | 120 seg | 24 horas | Ficha técnica individual del vehículo. |
+| `/api/autos/[id]/fotos` | `GET` | 120 seg | 300 seg | 24 horas | Listado completo de fotos de la unidad. |
 | `/api/config` | `GET` | 60 seg | 300 seg | 24 horas | Cotización USD y carrusel; baja tasa de cambio. |
 | `/api/tts` (texto < 500 car.) | `GET` | 24 horas | 24 horas | No | Audios de voz neural; idénticos para el mismo texto. |
 | `/api/chat` | `POST` | No (`no-cache`) | No | No | Streaming interactivo en tiempo real con SSE/Chunked. |

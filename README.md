@@ -22,12 +22,14 @@ Plataforma web de catálogo automotor de alto rendimiento, optimizada bajo norma
 
 Para garantizar tiempos de respuesta ultra-rápidos y eliminar el arranque en frío (*Cold Start*) de Neon DB:
 
-1. **Caché en Cliente (SWR - 0ms):** La primera pantalla del catálogo se hidrata al instante desde `sessionStorage` y valida en segundo plano sin parpadeos.
-2. **Caché Perimetral Vercel Edge (15–25ms):** Cabeceras `s-maxage=86400` (24h) y `stale-while-revalidate=604800` (7 días). El 98% del tráfico público no toca la base de datos.
-3. **Caché en RAM de la Función (0.01ms):** Los repositorios de configuración y catálogo mantienen cachés en memoria con TTL de 5 a 15 minutos, auto-invalidadas de inmediato ante mutaciones del administrador.
-4. **Deduplicación de peticiones:** Si múltiples componentes solicitan el mismo endpoint público en paralelo, comparten la misma promesa de red en memoria.
-5. **Optimización LCP / CLS:** Las primeras 4 tarjetas del catálogo cargan con `loading="eager"` y `fetchPriority="high"`, fijadas en contenedores con relación de aspecto `aspect-[16/10]`.
-6. **Aislamiento de Scroll (`useScrollIsolation`):** Los modales del asistente IA y modo LIVE bloquean el desplazamiento accidental del catálogo de fondo en móviles y desktop.
+1. **Caché en Cliente (SWR - 0ms):** La primera pantalla del catálogo y la navegación a la ficha de detalle de vehículos se hidratan al instante desde `sessionStorage` y `state` en **0ms**, revalidando en segundo plano sin parpadeo de skeleton.
+2. **Code Splitting Dinámico (-75% Entry Chunk):** Desacople de la ventana de chat interactiva (`ChatWindow.jsx`) y reconocimiento de voz vía `React.lazy()`. El chunk inicial crítico descendió de **91 kB a 22.8 kB**, maximizando las métricas de INP y TBT.
+3. **Caché Perimetral Vercel Edge (15–25ms):** Cabeceras RFC 9111 con 24 horas de ventana SWR (`stale-while-revalidate=86400`). El 98% del tráfico público se sirve directamente desde la CDN perimetral.
+4. **Caché en RAM de la Función (0.01ms):** Los repositorios de configuración y catálogo mantienen cachés en memoria con TTL de 5 a 15 minutos, auto-invalidadas de inmediato ante mutaciones del administrador.
+5. **Consultas SQL Sargables en Neon:** Expresiones de filtrado por precio optimizadas para permitir escaneos de rango sobre índices B-Tree estándar (`idx_autos_precio`, `idx_autos_precio_ars`), evitando escaneos secuenciales en la base de datos.
+6. **Logging Asíncrono en Background (`waitUntil`):** Auditoría y persistencia de logs de IA despachadas mediante `@vercel/functions` en segundo plano sin demorar la entrega del stream HTTP al usuario.
+7. **Optimización LCP / CLS:** Las primeras tarjetas del catálogo cargan con `loading="eager"` y `fetchPriority="high"`, fijadas en contenedores con relación de aspecto `aspect-[16/10]`.
+8. **Aislamiento de Scroll (`useScrollIsolation`):** Los modales del asistente IA y modo LIVE bloquean el desplazamiento accidental del catálogo de fondo en móviles y desktop.
 
 ---
 

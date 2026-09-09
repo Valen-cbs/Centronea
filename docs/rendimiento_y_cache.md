@@ -78,12 +78,17 @@ El usuario consultó: *"creo que acordamos que debia buscar los autos una vez al
 1. **[`api/autos.js`](file:///home/valen/Centronea/api/autos.js):** Política perimetral equilibrada (2 min Edge para rápida visibilidad de cambios) con 24h de revalidación SWR (garantiza 15ms y anula cold start de Neon).
 2. **[`api/_repositories/autosRepository.js`](file:///home/valen/Centronea/api/_repositories/autosRepository.js):**
    * Alinear búsqueda con índice GIN Trigram `idx_autos_search_trgm` (`(marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE %...%`).
+   * **Filtros SQL Sargables:** Reescribir expresiones dinámicas de precio en condiciones compatibles con índices B-Tree estándar (`idx_autos_precio` y `idx_autos_precio_ars`), eliminando sequential scans en filtros de precio.
    * Optimización de payload público reduciendo fotos a portada (`ARRAY[fotos[1]]`) y conteo (`cardinality(fotos)`), recortando ~70% el tamaño del JSON.
    * Caché en memoria RAM de la función (TTL 15m para catálogo, TTL 5m para agente IA) con auto-invalidación en mutaciones.
-3. **[`api/autos/[id].js`](file:///home/valen/Centronea/api/autos/%5Bid%5D.js) y [`fotos.js`](file:///home/valen/Centronea/api/autos/%5Bid%5D/fotos.js):** Caché Edge calibrada con SWR de 24h para fichas técnicas y galerías de fotos.
-4. **[`src/hooks/useAutosCatalog.js`](file:///home/valen/Centronea/src/hooks/useAutosCatalog.js):** Normalización de parámetros (URL limpia) y render instantáneo en 0ms vía SWR local.
-5. **[`src/hooks/useHeroCarousel.js`](file:///home/valen/Centronea/src/hooks/useHeroCarousel.js):** Desacople y ejecución diferida de la consulta de 25 autos para eliminar contención de red en el arranque.
-6. **[`src/components/CatalogSection.jsx`](file:///home/valen/Centronea/src/components/CatalogSection.jsx), [`CarCard.jsx`](file:///home/valen/Centronea/src/components/CarCard.jsx), [`CarCardSlider.jsx`](file:///home/valen/Centronea/src/components/CarCardSlider.jsx):** Optimización LCP con `priority={index < 4}`, `loading="eager"`, `fetchPriority="high"` y `aspect-[16/10]`.
+3. **[`api/chat.js`](file:///home/valen/Centronea/api/chat.js):** Integración de `waitUntil` de `@vercel/functions` para auditoría y persistencia asíncrona de logs en segundo plano sin retener el ciclo de vida del stream HTTP.
+4. **[`api/autos/[id].js`](file:///home/valen/Centronea/api/autos/%5Bid%5D.js) y [`fotos.js`](file:///home/valen/Centronea/api/autos/%5Bid%5D/fotos.js):** Caché Edge calibrada con SWR de 24h para fichas técnicas y galerías de fotos.
+5. **[`src/hooks/useAutoDetail.js`](file:///home/valen/Centronea/src/hooks/useAutoDetail.js):** Pre-hidratación SWR instantánea desde `location.state.auto` o `sessionStorage`, eliminando completamente el parpadeo de skeleton al abrir fichas de vehículos.
+6. **[`src/hooks/useAutosCatalog.js`](file:///home/valen/Centronea/src/hooks/useAutosCatalog.js):** Normalización de parámetros (URL limpia) y render instantáneo en 0ms vía SWR local.
+7. **[`src/hooks/useHeroCarousel.js`](file:///home/valen/Centronea/src/hooks/useHeroCarousel.js):** Eliminación del parámetro `rate` para unificar la clave de Edge CDN, cacheo en `sessionStorage` y cancelación automática de peticiones redundantes.
+8. **[`src/components/ChatAgent.jsx`](file:///home/valen/Centronea/src/components/ChatAgent.jsx) y [`ChatWindow.jsx`](file:///home/valen/Centronea/src/components/chat/ChatWindow.jsx):** Desacople de la ventana de chat interactiva y reconocimiento de voz bajo demanda vía `lazy()`, con prefetch anticipado en hover/focus.
+9. **[`src/components/CentroAIPeekingRobot.jsx`](file:///home/valen/Centronea/src/components/CentroAIPeekingRobot.jsx):** Integración con Page Visibility API (`document.hidden`) para suspender temporizadores y renderizados en segundo plano.
+10. **[`src/components/CatalogSection.jsx`](file:///home/valen/Centronea/src/components/CatalogSection.jsx), [`CarCard.jsx`](file:///home/valen/Centronea/src/components/CarCard.jsx), [`CarCardSlider.jsx`](file:///home/valen/Centronea/src/components/CarCardSlider.jsx):** Optimización LCP con `priority={index < 4}`, `loading="eager"`, `fetchPriority="high"` y `aspect-[16/10]`.
 
 ---
 
@@ -108,3 +113,33 @@ Bajo estándares de interacción conversacional en tiempo real (ITU-T G.114 para
    * Parámetros optimizados: `maxTokens: 140`, `temperature: 0.45` y recorte de historial a los últimos 6 turnos.
 4. **Reutilización de Stream de Micrófono:** El hardware de micrófono se inicializa una sola vez y se comparte con el grabador de respaldo, eliminando contención.
 5. **Cadencia Prosódica (+10% Rate):** La voz neural argentina de Azure TTS se acelera un +10%, aportando un ritmo de habla más dinámico y natural.
+
+---
+
+## 7. Optimización de Bundle y Desacople de CentroAI (-75% Entry Chunk)
+
+### 7.1. Diagnóstico del Chunk Inicial Monolítico
+Previamente, [`ChatAgent.jsx`](file:///home/valen/Centronea/src/components/ChatAgent.jsx) se importaba estáticamente en [`MainLayout.jsx`](file:///home/valen/Centronea/src/layouts/MainLayout.jsx). Todo usuario que visitaba el sitio descargaba obligatoriamente los hooks de audio (`useVoiceInput`), reconocimiento de voz de navegador, componentes de mensajes, formulario y robots vectoriales SVG, alcanzando un chunk inicial `index-*.js` de **91.02 kB** (26.66 kB gzip).
+
+### 7.2. Arquitectura de Carga Asíncrona Bajo Demanda
+1. **Separación de Responsabilidades:** Se extrajo la ventana interactiva pesada a [`src/components/chat/ChatWindow.jsx`](file:///home/valen/Centronea/src/components/chat/ChatWindow.jsx).
+2. **Lazy Loading y Prefetch en Hover:** [`ChatAgent.jsx`](file:///home/valen/Centronea/src/components/ChatAgent.jsx) ahora solo monta el botón flotante y el robot asomado. Al pasar el cursor o hacer focus (`onMouseEnter` / `onFocus`), se dispara una precarga preventiva de `ChatWindow`.
+3. **Resultado:** El chunk inicial crítico descendió de **91.02 kB a 22.78 kB** (**-75% de JavaScript inicial bloqueante**), reduciendo drásticamente el TBT (Total Blocking Time) y mejorando el INP (Interaction to Next Paint).
+
+---
+
+## 8. Navegación Instantánea SWR a Ficha de Vehículo (0ms Perceived Delay)
+
+1. **Problema Previo:** Al hacer clic en un vehículo desde el catálogo o carrusel, `useAutoDetail` arrancaba con `auto = null, loading = true`, forzando un flash de pantalla esqueleto (Skeleton) de 300ms a 600ms a pesar de que el navegador ya tenía los datos del auto en memoria.
+2. **Solución Implementada:** 
+   * [`CarCard.jsx`](file:///home/valen/Centronea/src/components/CarCard.jsx) y [`HeroSection.jsx`](file:///home/valen/Centronea/src/components/HeroSection.jsx) propagan el objeto vehículo en el estado de navegación de React Router: `state: { auto: car }`.
+   * [`useAutoDetail.js`](file:///home/valen/Centronea/src/hooks/useAutoDetail.js) lee primero de `location.state.auto` o busca el ID en `sessionStorage` (`centronea_default_catalog_cache_v2`).
+   * Si el vehículo está en caché, `loading` arranca en `false` y los detalles se renderizan de forma **instantánea en 0ms**, ejecutando la consulta de red en segundo plano para actualizar fotos adicionales o revalidar datos sin bloquear la experiencia del usuario.
+
+---
+
+## 9. Base de Datos & Serverless: Consultas Sargables y `waitUntil`
+
+1. **Filtros Sargables:** En [`autosRepository.js`](file:///home/valen/Centronea/api/_repositories/autosRepository.js), las condiciones de filtrado bimonetario (`minPrice`, `maxPrice`) se desacoplaron de funciones dinámicas envolventes (`COALESCE(...) * rate`), permitiendo que el optimizador de PostgreSQL utilice escaneos de rango sobre los índices B-Tree `idx_autos_precio` y `idx_autos_precio_ars`.
+2. **Logging Serverless No Bloqueante:** En [`api/chat.js`](file:///home/valen/Centronea/api/chat.js), la llamada a `saveChatLog` se despacha mediante la utilidad `waitUntil` del paquete `@vercel/functions`. Esto permite cerrar la respuesta HTTP hacia el cliente sin demora, completando la auditoría en Neon de forma asíncrona dentro del ciclo de vida del runtime serverless.
+
