@@ -1,9 +1,8 @@
 import { streamText } from 'ai';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { createOpenAI } from '@ai-sdk/openai';
 import { buildAgentSystemPrompt } from '../_lib/agentPrompt.js';
 import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.js';
 import { getConfigValue } from '../_repositories/configRepository.js';
+import { getCandidateModels } from './aiModelRegistry.js';
 
 export class ChatServiceError extends Error {
   constructor(status, message, fallbackToWhatsApp = false) {
@@ -41,8 +40,6 @@ async function getCachedAgentContext() {
 
   return cachedContext.data;
 }
-
-import { getCandidateModels } from './aiModelRegistry.js';
 
 export async function processChatStream(messages, options = {}) {
   const isLive = Boolean(options.isLive || options.sessionId === 'live-voice-session');
