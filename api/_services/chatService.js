@@ -70,7 +70,7 @@ export async function processChatStream(messages, options = {}) {
       : m.content,
   }));
 
-  const candidates = getCandidateModels();
+  const candidates = getCandidateModels({ isLive });
 
   if (candidates.length === 0) {
     throw new ChatServiceError(503, 'El asesor virtual no está disponible temporalmente (falta configurar GOOGLE_GENERATIVE_AI_API_KEY o GROQ_API_KEY). Podés escribirnos por WhatsApp.', true);
@@ -86,8 +86,8 @@ export async function processChatStream(messages, options = {}) {
         model: candidate.model,
         system: systemPrompt,
         messages: conversationMessages,
-        temperature: isLive ? 0.45 : 0.65,
-        maxTokens: isLive ? 140 : 600,
+        temperature: isLive ? 0.7 : 0.65,
+        maxTokens: isLive ? 180 : 600,
         maxRetries: 0, // No esperar reintentos largos; saltar inmediatamente al siguiente candidato
       });
 

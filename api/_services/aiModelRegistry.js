@@ -3,40 +3,40 @@ import { createOpenAI } from '@ai-sdk/openai';
 
 /**
  * Retorna la lista de modelos de IA candidatos en orden de prioridad y estabilidad.
- * Soporta fallbacks automáticos para tolerancia a fallos y picos de demanda.
+ * En modo Live (voz hablada), Gemini tiene prioridad por su prosodia humana,
+ * calidez y dialecto rioplatense sin sonar acartonado ni robotizado.
  */
-export function getCandidateModels() {
-  const candidates = [];
+export function getCandidateModels({ isLive = false } = {}) {
+  const googleCandidates = [];
+  const groqCandidates = [];
 
-  // 1. Groq (Ultra-rápido ~300ms) si está configurado
+  // 1. Google Gemini (Líder en fluidez conversacional y calidez en español)
+  const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
+  if (googleApiKey) {
+    const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
+    googleCandidates.push({ name: 'google:gemini-3.5-flash-lite', model: google('gemini-3.5-flash-lite') });
+    googleCandidates.push({ name: 'google:gemini-3.6-flash', model: google('gemini-3.6-flash') });
+  }
+
+  // 2. Groq (Ultra-rápido por hardware LPU)
   const groqApiKey = process.env.GROQ_API_KEY;
   if (groqApiKey) {
     const groq = createOpenAI({
       baseURL: 'https://api.groq.com/openai/v1',
       apiKey: groqApiKey,
     });
-    // Importante: usar .chat() para invocar el endpoint /v1/chat/completions que soporta Groq
-    candidates.push({ name: 'groq:openai/gpt-oss-120b', model: groq.chat('openai/gpt-oss-120b') });
-    candidates.push({ name: 'groq:openai/gpt-oss-20b', model: groq.chat('openai/gpt-oss-20b') });
-    candidates.push({ name: 'groq:qwen/qwen3.8-27b', model: groq.chat('qwen/qwen3.8-27b') });
-    candidates.push({ name: 'groq:groq/compound-mini', model: groq.chat('groq/compound-mini') });
-    candidates.push({ name: 'groq:llama-3.3-70b-versatile', model: groq.chat('llama-3.3-70b-versatile') });
-    candidates.push({ name: 'groq:llama-3.1-8b-instant', model: groq.chat('llama-3.1-8b-instant') });
+    groqCandidates.push({ name: 'groq:openai/gpt-oss-120b', model: groq.chat('openai/gpt-oss-120b') });
+    groqCandidates.push({ name: 'groq:openai/gpt-oss-20b', model: groq.chat('openai/gpt-oss-20b') });
+    groqCandidates.push({ name: 'groq:qwen/qwen3.8-27b', model: groq.chat('qwen/qwen3.8-27b') });
+    groqCandidates.push({ name: 'groq:llama-3.3-70b-versatile', model: groq.chat('llama-3.3-70b-versatile') });
+    groqCandidates.push({ name: 'groq:llama-3.1-8b-instant', model: groq.chat('llama-3.1-8b-instant') });
   }
 
-  // 2. Google Gemini (Modelos con fallback en cascada)
-  const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
-  if (googleApiKey) {
-    const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
-    // Modelos Flash-Lite ultra-rápidos (<1s) y con cuota fresca sin saturación
-    candidates.push({ name: 'google:gemini-3.5-flash-lite', model: google('gemini-3.5-flash-lite') });
-    candidates.push({ name: 'google:gemini-3.1-flash-lite', model: google('gemini-3.1-flash-lite') });
-    candidates.push({ name: 'google:gemini-flash-lite-latest', model: google('gemini-flash-lite-latest') });
-    // Modelos secundarios de respaldo
-    candidates.push({ name: 'google:gemini-3.6-flash', model: google('gemini-3.6-flash') });
-    candidates.push({ name: 'google:gemini-3.5-flash', model: google('gemini-3.5-flash') });
-    candidates.push({ name: 'google:gemini-flash-latest', model: google('gemini-flash-latest') });
+  // En modo Live priorizamos Gemini para garantizar voz humana y natural. Groq queda como fallback.
+  if (isLive) {
+    return [...googleCandidates, ...groqCandidates];
   }
 
-  return candidates;
+  // En chat de texto estándar, Groq provee mínima latencia de streaming con fallback a Gemini.
+  return [...groqCandidates, ...googleCandidates];
 }
