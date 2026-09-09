@@ -79,7 +79,7 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 - **Almacenamiento de Fotos (Cloudflare R2):** Imágenes servidas con `Cache-Control: public, max-age=31536000, immutable` y **costo $0 de egress**.
 
 ### 3.3. Seguridad (Security)
-- **Cabeceras HTTP Estrictas (Security Headers):** Configuración en `vercel.json` con Content Security Policy (CSP) calibrada, HSTS (2 años preload), mitigación de XSS (`nosniff`, `X-Frame-Options: SAMEORIGIN`) y `Referrer-Policy: strict-origin-when-cross-origin`.
+- **Cabeceras HTTP Estrictas (Security Headers):** Configuración en `vercel.json` con HSTS (2 años preload), mitigación de ataques MIME (`nosniff`), aislamiento de marcos (`X-Frame-Options: SAMEORIGIN`) y `Referrer-Policy: strict-origin-when-cross-origin`.
 - **Políticas de Permisos (Permissions-Policy):** Control explícito de accesos al hardware (`microphone=(self)`).
 - **Control de Abuso y Fuerza Bruta (Rate Limiting):** Prevención de abusos y ataques de fuerza bruta en los endpoints `/api/login` (5 req/min) y `/api/chat` (10 req/min) mediante Upstash Redis con fallback en memoria.
 - **Autenticación Criptográfica Defensiva:** Comparación de contraseñas resistente a ataques de temporización (`crypto.timingSafeEqual`) y tokens JWT con expiración estricta (`jose`).

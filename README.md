@@ -14,7 +14,7 @@ Plataforma web de catálogo automotor de alto rendimiento, optimizada bajo norma
 * **Inteligencia Artificial y Streaming:** Vercel AI SDK (`ai`), Gemini 2.5 Flash con conmutación automática de alta disponibilidad a Groq (Llama 3.3 70B Versatile).
 * **Voz Neural (TTS):** Microsoft Edge TTS (`MsEdgeTTS`) voz rioplatense Tomás con fallback Google TTS y soporte de Edge Caching vía GET.
 * **Control de Abuso (Rate Limiter):** Upstash Redis (Sliding Window Algorithm) con fallback seguro en memoria para chat y autenticación admin.
-* **Seguridad:** Autenticación JWT sin estado (`jose`), Content-Security-Policy (CSP) estricto, HSTS (2 años preload), comparación criptográfica timing-safe de contraseñas y delay defensivo.
+* **Seguridad:** Autenticación JWT sin estado (`jose`), cabeceras estrictas de seguridad (HSTS 2 años con preload, X-Frame-Options, nosniff, Referrer-Policy), comparación criptográfica timing-safe de contraseñas y rate limiting en login.
 * **SEO y Redes Sociales:** Generación de `robots.txt`, `sitemap.xml` dinámico con caché perimetral, marcado estructurado Schema.org (`AutoDealer` y `Car`) y despachador OpenGraph para rastreadores de WhatsApp y redes.
 * **Pruebas Automatizadas:** Vitest para validación de esquemas Zod, rate limiters, helpers criptográficos y seguridad.
 

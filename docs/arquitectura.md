@@ -174,11 +174,11 @@ CREATE INDEX IF NOT EXISTS idx_autos_search_trgm ON autos USING gin (
 ## 6. Seguridad Perimetral, Cabeceras HTTP y Autenticación Defensiva
 
 1. **Cabeceras Perimetrales Estrictas (`vercel.json`):**
-   * **Content-Security-Policy (CSP):** Control granular de orígenes autorizados para scripts (Vercel Analytics, Google Tag Manager), estilos y fuentes (Google Fonts), imágenes (Cloudflare R2, dominio propio), y endpoints de IA/TTS.
    * **Strict-Transport-Security (HSTS):** Forzado de HTTPS con vigencia de 2 años (`max-age=63072000; includeSubDomains; preload`).
-   * **X-Content-Type-Options:** `nosniff`.
-   * **Referrer-Policy:** `strict-origin-when-cross-origin`.
-   * **Permissions-Policy:** `camera=(), microphone=(self), geolocation=()`.
+   * **X-Content-Type-Options:** `nosniff` para evitar ataques de sniffing MIME.
+   * **Referrer-Policy:** `strict-origin-when-cross-origin` para privacidad de navegación.
+   * **Permissions-Policy:** Control de dispositivos (`camera=(), microphone=(self), geolocation=()`).
+   * **X-Frame-Options:** `SAMEORIGIN` para permitir la integración transparente de iframes institucionales propios (Google Maps, Looker Studio).
 2. **Protección contra Fuerza Bruta en Autenticación (`api/login.js`):**
    * Rate limiting con algoritmo de ventana deslizante (`checkLoginRateLimit`) limitado a un máximo de **5 intentos por minuto por IP**. Ante exceso, responde con HTTP 429 y cabecera `Retry-After`.
 3. **Resistencia a Ataques de Temporización (Timing Attacks):**

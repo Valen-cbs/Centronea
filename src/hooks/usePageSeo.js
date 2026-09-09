@@ -13,7 +13,9 @@ function setMetaTag(attrName, attrValue, content) {
     element.setAttribute(attrName, attrValue);
     document.head.appendChild(element);
   }
-  element.setAttribute('content', content);
+  if (element.getAttribute('content') !== content) {
+    element.setAttribute('content', content);
+  }
 }
 
 function setCanonical(url) {
@@ -23,7 +25,9 @@ function setCanonical(url) {
     element.setAttribute('rel', 'canonical');
     document.head.appendChild(element);
   }
-  element.setAttribute('href', url);
+  if (element.getAttribute('href') !== url) {
+    element.setAttribute('href', url);
+  }
 }
 
 function setJsonLd(schemaData) {
@@ -33,13 +37,16 @@ function setJsonLd(schemaData) {
     if (script) script.remove();
     return;
   }
+  const jsonString = JSON.stringify(schemaData);
   if (!script) {
     script = document.createElement('script');
     script.id = SCRIPT_ID;
     script.type = 'application/ld+json';
+    script.textContent = jsonString;
     document.head.appendChild(script);
+  } else if (script.textContent !== jsonString) {
+    script.textContent = jsonString;
   }
-  script.textContent = JSON.stringify(schemaData);
 }
 
 /**
@@ -58,7 +65,9 @@ export function usePageSeo({
     const finalImage = ogImage || DEFAULT_IMAGE;
     const finalUrl = canonicalUrl || DEFAULT_URL;
 
-    document.title = finalTitle;
+    if (document.title !== finalTitle) {
+      document.title = finalTitle;
+    }
     setMetaTag('name', 'description', finalDesc);
     setMetaTag('property', 'og:title', finalTitle);
     setMetaTag('property', 'og:description', finalDesc);
