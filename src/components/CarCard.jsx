@@ -129,6 +129,7 @@ export default function CarCard({ auto, priority = false }) {
               </p>
               <Link
                 to={detailPath}
+                state={{ auto }}
                 className="mt-1 inline-flex text-xl sm:text-2xl font-bold text-slate-900 dark:text-white transition hover:text-accent-600 dark:hover:text-accent-400"
               >
                 {auto.modelo}
@@ -174,7 +175,7 @@ export default function CarCard({ auto, priority = false }) {
                 />
               </div>
 
-              <Link to={detailPath} className="btn-secondary w-full text-center text-sm py-2.5">
+              <Link to={detailPath} state={{ auto }} className="btn-secondary w-full text-center text-sm py-2.5">
                 Ver detalle
               </Link>
             </div>

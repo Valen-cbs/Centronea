@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { chatRequestSchema } from './_schemas/chatSchemas.js';
 import { saveChatLog } from './_repositories/chatLogsRepository.js';
@@ -91,25 +92,34 @@ export default createRouter({
       }
 
       // 5. Auditoría de Seguridad Post-Respuesta y Logging Asíncrono en Neon
-      // Se ejecuta en segundo plano antes de que la función serverless finalice
+      // Despachado en segundo plano con waitUntil de Vercel para no retener el ciclo de vida HTTP
       if (!clientAborted) {
-        try {
-          const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, availableCars);
+        const logPromise = (async () => {
+          try {
+            const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, availableCars);
 
-          await saveChatLog({
-            ip,
-            sessionId,
-            userMessage: lastUserMessage,
-            aiResponse: fullResponseText,
-            modelUsed: successfulModelName,
-            riskFlag,
-            metadata: {
-              reasons: reason,
-              carsCount: availableCars.length,
-            },
-          });
-        } catch (auditError) {
-          console.error('[Chat API] Error en auditoría o guardado en DB:', auditError);
+            await saveChatLog({
+              ip,
+              sessionId,
+              userMessage: lastUserMessage,
+              aiResponse: fullResponseText,
+              modelUsed: successfulModelName,
+              riskFlag,
+              metadata: {
+                reasons: reason,
+                carsCount: availableCars.length,
+              },
+            });
+          } catch (auditError) {
+            console.error('[Chat API] Error en auditoría o guardado en DB:', auditError);
+          }
+        })();
+
+        try {
+          waitUntil(logPromise);
+        } catch {
+          // En entornos locales o dev sin contexto serverless de Vercel, aguardar la promesa de forma segura
+          await logPromise;
         }
       }
     } catch (streamingError) {

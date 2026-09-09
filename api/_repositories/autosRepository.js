@@ -5,13 +5,19 @@ let defaultCatalogCache = null;
 let defaultCatalogCacheTime = 0;
 const CATALOG_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos de retención en memoria RAM de la función Serverless
 
+let agentCarsCache = null;
+let agentCarsCacheTime = 0;
+const AGENT_CARS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos de retención para el inventario del agente IA
+
 /**
- * Invalida la caché en memoria del catálogo.
+ * Invalida la caché en memoria del catálogo y del agente IA.
  * Se ejecuta automáticamente al crear, modificar o eliminar vehículos.
  */
 export function invalidateCatalogCache() {
   defaultCatalogCache = null;
   defaultCatalogCacheTime = 0;
+  agentCarsCache = null;
+  agentCarsCacheTime = 0;
 }
 
 function buildOrderBy(rate) {
@@ -89,11 +95,9 @@ export async function getPaginatedCatalog({
           COUNT(*) OVER()::int AS full_count
         FROM autos
         WHERE (${queryPattern}::text IS NULL
-               OR marca ILIKE ${queryPattern}
-               OR modelo ILIKE ${queryPattern}
+               OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern}
                OR descripcion ILIKE ${queryPattern}
                OR estado ILIKE ${queryPattern}
-               OR anio::text ILIKE ${queryPattern}
                OR kilometros::text ILIKE ${queryPattern}
                OR precio::text ILIKE ${queryPattern}
                OR precio_ars::text ILIKE ${queryPattern})
@@ -110,17 +114,21 @@ export async function getPaginatedCatalog({
           COUNT(*) OVER()::int AS full_count
         FROM autos
         WHERE (${queryPattern}::text IS NULL
-               OR marca ILIKE ${queryPattern}
-               OR modelo ILIKE ${queryPattern}
+               OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern}
                OR descripcion ILIKE ${queryPattern}
                OR estado ILIKE ${queryPattern}
-               OR anio::text ILIKE ${queryPattern}
                OR kilometros::text ILIKE ${queryPattern}
                OR precio::text ILIKE ${queryPattern}
                OR precio_ars::text ILIKE ${queryPattern})
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
-          AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+          AND (${minP}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio >= ${minP})
+            OR (precio IS NULL AND precio_ars >= (${minP} * ${effectiveRate}))
+          ))
+          AND (${maxP}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio <= ${maxP})
+            OR (precio IS NULL AND precio_ars <= (${maxP} * ${effectiveRate}))
+          ))
         ORDER BY ${sql.unsafe(orderByClause)}
         LIMIT ${pageSize} OFFSET ${offset}
       `)
@@ -129,14 +137,24 @@ export async function getPaginatedCatalog({
         SELECT
           id, marca, modelo, anio, kilometros, precio, precio_ars,
           descripcion, estado,
-          COALESCE(fotos, ARRAY[]::text[]) AS fotos,
+          CASE
+            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0
+            THEN ARRAY[fotos[1]]
+            ELSE ARRAY[]::text[]
+          END AS fotos,
           COALESCE(cardinality(fotos), 0) AS fotos_total,
           COUNT(*) OVER()::int AS full_count
         FROM autos
-        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
-          AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
+          AND (${minP}::numeric IS NULL OR (
+            (precio_ars IS NOT NULL AND precio_ars >= ${minP})
+            OR (precio_ars IS NULL AND precio >= (${minP} / NULLIF(${effectiveRate}, 0)))
+          ))
+          AND (${maxP}::numeric IS NULL OR (
+            (precio_ars IS NOT NULL AND precio_ars <= ${maxP})
+            OR (precio_ars IS NULL AND precio <= (${maxP} / NULLIF(${effectiveRate}, 0)))
+          ))
         ORDER BY ${sql.unsafe(orderByClause)}
         LIMIT ${pageSize} OFFSET ${offset}
       `
@@ -144,14 +162,24 @@ export async function getPaginatedCatalog({
         SELECT
           id, marca, modelo, anio, kilometros, precio, precio_ars,
           descripcion, estado,
-          COALESCE(fotos, ARRAY[]::text[]) AS fotos,
+          CASE
+            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0
+            THEN ARRAY[fotos[1]]
+            ELSE ARRAY[]::text[]
+          END AS fotos,
           COALESCE(cardinality(fotos), 0) AS fotos_total,
           COUNT(*) OVER()::int AS full_count
         FROM autos
-        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
-          AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+          AND (${minP}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio >= ${minP})
+            OR (precio IS NULL AND precio_ars >= (${minP} * ${effectiveRate}))
+          ))
+          AND (${maxP}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio <= ${maxP})
+            OR (precio IS NULL AND precio_ars <= (${maxP} * ${effectiveRate}))
+          ))
         ORDER BY ${sql.unsafe(orderByClause)}
         LIMIT ${pageSize} OFFSET ${offset}
       `));
@@ -168,18 +196,30 @@ export async function getPaginatedCatalog({
       ? sql`
         SELECT COUNT(*)::int AS total
         FROM autos
-        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
-          AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
+          AND (${minP}::numeric IS NULL OR (
+            (precio_ars IS NOT NULL AND precio_ars >= ${minP})
+            OR (precio_ars IS NULL AND precio >= (${minP} / NULLIF(${effectiveRate}, 0)))
+          ))
+          AND (${maxP}::numeric IS NULL OR (
+            (precio_ars IS NOT NULL AND precio_ars <= ${maxP})
+            OR (precio_ars IS NULL AND precio <= (${maxP} / NULLIF(${effectiveRate}, 0)))
+          ))
       `
       : sql`
         SELECT COUNT(*)::int AS total
         FROM autos
-        WHERE (${queryPattern}::text IS NULL OR marca ILIKE ${queryPattern} OR modelo ILIKE ${queryPattern} OR anio::text ILIKE ${queryPattern})
+        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) >= ${minP})
-          AND (${maxP}::numeric IS NULL OR COALESCE(precio, precio_ars / NULLIF(${effectiveRate}, 0)) <= ${maxP})
+          AND (${minP}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio >= ${minP})
+            OR (precio IS NULL AND precio_ars >= (${minP} * ${effectiveRate}))
+          ))
+          AND (${maxP}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio <= ${maxP})
+            OR (precio IS NULL AND precio_ars <= (${maxP} * ${effectiveRate}))
+          ))
       `);
     total = countResult[0]?.total ?? 0;
   }
@@ -285,6 +325,11 @@ export async function getFotosByAutoId(id) {
 }
 
 export async function getAllAvailableCarsForAgent(rate = null) {
+  const now = Date.now();
+  if (agentCarsCache && (now - agentCarsCacheTime < AGENT_CARS_CACHE_TTL_MS)) {
+    return agentCarsCache;
+  }
+
   let effectiveRate = null;
   if (rate && Number.isFinite(Number(rate)) && Number(rate) > 0) {
     effectiveRate = Number(rate);
@@ -310,7 +355,7 @@ export async function getAllAvailableCarsForAgent(rate = null) {
     LIMIT 200
   `;
 
-  return rows.map((car) => ({
+  const result = rows.map((car) => ({
     id: car.id,
     marca: car.marca,
     modelo: car.modelo,
@@ -322,5 +367,9 @@ export async function getAllAvailableCarsForAgent(rate = null) {
     descripcion: car.descripcion,
     foto_url: car.foto_principal || null,
   }));
+
+  agentCarsCache = result;
+  agentCarsCacheTime = now;
+  return result;
 }
 

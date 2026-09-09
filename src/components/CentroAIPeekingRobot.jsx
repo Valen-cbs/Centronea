@@ -134,7 +134,7 @@ export default function CentroAIPeekingRobot({
     };
 
     const runSequence = () => {
-      if (!isMounted) return;
+      if (!isMounted || (typeof document !== 'undefined' && document.hidden)) return;
       if (isHoveredTotalRef.current) return;
 
       // 1. Asomarse desde el chat
@@ -198,16 +198,26 @@ export default function CentroAIPeekingRobot({
     };
   }, [isOpen, isCatalog, phrases.length]);
 
-  // Si el usuario cambia de pestaña, pausar para evitar desfasaje
+  // Si el usuario cambia de pestaña, pausar completamente para ahorrar CPU y batería
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.hidden && phase !== 'hidden') {
-        setPhase('hidden');
+      if (document.hidden) {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        if (phase !== 'hidden') {
+          setPhase('hidden');
+        }
+      } else if (!isOpen && isCatalog) {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => {
+          if (!isHoveredTotalRef.current && !document.hidden) {
+            runSequenceRef.current?.();
+          }
+        }, HIDE_INTERVAL);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [phase]);
+  }, [phase, isOpen, isCatalog]);
 
   const isGreeting = phase === 'greet';
   const isHidden = phase === 'hidden';

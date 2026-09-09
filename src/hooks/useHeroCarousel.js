@@ -9,12 +9,36 @@ import {
 
 const STORAGE_KEY = 'centronea_carousel_config';
 const LEGACY_STORAGE_KEY = 'centronea_hero_cars';
+const HERO_TOP_CARS_KEY = 'centronea_hero_top_cars_cache_v1';
+
+function readStoredHeroCars() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(HERO_TOP_CARS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length >= 3) return parsed;
+  } catch {}
+  return null;
+}
+
+function saveStoredHeroCars(cars) {
+  if (typeof window === 'undefined' || !Array.isArray(cars)) return;
+  try {
+    sessionStorage.setItem(HERO_TOP_CARS_KEY, JSON.stringify(cars));
+  } catch {}
+}
 
 export function useHeroCarousel({ autos: initialCatalog = [], totalAutos } = {}) {
   const { carouselConfig: contextConfig, usdToArsRate } = useConfig();
-  const [topCatalogCars, setTopCatalogCars] = useState(
-    Array.isArray(initialCatalog) && initialCatalog.length >= 20 ? initialCatalog : []
-  );
+  
+  // 1. Inicialización instantánea: caché de sesión o catálogo inicial (0ms)
+  const [topCatalogCars, setTopCatalogCars] = useState(() => {
+    const stored = readStoredHeroCars();
+    if (stored) return stored;
+    if (Array.isArray(initialCatalog) && initialCatalog.length > 0) return initialCatalog;
+    return [];
+  });
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [localConfig, setLocalConfig] = useState(() => {
     try {
@@ -28,37 +52,47 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos } = {})
   initialCatalogRef.current = initialCatalog;
   const initialCatalogLength = Array.isArray(initialCatalog) ? initialCatalog.length : 0;
 
-  // Si no tenemos suficientes autos cargados en el catálogo inicial (ej. pageSize 12),
-  // consultamos los 25 autos más caros diferidamente para no competir con el render del catálogo principal
+  // 2. Si el catálogo inicial tiene más autos que nuestro estado actual, sincronizamos
+  useEffect(() => {
+    if (initialCatalogLength > 0 && topCatalogCars.length === 0) {
+      setTopCatalogCars(initialCatalogRef.current);
+    }
+  }, [initialCatalogLength, topCatalogCars.length]);
+
+  // 3. Consulta diferida solo si el catálogo inicial no cubre los 4 ciclos completos (20 autos)
+  // y la base de datos realmente tiene más autos que los cargados inicialmente.
+  // IMPORTANTE: Omitimos 'rate' para que la URL (/api/autos?pageSize=20&sortBy=price_desc)
+  // sea estricta y compartida por todos los clientes en Vercel Edge CDN (sin fragmentación).
   useEffect(() => {
     let isMounted = true;
     let timerId = null;
 
     async function loadTopCars() {
+      // Si ya tenemos suficientes autos para los 4 ciclos (4 * 5 = 20)
       if (topCatalogCars.length >= 20) return;
       const currentCatalog = initialCatalogRef.current || [];
-      // Si la cantidad total de autos en la BD ya está completamente cubierta por el catálogo inicial, no repetir consulta
+      
+      // Si la cantidad total de autos en BD ya está completamente cubierta, no consultar
       if (totalAutos !== undefined && totalAutos <= currentCatalog.length) return;
       if (currentCatalog.length > 0 && currentCatalog.length < 12) return;
 
       try {
         const response = await fetchAutosRows({
-          pageSize: 25,
+          pageSize: 20,
           sortBy: 'price_desc',
-          rate: usdToArsRate || undefined,
         });
         const list = response?.autos || response?.data || [];
         if (isMounted && Array.isArray(list) && list.length > 0) {
           setTopCatalogCars(list);
+          saveStoredHeroCars(list);
         }
       } catch (err) {
-        console.warn('[useHeroCarousel] Error al cargar los 25 autos principales:', err);
+        console.warn('[useHeroCarousel] Error al cargar los autos del Hero:', err);
       }
     }
 
-    // Si ya tenemos suficientes autos iniciales para arrancar el Hero,
-    // postergamos la petición secundaria de 25 autos para no saturar Neon DB en el cold start
-    if (initialCatalogLength >= 3) {
+    // Postergamos la consulta secundaria en idle para dar prioridad absoluta al LCP del catálogo
+    if (initialCatalogLength >= 3 || topCatalogCars.length >= 3) {
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
         const idleId = window.requestIdleCallback(() => {
           timerId = setTimeout(loadTopCars, 2000);
@@ -80,14 +114,7 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos } = {})
     return () => {
       isMounted = false;
     };
-  }, [topCatalogCars.length, initialCatalogLength, totalAutos, usdToArsRate]);
-
-  // Si el catálogo de la página principal tiene autos disponibles y aún no cargó el fetch, usarlo provisoriamente
-  useEffect(() => {
-    if (topCatalogCars.length === 0 && initialCatalogLength > 0) {
-      setTopCatalogCars(initialCatalogRef.current);
-    }
-  }, [initialCatalogLength, topCatalogCars.length]);
+  }, [topCatalogCars.length, initialCatalogLength, totalAutos]);
 
   // Sincronizar con el contexto global o cambios en localStorage
   useEffect(() => {

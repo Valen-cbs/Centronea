@@ -30,7 +30,7 @@ export default function HeroSection({ heroCars = [], searchQuery = '', onSearch 
               return (
                 <SwiperSlide
                   key={car.id}
-                  onClick={() => navigate(`/auto/${car.id}`)}
+                  onClick={() => navigate(`/auto/${car.id}`, { state: { auto: car } })}
                   className="relative h-full w-full cursor-pointer group select-none"
                 >
                   {/* Imagen principal de fondo con optimización de LCP */}

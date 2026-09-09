@@ -1,7 +1,9 @@
+import { Suspense, lazy } from 'react';
 import { Outlet } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import Footer from '../components/Footer.jsx';
-import ChatAgent from '../components/ChatAgent.jsx';
+
+const ChatAgent = lazy(() => import('../components/ChatAgent.jsx'));
 
 export default function MainLayout() {
   return (
@@ -14,7 +16,9 @@ export default function MainLayout() {
       </main>
 
       <Footer />
-      <ChatAgent />
+      <Suspense fallback={null}>
+        <ChatAgent />
+      </Suspense>
     </div>
   );
 }

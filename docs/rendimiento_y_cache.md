@@ -64,10 +64,10 @@ El usuario consultó: *"creo que acordamos que debia buscar los autos una vez al
 
 | Endpoint | Método | Caché Navegador | Caché Edge Vercel | Revalidación (SWR) | Latencia Cache Hit |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `/api/autos` (Público) | `GET` | 2 min (`max-age=120`) | **24 horas** (`s-maxage=86400`) | **7 días** (`stale-while-revalidate=604800`) | **~15 - 25 ms** |
-| `/api/autos/[id]` | `GET` | 5 min (`max-age=300`) | **24 horas** (`s-maxage=86400`) | **7 días** (`stale-while-revalidate=604800`) | **~15 - 20 ms** |
-| `/api/autos/[id]/fotos` | `GET` | 10 min (`max-age=600`) | **24 horas** (`s-maxage=86400`) | **7 días** (`stale-while-revalidate=604800`) | **~15 - 20 ms** |
-| `/api/config` | `GET` | 1 min (`max-age=60`) | 5 min (`s-maxage=300`) | 24 horas (`stale-while-revalidate=86400`) | **~15 - 20 ms** |
+| `/api/autos` (Público) | `GET` | 1 min (`max-age=60`) | 2 min (`s-maxage=120`) | **24 horas** (`stale-while-revalidate=86400`) | **~15 - 25 ms** |
+| `/api/autos/[id]` | `GET` | 1 min (`max-age=60`) | 2 min (`s-maxage=120`) | **24 horas** (`stale-while-revalidate=86400`) | **~15 - 20 ms** |
+| `/api/autos/[id]/fotos` | `GET` | 2 min (`max-age=120`) | 5 min (`s-maxage=300`) | **24 horas** (`stale-while-revalidate=86400`) | **~15 - 20 ms** |
+| `/api/config` | `GET` | 1 min (`max-age=60`) | 2 min (`s-maxage=120`) | **24 horas** (`stale-while-revalidate=86400`) | **~15 - 20 ms** |
 | `/api/tts` (< 500 car.) | `GET` | 24 horas | **24 horas** | No | **~15 - 30 ms** |
 | Fotos Cloudflare R2 | `GET` | 1 año (`immutable`) | Global PoPs | No | **~10 - 25 ms** |
 
@@ -75,9 +75,12 @@ El usuario consultó: *"creo que acordamos que debia buscar los autos una vez al
 
 ## 5. Resumen de Archivos Optimizados
 
-1. **[`api/autos.js`](file:///home/valen/Centronea/api/autos.js):** Política de caché Edge de 24 horas con 7 días de revalidación SWR.
-2. **[`api/_repositories/autosRepository.js`](file:///home/valen/Centronea/api/_repositories/autosRepository.js):** Caché en memoria RAM de la función (TTL 15m) con auto-invalidación en mutaciones de catálogo.
-3. **[`api/autos/[id].js`](file:///home/valen/Centronea/api/autos/%5Bid%5D.js) y [`fotos.js`](file:///home/valen/Centronea/api/autos/%5Bid%5D/fotos.js):** Caché Edge de 24h para fichas técnicas y galerías de fotos.
+1. **[`api/autos.js`](file:///home/valen/Centronea/api/autos.js):** Política perimetral equilibrada (2 min Edge para rápida visibilidad de cambios) con 24h de revalidación SWR (garantiza 15ms y anula cold start de Neon).
+2. **[`api/_repositories/autosRepository.js`](file:///home/valen/Centronea/api/_repositories/autosRepository.js):**
+   * Alinear búsqueda con índice GIN Trigram `idx_autos_search_trgm` (`(marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE %...%`).
+   * Optimización de payload público reduciendo fotos a portada (`ARRAY[fotos[1]]`) y conteo (`cardinality(fotos)`), recortando ~70% el tamaño del JSON.
+   * Caché en memoria RAM de la función (TTL 15m para catálogo, TTL 5m para agente IA) con auto-invalidación en mutaciones.
+3. **[`api/autos/[id].js`](file:///home/valen/Centronea/api/autos/%5Bid%5D.js) y [`fotos.js`](file:///home/valen/Centronea/api/autos/%5Bid%5D/fotos.js):** Caché Edge calibrada con SWR de 24h para fichas técnicas y galerías de fotos.
 4. **[`src/hooks/useAutosCatalog.js`](file:///home/valen/Centronea/src/hooks/useAutosCatalog.js):** Normalización de parámetros (URL limpia) y render instantáneo en 0ms vía SWR local.
 5. **[`src/hooks/useHeroCarousel.js`](file:///home/valen/Centronea/src/hooks/useHeroCarousel.js):** Desacople y ejecución diferida de la consulta de 25 autos para eliminar contención de red en el arranque.
 6. **[`src/components/CatalogSection.jsx`](file:///home/valen/Centronea/src/components/CatalogSection.jsx), [`CarCard.jsx`](file:///home/valen/Centronea/src/components/CarCard.jsx), [`CarCardSlider.jsx`](file:///home/valen/Centronea/src/components/CarCardSlider.jsx):** Optimización LCP con `priority={index < 4}`, `loading="eager"`, `fetchPriority="high"` y `aspect-[16/10]`.
