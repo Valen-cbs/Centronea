@@ -8,7 +8,7 @@ import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
 import { usePageSeo } from '../hooks/usePageSeo.js';
 
 const HOME_SEO = {
-  title: 'Catálogo de Autos Nuevos y Usados Seleccionados',
+  title: 'Centronea - Autos Nuevos y Usados',
   description:
     'Centronea, catálogo de venta de autos nuevos y usados seleccionados en Resistencia, Chaco. Encontrá tu próximo vehículo con financiación y toma de permuta.',
   canonicalUrl: 'https://centronea.com/',
