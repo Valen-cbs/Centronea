@@ -83,12 +83,26 @@ export async function getPaginatedCatalog({
   // Filtro normalizado bimonetario (USD / ARS):
   // Si el valor ingresado es >= 100.000, se interpreta como filtro en pesos (ARS).
   // Si es menor, se interpreta como filtro en dólares (USD).
-  // Evita que autos publicados en una sola moneda queden excluidos erróneamente con NULL.
   const isArsFilter = (minP !== null && minP >= 100000) || (maxP !== null && maxP >= 100000);
 
+  // Pre-calcular los umbrales en JS para evitar operaciones 'unknown * unknown' o divisiones por cero en PostgreSQL.
+  // Ambos valores se pasan como parámetros numéricos tipados individuales (::numeric).
+  const minUsd = minP !== null
+    ? (isArsFilter ? (effectiveRate ? minP / effectiveRate : null) : minP)
+    : null;
+  const maxUsd = maxP !== null
+    ? (isArsFilter ? (effectiveRate ? maxP / effectiveRate : null) : maxP)
+    : null;
+
+  const minArs = minP !== null
+    ? (isArsFilter ? minP : (effectiveRate ? minP * effectiveRate : null))
+    : null;
+  const maxArs = maxP !== null
+    ? (isArsFilter ? maxP : (effectiveRate ? maxP * effectiveRate : null))
+    : null;
+
   const rawRows = await (isAdmin
-    ? (isArsFilter
-      ? sql`
+    ? sql`
         SELECT
           id, marca, modelo, anio, kilometros, precio, precio_ars,
           descripcion, estado, fotos,
@@ -102,38 +116,18 @@ export async function getPaginatedCatalog({
                OR precio::text ILIKE ${queryPattern}
                OR precio_ars::text ILIKE ${queryPattern})
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) >= ${minP})
-          AND (${maxP}::numeric IS NULL OR COALESCE(precio_ars, precio * ${effectiveRate}) <= ${maxP})
+          AND (${minUsd}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio >= ${minUsd}::numeric)
+            OR (precio IS NULL AND ${minArs}::numeric IS NOT NULL AND precio_ars >= ${minArs}::numeric)
+          ))
+          AND (${maxUsd}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio <= ${maxUsd}::numeric)
+            OR (precio IS NULL AND ${maxArs}::numeric IS NOT NULL AND precio_ars <= ${maxArs}::numeric)
+          ))
         ORDER BY ${sql.unsafe(orderByClause)}
         LIMIT ${pageSize} OFFSET ${offset}
       `
-      : sql`
-        SELECT
-          id, marca, modelo, anio, kilometros, precio, precio_ars,
-          descripcion, estado, fotos,
-          COUNT(*) OVER()::int AS full_count
-        FROM autos
-        WHERE (${queryPattern}::text IS NULL
-               OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern}
-               OR descripcion ILIKE ${queryPattern}
-               OR estado ILIKE ${queryPattern}
-               OR kilometros::text ILIKE ${queryPattern}
-               OR precio::text ILIKE ${queryPattern}
-               OR precio_ars::text ILIKE ${queryPattern})
-          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio >= ${minP})
-            OR (precio IS NULL AND precio_ars >= (${minP} * ${effectiveRate}))
-          ))
-          AND (${maxP}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio <= ${maxP})
-            OR (precio IS NULL AND precio_ars <= (${maxP} * ${effectiveRate}))
-          ))
-        ORDER BY ${sql.unsafe(orderByClause)}
-        LIMIT ${pageSize} OFFSET ${offset}
-      `)
-    : (isArsFilter
-      ? sql`
+    : sql`
         SELECT
           id, marca, modelo, anio, kilometros, precio, precio_ars,
           descripcion, estado,
@@ -147,42 +141,17 @@ export async function getPaginatedCatalog({
         FROM autos
         WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
           AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR (
-            (precio_ars IS NOT NULL AND precio_ars >= ${minP})
-            OR (precio_ars IS NULL AND precio >= (${minP} / NULLIF(${effectiveRate}, 0)))
+          AND (${minUsd}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio >= ${minUsd}::numeric)
+            OR (precio IS NULL AND ${minArs}::numeric IS NOT NULL AND precio_ars >= ${minArs}::numeric)
           ))
-          AND (${maxP}::numeric IS NULL OR (
-            (precio_ars IS NOT NULL AND precio_ars <= ${maxP})
-            OR (precio_ars IS NULL AND precio <= (${maxP} / NULLIF(${effectiveRate}, 0)))
-          ))
-        ORDER BY ${sql.unsafe(orderByClause)}
-        LIMIT ${pageSize} OFFSET ${offset}
-      `
-      : sql`
-        SELECT
-          id, marca, modelo, anio, kilometros, precio, precio_ars,
-          descripcion, estado,
-          CASE
-            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0
-            THEN ARRAY[fotos[1]]
-            ELSE ARRAY[]::text[]
-          END AS fotos,
-          COALESCE(cardinality(fotos), 0) AS fotos_total,
-          COUNT(*) OVER()::int AS full_count
-        FROM autos
-        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
-          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio >= ${minP})
-            OR (precio IS NULL AND precio_ars >= (${minP} * ${effectiveRate}))
-          ))
-          AND (${maxP}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio <= ${maxP})
-            OR (precio IS NULL AND precio_ars <= (${maxP} * ${effectiveRate}))
+          AND (${maxUsd}::numeric IS NULL OR (
+            (precio IS NOT NULL AND precio <= ${maxUsd}::numeric)
+            OR (precio IS NULL AND ${maxArs}::numeric IS NOT NULL AND precio_ars <= ${maxArs}::numeric)
           ))
         ORDER BY ${sql.unsafe(orderByClause)}
         LIMIT ${pageSize} OFFSET ${offset}
-      `));
+      `);
 
   let total = 0;
   let data = [];
@@ -192,35 +161,20 @@ export async function getPaginatedCatalog({
     data = rawRows.map(({ full_count, ...car }) => car);
   } else if (offset > 0) {
     // Si la página solicitada está fuera de rango pero la tabla tiene registros
-    const countResult = await (isArsFilter
-      ? sql`
-        SELECT COUNT(*)::int AS total
-        FROM autos
-        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
-          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR (
-            (precio_ars IS NOT NULL AND precio_ars >= ${minP})
-            OR (precio_ars IS NULL AND precio >= (${minP} / NULLIF(${effectiveRate}, 0)))
-          ))
-          AND (${maxP}::numeric IS NULL OR (
-            (precio_ars IS NOT NULL AND precio_ars <= ${maxP})
-            OR (precio_ars IS NULL AND precio <= (${maxP} / NULLIF(${effectiveRate}, 0)))
-          ))
-      `
-      : sql`
-        SELECT COUNT(*)::int AS total
-        FROM autos
-        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
-          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minP}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio >= ${minP})
-            OR (precio IS NULL AND precio_ars >= (${minP} * ${effectiveRate}))
-          ))
-          AND (${maxP}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio <= ${maxP})
-            OR (precio IS NULL AND precio_ars <= (${maxP} * ${effectiveRate}))
-          ))
-      `);
+    const countResult = await sql`
+      SELECT COUNT(*)::int AS total
+      FROM autos
+      WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
+        AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
+        AND (${minUsd}::numeric IS NULL OR (
+          (precio IS NOT NULL AND precio >= ${minUsd}::numeric)
+          OR (precio IS NULL AND ${minArs}::numeric IS NOT NULL AND precio_ars >= ${minArs}::numeric)
+        ))
+        AND (${maxUsd}::numeric IS NULL OR (
+          (precio IS NOT NULL AND precio <= ${maxUsd}::numeric)
+          OR (precio IS NULL AND ${maxArs}::numeric IS NOT NULL AND precio_ars <= ${maxArs}::numeric)
+        ))
+    `;
     total = countResult[0]?.total ?? 0;
   }
   if (isDefaultQuery) {
