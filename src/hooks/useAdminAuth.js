@@ -9,9 +9,11 @@ export function useAdminAuth() {
       setSession(getAdminSession());
     };
 
+    window.addEventListener('centronea_admin_auth', syncAuthState);
     window.addEventListener('storage', syncAuthState);
 
     return () => {
+      window.removeEventListener('centronea_admin_auth', syncAuthState);
       window.removeEventListener('storage', syncAuthState);
     };
   }, []);

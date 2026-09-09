@@ -25,6 +25,7 @@ async function main() {
 
   console.log('2. Creando índices en tabla autos...');
   await sql`CREATE INDEX IF NOT EXISTS idx_autos_estado ON autos (estado);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_autos_estado_id ON autos (estado, id DESC);`;
   await sql`CREATE INDEX IF NOT EXISTS idx_autos_precio ON autos (precio);`;
   await sql`CREATE INDEX IF NOT EXISTS idx_autos_precio_ars ON autos (precio_ars);`;
   await sql`CREATE INDEX IF NOT EXISTS idx_autos_anio ON autos (anio);`;

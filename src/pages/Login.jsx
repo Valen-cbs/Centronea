@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Loader2, AlertCircle } from 'lucide-react';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 
 export default function Login() {
@@ -8,26 +9,49 @@ export default function Login() {
   const { login } = useAdminAuth();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const redirectTo = location.state?.from || '/admin';
 
+  useEffect(() => {
+    if (location.search?.includes('expired=1')) {
+      setError('Tu sesión administrativa ha expirado. Por favor, iniciá sesión nuevamente.');
+    }
+  }, [location.search]);
+
   const handleChange = (field) => (event) => {
     setForm((previous) => ({ ...previous, [field]: event.target.value }));
+    if (error) setError('');
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setError('');
+    if (isSubmitting) return;
 
-    const result = await login(form.email, form.password);
-
-    if (!result.ok) {
-      setError(result.message);
+    if (!form.email.trim() || !form.password) {
+      setError('Por favor completá tu usuario y contraseña.');
       return;
     }
 
-    navigate(redirectTo, { replace: true });
+    setIsSubmitting(true);
+    setError('');
+
+    try {
+      const result = await login(form.email, form.password);
+
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(err?.message || 'Error de conexión con el servidor.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 dark:bg-dm-950 px-4 py-10 sm:px-6">
@@ -86,16 +110,28 @@ export default function Login() {
             </div>
 
             {error && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
-                {error}
+              <div
+                role="alert"
+                className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400 flex items-start gap-2.5 animate-in fade-in duration-150"
+              >
+                <AlertCircle className="w-5 h-5 shrink-0 text-rose-500 mt-0.5" />
+                <span>{error}</span>
               </div>
             )}
 
             <button
               type="submit"
-              className="btn-primary w-full py-3.5"
+              disabled={isSubmitting}
+              className="btn-primary w-full py-3.5 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed transition-all"
             >
-              Ingresar al panel
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  <span>Iniciando sesión...</span>
+                </>
+              ) : (
+                <span>Ingresar al panel</span>
+              )}
             </button>
           </form>
         </div>

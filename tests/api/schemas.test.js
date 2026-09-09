@@ -6,7 +6,7 @@ import {
   autoUpdateSchema,
 } from '../../api/_schemas/autoSchemas.js';
 import { configUpdateSchema } from '../../api/_schemas/configSchemas.js';
-import { uploadSchema } from '../../api/_schemas/uploadSchemas.js';
+import { uploadSchema, uploadDeleteSchema } from '../../api/_schemas/uploadSchemas.js';
 
 describe('Auth Schemas (loginSchema)', () => {
   it('debe validar exitosamente un usuario y contraseña válidos', () => {
@@ -127,7 +127,7 @@ describe('Config Schemas (configUpdateSchema)', () => {
   });
 });
 
-describe('Upload Schemas (uploadSchema)', () => {
+describe('Upload Schemas (uploadSchema & uploadDeleteSchema)', () => {
   it('debe validar un payload de imagen con dataUrl', () => {
     const result = uploadSchema.safeParse({
       dataUrl: 'data:image/webp;base64,UklGRk...',
@@ -142,4 +142,19 @@ describe('Upload Schemas (uploadSchema)', () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it('debe validar exitosamente uploadDeleteSchema con urls', () => {
+    const result = uploadDeleteSchema.safeParse({
+      urls: ['https://r2.centronea.com/autos/foto1.webp', 'https://r2.centronea.com/autos/foto2.webp'],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('debe rechazar uploadDeleteSchema si no hay urls o está vacío', () => {
+    const result = uploadDeleteSchema.safeParse({
+      urls: [],
+    });
+    expect(result.success).toBe(false);
+  });
 });
+

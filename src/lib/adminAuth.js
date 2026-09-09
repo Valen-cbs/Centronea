@@ -40,6 +40,10 @@ export async function loginAdmin(username, password) {
 
     storage.setItem(STORAGE_KEY, JSON.stringify(sessionPayload));
 
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('centronea_admin_auth'));
+    }
+
     return { ok: true };
   } catch {
     return { ok: false, message: 'Error de conexión con el servidor.' };
@@ -49,6 +53,9 @@ export async function loginAdmin(username, password) {
 export function logoutAdmin() {
   const storage = getSessionStorage();
   storage?.removeItem(STORAGE_KEY);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('centronea_admin_auth'));
+  }
 }
 
 export function getAdminSession() {

@@ -1,5 +1,7 @@
 import { getSql } from '../_lib/db.js';
 import { getConfigValue } from './configRepository.js';
+import { deleteImagesFromR2 } from '../_services/storageService.js';
+
 
 let defaultCatalogCache = null;
 let defaultCatalogCacheTime = 0;
@@ -266,9 +268,26 @@ export async function updateAuto(id, autoData) {
 
 export async function deleteAuto(id) {
   const sql = getSql();
+  const rows = await sql`SELECT fotos FROM autos WHERE id = ${id} LIMIT 1`;
+  const rawFotos = rows[0]?.fotos;
+
   await sql`DELETE FROM autos WHERE id = ${id}`;
   invalidateCatalogCache();
+
+  if (rawFotos) {
+    const fotos = Array.isArray(rawFotos)
+      ? rawFotos
+      : typeof rawFotos === 'string'
+      ? [rawFotos]
+      : [];
+    if (fotos.length > 0) {
+      deleteImagesFromR2(fotos).catch((err) => {
+        console.warn('[autosRepository] Advertencia al eliminar fotos de R2:', err);
+      });
+    }
+  }
 }
+
 
 export async function getFotosByAutoId(id) {
   const sql = getSql();

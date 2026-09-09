@@ -187,3 +187,55 @@ export function normalizeCarPayload(values, existingPhotos = [], uploadedUrls = 
     fotos: allPhotos,
   };
 }
+
+/**
+ * Valida los campos de un vehículo para formularios administrativos.
+ * Centraliza las reglas de negocio (SRP & Information Expert).
+ * @param {Object} values - Valores de los campos del auto.
+ * @param {number} [totalPhotosCount=1] - Cantidad total de fotos disponibles.
+ * @returns {{ isValid: boolean, errors: Record<string, string> }}
+ */
+export function validateCarForm(values, totalPhotosCount = 1) {
+  const trimmedMarca = (values.marca || '').trim();
+  const trimmedModelo = (values.modelo || '').trim();
+  const rawAnio = String(values.anio ?? '').trim();
+  const parsedAnio = Number.parseInt(rawAnio, 10);
+  const parsedKm = parseOptionalNumber(values.kilometros);
+  const finalKm = (values.estado === 'Nuevo' && parsedKm === null) ? 0 : parsedKm;
+  const parsedPrecio = parseOptionalNumber(values.precio);
+  const parsedPrecioArs = parseOptionalNumber(values.precio_ars);
+
+  const errors = {};
+
+  if (!trimmedMarca) {
+    errors.marca = 'Ingresá la marca del vehículo.';
+  }
+
+  if (!trimmedModelo) {
+    errors.modelo = 'Ingresá el modelo del vehículo.';
+  }
+
+  if (!rawAnio) {
+    errors.anio = 'El año de fabricación es obligatorio.';
+  } else if (Number.isNaN(parsedAnio) || parsedAnio < 1900 || parsedAnio > 2099 || rawAnio.length !== 4) {
+    errors.anio = `El año "${rawAnio}" no es válido. Debe tener 4 dígitos entre 1900 y 2099.`;
+  }
+
+  if (finalKm !== null && finalKm < 0) {
+    errors.kilometros = 'El kilometraje no puede ser un número negativo.';
+  }
+
+  if (parsedPrecio === null && parsedPrecioArs === null) {
+    errors.precio = 'Debés ingresar al menos un precio de venta: en Dólares (USD) o en Pesos (ARS).';
+  }
+
+  if (totalPhotosCount === 0) {
+    errors.fotos = 'No se puede publicar un auto sin fotos. Adjuntá al menos una foto real del vehículo.';
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+

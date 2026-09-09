@@ -127,9 +127,26 @@ export async function uploadCarImages(files = [], autoId = null) {
 }
 
 export async function removeCarImages(urls = []) {
+  if (!Array.isArray(urls) || !urls.length) return;
+
+  const remoteUrls = [];
   urls.forEach((url) => {
-    if (isBlobUrl(url) && typeof URL !== 'undefined' && URL.revokeObjectURL) {
-      URL.revokeObjectURL(url);
+    if (typeof url === 'string') {
+      const cleanUrl = url.trim();
+      if (isBlobUrl(cleanUrl) && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+        URL.revokeObjectURL(cleanUrl);
+      } else if (cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://')) {
+        remoteUrls.push(cleanUrl);
+      }
     }
   });
+
+  if (remoteUrls.length > 0) {
+    try {
+      await api.delete('/api/upload', { urls: remoteUrls });
+    } catch (err) {
+      console.warn('[storage] Advertencia al eliminar fotos de R2:', err);
+    }
+  }
 }
+

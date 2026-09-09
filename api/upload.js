@@ -1,6 +1,6 @@
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
-import { uploadImage } from './_services/storageService.js';
-import { uploadSchema } from './_schemas/uploadSchemas.js';
+import { uploadImage, deleteImagesFromR2 } from './_services/storageService.js';
+import { uploadSchema, uploadDeleteSchema } from './_schemas/uploadSchemas.js';
 
 export const config = {
   api: {
@@ -38,4 +38,12 @@ export default createRouter({
     const publicUrl = await uploadImage(buffer, mimeType, key);
     return res.status(200).json({ ok: true, url: publicUrl, key });
   }),
+
+  // DELETE: Eliminar imágenes de Cloudflare R2 (Protegido y validado)
+  DELETE: apiHandler({ auth: true, body: uploadDeleteSchema }, async (req, res) => {
+    const { urls } = req.body;
+    await deleteImagesFromR2(urls);
+    return res.status(200).json({ ok: true });
+  }),
 });
+

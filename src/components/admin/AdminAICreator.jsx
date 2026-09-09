@@ -1,10 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Upload, Trash2, Car, Loader2, ArrowRight, Bot, X, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, Upload, Trash2, Car, Loader2, ArrowRight, Bot, X, Image as ImageIcon, AlertCircle } from 'lucide-react';
 import ChatInputForm from '../chat/ChatInputForm.jsx';
 import ChatVoiceIndicator from '../chat/ChatVoiceIndicator.jsx';
+import CarFieldsGrid from './CarFieldsGrid.jsx';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { api } from '../../lib/apiClient.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
+import { validateCarForm } from '../../lib/carNormalizer.js';
+
 
 /**
  * AdminAICreator - Carga de vehículos asistida por CentroAI y edición manual integrada.
@@ -33,7 +36,13 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [textInput, setTextInput] = useState('');
   const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const inputRef = useRef(null);
+  const marcaInputRef = useRef(null);
+  const modeloInputRef = useRef(null);
+  const anioInputRef = useRef(null);
+  const kmInputRef = useRef(null);
+  const precioInputRef = useRef(null);
 
   const {
     isListening,
@@ -80,6 +89,13 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     );
     setNewFiles((prev) => [...prev, ...preparedFiles]);
     if (fileInputRef.current) fileInputRef.current.value = '';
+    if (fieldErrors.fotos) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next.fotos;
+        return next;
+      });
+    }
   };
 
   const handleRemoveFile = (preview) => {
@@ -102,6 +118,15 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       }
       return next;
     });
+
+    if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        if (field === 'precio' || field === 'precio_ars') delete next.precio;
+        return next;
+      });
+    }
   };
 
   const processInstruction = async (text) => {
@@ -137,27 +162,24 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
 
   const handleFinalSubmit = (e) => {
     e?.preventDefault();
-    if (!carData.marca?.trim() || !carData.modelo?.trim()) {
-      setAssistantMessage('Faltan datos obligatorios como la marca o el modelo. ¡Escribilos o decímelos!');
+    setFieldErrors({});
+
+    const { isValid, errors } = validateCarForm(carData, newFiles.length);
+
+    if (!isValid) {
+      setFieldErrors(errors);
+      if (errors.marca) marcaInputRef.current?.focus();
+      else if (errors.modelo) modeloInputRef.current?.focus();
+      else if (errors.anio) anioInputRef.current?.focus();
+      else if (errors.kilometros) kmInputRef.current?.focus();
+      else if (errors.precio) precioInputRef.current?.focus();
+
+      fichaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setAssistantMessage('Miguel, revisá los campos marcados en rojo en la ficha para completar la publicación.');
       return;
     }
 
     const parsedAnio = parseInt(carData.anio, 10);
-    if (!carData.anio || Number.isNaN(parsedAnio) || parsedAnio < 1900 || parsedAnio > 2099) {
-      setAssistantMessage('Falta indicar un año de fabricación válido (ej: 2022).');
-      return;
-    }
-
-    if (!carData.estado?.trim()) {
-      setAssistantMessage('Falta definir el estado del vehículo (Nuevo o Usado).');
-      return;
-    }
-
-    if (newFiles.length === 0) {
-      setAssistantMessage('No te olvides de subir al menos una foto del auto.');
-      return;
-    }
-
     const rawKm = carData.kilometros !== '' && carData.kilometros !== null && carData.kilometros !== undefined
       ? parseInt(carData.kilometros, 10)
       : null;
@@ -165,10 +187,6 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     const parsedPrecio = carData.precio !== '' ? parseFloat(carData.precio) : null;
     const parsedPrecioArs = carData.precio_ars !== '' ? parseFloat(carData.precio_ars) : null;
 
-    if (parsedPrecio === null && parsedPrecioArs === null) {
-      setAssistantMessage('Recordá indicar al menos un precio de venta: en dólares (USD) o en pesos (ARS).');
-      return;
-    }
 
     onSubmit({
       values: {
@@ -269,7 +287,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
             isListening={isListening}
             isVoiceProcessing={isVoiceProcessing}
             isVoiceSupported={isVoiceSupported}
-            placeholder="Escribí o dictá los datos del auto (ej: Toyota Corolla 2021 XEI con 38000 km a 21000 USD)..."
+            placeholder="Escribí o dictá los datos del auto..."
             onSubmit={() => {
               if (isListening) {
                 stopListening(true);
@@ -361,6 +379,12 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
               ))}
             </div>
           )}
+          {fieldErrors.fotos && (
+            <div className="mt-2.5 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
+              <span>{fieldErrors.fotos}</span>
+            </div>
+          )}
         </div>
 
         {/* B. Formulario de campos editables */}
@@ -369,120 +393,20 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
             2. Datos del Vehículo
           </label>
           
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {/* Marca */}
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Marca <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={carData.marca}
-                onChange={(e) => handleFieldChange('marca', e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-              />
-            </div>
-
-            {/* Modelo */}
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Modelo y Versión <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={carData.modelo}
-                onChange={(e) => handleFieldChange('modelo', e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-              />
-            </div>
-
-            {/* Año */}
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Año <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="number"
-                value={carData.anio}
-                onChange={(e) => handleFieldChange('anio', e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-              />
-            </div>
-
-            {/* Kilómetros */}
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Kilómetros <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
-              </label>
-              <input
-                type="number"
-                value={carData.kilometros !== undefined && carData.kilometros !== null ? carData.kilometros : ''}
-                onChange={(e) => handleFieldChange('kilometros', e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-              />
-            </div>
-
-            {/* Precio USD */}
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas ARS</span>
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
-                <input
-                  type="number"
-                  value={carData.precio}
-                  onChange={(e) => handleFieldChange('precio', e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-7 pr-3.5 py-2.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-                />
-              </div>
-            </div>
-
-            {/* Precio ARS (Pesos) */}
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas USD</span>
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
-                <input
-                  type="number"
-                  value={carData.precio_ars}
-                  onChange={(e) => handleFieldChange('precio_ars', e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-7 pr-3.5 py-2.5 text-sm font-semibold text-slate-900 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-                />
-              </div>
-            </div>
-
-            {/* Estado */}
-            <div className="sm:col-span-2 md:col-span-1">
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Estado <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={carData.estado || 'Usado'}
-                onChange={(e) => handleFieldChange('estado', e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-              >
-                <option value="Usado">Usado</option>
-                <option value="Nuevo">Nuevo (0km)</option>
-              </select>
-            </div>
-
-            {/* Descripción */}
-            <div className="sm:col-span-2 md:col-span-2">
-              <label className="block text-xs font-medium text-slate-600 dark:text-dm-400 mb-1.5">
-                Descripción
-              </label>
-              <textarea
-                rows={3}
-                value={carData.descripcion}
-                onChange={(e) => handleFieldChange('descripcion', e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 p-3 text-xs text-slate-700 dark:text-dm-300 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 shadow-sm"
-              />
-            </div>
-          </div>
+          <CarFieldsGrid
+            values={carData}
+            errors={fieldErrors}
+            onChange={handleFieldChange}
+            refs={{
+              marca: marcaInputRef,
+              modelo: modeloInputRef,
+              anio: anioInputRef,
+              kilometros: kmInputRef,
+              precio: precioInputRef,
+            }}
+          />
         </div>
+
 
         {/* Botón de Publicación Final */}
         <div className="pt-2 border-t border-slate-200/80 dark:border-dm-800">

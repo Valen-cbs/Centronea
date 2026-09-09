@@ -39,6 +39,12 @@ async function request(endpoint, options = {}) {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        if (response.status === 401 && token) {
+          try {
+            window.sessionStorage.removeItem('centronea_admin_session');
+            window.dispatchEvent(new CustomEvent('centronea_admin_auth'));
+          } catch (_) {}
+        }
         throw new Error(data.error || `Error ${response.status}: ${response.statusText}`);
       }
 
@@ -87,9 +93,10 @@ export const api = {
     });
   },
 
-  delete(path) {
+  delete(path, body) {
     return request(path, {
       method: 'DELETE',
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
   },
 };

@@ -54,8 +54,9 @@ export async function processChatStream(messages, options = {}) {
     console.error('[Chat API] Error al obtener datos de DB:', dbError);
   }
 
-  // Generación Pura y Síncrona del Prompt (SRP cumplido)
-  const systemPrompt = buildAgentSystemPrompt(availableCars, businessGuide, { isLive });
+  // Optimización de latencia (TTFT) y tokens: limitamos el tamaño del inventario inyectado
+  const carsForPrompt = isLive ? availableCars.slice(0, 30) : availableCars.slice(0, 60);
+  const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { isLive });
   
   // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos y limpiando artefactos visuales previos
   const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => ({

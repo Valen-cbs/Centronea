@@ -1,0 +1,187 @@
+import React from 'react';
+import { AlertCircle } from 'lucide-react';
+
+/**
+ * CarFieldsGrid - Componente reutilizable para los campos del vehículo.
+ * Cumple con SOLID (SRP): Solo se encarga de renderizar la cuadrícula de inputs,
+ * sus estados de error inline y asociar las referencias para foco automático.
+ */
+export default function CarFieldsGrid({
+  values,
+  errors = {},
+  onChange,
+  refs = {},
+}) {
+  const getFieldClass = (field) => {
+    const base = 'w-full rounded-xl border bg-white dark:bg-dm-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white transition shadow-sm outline-none';
+    const isError = Boolean(errors[field]);
+    if (isError) {
+      return `${base} border-rose-500 focus:border-rose-600 focus:ring-2 focus:ring-rose-500/20 dark:border-rose-500 dark:focus:border-rose-400`;
+    }
+    return `${base} border-slate-200 dark:border-dm-700 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:focus:border-accent-400`;
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        {/* Marca */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Marca <span className="text-rose-500">*</span>
+          </label>
+          <input
+            ref={refs.marca}
+            type="text"
+            value={values.marca || ''}
+            onChange={(e) => onChange('marca', e.target.value)}
+            className={getFieldClass('marca')}
+            aria-invalid={Boolean(errors.marca)}
+          />
+          {errors.marca && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 animate-in fade-in duration-150">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errors.marca}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Modelo */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Modelo y Versión <span className="text-rose-500">*</span>
+          </label>
+          <input
+            ref={refs.modelo}
+            type="text"
+            value={values.modelo || ''}
+            onChange={(e) => onChange('modelo', e.target.value)}
+            className={getFieldClass('modelo')}
+            aria-invalid={Boolean(errors.modelo)}
+          />
+          {errors.modelo && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 animate-in fade-in duration-150">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errors.modelo}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Año */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Año <span className="text-rose-500">*</span>
+          </label>
+          <input
+            ref={refs.anio}
+            type="number"
+            value={values.anio !== undefined && values.anio !== null ? values.anio : ''}
+            onChange={(e) => onChange('anio', e.target.value)}
+            className={getFieldClass('anio')}
+            aria-invalid={Boolean(errors.anio)}
+          />
+          {errors.anio && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 animate-in fade-in duration-150">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errors.anio}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Kilómetros */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Kilómetros <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
+          </label>
+          <input
+            ref={refs.kilometros}
+            type="number"
+            value={values.kilometros !== undefined && values.kilometros !== null ? values.kilometros : ''}
+            onChange={(e) => onChange('kilometros', e.target.value)}
+            className={getFieldClass('kilometros')}
+            aria-invalid={Boolean(errors.kilometros)}
+          />
+          {errors.kilometros && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 animate-in fade-in duration-150">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errors.kilometros}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Precio USD */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas ARS</span>
+          </label>
+          <div className="relative">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+            <input
+              ref={refs.precio}
+              type="number"
+              value={values.precio !== undefined && values.precio !== null ? values.precio : ''}
+              onChange={(e) => onChange('precio', e.target.value)}
+              className={`${getFieldClass('precio')} pl-7 font-semibold text-emerald-600 dark:text-emerald-400`}
+              aria-invalid={Boolean(errors.precio)}
+            />
+          </div>
+        </div>
+
+        {/* Precio ARS */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas USD</span>
+          </label>
+          <div className="relative">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+            <input
+              type="number"
+              value={values.precio_ars !== undefined && values.precio_ars !== null ? values.precio_ars : ''}
+              onChange={(e) => onChange('precio_ars', e.target.value)}
+              className={`${getFieldClass('precio')} pl-7 font-semibold text-slate-900 dark:text-white`}
+              aria-invalid={Boolean(errors.precio)}
+            />
+          </div>
+        </div>
+
+        {/* Error unificado de precio */}
+        {errors.precio && (
+          <div className="col-span-full -mt-2">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 animate-in fade-in duration-150">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errors.precio}</span>
+            </p>
+          </div>
+        )}
+
+        {/* Estado */}
+        <div className="sm:col-span-2 md:col-span-1">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Estado <span className="text-rose-500">*</span>
+          </label>
+          <select
+            value={values.estado || 'Usado'}
+            onChange={(e) => onChange('estado', e.target.value)}
+            className={getFieldClass('estado')}
+          >
+            <option value="Usado">Usado</option>
+            <option value="Nuevo">Nuevo (0km)</option>
+            <option value="Reservado">Reservado</option>
+          </select>
+        </div>
+
+        {/* Descripción */}
+        <div className="sm:col-span-2 md:col-span-2">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+            Descripción
+          </label>
+          <textarea
+            rows={3}
+            value={values.descripcion || ''}
+            onChange={(e) => onChange('descripcion', e.target.value)}
+            className={`${getFieldClass('descripcion')} resize-y`}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

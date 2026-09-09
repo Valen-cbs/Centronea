@@ -23,29 +23,64 @@ async function handleTTS(req, res) {
 
   const rate = (req.query?.rate || req.body?.rate || '+4%').trim();
 
-  // 1. Intentar con Microsoft Azure Neural TTS (Tomas - Español Argentina)
+  // 1. Intentar con Microsoft Azure Neural TTS con streaming HTTP de baja latencia
   try {
     const tts = new MsEdgeTTS();
     await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
     const { audioStream } = tts.toStream(cleanedText, { rate });
 
-    const chunks = [];
-    audioStream.on('data', (chunk) => chunks.push(chunk));
-
     await new Promise((resolve, reject) => {
-      audioStream.on('end', resolve);
-      audioStream.on('error', reject);
+      let started = false;
+
+      audioStream.on('data', (chunk) => {
+        if (!started) {
+          started = true;
+          res.setHeader('Content-Type', 'audio/mpeg');
+          res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+          res.setHeader('X-TTS-Voice', voice);
+          res.setHeader('X-Accel-Buffering', 'no');
+          res.statusCode = 200;
+          if (typeof res.flushHeaders === 'function') {
+            res.flushHeaders();
+          }
+        }
+        res.write(chunk);
+      });
+
+      audioStream.on('end', () => {
+        if (started) {
+          res.end();
+          resolve();
+        } else {
+          reject(new Error('Audio stream ended without emitting data'));
+        }
+      });
+
+      audioStream.on('error', (err) => {
+        if (!started) {
+          reject(err);
+        } else {
+          console.warn('[TTS API] Error durante el streaming:', err.message);
+          res.end();
+          resolve();
+        }
+      });
+
+      res.on?.('close', () => {
+        if (!res.writableEnded) {
+          try {
+            audioStream.destroy?.();
+          } catch (_) {}
+        }
+      });
     });
 
-    const buffer = Buffer.concat(chunks);
-
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Content-Length', buffer.length);
-    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-    res.setHeader('X-TTS-Voice', voice);
-    res.statusCode = 200;
-    return res.end(buffer);
+    return;
   } catch (edgeError) {
+    if (res.headersSent) {
+      console.warn('[TTS API] Error posterior a headers en Edge TTS:', edgeError.message);
+      return res.end();
+    }
     console.warn('[TTS API] Azure Edge TTS falló, usando fallback Google TTS:', edgeError.message);
   }
 
