@@ -22,8 +22,9 @@ export function buildAgentSystemPrompt(availableCars = [], businessGuide = null,
     ? availableCars.map((c) => {
         const usd = c.precio_usd ? `USD ${c.precio_usd}` : '';
         const ars = c.precio_ars ? `ARS $${Number(c.precio_ars).toLocaleString('es-AR')}` : '';
-        const precio = [usd, ars].filter(Boolean).join(isLive ? ' o ' : ' / ') || 'A consultar';
-        const km = c.kilometros ? `${Number(c.kilometros).toLocaleString('es-AR')} km` : '0 km';
+        const km = c.kilometros !== null && c.kilometros !== undefined
+          ? `${Number(c.kilometros).toLocaleString('es-AR')} km`
+          : (c.estado === 'Nuevo' ? '0 km' : 'No especificado');
         if (isLive) {
           return `- ${c.marca} ${c.modelo} año ${c.anio}: ${precio}, ${km}, estado ${c.estado}.`;
         }

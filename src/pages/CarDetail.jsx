@@ -123,7 +123,7 @@ export default function CarDetail() {
                 </span>
                 <span className="inline-flex items-center gap-2 rounded-2xl bg-slate-100 dark:bg-dm-800 border border-slate-200/80 dark:border-dm-700 px-4 py-2 text-sm font-bold text-slate-800 dark:text-dm-100 shadow-sm">
                   <Gauge className="h-4 w-4 text-accent-500" />
-                  <MileageDisplay value={auto.kilometros} />
+                  <MileageDisplay value={auto.kilometros} estado={auto.estado} />
                 </span>
               </div>
 

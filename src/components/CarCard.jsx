@@ -142,7 +142,7 @@ export default function CarCard({ auto, priority = false }) {
 
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800/60 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-dm-300 w-fit">
             <Gauge className="h-3.5 w-3.5 text-slate-500 dark:text-dm-400" />
-            <MileageDisplay value={auto.kilometros} />
+            <MileageDisplay value={auto.kilometros} estado={auto.estado} />
           </div>
 
           <div className="space-y-1">

@@ -209,6 +209,10 @@ export async function createAuto(autoData) {
   const { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos } = autoData;
   const fotosArray = Array.isArray(fotos) ? fotos : [];
   
+  const parsedKm = kilometros !== null && kilometros !== undefined && kilometros !== '' && Number.isFinite(Number(kilometros))
+    ? Number(kilometros)
+    : (estado === 'Nuevo' ? 0 : null);
+
   const result = await sql`
     INSERT INTO autos (
       marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos
@@ -216,7 +220,7 @@ export async function createAuto(autoData) {
       ${marca.trim()},
       ${modelo.trim()},
       ${Number(anio)},
-      ${kilometros ? Number(kilometros) : null},
+      ${parsedKm},
       ${precio ? Number(precio) : null},
       ${precio_ars ? Number(precio_ars) : null},
       ${(descripcion || '').trim()},
@@ -234,13 +238,17 @@ export async function updateAuto(id, autoData) {
   const { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos } = autoData;
   const fotosArray = Array.isArray(fotos) ? fotos : [];
   
+  const parsedKm = kilometros !== null && kilometros !== undefined && kilometros !== '' && Number.isFinite(Number(kilometros))
+    ? Number(kilometros)
+    : (estado === 'Nuevo' ? 0 : null);
+
   await sql`
     UPDATE autos
     SET
       marca = ${marca.trim()},
       modelo = ${modelo.trim()},
       anio = ${Number(anio)},
-      kilometros = ${kilometros ? Number(kilometros) : null},
+      kilometros = ${parsedKm},
       precio = ${precio ? Number(precio) : null},
       precio_ars = ${precio_ars ? Number(precio_ars) : null},
       descripcion = ${(descripcion || '').trim()},

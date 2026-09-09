@@ -49,6 +49,18 @@ export function parseOptionalNumber(value) {
   ) {
     return null;
   }
+
+  if (typeof value === 'string') {
+    const cleaned = value.trim().toLowerCase().replace(/\s*km$/i, '');
+    if (cleaned === '' || cleaned === 'null' || cleaned === 'undefined') {
+      return null;
+    }
+    const parsedCleaned = Number(cleaned);
+    if (Number.isFinite(parsedCleaned)) {
+      return parsedCleaned;
+    }
+  }
+
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -99,16 +111,23 @@ export function normalizeAutoRow(row) {
     fotos.length
   );
 
+  const parsedKm = parseOptionalNumber(row.kilometros);
+  const estado = (row.estado || 'Usado').trim();
+  // Regla de resiliencia y dominio:
+  // Si el vehículo está catalogado como "Nuevo" y el kilometraje es null/undefined (por registros históricos
+  // o guardados sin alterar la BD), se garantiza que en el modelo de dominio sea 0 km.
+  const kilometros = (estado === 'Nuevo' && parsedKm === null) ? 0 : parsedKm;
+
   return {
     id: row.id,
     marca: (row.marca || '').trim(),
     modelo: (row.modelo || '').trim(),
     anio: parseOptionalNumber(row.anio),
-    kilometros: parseOptionalNumber(row.kilometros),
+    kilometros,
     precio: parseOptionalNumber(row.precio),
     precio_ars: parseOptionalNumber(row.precio_ars),
     descripcion: (row.descripcion || '').trim(),
-    estado: row.estado || 'Usado',
+    estado,
     fotos,
     fotos_total: fotosTotal,
     hasMultiplePhotos: fotosTotal > 1,
@@ -122,8 +141,14 @@ export function normalizeAutoRow(row) {
 export function normalizeCarPayload(values, existingPhotos = [], uploadedUrls = []) {
   const precioUSD = parseOptionalNumber(values.precio);
   const precioARS = parseOptionalNumber(values.precio_ars);
-  const kilometros = parseOptionalNumber(values.kilometros);
+  let kilometros = parseOptionalNumber(values.kilometros);
   const anio = parseOptionalNumber(values.anio);
+  const estado = (values.estado || 'Usado').trim();
+
+  // Si se publica como Nuevo y no se especificó kilometraje explícito, se establece en 0 km
+  if (estado === 'Nuevo' && kilometros === null) {
+    kilometros = 0;
+  }
 
   if (!values.marca?.trim()) {
     throw new Error('La marca es obligatoria.');
@@ -158,7 +183,7 @@ export function normalizeCarPayload(values, existingPhotos = [], uploadedUrls = 
     precio: precioUSD,
     precio_ars: precioARS,
     descripcion: (values.descripcion || '').trim(),
-    estado: values.estado || 'Usado',
+    estado,
     fotos: allPhotos,
   };
 }

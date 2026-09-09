@@ -157,7 +157,7 @@ export default function AdminTable({
                       {auto.anio}
                     </span>
                     <span className="rounded-md bg-slate-100 dark:bg-dm-800 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-dm-300">
-                      <MileageDisplay value={auto.kilometros} />
+                      <MileageDisplay value={auto.kilometros} estado={auto.estado} />
                     </span>
                     <span className="rounded-md bg-slate-100 dark:bg-dm-800 px-2 py-0.5 text-[11px] font-semibold text-slate-800 dark:text-white">
                       {auto.estado}
@@ -252,7 +252,7 @@ export default function AdminTable({
                   </td>
                   <td className="px-6 py-3.5 align-middle">
                     <span className="inline-flex rounded-full bg-slate-100 dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300">
-                      <MileageDisplay value={auto.kilometros} />
+                      <MileageDisplay value={auto.kilometros} estado={auto.estado} />
                     </span>
                   </td>
                   <td className="px-6 py-3.5 align-middle">

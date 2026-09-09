@@ -50,11 +50,12 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       return;
     }
 
+    const isNewCar = (currentAuto.estado ?? 'Usado') === 'Nuevo';
     setValues({
       marca: currentAuto.marca ?? '',
       modelo: currentAuto.modelo ?? '',
       anio: currentAuto.anio ?? '',
-      kilometros: currentAuto.kilometros ?? '',
+      kilometros: currentAuto.kilometros ?? (isNewCar ? 0 : ''),
       precio: currentAuto.precio ?? '',
       precio_ars: currentAuto.precio_ars ?? '',
       descripcion: currentAuto.descripcion ?? '',
@@ -78,7 +79,18 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   );
 
   const handleFieldChange = (field, nextValue) => {
-    setValues((previous) => ({ ...previous, [field]: nextValue }));
+    setValues((previous) => {
+      const next = { ...previous, [field]: nextValue };
+      // Si el usuario cambia el estado a "Nuevo" y el kilometraje estaba vacío, sugerir 0 km
+      if (
+        field === 'estado' &&
+        nextValue === 'Nuevo' &&
+        (previous.kilometros === '' || previous.kilometros === null || previous.kilometros === undefined)
+      ) {
+        next.kilometros = 0;
+      }
+      return next;
+    });
 
     // Si el campo tenía un error, limpiarlo inmediatamente mientras el usuario escribe
     if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
@@ -153,6 +165,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     const rawAnio = String(values.anio ?? '').trim();
     const parsedAnio = Number.parseInt(rawAnio, 10);
     const parsedKm = parseOptionalNumber(values.kilometros);
+    const finalKm = (values.estado === 'Nuevo' && parsedKm === null) ? 0 : parsedKm;
     const parsedPrecio = parseOptionalNumber(values.precio);
     const parsedPrecioArs = parseOptionalNumber(values.precio_ars);
 
@@ -176,7 +189,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     }
 
     // 4. Validación de Kilómetros
-    if (parsedKm !== null && parsedKm < 0) {
+    if (finalKm !== null && finalKm < 0) {
       errors.kilometros = 'El kilometraje no puede ser un número negativo.';
     }
 
@@ -210,7 +223,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           marca: trimmedMarca,
           modelo: trimmedModelo,
           anio: parsedAnio,
-          kilometros: parsedKm,
+          kilometros: finalKm,
           precio: parsedPrecio,
           precio_ars: parsedPrecioArs,
         },

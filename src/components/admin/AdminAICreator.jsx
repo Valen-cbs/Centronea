@@ -91,10 +91,17 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   };
 
   const handleFieldChange = (field, value) => {
-    setCarData((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    setCarData((prev) => {
+      const next = { ...prev, [field]: value };
+      if (
+        field === 'estado' &&
+        value === 'Nuevo' &&
+        (prev.kilometros === '' || prev.kilometros === null || prev.kilometros === undefined)
+      ) {
+        next.kilometros = 0;
+      }
+      return next;
+    });
   };
 
   const processInstruction = async (text) => {
@@ -151,7 +158,10 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       return;
     }
 
-    const parsedKm = carData.kilometros !== '' ? parseInt(carData.kilometros, 10) : null;
+    const rawKm = carData.kilometros !== '' && carData.kilometros !== null && carData.kilometros !== undefined
+      ? parseInt(carData.kilometros, 10)
+      : null;
+    const parsedKm = (carData.estado === 'Nuevo' && rawKm === null) ? 0 : rawKm;
     const parsedPrecio = carData.precio !== '' ? parseFloat(carData.precio) : null;
     const parsedPrecioArs = carData.precio_ars !== '' ? parseFloat(carData.precio_ars) : null;
 
