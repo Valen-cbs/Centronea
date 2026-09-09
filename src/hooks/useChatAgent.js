@@ -37,13 +37,6 @@ export function useChatAgent(isOpen) {
     isStreaming: isStreamingRef,
   });
 
-  // Enfocar input al abrir ÚNICAMENTE en desktop (evita desplegar el teclado en móviles)
-  useEffect(() => {
-    if (isOpen && typeof window !== 'undefined' && window.innerWidth >= 768) {
-      setTimeout(() => inputRef.current?.focus(), 250);
-    }
-  }, [isOpen]);
-
   // Cancelar cualquier petición y streaming al desmontar el componente
   useEffect(() => {
     return () => {

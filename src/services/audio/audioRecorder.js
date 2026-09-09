@@ -162,16 +162,22 @@ export class AudioRecorder {
       }
     }
     this.chunks = [];
-    this.releaseHardware();
+    this.releaseHardware(true);
   }
 
   /**
    * Libera las pistas del hardware para apagar el indicador de grabación del navegador.
+   * @param {boolean} [force=false] Si es true, detiene las pistas incluso en streams compartidos.
    */
-  releaseHardware() {
-    if (this.stream && !this.isSharedStream) {
+  releaseHardware(force = false) {
+    if (this.stream && (!this.isSharedStream || force)) {
       try {
-        this.stream.getTracks().forEach((track) => track.stop());
+        this.stream.getTracks().forEach((track) => {
+          try {
+            track.enabled = false;
+            track.stop();
+          } catch (_) {}
+        });
       } catch {}
     }
     this.stream = null;

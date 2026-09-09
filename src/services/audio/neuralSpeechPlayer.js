@@ -229,9 +229,11 @@ class NeuralSpeechPlayer {
     this.isProcessingQueue = false;
     this.isPlaying = false;
 
-    // Si el streaming del LLM terminó y ya no quedan oraciones en cola
-    if (!this.streamActive && this.audioQueue.length === 0) {
-      this.streamCallbacks.onEnd?.();
+    // Si el streaming del LLM terminó y ya no quedan oraciones en cola (y no fue abortado)
+    if (!this.streamActive && this.audioQueue.length === 0 && this.hasStarted && !this.abortController?.signal.aborted) {
+      const onEnd = this.streamCallbacks.onEnd;
+      this.streamCallbacks = { onStart: null, onEnd: null, onError: null };
+      onEnd?.();
     }
   }
 
@@ -386,6 +388,7 @@ class NeuralSpeechPlayer {
     this.audioQueue = [];
     this.isProcessingQueue = false;
     this.hasStarted = false;
+    this.streamCallbacks = { onStart: null, onEnd: null, onError: null };
 
     if (this.abortController) {
       try { this.abortController.abort(); } catch (_) {}
@@ -399,6 +402,7 @@ class NeuralSpeechPlayer {
 
     if (this.currentSource) {
       try {
+        this.currentSource.onended = null;
         this.currentSource.stop();
         this.currentSource.disconnect();
       } catch (_) {}
@@ -407,8 +411,11 @@ class NeuralSpeechPlayer {
 
     if (this.currentAudioEl) {
       try {
+        this.currentAudioEl.onended = null;
+        this.currentAudioEl.onerror = null;
         this.currentAudioEl.pause();
         this.currentAudioEl.currentTime = 0;
+        this.currentAudioEl.src = '';
       } catch (_) {}
       this.currentAudioEl = null;
     }

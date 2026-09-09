@@ -24,18 +24,10 @@ import { useScrollIsolation } from '../../hooks/useScrollIsolation.js';
 export default function ChatWindow({ isOpen, onClose }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isLiveOpen, setIsLiveOpen] = useState(false);
-  const [showLiveLabel, setShowLiveLabel] = useState(false);
 
   useEffect(() => {
     if (!isOpen) {
       setIsExpanded(false);
-      setShowLiveLabel(false);
-    } else {
-      setShowLiveLabel(true);
-      const timer = setTimeout(() => {
-        setShowLiveLabel(false);
-      }, 3000);
-      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -372,7 +364,6 @@ export default function ChatWindow({ isOpen, onClose }) {
                 isListening={isListening}
                 isVoiceProcessing={isVoiceProcessing}
                 isVoiceSupported={isVoiceSupported}
-                showLiveLabel={showLiveLabel}
                 onSubmit={() => {
                   if (isLoading) {
                     cancelResponse();

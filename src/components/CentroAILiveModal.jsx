@@ -44,16 +44,43 @@ export default function CentroAILiveModal({
     stopAllAudio,
   } = useLiveSession({ isOpen, initialMessages });
 
-  const handleClose = () => {
+  const handleClose = React.useCallback(() => {
     stopAllAudio();
     onClose();
-  };
+  }, [stopAllAudio, onClose]);
+
+  // Cerrar de inmediato y cortar todo audio al presionar Escape
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, handleClose]);
+
+  // Asegurar liberación de hardware si el usuario recarga o cierra la pestaña
+  React.useEffect(() => {
+    const handleUnload = () => {
+      stopAllAudio();
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => window.removeEventListener('beforeunload', handleUnload);
+  }, [stopAllAudio]);
 
   return (
     <AnimatePresence>
       {isOpen && (
         <motion.div
           ref={modalRef}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              handleClose();
+            }
+          }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

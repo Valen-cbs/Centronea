@@ -32,6 +32,9 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
   const conversationHistoryRef = useRef(conversationHistory);
   conversationHistoryRef.current = conversationHistory;
 
+  // Flags de seguridad atómica para evitar ejecuciones fantasma en segundo plano
+  const isTerminatedRef = useRef(!isOpen);
+  const activeTimersRef = useRef(new Set());
   const webSpeechRef = useRef(null);
   const recorderRef = useRef(new AudioRecorder());
   const vadRef = useRef(new VoiceActivityDetector());
@@ -51,10 +54,32 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
   isMutedRef.current = isMuted;
   isOpenRef.current = isOpen;
 
+  // Gestor seguro de temporizadores que previene invocaciones tras cerrar la ventana
+  const clearAllTimers = useCallback(() => {
+    activeTimersRef.current.forEach((id) => clearTimeout(id));
+    activeTimersRef.current.clear();
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
+  const safeSetTimeout = useCallback((fn, delay) => {
+    if (isTerminatedRef.current || !isOpenRef.current) return null;
+    const id = setTimeout(() => {
+      activeTimersRef.current.delete(id);
+      if (!isTerminatedRef.current && isOpenRef.current) {
+        fn();
+      }
+    }, delay);
+    activeTimersRef.current.add(id);
+    return id;
+  }, []);
+
   // Suscribir el volumen del orbe al reproductor de voz cuando CentroAI está hablando
   useEffect(() => {
     const unsubscribe = neuralSpeechPlayer.onVolume((vol) => {
-      if (sessionStateRef.current === 'speaking') {
+      if (!isTerminatedRef.current && isOpenRef.current && sessionStateRef.current === 'speaking') {
         setLiveVolume((prev) => (Math.abs(vol - prev) > 0.02 ? vol : prev));
       }
     });
@@ -63,11 +88,13 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
 
   // Monitor del nivel del micrófono del usuario y VAD desacoplado
   const stopMicAnalysis = useCallback(() => {
-    vadRef.current.stop();
+    try {
+      vadRef.current.stop();
+    } catch (_) {}
   }, []);
 
   const startMicAnalysis = useCallback((stream) => {
-    if (!isOpenRef.current || sessionStateRef.current !== 'listening' || isMutedRef.current) {
+    if (isTerminatedRef.current || !isOpenRef.current || sessionStateRef.current !== 'listening' || isMutedRef.current) {
       return;
     }
 
@@ -75,19 +102,25 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       stream,
       audioCtx: neuralSpeechPlayer.getAudioContext(),
       onVolume: (vol) => {
-        setLiveVolume((prev) => (Math.abs(prev - vol) > 0.02 ? vol : prev));
+        if (!isTerminatedRef.current && isOpenRef.current) {
+          setLiveVolume((prev) => (Math.abs(prev - vol) > 0.02 ? vol : prev));
+        }
       },
       onSpeechStart: () => {
-        hasSpokenRef.current = true;
+        if (!isTerminatedRef.current && isOpenRef.current) {
+          hasSpokenRef.current = true;
+        }
       },
       onSilenceDetected: (transcript) => {
-        handleFinishUserTurnRef.current?.(transcript || lastSpokenTextRef.current);
+        if (!isTerminatedRef.current && isOpenRef.current) {
+          handleFinishUserTurnRef.current?.(transcript || lastSpokenTextRef.current);
+        }
       },
       getTranscript: () => lastSpokenTextRef.current,
     });
   }, []);
 
-  // Detener procesos de audio y silenciar micrófono temporalmente (entre turnos)
+  // Detener procesos de audio temporalmente entre turnos (sin destruir hardware)
   const stopTurnAudio = useCallback(() => {
     if (liveAbortControllerRef.current) {
       try { liveAbortControllerRef.current.abort(); } catch (_) {}
@@ -100,7 +133,9 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       silenceTimerRef.current = null;
     }
     if (webSpeechRef.current) {
-      webSpeechRef.current.stopListening();
+      try {
+        webSpeechRef.current.abortListening();
+      } catch (_) {}
       webSpeechRef.current = null;
     }
     // Pausar pistas para evitar retroalimentación sin destruir el hardware en móviles
@@ -112,24 +147,65 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     setLiveVolume(0);
   }, [stopMicAnalysis]);
 
-  // Liberación total de hardware (al cerrar el modal o desmontar componente)
+  // Liberación total de hardware y terminación instantánea e irrevocable del servicio
   const releaseAllHardware = useCallback(() => {
-    stopTurnAudio();
+    // 1. Bloquear de inmediato cualquier ejecución asíncrona o loop en vuelo
+    isTerminatedRef.current = true;
+    isOpenRef.current = false;
+    isProcessingTurnRef.current = false;
+
+    // 2. Limpiar todos los temporizadores encolados
+    clearAllTimers();
+
+    // 3. Abortar streaming de red y transcripción remota inmediatamente
+    if (liveAbortControllerRef.current) {
+      try { liveAbortControllerRef.current.abort(); } catch (_) {}
+      liveAbortControllerRef.current = null;
+    }
+
+    // 4. Detener y silenciar el reproductor de voz neural y vaciar cola
+    neuralSpeechPlayer.stop();
+
+    // 5. Abortar el reconocimiento de voz nativo (Web Speech API)
+    if (webSpeechRef.current) {
+      try {
+        webSpeechRef.current.abortListening();
+      } catch (_) {}
+      webSpeechRef.current = null;
+    }
+
+    // 6. Detener el detector de actividad de voz (VAD)
+    stopMicAnalysis();
+
+    // 7. Apagar y liberar de inmediato el hardware del micrófono (apaga punto rojo del navegador)
     if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((track) => {
-        try { track.stop(); } catch (_) {}
-      });
+      try {
+        micStreamRef.current.getTracks().forEach((track) => {
+          try {
+            track.enabled = false;
+            track.stop();
+          } catch (_) {}
+        });
+      } catch (_) {}
       micStreamRef.current = null;
     }
+
+    // 8. Cancelar grabador de respaldo y liberar sus pistas
     try {
-      if (recorderRef.current?.isRecording()) {
-        recorderRef.current.stop().catch(() => {});
+      if (recorderRef.current) {
+        recorderRef.current.cancel();
       }
     } catch (_) {}
-  }, [stopTurnAudio]);
+
+    setLiveVolume(0);
+    setSessionState('idle');
+  }, [clearAllTimers, stopMicAnalysis]);
 
   // Finalizar turno del usuario y procesar respuesta con IA (100% Manos Libres)
   const handleFinishUserTurn = useCallback(async (textFromWebSpeech = '') => {
+    if (isTerminatedRef.current || !isOpenRef.current) {
+      return;
+    }
     if (isProcessingTurnRef.current || sessionStateRef.current === 'thinking' || sessionStateRef.current === 'speaking') {
       return;
     }
@@ -142,10 +218,18 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     // 1. Solo si no hay texto de WebSpeech, detener grabador para transcribir con Gemini de respaldo
     if (!finalText && recorderRef.current?.isRecording()) {
       try {
+        if (isTerminatedRef.current || !isOpenRef.current) {
+          isProcessingTurnRef.current = false;
+          return;
+        }
         sessionStateRef.current = 'thinking';
         setSessionState('thinking');
         setUserTranscript('Transcribiendo audio...');
         const audioBlob = await recorderRef.current.stop();
+        if (isTerminatedRef.current || !isOpenRef.current) {
+          isProcessingTurnRef.current = false;
+          return;
+        }
         if (audioBlob && audioBlob.size > 1800) {
           finalText = (await defaultTranscriptionService.transcribe(audioBlob))?.trim();
         }
@@ -153,14 +237,18 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         console.warn('[useLiveSession] Error en transcripción remota:', err);
       }
     } else if (recorderRef.current?.isRecording()) {
-      // Si ya teníamos el texto de WebSpeech, detener el grabador en segundo plano sin bloquear
       recorderRef.current.stop().catch(() => {});
+    }
+
+    if (isTerminatedRef.current || !isOpenRef.current) {
+      isProcessingTurnRef.current = false;
+      return;
     }
 
     // Si no hubo voz inteligible o es silencio, continuar escuchando de inmediato
     if (!finalText || finalText.toUpperCase() === 'SILENCE' || finalText.toUpperCase() === 'NO_SPEECH') {
       isProcessingTurnRef.current = false;
-      if (isOpenRef.current && !isMutedRef.current) {
+      if (isOpenRef.current && !isMutedRef.current && !isTerminatedRef.current) {
         startListeningLoopRef.current?.();
       }
       return;
@@ -173,6 +261,11 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     setUserTranscript(finalText);
     setAgentTranscript('Consultando...');
 
+    if (isTerminatedRef.current || !isOpenRef.current) {
+      isProcessingTurnRef.current = false;
+      return;
+    }
+
     if (liveAbortControllerRef.current) {
       try { liveAbortControllerRef.current.abort(); } catch (_) {}
     }
@@ -183,22 +276,20 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     neuralSpeechPlayer.startStream({
       voice: 'es-AR-TomasNeural',
       onStart: () => {
-        if (isOpenRef.current) {
+        if (isOpenRef.current && !isTerminatedRef.current) {
           sessionStateRef.current = 'speaking';
           setSessionState('speaking');
         }
       },
       onEnd: () => {
-        // Bucle conversacional: Al terminar de hablar, volver a escuchar automáticamente
         isProcessingTurnRef.current = false;
-        if (isOpenRef.current && !isMutedRef.current) {
-          // Breve delay de 120ms para que decaiga el audio del parlante y no se auto-escuche
-          setTimeout(() => {
-            if (isOpenRef.current && !isMutedRef.current) {
+        if (isOpenRef.current && !isMutedRef.current && !isTerminatedRef.current) {
+          safeSetTimeout(() => {
+            if (isOpenRef.current && !isMutedRef.current && !isTerminatedRef.current) {
               startListeningLoopRef.current?.();
             }
           }, 120);
-        } else if (isOpenRef.current) {
+        } else if (isOpenRef.current && !isTerminatedRef.current) {
           sessionStateRef.current = 'idle';
           setSessionState('idle');
         }
@@ -206,7 +297,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       onError: (err) => {
         console.warn('[useLiveSession] Error en reproductor neural:', err);
         isProcessingTurnRef.current = false;
-        if (isOpenRef.current && !isMutedRef.current) {
+        if (isOpenRef.current && !isMutedRef.current && !isTerminatedRef.current) {
           startListeningLoopRef.current?.();
         }
       },
@@ -227,14 +318,27 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         signal: controller.signal,
       });
 
+      if (controller.signal.aborted || !isOpenRef.current || isTerminatedRef.current) {
+        neuralSpeechPlayer.stop();
+        isProcessingTurnRef.current = false;
+        return;
+      }
+
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let fullResponse = '';
 
       while (true) {
-        if (controller.signal.aborted || !isOpenRef.current) break;
+        if (controller.signal.aborted || !isOpenRef.current || isTerminatedRef.current) {
+          try { await reader.cancel(); } catch (_) {}
+          break;
+        }
         const { value, done } = await reader.read();
         if (done) break;
+        if (controller.signal.aborted || !isOpenRef.current || isTerminatedRef.current) {
+          try { await reader.cancel(); } catch (_) {}
+          break;
+        }
         const chunk = decoder.decode(value, { stream: true });
         fullResponse += chunk;
 
@@ -244,9 +348,13 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       }
 
       // Notificar al reproductor que el LLM completó su generación
-      neuralSpeechPlayer.finishStream();
+      if (controller.signal.aborted || !isOpenRef.current || isTerminatedRef.current) {
+        neuralSpeechPlayer.stop();
+        isProcessingTurnRef.current = false;
+        return;
+      }
 
-      if (!isOpenRef.current || controller.signal.aborted) return;
+      neuralSpeechPlayer.finishStream();
 
       const withAssistant = [
         ...updatedHistory,
@@ -257,27 +365,31 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     } catch (err) {
       neuralSpeechPlayer.stop();
       isProcessingTurnRef.current = false;
-      if (err?.name === 'AbortError' || !isOpenRef.current || controller.signal.aborted) {
+      if (err?.name === 'AbortError' || !isOpenRef.current || controller.signal.aborted || isTerminatedRef.current) {
         return;
       }
       console.error('[useLiveSession] Error procesando consulta:', err);
-      if (isOpenRef.current) {
+      if (isOpenRef.current && !isTerminatedRef.current) {
         setAgentTranscript('Disculpá, tuve una pequeña interrupción. ¿Podés repetirme tu consulta?');
-        setTimeout(() => {
-          if (isOpenRef.current && !isMutedRef.current) {
+        safeSetTimeout(() => {
+          if (isOpenRef.current && !isMutedRef.current && !isTerminatedRef.current) {
             startListeningLoopRef.current?.();
           }
         }, 2200);
       }
     }
-  }, [stopTurnAudio]);
+  }, [stopTurnAudio, safeSetTimeout]);
 
   handleFinishUserTurnRef.current = handleFinishUserTurn;
 
   // Iniciar ciclo de escucha del micrófono con soporte de reactivación 0ms
   const startListeningLoop = useCallback(async () => {
+    if (isTerminatedRef.current || !isOpenRef.current) {
+      return;
+    }
+
     isProcessingTurnRef.current = false;
-    if (isMutedRef.current || !isOpenRef.current) {
+    if (isMutedRef.current) {
       sessionStateRef.current = 'muted';
       setSessionState('muted');
       return;
@@ -301,21 +413,51 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
             autoGainControl: true,
           },
         });
-        if (!isOpenRef.current || isMutedRef.current) {
+
+        // Verificación estricta post-await: ¿El usuario cerró el modal mientras el navegador pedía permiso?
+        if (isTerminatedRef.current || !isOpenRef.current || isMutedRef.current) {
           stream.getTracks().forEach((t) => {
-            try { t.stop(); } catch (_) {}
+            try {
+              t.enabled = false;
+              t.stop();
+            } catch (_) {}
           });
           return;
         }
         micStreamRef.current = stream;
       } catch (err) {
+        if (isTerminatedRef.current || !isOpenRef.current) return;
         console.warn('[useLiveSession] Permiso de micrófono no otorgado:', err);
+        return;
       }
     } else {
+      if (isTerminatedRef.current || !isOpenRef.current) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.enabled = false;
+            t.stop();
+          } catch (_) {}
+        });
+        micStreamRef.current = null;
+        return;
+      }
       // Reactivar pistas del stream existente en 0ms sin recargar permisos del navegador
       stream.getTracks().forEach((t) => {
         t.enabled = true;
       });
+    }
+
+    if (isTerminatedRef.current || !isOpenRef.current) {
+      if (stream) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.enabled = false;
+            t.stop();
+          } catch (_) {}
+        });
+      }
+      micStreamRef.current = null;
+      return;
     }
 
     if (stream) {
@@ -323,7 +465,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     }
 
     // 2. Iniciar grabador de respaldo reutilizando el mismo stream (cero doble getUserMedia)
-    if (stream) {
+    if (stream && !isTerminatedRef.current && isOpenRef.current) {
       try {
         if (!recorderRef.current.isRecording()) {
           await recorderRef.current.start(stream);
@@ -333,13 +475,22 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       }
     }
 
+    if (isTerminatedRef.current || !isOpenRef.current) {
+      try {
+        recorderRef.current.cancel();
+      } catch (_) {}
+      return;
+    }
+
     // 3. Iniciar reconocimiento WebSpeech nativo con VAD adaptativo de ultra-baja latencia
-    if (WebSpeechTranscriptionStrategy.isSupported()) {
+    if (WebSpeechTranscriptionStrategy.isSupported() && !isTerminatedRef.current && isOpenRef.current) {
       const strategy = new WebSpeechTranscriptionStrategy({ lang: 'es-AR' });
       webSpeechRef.current = strategy;
 
       strategy.startListening({
         onTranscript: (speech, meta = {}) => {
+          if (isTerminatedRef.current || !isOpenRef.current) return;
+
           const clean = (speech || '').trim();
           if (!clean) return;
 
@@ -352,15 +503,13 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
             clearTimeout(silenceTimerRef.current);
           }
 
-          // Si es final de oración emitido por el navegador (o signo de pregunta), 750ms
-          // Si es texto intermedio en pronunciación, 1050ms
           const endsWithPunctuation = /[.?!]$/.test(clean);
           const silenceDelay = meta.isFinal
             ? (endsWithPunctuation ? 700 : 800)
             : 1050;
 
-          silenceTimerRef.current = setTimeout(() => {
-            if (sessionStateRef.current === 'listening') {
+          silenceTimerRef.current = safeSetTimeout(() => {
+            if (sessionStateRef.current === 'listening' && !isTerminatedRef.current && isOpenRef.current) {
               handleFinishUserTurnRef.current?.(clean);
             }
           }, silenceDelay);
@@ -370,12 +519,13 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         },
       });
     }
-  }, [startMicAnalysis, stopTurnAudio]);
+  }, [startMicAnalysis, stopTurnAudio, safeSetTimeout]);
 
   startListeningLoopRef.current = startListeningLoop;
 
   // Manejar interrupción manual (Barge-in / Tocar orbe)
   const handleOrbClick = useCallback(() => {
+    if (isTerminatedRef.current || !isOpenRef.current) return;
     if (sessionStateRef.current === 'speaking') {
       // Interrumpir a CentroAI de inmediato y escuchar al usuario
       neuralSpeechPlayer.stop();
@@ -392,6 +542,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
 
   // Alternar silencio de micrófono de forma atómica y consistente
   const toggleMute = useCallback(() => {
+    if (isTerminatedRef.current || !isOpenRef.current) return;
     if (isMuted) {
       // Activar micrófono
       setIsMuted(false);
@@ -412,21 +563,25 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     }
   }, [isMuted, stopTurnAudio]);
 
-  // Ciclo de inicio al abrir la ventana modal
+  // Ciclo de inicio al abrir la ventana modal y terminación al cerrar
   useEffect(() => {
     if (isOpen) {
+      isTerminatedRef.current = false;
+      isOpenRef.current = true;
       setIsMuted(false);
       isMutedRef.current = false;
-      const timer = setTimeout(() => {
+      const timer = safeSetTimeout(() => {
         startListeningLoopRef.current?.();
       }, 250);
-      return () => clearTimeout(timer);
+      return () => {
+        if (timer) clearTimeout(timer);
+      };
     } else {
       releaseAllHardware();
     }
-  }, [isOpen, releaseAllHardware]);
+  }, [isOpen, releaseAllHardware, safeSetTimeout]);
 
-  // Limpieza total al desmontar componente
+  // Limpieza total obligatoria al desmontar componente
   useEffect(() => {
     return () => {
       releaseAllHardware();
