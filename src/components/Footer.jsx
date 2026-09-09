@@ -21,7 +21,7 @@ export default function Footer() {
   return (
     <footer
       id="contacto"
-      className="relative z-10 mt-16 border-t border-slate-200 dark:border-dm-800 bg-white dark:bg-dm-950 text-slate-900 dark:text-white"
+      className="relative z-10 border-t border-slate-200 dark:border-dm-800 bg-white dark:bg-dm-950 text-slate-900 dark:text-white"
     >
       <div className="section-shell grid gap-10 py-14 lg:grid-cols-[1.2fr_1fr_22rem]">
         

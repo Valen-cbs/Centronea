@@ -139,7 +139,7 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="section-shell space-y-8 sm:space-y-12 pb-16">
+    <div className="section-shell space-y-8 sm:space-y-12">
       <HeroSection
         heroCars={heroCars}
         searchQuery={filters.query}
