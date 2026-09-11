@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import CarLightbox from './CarLightbox.jsx';
+import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 export default function CarDetailGallery({
   photos = [],
@@ -46,12 +47,26 @@ export default function CarDetailGallery({
 
     // Cambiar la foto activa y subir la vista a la foto principal para guiar al usuario
     setSelectedImage(index);
+    trackCarPhotoNavigation({
+      carId,
+      carTitle: `${marca} ${modelo}`.trim(),
+      photoIndex: index + 1,
+      totalPhotos: displayPhotos.length,
+      method: 'thumbnail',
+    });
     scrollToMainPhoto();
   };
 
   const handleDirectZoom = (index, e) => {
     e?.stopPropagation();
     setSelectedImage(index);
+    trackCarPhotoNavigation({
+      carId,
+      carTitle: `${marca} ${modelo}`.trim(),
+      photoIndex: index + 1,
+      totalPhotos: displayPhotos.length,
+      method: 'thumbnail',
+    });
     setIsLightboxOpen(true);
   };
 
@@ -150,6 +165,7 @@ export default function CarDetailGallery({
         onNavigate={(nextIndex) => setSelectedImage(nextIndex)}
         autoTitle={`${marca} ${modelo}`}
         totalCount={displayPhotos.length}
+        carId={carId}
       />
     </>
   );

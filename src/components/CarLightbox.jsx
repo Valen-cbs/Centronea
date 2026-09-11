@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, ImageIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 /**
  * CarLightbox - Visor de fotos a pantalla completa estilo iOS Photos
@@ -20,6 +21,7 @@ export default function CarLightbox({
   onNavigate,
   autoTitle = '',
   totalCount = 0,
+  carId = '',
 }) {
   const hasMultiplePhotos = (totalCount || photos.length) > 1;
   const currentPhoto = photos[currentIndex] ?? photos[0];
@@ -29,20 +31,34 @@ export default function CarLightbox({
   const [direction, setDirection] = useState(0);
   const lastTapRef = useRef(0);
 
-  const handlePrev = () => {
+  const handlePrev = (method = 'arrow') => {
     if (!photos.length) return;
     setIsZoomed(false);
     setDirection(-1);
     const nextIndex = currentIndex === 0 ? photos.length - 1 : currentIndex - 1;
     onNavigate(nextIndex);
+    trackCarPhotoNavigation({
+      carId,
+      carTitle: autoTitle,
+      photoIndex: nextIndex + 1,
+      totalPhotos: totalCount || photos.length,
+      method,
+    });
   };
 
-  const handleNext = () => {
+  const handleNext = (method = 'arrow') => {
     if (!photos.length) return;
     setIsZoomed(false);
     setDirection(1);
     const nextIndex = currentIndex === photos.length - 1 ? 0 : currentIndex + 1;
     onNavigate(nextIndex);
+    trackCarPhotoNavigation({
+      carId,
+      carTitle: autoTitle,
+      photoIndex: nextIndex + 1,
+      totalPhotos: totalCount || photos.length,
+      method,
+    });
   };
 
   // Doble toque para zoom
@@ -69,9 +85,9 @@ export default function CarLightbox({
 
     if (Math.abs(deltaX) > 45) {
       if (deltaX > 0) {
-        handleNext();
+        handleNext('swipe');
       } else {
-        handlePrev();
+        handlePrev('swipe');
       }
     }
   };
@@ -100,10 +116,10 @@ export default function CarLightbox({
         onClose();
       }
       if (event.key === 'ArrowLeft' && photos.length > 1) {
-        handlePrev();
+        handlePrev('keyboard');
       }
       if (event.key === 'ArrowRight' && photos.length > 1) {
-        handleNext();
+        handleNext('keyboard');
       }
     };
 
@@ -197,12 +213,12 @@ export default function CarLightbox({
                 }
                 // Arrastre horizontal hacia la izquierda para ir a siguiente (iOS swipe left)
                 if (offset.x < -35 || velocity.x < -250) {
-                  handleNext();
+                  handleNext('swipe');
                   return;
                 }
                 // Arrastre horizontal hacia la derecha para ir a anterior (iOS swipe right)
                 if (offset.x > 35 || velocity.x > 250) {
-                  handlePrev();
+                  handlePrev('swipe');
                   return;
                 }
               }}
@@ -312,6 +328,13 @@ export default function CarLightbox({
                       setIsZoomed(false);
                       setDirection(index > currentIndex ? 1 : -1);
                       onNavigate(index);
+                      trackCarPhotoNavigation({
+                        carId,
+                        carTitle: autoTitle,
+                        photoIndex: index + 1,
+                        totalPhotos: totalCount || photos.length,
+                        method: 'thumbnail',
+                      });
                     }}
                     className={`h-12 sm:h-14 w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border transition-all duration-300 ${
                       isActive

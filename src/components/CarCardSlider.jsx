@@ -51,9 +51,9 @@ export default function CarCardSlider({
     if (Math.abs(swipeDistance) >= 30) {
       isSwipingRef.current = true;
       if (swipeDistance > 0) {
-        onPrev(event);
+        onPrev(event, 'swipe');
       } else {
-        onNext(event);
+        onNext(event, 'swipe');
       }
       setTimeout(() => {
         isSwipingRef.current = false;
@@ -133,7 +133,7 @@ export default function CarCardSlider({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              onPrev(e);
+              onPrev(e, 'arrow');
             }}
             aria-label="Ver foto anterior"
             className="gallery-control left-2 sm:left-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
@@ -145,7 +145,7 @@ export default function CarCardSlider({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              onNext(e);
+              onNext(e, 'arrow');
             }}
             aria-label="Ver foto siguiente"
             className="gallery-control right-2 sm:right-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"

@@ -7,6 +7,7 @@ import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
 import CarLightbox from './CarLightbox.jsx';
 import { useTiltSpotlight } from '../hooks/useTiltSpotlight.js';
+import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 /**
  * Componente de tarjeta de vehículo.
@@ -71,16 +72,32 @@ export default function CarCard({ auto, priority = false }) {
 
   const closeModal = () => setIsModalOpen(false);
 
-  const goToPrevious = async (event) => {
+  const goToPrevious = async (event, method = 'arrow') => {
     if (event?.stopPropagation) event.stopPropagation();
     const availablePhotos = photos.length > 1 ? photos : await ensureGalleryPhotos();
-    setActiveIndex((prev) => (prev === 0 ? availablePhotos.length - 1 : prev - 1));
+    const nextIndex = activeIndex === 0 ? availablePhotos.length - 1 : activeIndex - 1;
+    setActiveIndex(nextIndex);
+    trackCarPhotoNavigation({
+      carId: auto.id,
+      carTitle: `${auto.marca} ${auto.modelo}`.trim(),
+      photoIndex: nextIndex + 1,
+      totalPhotos: auto.fotos_total || availablePhotos.length,
+      method,
+    });
   };
 
-  const goToNext = async (event) => {
+  const goToNext = async (event, method = 'arrow') => {
     if (event?.stopPropagation) event.stopPropagation();
     const availablePhotos = photos.length > 1 ? photos : await ensureGalleryPhotos();
-    setActiveIndex((prev) => (prev === availablePhotos.length - 1 ? 0 : prev + 1));
+    const nextIndex = activeIndex === availablePhotos.length - 1 ? 0 : activeIndex + 1;
+    setActiveIndex(nextIndex);
+    trackCarPhotoNavigation({
+      carId: auto.id,
+      carTitle: `${auto.marca} ${auto.modelo}`.trim(),
+      photoIndex: nextIndex + 1,
+      totalPhotos: auto.fotos_total || availablePhotos.length,
+      method,
+    });
   };
 
   const handleLightboxNavigate = (index) => {
@@ -191,6 +208,7 @@ export default function CarCard({ auto, priority = false }) {
         onNavigate={handleLightboxNavigate}
         autoTitle={`${auto.marca} ${auto.modelo}`}
         totalCount={auto.fotos_total}
+        carId={auto.id}
       />
     </>
   );
