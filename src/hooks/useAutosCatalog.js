@@ -73,10 +73,12 @@ export function useAutosCatalog(filters = {}) {
     !filters.query?.trim() &&
     (!filters.estado || filters.estado === 'Todos') &&
     (!filters.sortBy || filters.sortBy === 'price_desc') &&
-    (!filters.page || Number(filters.page) === 1);
+    (!filters.page || Number(filters.page) === 1) &&
+    (!filters.pageSize || Number(filters.pageSize) === 12);
 
   // Inicialización instantánea con caché local (0ms en visitas recurrentes o retroceso)
-  const initialCache = isDefaultView ? readStoredCatalog() : null;
+  // Se evalúa de manera perezosa una sola vez en el montaje inicial.
+  const [initialCache] = useState(() => (isDefaultView ? readStoredCatalog() : null));
 
   const [autos, setAutos] = useState(() =>
     initialCache?.data ? initialCache.data.map(normalizeAutoRow) : []
@@ -116,8 +118,8 @@ export function useAutosCatalog(filters = {}) {
   );
 
   const fetchAutos = useCallback(async () => {
-    // Si ya tenemos datos de caché local para la vista por defecto, no mostramos el skeleton
-    if (!initialCache || !isDefaultView) {
+    // Si ya tenemos vehículos en memoria (por caché inicial o render previo), no mostramos el skeleton
+    if (autosLengthRef.current === 0 || !isDefaultView) {
       setLoading(true);
     }
     setError('');
@@ -147,7 +149,7 @@ export function useAutosCatalog(filters = {}) {
     } finally {
       setLoading(false);
     }
-  }, [queryFilters, isDefaultView, initialCache]);
+  }, [queryFilters, isDefaultView]);
 
   useEffect(() => {
     fetchAutos();
