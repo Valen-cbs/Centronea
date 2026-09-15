@@ -160,7 +160,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     }
   };
 
-  const handleFinalSubmit = (e) => {
+  const handleFinalSubmit = async (e) => {
     e?.preventDefault();
     setFieldErrors({});
 
@@ -179,28 +179,12 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       return;
     }
 
-    const parsedAnio = parseInt(carData.anio, 10);
-    const rawKm = carData.kilometros !== '' && carData.kilometros !== null && carData.kilometros !== undefined
-      ? parseInt(carData.kilometros, 10)
-      : null;
-    const parsedKm = (carData.estado === 'Nuevo' && rawKm === null) ? 0 : rawKm;
-    const parsedPrecio = carData.precio !== '' ? parseFloat(carData.precio) : null;
-    const parsedPrecioArs = carData.precio_ars !== '' ? parseFloat(carData.precio_ars) : null;
-
-
-    onSubmit({
-      values: {
-        marca: carData.marca.trim(),
-        modelo: carData.modelo.trim(),
-        anio: parsedAnio,
-        kilometros: Number.isFinite(parsedKm) ? parsedKm : null,
-        precio: Number.isFinite(parsedPrecio) ? parsedPrecio : null,
-        precio_ars: Number.isFinite(parsedPrecioArs) ? parsedPrecioArs : null,
-        descripcion: carData.descripcion || '',
-        estado: carData.estado || 'Usado',
-      },
-      newFiles,
-    });
+    try {
+      await onSubmit({ values: carData, newFiles });
+    } catch (err) {
+      console.error('[AdminAICreator] Error al publicar:', err);
+      setAssistantMessage('Hubo un problema al publicar el vehículo. Revisá tu conexión e intentá de nuevo.');
+    }
   };
 
   return (

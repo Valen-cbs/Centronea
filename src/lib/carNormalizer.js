@@ -66,6 +66,18 @@ export function parseOptionalNumber(value) {
 }
 
 /**
+ * Parsea un entero positivo dentro de un rango máximo.
+ * Retorna `fallback` si el valor no es un entero válido >= 1.
+ */
+export function parsePositiveInteger(value, fallback, max) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return fallback;
+  }
+  return Math.min(parsed, max);
+}
+
+/**
  * Verifica si un valor tiene representación numérica finita válida.
  */
 export function hasNumericValue(value) {

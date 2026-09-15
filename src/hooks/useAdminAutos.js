@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { normalizeAutoRow } from '../lib/carImages.js';
+import { parsePositiveInteger } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
 import { useAutosMutations } from './useAutosMutations.js';
 
-function parsePositiveInteger(value, fallback, max) {
-  const parsedValue = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsedValue) || parsedValue < 1) {
-    return fallback;
-  }
-  return Math.min(parsedValue, max);
-}
 
 async function fetchAdminAutosRows(filters) {
   return api.get('/api/autos', {

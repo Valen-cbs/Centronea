@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import ImageManager from './ImageManager.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
-import { parseOptionalNumber } from '../../lib/priceUtils.js';
 import { validateCarForm } from '../../lib/carNormalizer.js';
 
 
@@ -179,15 +178,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     try {
       await onSubmit({
         id: currentAuto?.id,
-        values: {
-          ...values,
-          marca: trimmedMarca,
-          modelo: trimmedModelo,
-          anio: parsedAnio,
-          kilometros: finalKm,
-          precio: parsedPrecio,
-          precio_ars: parsedPrecioArs,
-        },
+        values,
         existingPhotos,
         removedPhotos,
         newFiles,

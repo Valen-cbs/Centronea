@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { normalizeAutoRow, normalizeCarPhotos } from '../lib/carImages.js';
+import { parsePositiveInteger, parseOptionalNumber } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
-import { parseOptionalNumber } from '../lib/priceUtils.js';
 
 const STORAGE_CATALOG_CACHE_KEY = 'centronea_default_catalog_cache_v2';
 
@@ -26,14 +26,6 @@ function saveStoredCatalog(data, total) {
       JSON.stringify({ data, total, timestamp: Date.now() })
     );
   } catch {}
-}
-
-function parsePositiveInteger(value, fallback, max) {
-  const parsedValue = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsedValue) || parsedValue < 1) {
-    return fallback;
-  }
-  return Math.min(parsedValue, max);
 }
 
 /**
