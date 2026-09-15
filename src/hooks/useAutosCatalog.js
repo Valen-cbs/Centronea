@@ -11,7 +11,7 @@ function readStoredCatalog() {
     const raw = sessionStorage.getItem(STORAGE_CATALOG_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed?.data) && parsed.data.length > 0) {
+    if (Array.isArray(parsed?.data) && Number.isFinite(parsed.total)) {
       return parsed;
     }
   } catch {}
@@ -66,7 +66,10 @@ export function useAutosCatalog(filters = {}) {
     (!filters.estado || filters.estado === 'Todos') &&
     (!filters.sortBy || filters.sortBy === 'price_desc') &&
     (!filters.page || Number(filters.page) === 1) &&
-    (!filters.pageSize || Number(filters.pageSize) === 12);
+    (!filters.pageSize || Number(filters.pageSize) === 12) &&
+    parseOptionalNumber(filters.minPrice) === null &&
+    parseOptionalNumber(filters.maxPrice) === null &&
+    !filters.currency;
 
   // Inicialización instantánea con caché local (0ms en visitas recurrentes o retroceso)
   // Se evalúa de manera perezosa una sola vez en el montaje inicial.
@@ -85,6 +88,8 @@ export function useAutosCatalog(filters = {}) {
   const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState('');
 
+  const requestVersionRef = useRef(0);
+
   const autosLengthRef = useRef(autos.length);
   autosLengthRef.current = autos.length;
 
@@ -97,8 +102,10 @@ export function useAutosCatalog(filters = {}) {
       pageSize: parsePositiveInteger(filters.pageSize, 12, 100),
       minPrice: parseOptionalNumber(filters.minPrice),
       maxPrice: parseOptionalNumber(filters.maxPrice),
+      currency: filters.currency,
     }),
     [
+      filters.currency,
       filters.estado,
       filters.maxPrice,
       filters.minPrice,
@@ -110,6 +117,7 @@ export function useAutosCatalog(filters = {}) {
   );
 
   const fetchAutos = useCallback(async () => {
+    const requestVersion = ++requestVersionRef.current;
     // Si ya tenemos vehículos en memoria (por caché inicial o render previo), no mostramos el skeleton
     if (autosLengthRef.current === 0 || !isDefaultView) {
       setLoading(true);
@@ -118,6 +126,7 @@ export function useAutosCatalog(filters = {}) {
 
     try {
       const result = await fetchAutosRows(queryFilters);
+      if (requestVersion !== requestVersionRef.current) return;
       const totalPages = Math.max(1, Math.ceil(result.total / queryFilters.pageSize));
 
       const normalizedList = (result.data || []).map(normalizeAutoRow);
@@ -131,20 +140,21 @@ export function useAutosCatalog(filters = {}) {
       });
 
       // Guardar en caché local si es la vista principal por defecto
-      if (isDefaultView && Array.isArray(result.data) && result.data.length > 0) {
+      if (isDefaultView && Array.isArray(result.data)) {
         saveStoredCatalog(result.data, result.total);
       }
     } catch (fetchError) {
-      if (autosLengthRef.current === 0) {
-        setError(fetchError.message || 'No se pudieron cargar los vehículos.');
-      }
+      if (requestVersion !== requestVersionRef.current) return;
+      setError(fetchError.message || 'No se pudieron cargar los vehículos.');
+      if (!isDefaultView) setAutos([]);
     } finally {
-      setLoading(false);
+      if (requestVersion === requestVersionRef.current) setLoading(false);
     }
   }, [queryFilters, isDefaultView]);
 
   useEffect(() => {
     fetchAutos();
+    return () => { requestVersionRef.current += 1; };
   }, [fetchAutos]);
 
   return {

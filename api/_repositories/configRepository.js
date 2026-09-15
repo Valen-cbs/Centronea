@@ -3,6 +3,7 @@ import { getSql } from '../_lib/db.js';
 let cachedConfigMap = null;
 let lastCacheTime = 0;
 let inFlightConfigPromise = null;
+let cacheGeneration = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos de retención en memoria de la función Serverless
 
 /**
@@ -19,24 +20,29 @@ export async function getAllConfig() {
     return inFlightConfigPromise;
   }
 
-  inFlightConfigPromise = (async () => {
-    const sql = getSql();
+  const generation = cacheGeneration;
+  const request = (async () => {
     try {
+      const sql = getSql();
       const rows = await sql`SELECT clave, valor FROM configuracion`;
-      cachedConfigMap = Object.fromEntries(rows.map((r) => [r.clave, r.valor]));
-      lastCacheTime = Date.now();
-      return { ...cachedConfigMap };
-    } catch (err) {
-      if (cachedConfigMap) {
-        return { ...cachedConfigMap };
+      const config = Object.fromEntries(rows.map((r) => [r.clave, r.valor]));
+      // Una lectura anterior a una escritura no puede repoblar la caché.
+      if (generation === cacheGeneration) {
+        cachedConfigMap = config;
+        lastCacheTime = Date.now();
       }
+      return { ...config };
+    } catch (err) {
+      if (cachedConfigMap) return { ...cachedConfigMap };
       throw err;
-    } finally {
-      inFlightConfigPromise = null;
     }
   })();
-
-  return inFlightConfigPromise;
+  inFlightConfigPromise = request;
+  try {
+    return await request;
+  } finally {
+    if (inFlightConfigPromise === request) inFlightConfigPromise = null;
+  }
 }
 
 /**
@@ -72,10 +78,8 @@ export async function updateConfig(clave, valor) {
     ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now()
   `;
 
-  if (cachedConfigMap) {
-    cachedConfigMap[clave] = String(valor);
-  } else {
-    cachedConfigMap = { [clave]: String(valor) };
-  }
-  lastCacheTime = Date.now();
+  cacheGeneration += 1;
+  cachedConfigMap = null;
+  lastCacheTime = 0;
+  inFlightConfigPromise = null;
 }

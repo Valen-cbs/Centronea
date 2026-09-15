@@ -1,6 +1,6 @@
 import { forwardRef, useMemo } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import CarCard from './CarCard.jsx';
 import EmptyState from './EmptyState.jsx';
 import FiltersBar from './FiltersBar.jsx';
@@ -18,9 +18,11 @@ const CatalogSection = forwardRef(function CatalogSection(
     error = null,
     pagination = { page: 1, totalPages: 1, total: 0, hasMore: false },
     onPageChange,
+    onRetry,
   },
   ref,
 ) {
+  const reduceMotion = useReducedMotion();
   const headlineText = useMemo(
     () => (filters.query ? `Resultados para "${filters.query}"` : 'Vehículos disponibles'),
     [filters.query],
@@ -32,7 +34,7 @@ const CatalogSection = forwardRef(function CatalogSection(
   );
 
   return (
-    <section id="catalogo" ref={ref} className="scroll-mt-28 space-y-6">
+    <section id="catalogo" ref={ref} aria-label={headlineText} className="scroll-mt-28 space-y-6">
       <FiltersBar
         filters={filters}
         onEstadoChange={onEstadoChange}
@@ -42,9 +44,14 @@ const CatalogSection = forwardRef(function CatalogSection(
         onResetFilters={onResetFilters}
       />
 
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {loading ? 'Cargando vehículos…' : error ? 'No se pudo actualizar el catálogo.' : `${pagination.total} vehículos. Página ${pagination.page} de ${pagination.totalPages}.`}
+      </p>
+
       {error && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400">
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400">
           {error}
+          {onRetry && <button type="button" onClick={onRetry} disabled={loading} className="btn-secondary ml-3">Reintentar</button>}
         </div>
       )}
 
@@ -55,7 +62,7 @@ const CatalogSection = forwardRef(function CatalogSection(
           {autos.map((auto, index) => (
             <motion.div
               key={auto.id}
-              initial={{ opacity: 0, y: 18 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{
                 duration: 0.32,
@@ -72,7 +79,7 @@ const CatalogSection = forwardRef(function CatalogSection(
             </motion.div>
           ))}
         </div>
-      ) : (
+      ) : !error ? (
         <EmptyState
           title="No encontramos vehículos"
           description="Probá ajustando los filtros o realizando otra búsqueda para obtener resultados."
@@ -89,7 +96,7 @@ const CatalogSection = forwardRef(function CatalogSection(
             ) : null
           }
         />
-      )}
+      ) : null}
 
       <Pagination
         page={pagination.page}

@@ -60,18 +60,15 @@ export function ConfigProvider({ children }) {
   }, []);
 
   const updateCarouselConfig = useCallback(async (newConfig) => {
+    await api.put('/api/config', {
+      clave: 'centronea_carousel_config',
+      valor: JSON.stringify(newConfig),
+    });
     setCarouselConfig(newConfig);
+    setConfigMap((current) => ({ ...current, centronea_carousel_config: JSON.stringify(newConfig) }));
     try {
       localStorage.setItem(CAROUSEL_STORAGE_KEY, JSON.stringify(newConfig));
     } catch {}
-    try {
-      await api.put('/api/config', {
-        clave: 'centronea_carousel_config',
-        valor: JSON.stringify(newConfig),
-      });
-    } catch (err) {
-      console.warn('No se pudo guardar la configuración del carrusel en Neon DB:', err);
-    }
   }, []);
 
   useEffect(() => {

@@ -50,7 +50,7 @@ export default function Home() {
     [filters, page],
   );
 
-  const { autos, loading, error, pagination } = useAutosCatalog(databaseFilters);
+  const { autos, loading, error, pagination, refetch } = useAutosCatalog(databaseFilters);
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
   const { heroCars } = useHeroCarousel({ autos, totalAutos: pagination.total });
@@ -73,11 +73,6 @@ export default function Home() {
     }, 120);
     return () => window.clearTimeout(tid);
   }, [location.hash, loading]);
-
-  // Reset page when filters change
-  useEffect(() => {
-    setPage(1);
-  }, [filters.query, filters.estado, filters.sortBy]);
 
   // Auto-scroll to catalog on page change or search submission
   useEffect(() => {
@@ -120,10 +115,12 @@ export default function Home() {
   );
 
   const handleEstadoChange = useCallback((estado) => {
+    setPage(1);
     setFilters((p) => ({ ...p, estado }));
   }, []);
 
   const handleSortChange = useCallback((sortBy) => {
+    setPage(1);
     setFilters((p) => ({ ...p, sortBy }));
   }, []);
 
@@ -155,6 +152,7 @@ export default function Home() {
         autos={autos}
         loading={loading}
         error={error}
+        onRetry={refetch}
         pagination={pagination}
         onPageChange={handlePageChange}
       />

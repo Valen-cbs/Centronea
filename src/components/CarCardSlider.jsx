@@ -136,7 +136,7 @@ export default function CarCardSlider({
               onPrev(e, 'arrow');
             }}
             aria-label="Ver foto anterior"
-            className="gallery-control left-2 sm:left-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
+            className="gallery-control left-2 sm:left-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4 pointer-events-none" />
           </button>
@@ -148,7 +148,7 @@ export default function CarCardSlider({
               onNext(e, 'arrow');
             }}
             aria-label="Ver foto siguiente"
-            className="gallery-control right-2 sm:right-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
+            className="gallery-control right-2 sm:right-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
           >
             <ChevronRight className="h-4 w-4 pointer-events-none" />
           </button>

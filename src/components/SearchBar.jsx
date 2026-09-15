@@ -7,13 +7,11 @@ function useMediaQuery(query) {
 
   useEffect(() => {
     const media = window.matchMedia(query);
-    if (media.matches !== matches) {
-      setMatches(media.matches);
-    }
+    setMatches(media.matches);
     const listener = () => setMatches(media.matches);
     media.addEventListener('change', listener);
     return () => media.removeEventListener('change', listener);
-  }, [matches, query]);
+  }, [query]);
 
   return matches;
 }
@@ -130,16 +128,18 @@ export default function SearchBar({
         onChange={(event) => setDraftValue(event.target.value)}
         placeholder={currentPlaceholder}
         autoComplete="off"
+        enterKeyHint="search"
         className={mergeClasses(
           styles.input,
-          enableVoice && isVoiceSupported ? (variant === 'catalog' ? 'pr-28 sm:pr-32' : 'pr-20 sm:pr-24') : '',
+          variant === 'catalog'
+            ? (enableVoice && isVoiceSupported && hasDraftValue ? 'pr-36 sm:pr-40' : hasDraftValue || (enableVoice && isVoiceSupported) ? 'pr-28 sm:pr-32' : '')
+            : (enableVoice && isVoiceSupported && hasDraftValue ? 'pr-28 sm:pr-32' : hasDraftValue || (enableVoice && isVoiceSupported) ? 'pr-20 sm:pr-24' : ''),
           inputClassName
         )}
       />
 
       <button
-        type="button"
-        onClick={commitSearch}
+        type="submit"
         aria-label="Buscar"
         className={mergeClasses(styles.searchButton)}
       >

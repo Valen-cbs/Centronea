@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeAutoRow } from '../lib/carImages.js';
 import { parsePositiveInteger } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
@@ -24,6 +24,7 @@ async function fetchAdminAutosRows(filters) {
  * de fotos con las capacidades de mutación.
  */
 export function useAdminAutos(filters = {}) {
+  const requestVersionRef = useRef(0);
   const [autos, setAutos] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -57,11 +58,13 @@ export function useAdminAutos(filters = {}) {
   );
 
   const fetchAutos = useCallback(async () => {
+    const requestVersion = ++requestVersionRef.current;
     setLoading(true);
     setQueryError('');
 
     try {
       const result = await fetchAdminAutosRows(queryFilters);
+      if (requestVersion !== requestVersionRef.current) return;
       const totalPages = Math.max(1, Math.ceil(result.total / queryFilters.pageSize));
 
       setAutos((result.data || []).map(normalizeAutoRow));
@@ -73,15 +76,17 @@ export function useAdminAutos(filters = {}) {
         hasMore: queryFilters.page < totalPages,
       });
     } catch (fetchError) {
+      if (requestVersion !== requestVersionRef.current) return;
       setQueryError(fetchError.message || 'No se pudieron cargar los vehículos.');
       setAutos([]);
     } finally {
-      setLoading(false);
+      if (requestVersion === requestVersionRef.current) setLoading(false);
     }
   }, [queryFilters]);
 
   useEffect(() => {
     fetchAutos();
+    return () => { requestVersionRef.current += 1; };
   }, [fetchAutos]);
 
   const {
