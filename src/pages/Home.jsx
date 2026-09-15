@@ -12,12 +12,12 @@ const HOME_SEO = {
   description:
     'Centronea, catálogo de venta de autos nuevos y usados seleccionados en Resistencia, Chaco. Encontrá tu próximo vehículo con financiación y toma de permuta.',
   canonicalUrl: 'https://centronea.com/',
-  ogImage: 'https://centronea.com/logo.png',
+  ogImage: 'https://centronea.com/og-image.webp',
   schemaData: {
     '@context': 'https://schema.org',
     '@type': 'AutoDealer',
     name: 'Centronea Automotores',
-    image: 'https://centronea.com/logo.png',
+    image: 'https://centronea.com/og-image.webp',
     url: 'https://centronea.com',
     telephone: '+5493624000000',
     description:

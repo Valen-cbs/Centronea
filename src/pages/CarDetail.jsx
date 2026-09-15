@@ -35,7 +35,7 @@ export default function CarDetail() {
     const description = [title, priceText, kmText, 'Centronea Automotores en Resistencia, Chaco']
       .filter(Boolean)
       .join(' • ');
-    const ogImage = auto.fotos?.[0] || 'https://centronea.com/logo.png';
+    const ogImage = auto.fotos?.[0] || 'https://centronea.com/og-image.webp';
     const canonicalUrl = `https://centronea.com/auto/${auto.id}`;
 
     const schemaData = {

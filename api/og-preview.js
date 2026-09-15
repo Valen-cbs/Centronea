@@ -50,7 +50,7 @@ export default async function handler(req, res) {
 
     const imageUrl = (auto.fotos && auto.fotos.length > 0)
       ? auto.fotos[0]
-      : `${baseUrl}/logo.png`;
+      : `${baseUrl}/og-image.webp`;
 
     const pageUrl = `${baseUrl}/auto/${id}`;
 

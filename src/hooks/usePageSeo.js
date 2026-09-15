@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 const DEFAULT_TITLE = 'Centronea - Autos Nuevos y Usados';
 const DEFAULT_DESC =
   'Centronea, catálogo de venta de autos nuevos y usados en Resistencia, Chaco. Encontrá tu próximo vehículo con financiación y permuta.';
-const DEFAULT_IMAGE = 'https://centronea.com/logo.png';
+const DEFAULT_IMAGE = 'https://centronea.com/og-image.webp';
 const DEFAULT_URL = 'https://centronea.com/';
 
 function setMetaTag(attrName, attrValue, content) {
