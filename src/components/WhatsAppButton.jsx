@@ -1,6 +1,7 @@
 import { MessageCircle } from 'lucide-react';
 import { useMemo } from 'react';
-import { useConfig } from '../contexts/ConfigContext.jsx';
+
+const MIGUEL_WHATSAPP_PHONE = '5493624966677';
 
 export function buildWhatsappHref(auto, currentUrl, phone) {
   if (!auto) return '#';
@@ -17,8 +18,7 @@ export default function WhatsAppButton({
   className = '',
   label = 'Consultar por WhatsApp',
 }) {
-  const { configMap } = useConfig();
-  const phone = propPhone || configMap?.whatsapp_phone || configMap?.agency_phone || '';
+  const phone = propPhone || MIGUEL_WHATSAPP_PHONE;
   const href = useMemo(() => buildWhatsappHref(auto, url, phone), [auto, url, phone]);
 
   return (
