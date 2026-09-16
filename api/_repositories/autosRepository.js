@@ -27,8 +27,8 @@ const DEFAULT_FALLBACK_RATE = 1350;
 function buildOrderBy(rate) {
   const safeRate = Number.isFinite(Number(rate)) && Number(rate) > 0 ? Number(rate) : DEFAULT_FALLBACK_RATE;
   return {
-    published_desc: 'id DESC',
-    published_asc: 'id ASC',
+    published_desc: 'updated_at DESC NULLS LAST, id DESC',
+    published_asc: 'updated_at ASC NULLS LAST, id ASC',
     price_asc: `COALESCE(precio_ars, precio * ${safeRate}) ASC NULLS LAST, id DESC`,
     price_desc: `COALESCE(precio_ars, precio * ${safeRate}) DESC NULLS LAST, id DESC`,
     year_asc: 'anio ASC NULLS LAST, id DESC',
@@ -222,7 +222,7 @@ export async function createAuto(autoData) {
 
   const result = await sql`
     INSERT INTO autos (
-      marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos
+      marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, updated_at
     ) VALUES (
       ${marca.trim()},
       ${modelo.trim()},
@@ -232,7 +232,8 @@ export async function createAuto(autoData) {
       ${precio_ars ? Number(precio_ars) : null},
       ${(descripcion || '').trim()},
       ${estado || 'Usado'},
-      ${fotosArray}
+      ${fotosArray},
+      CURRENT_TIMESTAMP
     )
     RETURNING id
   `;
@@ -260,7 +261,8 @@ export async function updateAuto(id, autoData) {
       precio_ars = ${precio_ars ? Number(precio_ars) : null},
       descripcion = ${(descripcion || '').trim()},
       estado = ${estado || 'Usado'},
-      fotos = ${fotosArray}
+      fotos = ${fotosArray},
+      updated_at = CURRENT_TIMESTAMP
     WHERE id = ${id}
   `;
   invalidateCatalogCache();
@@ -357,4 +359,3 @@ export async function getAllAvailableCarsForAgent(rate = null) {
   agentCarsCacheTime = now;
   return result;
 }
-

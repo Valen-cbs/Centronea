@@ -6,8 +6,8 @@ import SegmentedTabs from '../SegmentedTabs.jsx';
 import SortSelect from '../SortSelect.jsx';
 
 const ADMIN_SORT_OPTIONS = [
-  { value: 'published_desc', label: 'Carga de fotos: más nuevo primero' },
-  { value: 'published_asc', label: 'Carga de fotos: más viejo primero' },
+  { value: 'published_desc', label: 'Más recientes' },
+  { value: 'published_asc', label: 'Más antiguos' },
   { value: 'price_desc', label: 'Más caro a más barato' },
   { value: 'price_asc', label: 'Más barato a más caro' },
   { value: 'year_desc', label: 'Año más nuevo' },
@@ -119,7 +119,7 @@ export default function AdminTable({
 
           {(sortBy === 'published_desc' || sortBy === 'published_asc') && (
             <p className="text-right text-[11px] text-slate-400 dark:text-dm-500">
-              * Ordenado según la fecha en que se registraron las fotos en la base de datos.
+              * Ordenado según la fecha de carga o última edición del vehículo.
             </p>
           )}
         </div>
