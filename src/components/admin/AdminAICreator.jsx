@@ -142,10 +142,26 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
 
       const { respuestaAsistente, ...newCarData } = data.result;
 
+      // Derivar precio faltante usando la cotización cargada en el panel admin (en cache de sesión).
+      // Solo actúa si la IA devolvió exactamente uno de los dos y la cotización está disponible.
+      // Nunca sobreescribe un valor que la IA ya determinó.
+      if (usdToArsRate && Number.isFinite(usdToArsRate) && usdToArsRate > 0) {
+        const hasUSD = newCarData.precio != null && newCarData.precio > 0;
+        const hasARS = newCarData.precio_ars != null && newCarData.precio_ars > 0;
+
+        if (hasARS && !hasUSD) {
+          // Usuario dio precio en ARS → derivar USD
+          newCarData.precio = Math.round(newCarData.precio_ars / usdToArsRate);
+        } else if (hasUSD && !hasARS) {
+          // Usuario dio precio en USD → derivar ARS
+          newCarData.precio_ars = Math.round(newCarData.precio * usdToArsRate);
+        }
+      }
+
       setCarData((prev) => ({
         ...prev,
         ...Object.fromEntries(
-          Object.entries(newCarData).filter(([_, v]) => v !== null && v !== undefined && v !== '')
+          Object.entries(newCarData).filter(([, v]) => v !== null && v !== undefined && v !== '')
         ),
       }));
 
@@ -159,6 +175,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       setIsGenerating(false);
     }
   };
+
 
   const handleFinalSubmit = async (e) => {
     e?.preventDefault();

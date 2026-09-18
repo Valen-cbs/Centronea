@@ -103,6 +103,11 @@ export default function CarLightbox({
     }
   }, [currentIndex]);
 
+  // Referencia estable al handler: se actualiza en cada render sin recrear el listener del DOM.
+  // Esto elimina el lag causado por remover+registrar el listener en cada cambio de foto.
+  const keyHandlerRef = useRef(null);
+  keyHandlerRef.current = { handlePrev, handleNext, onClose, photosLength: photos.length };
+
   useEffect(() => {
     if (!isOpen) {
       setIsZoomed(false);
@@ -112,14 +117,11 @@ export default function CarLightbox({
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-      if (event.key === 'ArrowLeft' && photos.length > 1) {
-        handlePrev('keyboard');
-      }
-      if (event.key === 'ArrowRight' && photos.length > 1) {
-        handleNext('keyboard');
+      const { handlePrev: prev, handleNext: next, onClose: close, photosLength } = keyHandlerRef.current;
+      if (event.key === 'Escape') close();
+      if (photosLength > 1) {
+        if (event.key === 'ArrowLeft') prev('keyboard');
+        if (event.key === 'ArrowRight') next('keyboard');
       }
     };
 
@@ -128,7 +130,11 @@ export default function CarLightbox({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, photos.length, currentIndex]);
+  // Solo re-ejecutar al abrir/cerrar el modal, no en cada cambio de foto
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+
 
   if (typeof document === 'undefined') return null;
 

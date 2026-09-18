@@ -23,29 +23,24 @@ export default defineConfig(({ mode }) => {
       port: 5173,
     },
     build: {
+      target: 'esnext',
+      cssCodeSplit: true,
+      reportCompressedSize: false,
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes('node_modules')) {
-              if (id.includes('framer-motion') || id.includes('motion-dom')) {
-                return 'vendor-motion';
-              }
-              if (id.includes('swiper')) {
-                return 'vendor-swiper';
-              }
-              if (id.includes('@dnd-kit')) {
-                return 'vendor-dnd';
-              }
-              if (id.includes('lucide-react')) {
-                return 'vendor-icons';
-              }
-              if (id.includes('react') || id.includes('react-dom') || id.includes('react-router')) {
-                return 'vendor-react';
-              }
-            }
+            if (!id.includes('node_modules')) return;
+            if (id.includes('framer-motion') || id.includes('motion-dom')) return 'vendor-motion';
+            if (id.includes('swiper')) return 'vendor-swiper';
+            if (id.includes('@dnd-kit')) return 'vendor-dnd';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('zod')) return 'vendor-zod';
+            if (id.includes('@vercel/analytics')) return 'vendor-analytics';
+            if (id.includes('react') || id.includes('react-dom') || id.includes('react-router')) return 'vendor-react';
           },
         },
       },
     },
   };
 });
+
