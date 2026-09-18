@@ -277,10 +277,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                   ))}
 
                   {/* Indicador de escribiendo con estilo CentroAI */}
-                  {isLoading && (
-                    messages[messages.length - 1]?.role === 'user' ||
-                    (messages[messages.length - 1]?.role === 'assistant' && !messages[messages.length - 1]?.content)
-                  ) && (
+                  {isLoading && !messages[messages.length - 1]?.content && (
                     <div className="flex items-center gap-2.5 justify-start">
                       <div className="shrink-0">
                         <CentroAIRobot size="xs" glow={false} animated={true} />
