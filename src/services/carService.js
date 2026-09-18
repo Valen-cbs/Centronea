@@ -1,0 +1,33 @@
+import { api } from '../lib/apiClient.js';
+import { carFieldsSchema } from '../../shared/carSchemas.js';
+import { normalizeCarPayload } from '../lib/carForm.js';
+import { removeCarImages, uploadCarImages } from '../lib/storage.js';
+import { clearCatalogSnapshot } from '../lib/catalogCache.js';
+
+export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {
+  carFieldsSchema.parse(values);
+  if (existingPhotos.length + newFiles.length < 1 || existingPhotos.length + newFiles.length > 50) {
+    throw new Error('El vehículo debe tener entre 1 y 50 fotos.');
+  }
+  const uploadedUrls = await uploadCarImages(newFiles, id);
+  let submitted = false;
+  try {
+    const payload = normalizeCarPayload(values, existingPhotos, uploadedUrls);
+    submitted = true;
+    const result = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
+    clearCatalogSnapshot();
+    return result;
+  } catch (error) {
+    // Una interrupción de red puede ocurrir después de confirmar la escritura.
+    // Sólo compensar si sabemos que el servidor rechazó la petición.
+    if (uploadedUrls.length && (!submitted || (error.status >= 400 && error.status < 500))) {
+      try { await removeCarImages(uploadedUrls); } catch { error.message += ' Quedaron fotos pendientes de limpieza.'; }
+    }
+    throw error;
+  }
+}
+export async function deleteCar(auto) {
+  const result = await api.delete(`/api/autos/${auto.id}`);
+  clearCatalogSnapshot();
+  return result;
+}

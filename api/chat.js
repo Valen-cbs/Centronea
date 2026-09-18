@@ -1,143 +1,62 @@
 import { waitUntil } from '@vercel/functions';
+import { once } from 'node:events';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { chatRequestSchema } from './_schemas/chatSchemas.js';
 import { saveChatLog } from './_repositories/chatLogsRepository.js';
 import { auditResponseIntegrity } from './_lib/agentPrompt.js';
-import { checkRateLimit } from './_lib/rateLimiter.js';
+import { enforceRateLimit, getClientIp } from './_lib/rateLimiter.js';
 import { processChatStream, ChatServiceError } from './_services/chatService.js';
 
-export const config = {
-  maxDuration: 60,
-};
-
+export const config = { maxDuration: 60 };
 export default createRouter({
   POST: apiHandler({ body: chatRequestSchema }, async (req, res) => {
-    // 1. Extracción de IP y validación de Rate Limit
-    const forwardedFor = req.headers['x-forwarded-for'];
-    const ip = (typeof forwardedFor === 'string' ? forwardedFor.split(',')[0] : req.socket?.remoteAddress || '127.0.0.1').trim();
-
-    const rateLimitResult = await checkRateLimit(ip);
-    if (!rateLimitResult.success) {
-      return res.status(429).json({
-        error: 'Estás enviando consultas muy rápido. Por favor aguardá unos instantes o consultanos directamente por WhatsApp.',
-        fallbackToWhatsApp: true,
-      });
-    }
-
+    await enforceRateLimit(req, res, 'chat');
     const { messages, sessionId, mode } = req.body;
-    const isLive = mode === 'live' || sessionId === 'live-voice-session';
-    const lastUserMessage = messages.filter((m) => m.role === 'user').slice(-1)[0]?.content || '';
-
-    let streamData;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]);
+    const onClose = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', onClose);
+    let iterator;
     try {
-      // 2. Delegar la lógica de negocio al Servicio
-      streamData = await processChatStream(messages, { sessionId, mode, isLive });
-    } catch (error) {
-      if (error instanceof ChatServiceError) {
-        return res.status(error.status).json({
-          error: error.message,
-          fallbackToWhatsApp: error.fallbackToWhatsApp,
-        });
-      }
-      console.error('[Chat API] Error en el servicio:', error);
-      return res.status(500).json({ error: 'Error interno del servidor.' });
-    }
-
-    const { iterator, firstChunk, successfulModelName, availableCars } = streamData;
-
-    // 3. Configurar cabeceras para Streaming HTTP
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Transfer-Encoding', 'chunked');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Model-Used', successfulModelName);
-    if (typeof res.flushHeaders === 'function') {
-      res.flushHeaders();
-    }
-
-    let fullResponseText = firstChunk;
-
-    let clientAborted = false;
-    if (typeof res.on === 'function') {
-      res.on('close', () => {
-        if (!res.writableEnded) {
-          clientAborted = true;
-        }
-      });
-    }
-
-    try {
-      if (firstChunk) {
-        res.write(firstChunk);
-      }
-
+      const result = await processChatStream(messages, { sessionId, isLive: mode === 'live' || sessionId === 'live-voice-session', signal });
+      iterator = result.iterator;
+      signal.throwIfAborted();
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-transform');
+      res.setHeader('X-Accel-Buffering', 'no');
+      let fullResponseText = '';
+      let chunk = result.firstChunk;
       while (true) {
-        if (clientAborted || res.destroyed || res.writableEnded) {
-          break;
-        }
-
-        const { value, done } = await iterator.next();
-        if (done) break;
-
-        if (clientAborted || res.destroyed || res.writableEnded) {
-          break;
-        }
-
-        fullResponseText += value;
-        res.write(value);
+        signal.throwIfAborted();
+        fullResponseText += chunk;
+        if (!res.write(chunk)) await once(res, 'drain', { signal });
+        const next = await iterator.next();
+        if (next.done) break;
+        chunk = next.value;
       }
-      
-      // 4. Terminar el stream inmediatamente hacia el cliente para latencia percibida óptima
-      if (!res.writableEnded) {
-        res.end();
-      }
-
-      // 5. Auditoría de Seguridad Post-Respuesta y Logging Asíncrono en Neon
-      // Despachado en segundo plano con waitUntil de Vercel para no retener el ciclo de vida HTTP
-      if (!clientAborted) {
-        const logPromise = (async () => {
-          try {
-            const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, availableCars);
-
-            await saveChatLog({
-              ip,
-              sessionId,
-              userMessage: lastUserMessage,
-              aiResponse: fullResponseText,
-              modelUsed: successfulModelName,
-              riskFlag,
-              metadata: {
-                reasons: reason,
-                carsCount: availableCars.length,
-              },
-            });
-          } catch (auditError) {
-            console.error('[Chat API] Error en auditoría o guardado en DB:', auditError);
-          }
-        })();
-
-        try {
-          waitUntil(logPromise);
-        } catch {
-          // En entornos locales o dev sin contexto serverless de Vercel, aguardar la promesa de forma segura
-          await logPromise;
-        }
-      }
-    } catch (streamingError) {
-      if (clientAborted || streamingError?.code === 'ERR_STREAM_DESTROYED') {
-        return;
-      }
-      console.error('[Chat API] Error durante el streaming:', streamingError);
+      res.end();
+      const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, result.availableCars);
+      const log = saveChatLog({ ip: getClientIp(req), sessionId,
+        userMessage: messages.at(-1).content, aiResponse: fullResponseText,
+        modelUsed: result.successfulModelName, riskFlag,
+        metadata: { reasons: reason, carsCount: result.availableCars.length },
+      });
+      try { waitUntil(log); } catch { await log; }
+    } catch (error) {
+      if (controller.signal.aborted) return;
       if (!res.headersSent) {
-        return res.status(500).json({
-          error: 'Hubo una interrupción en la respuesta. Por favor reintentá tu consulta.',
+        return res.status(error instanceof ChatServiceError ? error.status : 503).json({
+          error: error instanceof ChatServiceError ? error.message : 'Hubo una interrupción. Reintentá tu consulta.',
+          fallbackToWhatsApp: true,
         });
       }
-      if (!res.writableEnded) {
-        res.write('\n\n[Lo siento, hubo un problema técnico completando la respuesta. Por favor consultanos por WhatsApp.]');
-        res.end();
+      if (!res.writableEnded && !res.destroyed) {
+        res.end('\n\n[La respuesta se interrumpió. Por favor reintentá tu consulta.]');
       }
+    } finally {
+      controller.abort();
+      try { await iterator?.return?.(); } catch { /* La conexión puede estar cerrada. */ }
+      res.off('close', onClose);
     }
   }),
 });

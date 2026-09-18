@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { SignJWT } from 'jose';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
-import { checkLoginRateLimit } from './_lib/rateLimiter.js';
+import { enforceRateLimit } from './_lib/rateLimiter.js';
 import { loginSchema } from './_schemas/authSchemas.js';
 
-function timingSafeEqualStrings(a, b) {
+export function timingSafeEqualStrings(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const hashA = crypto.createHash('sha256').update(a).digest();
   const hashB = crypto.createHash('sha256').update(b).digest();
@@ -13,21 +13,7 @@ function timingSafeEqualStrings(a, b) {
 
 export default createRouter({
   POST: apiHandler({ body: loginSchema }, async (req, res) => {
-    const forwarded = req.headers['x-forwarded-for'];
-    const clientIp =
-      (typeof forwarded === 'string'
-        ? forwarded.split(',')[0].trim()
-        : req.socket?.remoteAddress) || 'anonymous';
-
-    // 1. Verificación de Rate Limiting (Máximo 5 intentos por minuto)
-    const rateLimit = await checkLoginRateLimit(clientIp);
-    if (!rateLimit.success) {
-      res.setHeader('Retry-After', String(rateLimit.reset || 60));
-      throw new HttpError(
-        429,
-        'Demasiados intentos de inicio de sesión. Por favor, intentá nuevamente en un minuto.'
-      );
-    }
+    await enforceRateLimit(req, res, 'login');
 
     const { username, password } = req.body;
 

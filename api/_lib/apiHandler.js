@@ -1,13 +1,8 @@
 import { ZodError } from 'zod';
 import { verifyToken } from './auth.js';
 
-export class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.name = 'HttpError';
-    this.status = status;
-  }
-}
+import { HttpError } from './httpError.js';
+export { HttpError } from './httpError.js';
 
 /**
  * Envoltorio para funciones Serverless que gestiona:
@@ -25,6 +20,7 @@ export function apiHandler(optionsOrFn, maybeFn) {
   }
 
   return async function (req, res) {
+    res.setHeader('Cache-Control', 'no-store');
     try {
       // 1. Verificación de Autenticación
       if (options.auth) {
@@ -48,6 +44,10 @@ export function apiHandler(optionsOrFn, maybeFn) {
       // 4. Ejecución del Handler
       return await fn(req, res);
     } catch (err) {
+      if (res.headersSent) {
+        if (!res.writableEnded) res.end();
+        return;
+      }
       // Errores de Validación (Zod)
       if (err instanceof ZodError) {
         const firstIssue = err.issues[0];
@@ -69,7 +69,7 @@ export function apiHandler(optionsOrFn, maybeFn) {
       // Errores no controlados
       console.error(`[API Error] ${req.method} ${req.url || ''}:`, err);
       return res.status(500).json({
-        error: err?.message || 'Error interno del servidor.',
+        error: 'Error interno del servidor.',
       });
     }
   };
@@ -82,7 +82,9 @@ export function apiHandler(optionsOrFn, maybeFn) {
 export function createRouter(routes) {
   return async function (req, res) {
     const handler = routes[req.method];
-    if (!handler) {
+    if (!Object.hasOwn(routes, req.method) || typeof handler !== 'function') {
+      res.setHeader('Allow', Object.keys(routes).join(', '));
+      res.setHeader('Cache-Control', 'no-store');
       return res.status(405).json({ error: `Método ${req.method} no permitido` });
     }
     return await handler(req, res);

@@ -1,23 +1,24 @@
 import { z } from 'zod';
+import { carIdSchema } from '../../shared/carSchemas.js';
 
-export const configUpdateSchema = z
-  .object({
-    clave: z.string().trim().min(1, 'La clave es requerida'),
-    valor: z.union([z.string(), z.number()]).refine(
-      (val) => String(val).trim().length > 0,
-      { message: 'El valor es requerido' }
-    ),
-  })
-  .refine(
-    (data) => {
-      if (data.clave === 'usd_to_ars_rate') {
-        const parsed = Number(data.valor);
-        return Number.isFinite(parsed) && parsed > 0;
-      }
-      return true;
-    },
-    {
-      message: 'La cotización debe ser un número mayor a 0.',
-      path: ['valor'],
-    }
-  );
+const carouselSchema = z.object({
+  initialCars: z.array(z.object({ id: carIdSchema }).passthrough()).max(5)
+    .refine(cars => cars.length === 0 || cars.length >= 3, 'Seleccioná entre 3 y 5 autos.'),
+  savedAt: z.number().nonnegative().nullable().optional(),
+  intervalHours: z.literal(6).optional(), resetHours: z.literal(24).optional(),
+  maxCycles: z.literal(4).optional(), carsPerCycle: z.literal(5).optional(),
+  peakHourStart: z.literal(12).optional(), peakHourEnd: z.literal(18).optional(),
+  cycleOverride: z.number().int().min(0).max(3).nullable().optional(),
+});
+export const configUpdateSchema = z.object({
+  clave: z.enum(['usd_to_ars_rate', 'centronea_carousel_config', 'agent_business_guide']),
+  valor: z.union([z.string().trim().min(1).max(100000), z.number().finite()]),
+}).superRefine(({ clave, valor }, ctx) => {
+  let valid = true;
+  if (clave === 'usd_to_ars_rate') valid = Number.isFinite(Number(valor)) && Number(valor) > 0;
+  if (clave === 'agent_business_guide') valid = typeof valor === 'string' && valor.length <= 20000;
+  if (clave === 'centronea_carousel_config') {
+    try { valid = carouselSchema.safeParse(JSON.parse(String(valor))).success; } catch { valid = false; }
+  }
+  if (!valid) ctx.addIssue({ code: 'custom', path: ['valor'], message: `Valor inválido para ${clave}.` });
+});

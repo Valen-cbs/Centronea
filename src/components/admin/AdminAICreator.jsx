@@ -6,7 +6,7 @@ import CarFieldsGrid from './CarFieldsGrid.jsx';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { api } from '../../lib/apiClient.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
-import { validateCarForm } from '../../lib/carNormalizer.js';
+import { validateCarForm } from '../../lib/carForm.js';
 
 
 /**

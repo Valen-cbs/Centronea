@@ -1,7 +1,8 @@
 import { Gauge } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { fetchAutoPhotosById } from '../hooks/useAutos.js';
+import { getCachedPhotos, fetchAndCachePhotos } from '../hooks/useAutosCatalog.js';
+
 import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
@@ -42,16 +43,49 @@ export default function CarCard({ auto, priority = false }) {
   const hasMultiplePhotos = auto.fotos_total > 1;
   const activePhoto = photos[activeIndex] ?? auto.primaryPhoto;
 
-  const ensureGalleryPhotos = useCallback(async () => {
-    if (!hasMultiplePhotos || photos.length > 1 || isLoadingPhotos) {
-      return photos;
+  // Precarga la imagen siguiente en el buffer del browser para que sea instantánea al navegar.
+  // Solo actúa cuando ya tenemos las URLs completas en memoria (después del prefetch on-hover).
+  useEffect(() => {
+    if (photos.length <= 1) return;
+    const nextIndex = activeIndex === photos.length - 1 ? 0 : activeIndex + 1;
+    const nextUrl = photos[nextIndex];
+    if (!nextUrl) return;
+    const img = new Image();
+    img.src = nextUrl;
+  }, [photos, activeIndex]);
+
+  // Prefetch silencioso: busca las fotos del auto y las guarda en cache.
+  // Se llama al hacer hover, antes de que el usuario clickee la flecha.
+  const prefetchPhotos = useCallback(() => {
+    if (!hasMultiplePhotos || photos.length > 1 || isLoadingPhotos) return;
+    // Si ya están en cache in-memory, aplicarlas directamente
+    const cached = getCachedPhotos(auto.id);
+    if (cached) {
+      setPhotos(cached);
+      return;
     }
     setIsLoadingPhotos(true);
+    fetchAndCachePhotos(auto.id)
+      .then((loaded) => { if (loaded.length > 0) setPhotos(loaded); })
+      .catch(() => {})
+      .finally(() => setIsLoadingPhotos(false));
+  }, [auto.id, hasMultiplePhotos, isLoadingPhotos, photos.length]);
+
+  const ensureGalleryPhotos = useCallback(async () => {
+    if (!hasMultiplePhotos || photos.length > 1) return photos;
+    // Revisar cache in-memory primero (0ms)
+    const cached = getCachedPhotos(auto.id);
+    if (cached) {
+      setPhotos(cached);
+      return cached;
+    }
+    if (isLoadingPhotos) return photos;
+    setIsLoadingPhotos(true);
     try {
-      const loadedPhotos = await fetchAutoPhotosById(auto.id);
-      const nextPhotos = loadedPhotos.length ? loadedPhotos : photos;
-      setPhotos(nextPhotos);
-      return nextPhotos;
+      const loaded = await fetchAndCachePhotos(auto.id);
+      const next = loaded.length ? loaded : photos;
+      setPhotos(next);
+      return next;
     } catch {
       return photos;
     } finally {
@@ -72,33 +106,51 @@ export default function CarCard({ auto, priority = false }) {
 
   const closeModal = () => setIsModalOpen(false);
 
-  const goToPrevious = async (event, method = 'arrow') => {
+  const goToPrevious = (event, method = 'arrow') => {
     if (event?.stopPropagation) event.stopPropagation();
-    const availablePhotos = photos.length > 1 ? photos : await ensureGalleryPhotos();
-    const nextIndex = activeIndex === 0 ? availablePhotos.length - 1 : activeIndex - 1;
+    // Actualización optimista: calcular índice sobre lo que ya hay en memoria
+    const available = photos;
+    const nextIndex = activeIndex === 0 ? available.length - 1 : activeIndex - 1;
     setActiveIndex(nextIndex);
     trackCarPhotoNavigation({
       carId: auto.id,
       carTitle: `${auto.marca} ${auto.modelo}`.trim(),
       photoIndex: nextIndex + 1,
-      totalPhotos: auto.fotos_total || availablePhotos.length,
+      totalPhotos: auto.fotos_total || available.length,
       method,
     });
+    // Si aún faltan fotos, cargarlas en segundo plano sin bloquear el índice
+    if (available.length <= 1 && hasMultiplePhotos) {
+      ensureGalleryPhotos().then((loaded) => {
+        if (loaded && loaded.length > 1) {
+          setActiveIndex(nextIndex === 0 ? loaded.length - 1 : nextIndex - 1);
+        }
+      });
+    }
   };
 
-  const goToNext = async (event, method = 'arrow') => {
+  const goToNext = (event, method = 'arrow') => {
     if (event?.stopPropagation) event.stopPropagation();
-    const availablePhotos = photos.length > 1 ? photos : await ensureGalleryPhotos();
-    const nextIndex = activeIndex === availablePhotos.length - 1 ? 0 : activeIndex + 1;
+    const available = photos;
+    const nextIndex = activeIndex === available.length - 1 ? 0 : activeIndex + 1;
     setActiveIndex(nextIndex);
     trackCarPhotoNavigation({
       carId: auto.id,
       carTitle: `${auto.marca} ${auto.modelo}`.trim(),
       photoIndex: nextIndex + 1,
-      totalPhotos: auto.fotos_total || availablePhotos.length,
+      totalPhotos: auto.fotos_total || available.length,
       method,
     });
+    if (available.length <= 1 && hasMultiplePhotos) {
+      ensureGalleryPhotos().then((loaded) => {
+        if (loaded && loaded.length > 1) {
+          setActiveIndex(nextIndex === loaded.length - 1 ? 0 : nextIndex + 1);
+        }
+      });
+    }
   };
+
+
 
   const handleLightboxNavigate = (index) => {
     setCurrentImageIndex(index);
@@ -109,12 +161,14 @@ export default function CarCard({ auto, priority = false }) {
     <>
       <article
         ref={cardRef}
+        onMouseEnter={prefetchPhotos}
         style={{
           transform: 'perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))',
           transition: 'transform 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.3s ease',
         }}
         className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-dm-900 shadow-md shadow-slate-900/5 dark:shadow-black/50 transition-[transform,box-shadow,border-color] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-2xl dark:hover:shadow-accent-500/10 dark:hover:border-accent-400/40"
       >
+
         {/* Spotlight especular que sigue al puntero */}
         <div
           className="pointer-events-none absolute -inset-px rounded-[inherit] z-20 transition-opacity duration-300 opacity-[var(--spotlight-opacity,0)]"

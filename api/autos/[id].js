@@ -1,10 +1,11 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { getAutoById, updateAuto, deleteAuto } from '../_repositories/autosRepository.js';
-import { autoUpdateSchema } from '../_schemas/autoSchemas.js';
+import { getAutoById } from '../_repositories/autosRepository.js';
+import { updateAuto, deleteAuto } from '../_services/autoService.js';
+import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 
 export default createRouter({
   // GET: Obtener detalle del auto
-  GET: apiHandler(async (req, res) => {
+  GET: apiHandler({ query: autoIdQuerySchema }, async (req, res) => {
     const { id } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
@@ -13,27 +14,24 @@ export default createRouter({
       throw new HttpError(404, 'Vehículo no encontrado');
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=86400');
     return res.status(200).json(auto);
   }),
 
   // PUT: Actualizar vehículo (Protegido y validado)
-  PUT: apiHandler({ auth: true, body: autoUpdateSchema }, async (req, res) => {
+  PUT: apiHandler({ auth: true, query: autoIdQuerySchema, body: autoUpdateSchema }, async (req, res) => {
     const { id } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    await updateAuto(id, req.body);
-    return res.status(200).json({ ok: true });
+    return res.json(await updateAuto(id, req.body));
   }),
 
   // DELETE: Eliminar vehículo (Protegido)
-  DELETE: apiHandler({ auth: true }, async (req, res) => {
+  DELETE: apiHandler({ auth: true, query: autoIdQuerySchema }, async (req, res) => {
     const { id } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    await deleteAuto(id);
-    return res.status(200).json({ ok: true });
+    return res.json(await deleteAuto(id));
   }),
 });

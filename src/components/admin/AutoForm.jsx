@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import ImageManager from './ImageManager.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
-import { validateCarForm } from '../../lib/carNormalizer.js';
+import { validateCarForm } from '../../lib/carForm.js';
 
 
 const initialValues = {

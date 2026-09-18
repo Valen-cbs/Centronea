@@ -28,8 +28,6 @@ export function getCandidateModels({ isLive = false } = {}) {
     groqCandidates.push({ name: 'groq:openai/gpt-oss-120b', model: groq.chat('openai/gpt-oss-120b') });
     groqCandidates.push({ name: 'groq:openai/gpt-oss-20b', model: groq.chat('openai/gpt-oss-20b') });
     groqCandidates.push({ name: 'groq:qwen/qwen3.8-27b', model: groq.chat('qwen/qwen3.8-27b') });
-    groqCandidates.push({ name: 'groq:llama-3.3-70b-versatile', model: groq.chat('llama-3.3-70b-versatile') });
-    groqCandidates.push({ name: 'groq:llama-3.1-8b-instant', model: groq.chat('llama-3.1-8b-instant') });
   }
 
   // En modo Live priorizamos Gemini para garantizar voz humana y natural. Groq queda como fallback.

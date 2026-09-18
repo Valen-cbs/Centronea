@@ -1,361 +1,107 @@
 import { getSql } from '../_lib/db.js';
-import { getConfigValue } from './configRepository.js';
-import { deleteImagesFromR2 } from '../_services/storageService.js';
 
+const ORDER_BY = {
+  published_desc: 'updated_at DESC, id DESC',
+  published_asc: 'updated_at ASC, id ASC',
+  price_asc: 'effective_price ASC NULLS LAST, id DESC',
+  price_desc: 'effective_price DESC NULLS LAST, id DESC',
+  year_asc: 'anio ASC NULLS LAST, id DESC',
+  year_desc: 'anio DESC NULLS LAST, id DESC',
+};
 
-let defaultCatalogCache = null;
-let defaultCatalogCacheTime = 0;
-const CATALOG_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos de retención en memoria RAM de la función Serverless
-
-let agentCarsCache = null;
-let agentCarsCacheTime = 0;
-const AGENT_CARS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos de retención para el inventario del agente IA
-
-/**
- * Invalida la caché en memoria del catálogo y del agente IA.
- * Se ejecuta automáticamente al crear, modificar o eliminar vehículos.
- */
-export function invalidateCatalogCache() {
-  defaultCatalogCache = null;
-  defaultCatalogCacheTime = 0;
-  agentCarsCache = null;
-  agentCarsCacheTime = 0;
-}
-
-const DEFAULT_FALLBACK_RATE = 1350;
-
-function buildOrderBy(rate) {
-  const safeRate = Number.isFinite(Number(rate)) && Number(rate) > 0 ? Number(rate) : DEFAULT_FALLBACK_RATE;
-  return {
-    published_desc: 'updated_at DESC NULLS LAST, id DESC',
-    published_asc: 'updated_at ASC NULLS LAST, id ASC',
-    price_asc: `COALESCE(precio_ars, precio * ${safeRate}) ASC NULLS LAST, id DESC`,
-    price_desc: `COALESCE(precio_ars, precio * ${safeRate}) DESC NULLS LAST, id DESC`,
-    year_asc: 'anio ASC NULLS LAST, id DESC',
-    year_desc: 'anio DESC NULLS LAST, id DESC',
-  };
-}
-
-export async function getPaginatedCatalog({
-  query = '',
-  estado = 'Todos',
-  sortBy = 'price_desc',
-  page = 1,
-  pageSize = 12,
-  minPrice,
-  maxPrice,
-  currency,
-}, isAdmin = false, rate = null) {
-  const isDefaultQuery =
-    !isAdmin &&
-    !query?.trim() &&
-    (!estado || estado === 'Todos') &&
-    (sortBy === 'price_desc' || !sortBy) &&
-    Number(page) === 1 &&
-    Number(pageSize) === 12 &&
-    !minPrice &&
-    !maxPrice &&
-    !currency;
-
-  const now = Date.now();
-  if (isDefaultQuery && defaultCatalogCache && (now - defaultCatalogCacheTime < CATALOG_CACHE_TTL_MS)) {
-    return {
-      data: defaultCatalogCache.data,
-      total: defaultCatalogCache.total,
-    };
-  }
-
-  // Resolución perezosa de la cotización: solo si se ordena o filtra por precio y hay cache miss
-  const needsRate = (sortBy === 'price_desc' || sortBy === 'price_asc' || !sortBy || minPrice || maxPrice);
-  let effectiveRate = null;
-  if (needsRate) {
-    const rawRate = Number.isFinite(Number(rate)) && Number(rate) > 0
-      ? Number(rate)
-      : await getConfigValue('usd_to_ars_rate', null);
-    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : DEFAULT_FALLBACK_RATE;
-  }
-
+// Una única relación filtrada alimenta filas y total, también fuera de rango.
+export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy = 'price_desc', page = 1,
+  pageSize = 12, minPrice = null, maxPrice = null, currency = 'USD' }, isAdmin = false, rate = null) {
   const sql = getSql();
-  
-  const queryPattern = query?.trim() ? `%${query.trim()}%` : null;
-  const estadoFilter = !estado || estado === 'Todos' ? null : estado;
-  const offset = (page - 1) * pageSize;
-  const minP = minPrice ? Number(minPrice) : null;
-  const maxP = maxPrice ? Number(maxPrice) : null;
-  
-  const orderByMap = buildOrderBy(effectiveRate);
-  const orderByClause = orderByMap[sortBy] ?? orderByMap.price_desc;
-
-  // Filtro normalizado bimonetario robusto (USD / ARS):
-  // 1. Si se envía parámetro explícito currency ('USD' o 'ARS'), se respeta de forma determinista.
-  // 2. Si no se especifica:
-  //    - En Argentina ningún vehículo se publica por menos de $1.000.000 ARS (~$750 USD).
-  //    - Mientras que vehículos de alta gama o camionetas en USD superan frecuentemente los USD 100.000.
-  //    - Por lo tanto, valores >= 1.000.000 corresponden inequívocamente a pesos (ARS).
-  //    - Valores menores a 1.000.000 se procesan como dólares (USD).
-  const safeRate = effectiveRate || DEFAULT_FALLBACK_RATE;
-  const isArsFilter = currency
-    ? String(currency).toUpperCase() === 'ARS'
-    : ((minP !== null && minP >= 1000000) || (maxP !== null && maxP >= 1000000));
-
-  // Pre-calcular los umbrales en JS para evitar operaciones 'unknown * unknown' o divisiones por cero en PostgreSQL.
-  // Ambos valores se pasan como parámetros numéricos tipados individuales (::numeric).
-  const minUsd = minP !== null
-    ? (isArsFilter ? Math.round(minP / safeRate) : minP)
-    : null;
-  const maxUsd = maxP !== null
-    ? (isArsFilter ? Math.round(maxP / safeRate) : maxP)
-    : null;
-
-  const minArs = minP !== null
-    ? (isArsFilter ? minP : Math.round(minP * safeRate))
-    : null;
-  const maxArs = maxP !== null
-    ? (isArsFilter ? maxP : Math.round(maxP * safeRate))
-    : null;
-
-  const rawRows = await (isAdmin
-    ? sql`
-        SELECT
-          id, marca, modelo, anio, kilometros, precio, precio_ars,
-          descripcion, estado, fotos,
-          COUNT(*) OVER()::int AS full_count
-        FROM autos
-        WHERE (${queryPattern}::text IS NULL
-               OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern}
-               OR descripcion ILIKE ${queryPattern}
-               OR estado ILIKE ${queryPattern}
-               OR kilometros::text ILIKE ${queryPattern}
-               OR precio::text ILIKE ${queryPattern}
-               OR precio_ars::text ILIKE ${queryPattern})
-          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minUsd}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio >= ${minUsd}::numeric)
-            OR (precio IS NULL AND ${minArs}::numeric IS NOT NULL AND precio_ars >= ${minArs}::numeric)
-          ))
-          AND (${maxUsd}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio <= ${maxUsd}::numeric)
-            OR (precio IS NULL AND ${maxArs}::numeric IS NOT NULL AND precio_ars <= ${maxArs}::numeric)
-          ))
-        ORDER BY ${sql.unsafe(orderByClause)}
-        LIMIT ${pageSize} OFFSET ${offset}
-      `
-    : sql`
-        SELECT
-          id, marca, modelo, anio, kilometros, precio, precio_ars,
-          descripcion, estado,
-          CASE
-            WHEN fotos IS NOT NULL AND cardinality(fotos) > 0
-            THEN ARRAY[fotos[1]]
-            ELSE ARRAY[]::text[]
-          END AS fotos,
-          COALESCE(cardinality(fotos), 0) AS fotos_total,
-          COUNT(*) OVER()::int AS full_count
-        FROM autos
-        WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
-          AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-          AND (${minUsd}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio >= ${minUsd}::numeric)
-            OR (precio IS NULL AND ${minArs}::numeric IS NOT NULL AND precio_ars >= ${minArs}::numeric)
-          ))
-          AND (${maxUsd}::numeric IS NULL OR (
-            (precio IS NOT NULL AND precio <= ${maxUsd}::numeric)
-            OR (precio IS NULL AND ${maxArs}::numeric IS NOT NULL AND precio_ars <= ${maxArs}::numeric)
-          ))
-        ORDER BY ${sql.unsafe(orderByClause)}
-        LIMIT ${pageSize} OFFSET ${offset}
-      `);
-
-  let total = 0;
-  let data = [];
-
-  if (rawRows.length > 0) {
-    total = rawRows[0].full_count ?? 0;
-    data = rawRows.map(({ full_count, ...car }) => car);
-  } else if (offset > 0) {
-    // Si la página solicitada está fuera de rango pero la tabla tiene registros
-    const countResult = await sql`
-      SELECT COUNT(*)::int AS total
+  const pattern = query.trim() ? `%${query.trim()}%` : null;
+  const state = estado === 'Todos' ? null : estado;
+  const projection = isAdmin ? 'fotos' : `CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos`;
+  const rows = await sql`
+    WITH filtered AS (
+      SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
+        ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at,
+        COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price
       FROM autos
-      WHERE (${queryPattern}::text IS NULL OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${queryPattern})
-        AND (${estadoFilter}::text IS NULL OR estado = ${estadoFilter})
-        AND (${minUsd}::numeric IS NULL OR (
-          (precio IS NOT NULL AND precio >= ${minUsd}::numeric)
-          OR (precio IS NULL AND ${minArs}::numeric IS NOT NULL AND precio_ars >= ${minArs}::numeric)
-        ))
-        AND (${maxUsd}::numeric IS NULL OR (
-          (precio IS NOT NULL AND precio <= ${maxUsd}::numeric)
-          OR (precio IS NULL AND ${maxArs}::numeric IS NOT NULL AND precio_ars <= ${maxArs}::numeric)
-        ))
-    `;
-    total = countResult[0]?.total ?? 0;
-  }
-  if (isDefaultQuery) {
-    defaultCatalogCache = { data, total };
-    defaultCatalogCacheTime = now;
-  }
-
-  return { data, total };
+      WHERE (${pattern}::text IS NULL
+        OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${pattern}
+        OR (${isAdmin}::boolean AND (descripcion ILIKE ${pattern} OR estado ILIKE ${pattern}
+          OR kilometros::text ILIKE ${pattern} OR precio::text ILIKE ${pattern} OR precio_ars::text ILIKE ${pattern})))
+        AND (${state}::text IS NULL OR estado = ${state})
+        AND (${minPrice}::numeric IS NULL OR
+          CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * ${rate}::numeric)
+            ELSE COALESCE(precio, precio_ars / NULLIF(${rate}::numeric, 0)) END >= ${minPrice}::numeric)
+        AND (${maxPrice}::numeric IS NULL OR
+          CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * ${rate}::numeric)
+            ELSE COALESCE(precio, precio_ars / NULLIF(${rate}::numeric, 0)) END <= ${maxPrice}::numeric)
+    ), paged AS (
+      SELECT * FROM filtered ORDER BY ${sql.unsafe(ORDER_BY[sortBy] || ORDER_BY.price_desc)}
+      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+    )
+    SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
+      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'updated_at' ORDER BY ${sql.unsafe(ORDER_BY[sortBy] || ORDER_BY.price_desc)}) FROM paged), '[]'::jsonb) AS data
+  `;
+  return rows[0] || { data: [], total: 0 };
 }
 
 export async function getAutoById(id) {
-  const sql = getSql();
-  const rows = await sql`
-    SELECT
-      id, marca, modelo, anio, kilometros, precio, precio_ars,
-      descripcion, estado, fotos
-    FROM autos
-    WHERE id = ${id}
-    LIMIT 1
+  const rows = await getSql()`
+    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos
+    FROM autos WHERE id = ${id} LIMIT 1
   `;
   return rows[0] || null;
 }
 
-export async function createAuto(autoData) {
-  const sql = getSql();
-  const { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos } = autoData;
-  const fotosArray = Array.isArray(fotos) ? fotos : [];
-  
-  const parsedKm = kilometros !== null && kilometros !== undefined && kilometros !== '' && Number.isFinite(Number(kilometros))
-    ? Number(kilometros)
-    : (estado === 'Nuevo' ? 0 : null);
-
-  const result = await sql`
-    INSERT INTO autos (
-      marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, updated_at
-    ) VALUES (
-      ${marca.trim()},
-      ${modelo.trim()},
-      ${Number(anio)},
-      ${parsedKm},
-      ${precio ? Number(precio) : null},
-      ${precio_ars ? Number(precio_ars) : null},
-      ${(descripcion || '').trim()},
-      ${estado || 'Usado'},
-      ${fotosArray},
-      CURRENT_TIMESTAMP
-    )
+export async function createAuto({ marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
+  const rows = await getSql()`
+    INSERT INTO autos (marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, updated_at)
+    VALUES (${marca}, ${modelo}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${fotos}, CURRENT_TIMESTAMP)
     RETURNING id
   `;
-  invalidateCatalogCache();
-  return result[0]?.id;
+  return rows[0].id;
 }
 
-export async function updateAuto(id, autoData) {
-  const sql = getSql();
-  const { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos } = autoData;
-  const fotosArray = Array.isArray(fotos) ? fotos : [];
-  
-  const parsedKm = kilometros !== null && kilometros !== undefined && kilometros !== '' && Number.isFinite(Number(kilometros))
-    ? Number(kilometros)
-    : (estado === 'Nuevo' ? 0 : null);
-
-  await sql`
-    UPDATE autos
-    SET
-      marca = ${marca.trim()},
-      modelo = ${modelo.trim()},
-      anio = ${Number(anio)},
-      kilometros = ${parsedKm},
-      precio = ${precio ? Number(precio) : null},
-      precio_ars = ${precio_ars ? Number(precio_ars) : null},
-      descripcion = ${(descripcion || '').trim()},
-      estado = ${estado || 'Usado'},
-      fotos = ${fotosArray},
-      updated_at = CURRENT_TIMESTAMP
-    WHERE id = ${id}
+export async function updateAuto(id, { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
+  const rows = await getSql()`
+    UPDATE autos SET marca = ${marca}, modelo = ${modelo}, anio = ${anio}, kilometros = ${kilometros},
+      precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado},
+      fotos = ${fotos}, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ${id} RETURNING id
   `;
-  invalidateCatalogCache();
+  return rows[0] || null;
 }
 
 export async function deleteAuto(id) {
-  const sql = getSql();
-  const rows = await sql`SELECT fotos FROM autos WHERE id = ${id} LIMIT 1`;
-  const rawFotos = rows[0]?.fotos;
-
-  await sql`DELETE FROM autos WHERE id = ${id}`;
-  invalidateCatalogCache();
-
-  if (rawFotos) {
-    const fotos = Array.isArray(rawFotos)
-      ? rawFotos
-      : typeof rawFotos === 'string'
-      ? [rawFotos]
-      : [];
-    if (fotos.length > 0) {
-      deleteImagesFromR2(fotos).catch((err) => {
-        console.warn('[autosRepository] Advertencia al eliminar fotos de R2:', err);
-      });
-    }
-  }
+  const rows = await getSql()`DELETE FROM autos WHERE id = ${id} RETURNING id, fotos`;
+  return rows[0] || null;
 }
-
 
 export async function getFotosByAutoId(id) {
-  const sql = getSql();
-  const rows = await sql`SELECT fotos FROM autos WHERE id = ${id} LIMIT 1`;
-  const rawFotos = rows[0]?.fotos;
-
-  let fotos = [];
-  if (Array.isArray(rawFotos)) {
-    fotos = rawFotos;
-  } else if (typeof rawFotos === 'string') {
-    try {
-      const parsed = JSON.parse(rawFotos);
-      fotos = Array.isArray(parsed) ? parsed : [rawFotos];
-    } catch {
-      fotos = [rawFotos];
-    }
-  }
-  return fotos;
+  const rows = await getSql()`SELECT fotos FROM autos WHERE id = ${id} LIMIT 1`;
+  return rows[0] ? rows[0].fotos || [] : null;
 }
 
-export async function getAllAvailableCarsForAgent(rate = null) {
-  const now = Date.now();
-  if (agentCarsCache && (now - agentCarsCacheTime < AGENT_CARS_CACHE_TTL_MS)) {
-    return agentCarsCache;
-  }
+export async function getReferencedPhotos(urls) {
+  const rows = await getSql()`SELECT DISTINCT unnest(fotos) AS url FROM autos WHERE fotos && ${urls}::text[]`;
+  return rows.map(row => row.url);
+}
 
-  let effectiveRate = null;
-  if (rate && Number.isFinite(Number(rate)) && Number(rate) > 0) {
-    effectiveRate = Number(rate);
-  } else {
-    const rawRate = await getConfigValue('usd_to_ars_rate', null);
-    effectiveRate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : DEFAULT_FALLBACK_RATE;
-  }
-
-  const agentSafeRate = effectiveRate || DEFAULT_FALLBACK_RATE;
-  const sql = getSql();
-
-  const rows = await sql`
-    SELECT
-      id, marca, modelo, anio, kilometros, precio, precio_ars,
-      descripcion, estado,
-      CASE
-        WHEN fotos IS NOT NULL AND cardinality(fotos) > 0
-        THEN fotos[1]
-        ELSE NULL
-      END AS foto_principal
-    FROM autos
-    WHERE estado IS NULL OR estado != 'Vendido'
-    ORDER BY id DESC
-    LIMIT 200
+export async function getAllAvailableCarsForAgent() {
+  return getSql()`
+    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos[1] AS foto_principal
+    FROM autos WHERE estado IS NULL OR estado != 'Vendido' ORDER BY updated_at DESC, id DESC LIMIT 200
   `;
+}
 
-  const result = rows.map((car) => ({
-    id: car.id,
-    marca: car.marca,
-    modelo: car.modelo,
-    anio: car.anio,
-    kilometros: car.kilometros,
-    precio_usd: car.precio ? Number(car.precio) : (car.precio_ars ? Math.round(Number(car.precio_ars) / agentSafeRate) : null),
-    precio_ars: car.precio_ars ? Number(car.precio_ars) : (car.precio ? Math.round(Number(car.precio) * agentSafeRate) : null),
-    estado: car.estado || 'Disponible',
-    descripcion: car.descripcion,
-    foto_url: car.foto_principal || null,
-  }));
+export async function getSitemapCars() {
+  return getSql()`SELECT id, updated_at FROM autos WHERE estado IS NULL OR estado != 'Vendido' ORDER BY id DESC LIMIT 500`;
+}
 
-  agentCarsCache = result;
-  agentCarsCacheTime = now;
-  return result;
+export async function getCarSummariesByIds(ids) {
+  if (!ids.length) return [];
+  return getSql()`
+    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
+      CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos,
+      COALESCE(cardinality(fotos), 0) AS fotos_total
+    FROM autos WHERE id = ANY(${ids}::uuid[]) AND (estado IS NULL OR estado != 'Vendido')
+  `;
 }

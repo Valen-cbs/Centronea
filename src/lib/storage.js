@@ -117,13 +117,20 @@ export function isBlobUrl(url) {
 }
 
 export async function uploadCarImages(files = [], autoId = null) {
-  return Promise.all(
-    files.map(async (file) => {
+  const urls = [];
+  for (let index = 0; index < files.length; index += 3) {
+    const results = await Promise.allSettled(files.slice(index, index + 3).map(async file => {
       const dataUrl = await compressImageToDataUrl(file);
-      const data = await api.post('/api/upload', { dataUrl, autoId });
-      return data.url;
-    })
-  );
+      return (await api.post('/api/upload', { dataUrl, autoId })).url;
+    }));
+    for (const result of results) if (result.status === 'fulfilled') urls.push(result.value);
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure) {
+      try { await removeCarImages(urls); } catch { failure.reason.message += ' Quedaron fotos pendientes de limpieza.'; }
+      throw failure.reason;
+    }
+  }
+  return urls;
 }
 
 export async function removeCarImages(urls = []) {
@@ -142,11 +149,7 @@ export async function removeCarImages(urls = []) {
   });
 
   if (remoteUrls.length > 0) {
-    try {
-      await api.delete('/api/upload', { urls: remoteUrls });
-    } catch (err) {
-      console.warn('[storage] Advertencia al eliminar fotos de R2:', err);
-    }
+    await api.delete('/api/upload', { urls: remoteUrls });
   }
 }
 

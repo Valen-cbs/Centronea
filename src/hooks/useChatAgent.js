@@ -1,3 +1,4 @@
+import { readTextStream } from '../services/textStream.js';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { chatApi } from '../lib/apiClient.js';
 import { useChatScroll } from './useChatScroll.js';
@@ -17,7 +18,6 @@ export function useChatAgent(isOpen) {
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const abortControllerRef = useRef(null);
-  const readerRef = useRef(null);
   const isStreamingRef = useRef(false);
   const rafIdRef = useRef(null);
 
@@ -43,11 +43,6 @@ export function useChatAgent(isOpen) {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
-      if (readerRef.current) {
-        try {
-          readerRef.current.cancel();
-        } catch (_) {}
-      }
       if (rafIdRef.current) {
         cancelAnimationFrame(rafIdRef.current);
       }
@@ -59,12 +54,6 @@ export function useChatAgent(isOpen) {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
-    }
-    if (readerRef.current) {
-      try {
-        readerRef.current.cancel();
-      } catch (_) {}
-      readerRef.current = null;
     }
     if (rafIdRef.current) {
       cancelAnimationFrame(rafIdRef.current);
@@ -95,11 +84,6 @@ export function useChatAgent(isOpen) {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
-    if (readerRef.current) {
-      try {
-        readerRef.current.cancel();
-      } catch (_) {}
-    }
     if (rafIdRef.current) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
@@ -129,9 +113,6 @@ export function useChatAgent(isOpen) {
         signal: controller.signal,
       });
 
-      const reader = response.body.getReader();
-      readerRef.current = reader;
-      const decoder = new TextDecoder();
       let streamedText = '';
       let lastRenderedText = '';
       isStreamingRef.current = true;
@@ -153,23 +134,9 @@ export function useChatAgent(isOpen) {
         });
       };
 
-      while (true) {
-        if (controller.signal.aborted) {
-          try {
-            await reader.cancel();
-          } catch (_) {}
-          break;
-        }
-
-        const { value, done } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
+      for await (const chunk of readTextStream(response, controller.signal)) {
         streamedText += chunk;
-
-        if (!controller.signal.aborted) {
-          scheduleUpdate();
-        }
+        scheduleUpdate();
       }
 
       if (rafIdRef.current) {
@@ -207,7 +174,6 @@ export function useChatAgent(isOpen) {
       }
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
-        readerRef.current = null;
         setIsLoading(false);
         isStreamingRef.current = false;
       }
@@ -253,12 +219,6 @@ export function useChatAgent(isOpen) {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
-    }
-    if (readerRef.current) {
-      try {
-        readerRef.current.cancel();
-      } catch (_) {}
-      readerRef.current = null;
     }
     if (rafIdRef.current) {
       cancelAnimationFrame(rafIdRef.current);

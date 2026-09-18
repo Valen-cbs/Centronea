@@ -1,106 +1,54 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
+import { HttpError } from './httpError.js';
 
-// Fallbacks en memoria si no están configuradas las credenciales de Upstash
-const chatMemoryCache = new Map();
-const loginMemoryCache = new Map();
+const LIMITS = { chat: 10, login: 5, transcribe: 15, tts: 120, parseCar: 15 };
+const instances = new Map();
+const memory = new Map();
+const WINDOW_MS = 60000;
+const MAX_MEMORY_KEYS = 10000;
 
-let chatRatelimitInstance = null;
-let loginRatelimitInstance = null;
-
-function getUpstashChatRatelimit() {
-  if (chatRatelimitInstance) return chatRatelimitInstance;
-
+export async function checkLimit(scope, ip = 'anonymous') {
+  const limit = LIMITS[scope];
+  if (!limit) throw new Error('Unknown rate limit scope');
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-
   if (url && token) {
-    const redis = new Redis({ url, token });
-    chatRatelimitInstance = new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(10, '60 s'), // Máximo 10 mensajes por minuto por IP
-      analytics: true,
-      prefix: 'centronea_chat',
-    });
-    return chatRatelimitInstance;
+    if (!instances.has(scope)) instances.set(scope, new Ratelimit({
+      redis: new Redis({ url, token }), limiter: Ratelimit.slidingWindow(limit, '60 s'),
+      prefix: `centronea_${scope}`,
+    }));
+    try {
+      const result = await instances.get(scope).limit(ip);
+      return { ...result, reset: Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)) };
+    } catch {
+      throw new HttpError(503, 'El servicio está temporalmente ocupado. Reintentá en unos instantes.');
+    }
   }
-
-  return null;
-}
-
-function getUpstashLoginRatelimit() {
-  if (loginRatelimitInstance) return loginRatelimitInstance;
-
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-
-  if (url && token) {
-    const redis = new Redis({ url, token });
-    loginRatelimitInstance = new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(5, '60 s'), // Máximo 5 intentos por minuto por IP
-      analytics: true,
-      prefix: 'centronea_login',
-    });
-    return loginRatelimitInstance;
+  // El fallback es local a la instancia. Permitir exigir Redis sin cambiar el código.
+  if (process.env.RATE_LIMIT_REQUIRE_REDIS === 'true') {
+    throw new HttpError(503, 'El servicio está temporalmente ocupado.');
   }
-
-  return null;
-}
-
-function evaluateMemoryRateLimit(cacheMap, ip, maxRequests, windowMs = 60 * 1000) {
   const now = Date.now();
-  const userRecord = cacheMap.get(ip) || { count: 0, resetTime: now + windowMs };
-
-  if (now > userRecord.resetTime) {
-    userRecord.count = 1;
-    userRecord.resetTime = now + windowMs;
-  } else {
-    userRecord.count += 1;
-  }
-
-  cacheMap.set(ip, userRecord);
-
-  if (userRecord.count > maxRequests) {
-    return {
-      success: false,
-      limit: maxRequests,
-      remaining: 0,
-      reset: Math.ceil((userRecord.resetTime - now) / 1000),
-    };
-  }
-
-  return {
-    success: true,
-    limit: maxRequests,
-    remaining: maxRequests - userRecord.count,
-    reset: Math.ceil((userRecord.resetTime - now) / 1000),
-  };
+  for (const [key, record] of memory) if (record.until <= now) memory.delete(key);
+  const key = `${scope}:${ip}`;
+  if (!memory.has(key) && memory.size >= MAX_MEMORY_KEYS) throw new HttpError(503, 'El servicio está temporalmente ocupado.');
+  const record = memory.get(key) || { count: 0, until: now + WINDOW_MS };
+  record.count += 1;
+  memory.set(key, record);
+  return { success: record.count <= limit, limit, remaining: Math.max(0, limit - record.count), reset: Math.max(1, Math.ceil((record.until - now) / 1000)) };
 }
 
-/**
- * Valida si la IP tiene permiso para enviar un mensaje en el chat.
- * @param {string} ip
- * @returns {Promise<{ success: boolean, limit: number, remaining: number, reset: number }>}
- */
-export async function checkRateLimit(ip = 'anonymous') {
-  const upstash = getUpstashChatRatelimit();
-  if (upstash) {
-    return await upstash.limit(ip);
-  }
-  return evaluateMemoryRateLimit(chatMemoryCache, ip, 10);
+export function getClientIp(req) {
+  const forwarded = req.headers?.['x-forwarded-for'];
+  return (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req.socket?.remoteAddress) || 'anonymous';
 }
-
-/**
- * Valida si la IP tiene permiso para realizar un intento de inicio de sesión.
- * Límite estricto de 5 intentos por minuto.
- * @param {string} ip
- * @returns {Promise<{ success: boolean, limit: number, remaining: number, reset: number }>}
- */
-export async function checkLoginRateLimit(ip = 'anonymous') {
-  const upstash = getUpstashLoginRatelimit();
-  if (upstash) {
-    return await upstash.limit(ip);
+export async function enforceRateLimit(req, res, scope) {
+  const result = await checkLimit(scope, getClientIp(req));
+  if (!result.success) {
+    res.setHeader('Retry-After', String(result.reset));
+    throw new HttpError(429, 'Demasiadas solicitudes. Esperá un minuto y reintentá.');
   }
-  return evaluateMemoryRateLimit(loginMemoryCache, ip, 5);
 }
+export const checkRateLimit = (ip) => checkLimit('chat', ip);
+export const checkLoginRateLimit = (ip) => checkLimit('login', ip);

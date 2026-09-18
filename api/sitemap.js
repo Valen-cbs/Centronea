@@ -1,4 +1,4 @@
-import { getSql } from './_lib/db.js';
+import { getSitemapCars } from './_repositories/autosRepository.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -6,15 +6,9 @@ export default async function handler(req, res) {
     return res.status(405).end('Method Not Allowed');
   }
 
+  res.setHeader('Cache-Control', 'no-store');
   try {
-    const sql = getSql();
-    const rows = await sql`
-      SELECT id, updated_at
-      FROM autos
-      WHERE estado IS NULL OR estado != 'Vendido'
-      ORDER BY id DESC
-      LIMIT 500
-    `;
+    const rows = await getSitemapCars();
 
     const baseUrl = 'https://centronea.com';
     const today = new Date().toISOString().split('T')[0];
@@ -39,7 +33,7 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader(
       'Cache-Control',
-      'public, max-age=3600, s-maxage=14400, stale-while-revalidate=86400'
+      'no-store'
     );
     return res.status(200).send(xml);
   } catch (err) {

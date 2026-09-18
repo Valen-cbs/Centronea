@@ -1,20 +1,14 @@
-function getAdminToken() {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.sessionStorage.getItem('centronea_admin_session');
-    if (!raw) return null;
-    const session = JSON.parse(raw);
-    return session?.token ?? null;
-  } catch {
-    return null;
-  }
+import { getAdminSession, logoutAdmin } from './adminAuth.js';
+
+export class ApiError extends Error {
+  constructor(message, status, issues = []) { super(message); this.name = 'ApiError'; this.status = status; this.issues = issues; }
 }
 
 const inFlightRequests = new Map();
 
 async function request(endpoint, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
-  const token = getAdminToken();
+  const token = getAdminSession()?.token;
 
   // Deduplicación en vuelo: si dos componentes solicitan el mismo GET público al mismo tiempo,
   // reutilizan la misma promesa de red en lugar de abrir peticiones duplicadas a Vercel
@@ -33,19 +27,17 @@ async function request(endpoint, options = {}) {
     try {
       const response = await fetch(endpoint, {
         ...options,
+        cache: 'no-store',
         headers,
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = await response.json().catch(() => { throw new ApiError('Respuesta inválida del servidor.', response.status >= 400 ? response.status : 502); });
 
       if (!response.ok) {
         if (response.status === 401 && token) {
-          try {
-            window.sessionStorage.removeItem('centronea_admin_session');
-            window.dispatchEvent(new CustomEvent('centronea_admin_auth'));
-          } catch (_) {}
+          logoutAdmin();
         }
-        throw new Error(data.error || `Error ${response.status}: ${response.statusText}`);
+        throw new ApiError(data.error || `Error ${response.status}: ${response.statusText}`, response.status, data.issues);
       }
 
       return data;
@@ -102,7 +94,7 @@ export const api = {
 };
 
 /**
- * chatApi - Inversión de Dependencias (DIP) para los servicios de IA de CentroAI.
+ * Cliente HTTP de chat y voz.
  * Desacopla los componentes de red directos y unifica la configuración de endpoints.
  */
 export const chatApi = {
@@ -111,11 +103,11 @@ export const chatApi = {
    * @param {{ messages: Array<{role: string, content: string}>, sessionId?: string, signal?: AbortSignal }} params
    * @returns {Promise<Response>}
    */
-  async streamChat({ messages, sessionId = 'web-session', signal }) {
+  async streamChat({ messages, sessionId = 'web-session', mode = 'chat', signal }) {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, sessionId }),
+      body: JSON.stringify({ messages: messages.filter(m => m.content?.trim()).slice(mode === 'live' ? -6 : -10), sessionId, mode }),
       signal,
     });
 
@@ -129,7 +121,7 @@ export const chatApi = {
 
   /**
    * Sintetiza texto a voz neural argentina MP3 (/api/tts)
-   * Aprovecha la CDN Edge mediante GET cuando el texto es moderado (< 500 caracteres)
+   * Usa GET para segmentos breves y POST para textos más largos.
    * @param {{ text: string, voice?: string, signal?: AbortSignal }} params
    * @returns {Promise<ArrayBuffer>}
    */

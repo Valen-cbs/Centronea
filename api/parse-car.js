@@ -1,96 +1,13 @@
-import { z } from 'zod';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
-import { generateText } from 'ai';
-import { getCandidateModels } from './_services/aiModelRegistry.js';
+import { enforceRateLimit } from './_lib/rateLimiter.js';
+import { parseRequestSchema } from './_schemas/carParsingSchemas.js';
+import { parseCarInstruction } from './_services/carParsingService.js';
 
-const parseRequestSchema = z.object({
-  text: z.string().min(1, 'El texto es obligatorio'),
-  currentState: z.record(z.any()).optional().default({}),
-});
-
-export const config = {
-  maxDuration: 30,
-};
-
+export const config = { maxDuration: 30 };
 export default createRouter({
-  POST: apiHandler({ body: parseRequestSchema, auth: true }, async (req, res) => {
-    const { text, currentState } = req.body;
-
-    const candidates = getCandidateModels();
-    if (candidates.length === 0) {
-      return res.status(503).json({ error: 'Servicio de IA no configurado.' });
-    }
-
-    const systemPrompt = `
-Sos el Asistente de Inteligencia Artificial de la concesionaria Centronea.
-Tu tarea es ayudar a Miguel (el dueño y administrador) a dar de alta o actualizar la ficha de un vehículo en base a sus instrucciones de voz o texto.
-
-Estado actual de la ficha del vehículo (antes de esta instrucción):
-${JSON.stringify(currentState, null, 2)}
-
-Instrucción de Miguel:
-"${text}"
-
-Campos obligatorios y prioritarios de la ficha:
-1. Marca (ej: Toyota, Ford, Chevrolet)
-2. Modelo y versión (ej: Corolla XEI, Ranger XLT)
-3. Año de fabricación (ej: 2022)
-4. Estado ("Nuevo" para 0km / a estrenar, o "Usado")
-
-Reglas para el campo "estado":
-- Si Miguel menciona "0km", "cero km", "nuevo", "a estrenar" o "sin rodar": el estado DEBE ser "Nuevo". Si no especificó kilometraje, asigná kilometros: 0.
-- Si Miguel menciona kilometraje mayor a 0, o palabras como "usado", "segunda mano": el estado DEBE ser "Usado".
-- Si el estado no fue mencionado: si el kilometraje es mayor a 0 o el año es anterior al año corriente, asigná "Usado"; si currentState ya tenía un estado válido, conservalo.
-
-Actualizá los campos de la ficha aplicando la instrucción de Miguel sobre el estado actual.
-Si Miguel da datos nuevos, agregalos o sobreescribí los viejos.
-Si Miguel pide corregir algo, cambialo.
-Generá una descripción de venta profesional con viñetas y emojis si hay equipamiento.
-En "respuestaAsistente": redactá una respuesta amigable y corta (máximo 2 oraciones) confirmando lo que hiciste y, si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo amablemente a Miguel para completar la ficha.
-
-Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdown extra fuera del JSON):
-{
-  "marca": "string o vacío",
-  "modelo": "string o vacío",
-  "anio": number_o_null,
-  "kilometros": number_o_null,
-  "precio": number_o_null,
-  "precio_ars": number_o_null,
-  "estado": "Nuevo" o "Usado",
-  "descripcion": "string con la descripción comercial",
-  "respuestaAsistente": "string con tu mensaje a Miguel"
-}
-`;
-
-    let extractedData = null;
-    let lastError = null;
-
-    for (const candidate of candidates) {
-      try {
-        const response = await generateText({
-          model: candidate.model,
-          prompt: systemPrompt,
-          maxTokens: 700,
-          temperature: 0.2,
-          maxRetries: 0,
-        });
-
-        const jsonMatch = response.text.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          extractedData = JSON.parse(jsonMatch[0]);
-          break;
-        }
-      } catch (err) {
-        lastError = err;
-        console.warn(`[Parse Car Fallback] Modelo ${candidate.name} falló (${err?.message}), probando siguiente...`);
-      }
-    }
-
-    if (!extractedData) {
-      console.error('[Parse Car API] Fallaron todos los modelos:', lastError);
-      return res.status(500).json({ error: 'No se pudo procesar la instrucción en este momento.' });
-    }
-
-    return res.json({ result: extractedData });
+  POST: apiHandler({ auth: true, body: parseRequestSchema }, async (req, res) => {
+    await enforceRateLimit(req, res, 'parseCar');
+    const result = await parseCarInstruction(req.body);
+    return res.json({ result });
   }),
 });

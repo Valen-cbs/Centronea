@@ -1,0 +1,46 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+const deps = vi.hoisted(() => ({ streamText: vi.fn(), getExchangeRate: vi.fn(), cars: vi.fn(), config: vi.fn(), models: vi.fn() }));
+vi.mock('ai', () => ({ streamText: deps.streamText }));
+vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: deps.getExchangeRate }));
+vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAllAvailableCarsForAgent: deps.cars }));
+vi.mock('../../api/_repositories/configRepository.js', () => ({ getConfigValue: deps.config }));
+vi.mock('../../api/_services/aiModelRegistry.js', () => ({ getCandidateModels: deps.models }));
+import { processChatStream } from '../../api/_services/chatService.js';
+const messages = [{ role: 'user', content: 'Hola' }];
+beforeEach(() => {
+  for (const mock of Object.values(deps)) mock.mockReset();
+  deps.getExchangeRate.mockResolvedValue(1500); deps.cars.mockResolvedValue([]); deps.config.mockResolvedValue(null);
+  deps.models.mockReturnValue([{ name: 'first', model: {} }, { name: 'second', model: {} }]);
+  vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+it('falls back on an empty stream and supplies the installed SDK output token limit', async () => {
+  deps.streamText.mockReturnValueOnce({ textStream: (async function*(){})() })
+    .mockReturnValueOnce({ textStream: (async function*(){ yield 'Hola'; yield ' mundo'; })() });
+  const result = await processChatStream(messages);
+  expect(result.successfulModelName).toBe('second'); expect(result.firstChunk).toBe('Hola');
+  expect((await result.iterator.next()).value).toBe(' mundo');
+  expect(deps.streamText.mock.calls[1][0].maxOutputTokens).toBe(600);
+  expect(deps.streamText.mock.calls[1][0].maxTokens).toBeUndefined();
+});
+it('refuses to present an empty inventory when the database failed', async () => {
+  deps.cars.mockRejectedValue(new Error('database offline'));
+  await expect(processChatStream(messages)).rejects.toMatchObject({ status: 503 });
+  expect(deps.streamText).not.toHaveBeenCalled();
+});
+it('propagates disconnects and does not call a second provider after cancellation', async () => {
+  const controller = new AbortController();
+  const close = vi.fn().mockResolvedValue({ done: true });
+  deps.streamText.mockImplementation(() => ({ textStream: { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}), return: close }) } }));
+  const pending = processChatStream(messages, { signal: controller.signal });
+  await vi.waitFor(() => expect(deps.streamText).toHaveBeenCalledOnce());
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(close).toHaveBeenCalledOnce(); expect(deps.streamText).toHaveBeenCalledOnce();
+});
+it('reads inventory again on the next conversation request', async () => {
+  deps.streamText.mockImplementation(() => ({ textStream: (async function*(){ yield 'Hola'; })() }));
+  const first = await processChatStream(messages); await first.iterator.return();
+  const second = await processChatStream(messages); await second.iterator.return();
+  expect(deps.cars).toHaveBeenCalledTimes(2);
+});

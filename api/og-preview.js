@@ -1,3 +1,4 @@
+import { carIdSchema } from '../shared/carSchemas.js';
 import { getAutoById } from './_repositories/autosRepository.js';
 
 function escapeHtml(str) {
@@ -19,7 +20,8 @@ export default async function handler(req, res) {
   const { id } = req.query || {};
   const baseUrl = 'https://centronea.com';
 
-  if (!id) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!carIdSchema.safeParse(id).success) {
     return res.redirect(302, baseUrl);
   }
 
@@ -97,7 +99,7 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader(
       'Cache-Control',
-      'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400'
+      'no-store'
     );
     return res.status(200).send(html);
   } catch (err) {

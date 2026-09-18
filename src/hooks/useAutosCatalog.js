@@ -3,30 +3,7 @@ import { normalizeAutoRow, normalizeCarPhotos } from '../lib/carImages.js';
 import { parsePositiveInteger, parseOptionalNumber } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
 
-const STORAGE_CATALOG_CACHE_KEY = 'centronea_default_catalog_cache_v2';
-
-function readStoredCatalog() {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = sessionStorage.getItem(STORAGE_CATALOG_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed?.data) && Number.isFinite(parsed.total)) {
-      return parsed;
-    }
-  } catch {}
-  return null;
-}
-
-function saveStoredCatalog(data, total) {
-  if (typeof window === 'undefined') return;
-  try {
-    sessionStorage.setItem(
-      STORAGE_CATALOG_CACHE_KEY,
-      JSON.stringify({ data, total, timestamp: Date.now() })
-    );
-  } catch {}
-}
+import { readCatalogSnapshot, saveCatalogSnapshot } from '../lib/catalogCache.js';
 
 /**
  * Petición al catálogo con normalización estricta de la clave de caché:
@@ -41,19 +18,36 @@ export async function fetchAutosRows(filters = {}) {
   if (filters.sortBy && filters.sortBy !== 'price_desc') cleanParams.sortBy = filters.sortBy;
   if (filters.page && Number(filters.page) !== 1) cleanParams.page = filters.page;
   if (filters.pageSize && Number(filters.pageSize) !== 12) cleanParams.pageSize = filters.pageSize;
-  if (filters.minPrice) cleanParams.minPrice = filters.minPrice;
-  if (filters.maxPrice) cleanParams.maxPrice = filters.maxPrice;
+  if (filters.minPrice !== undefined && filters.minPrice !== null) cleanParams.minPrice = filters.minPrice;
+  if (filters.maxPrice !== undefined && filters.maxPrice !== null) cleanParams.maxPrice = filters.maxPrice;
   if (filters.currency) cleanParams.currency = filters.currency;
   if (filters.photos) cleanParams.photos = filters.photos;
-  if (filters.rate) cleanParams.rate = filters.rate;
 
   return api.get('/api/autos', cleanParams);
 }
+
 
 export async function fetchAutoPhotosById(id) {
   const result = await api.get(`/api/autos/${id}/fotos`);
   return normalizeCarPhotos(result.fotos);
 }
+
+// Cache en memoria de fotos completas por id de vehículo.
+// Persiste durante toda la sesión sin necesidad de localStorage ni indexedDB.
+// Clave: auto.id (string UUID), Valor: string[] de URLs
+const photosCache = new Map();
+
+export function getCachedPhotos(id) {
+  return photosCache.get(id) ?? null;
+}
+
+export async function fetchAndCachePhotos(id) {
+  if (photosCache.has(id)) return photosCache.get(id);
+  const photos = await fetchAutoPhotosById(id);
+  if (photos.length > 0) photosCache.set(id, photos);
+  return photos;
+}
+
 
 /**
  * Hook para el catálogo público de vehículos.
@@ -73,7 +67,7 @@ export function useAutosCatalog(filters = {}) {
 
   // Inicialización instantánea con caché local (0ms en visitas recurrentes o retroceso)
   // Se evalúa de manera perezosa una sola vez en el montaje inicial.
-  const [initialCache] = useState(() => (isDefaultView ? readStoredCatalog() : null));
+  const [initialCache] = useState(() => (isDefaultView ? readCatalogSnapshot() : null));
 
   const [autos, setAutos] = useState(() =>
     initialCache?.data ? initialCache.data.map(normalizeAutoRow) : []
@@ -141,7 +135,7 @@ export function useAutosCatalog(filters = {}) {
 
       // Guardar en caché local si es la vista principal por defecto
       if (isDefaultView && Array.isArray(result.data)) {
-        saveStoredCatalog(result.data, result.total);
+        saveCatalogSnapshot(result.data, result.total);
       }
     } catch (fetchError) {
       if (requestVersion !== requestVersionRef.current) return;

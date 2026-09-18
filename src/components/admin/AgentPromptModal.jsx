@@ -49,7 +49,7 @@ export default function AgentPromptModal({ onClose, onSaved }) {
     async function loadConfig() {
       setLoading(true);
       try {
-        const config = await api.get('/api/config');
+        const config = await api.get('/api/config', { scope: 'admin' });
         if (config?.agent_business_guide) {
           setGuideText(config.agent_business_guide);
         } else {

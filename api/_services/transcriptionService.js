@@ -1,6 +1,6 @@
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { HttpError } from '../_lib/apiHandler.js';
+import { HttpError } from '../_lib/httpError.js';
 
 /**
  * @typedef {Object} TranscriptionRequest
@@ -57,7 +57,9 @@ export class GeminiTranscriptionProvider {
     let rawText = '';
     let lastError = null;
 
+    const signal = AbortSignal.timeout(20000);
     for (const modelName of candidateModels) {
+      signal.throwIfAborted();
       try {
         const model = google(modelName);
         const result = await generateText({
@@ -72,6 +74,8 @@ export class GeminiTranscriptionProvider {
             },
           ],
           maxRetries: 0,
+          maxOutputTokens: 1000,
+          abortSignal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         });
 
         rawText = (result.text || '').trim();

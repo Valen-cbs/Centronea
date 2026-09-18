@@ -1,5 +1,7 @@
+import { removeUnusedImages } from './_services/autoService.js';
+import { base64Schema } from './_schemas/mediaSchemas.js';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
-import { uploadImage, deleteImagesFromR2 } from './_services/storageService.js';
+import { uploadImage } from './_services/storageService.js';
 import { uploadSchema, uploadDeleteSchema } from './_schemas/uploadSchemas.js';
 
 export const config = {
@@ -21,7 +23,14 @@ export default createRouter({
     }
 
     const mimeType = match[1].toLowerCase();
-    const buffer = Buffer.from(match[2], 'base64');
+    const buffer = Buffer.from(base64Schema.parse(match[2]), 'base64');
+
+    const signatures = {
+      'image/jpeg': buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
+      'image/png': buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+      'image/webp': buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP',
+    };
+    if (!signatures[mimeType]) throw new HttpError(400, 'El contenido no corresponde al formato de imagen.');
 
     let ext = 'webp';
     if (mimeType.includes('jpeg') || mimeType.includes('jpg')) {
@@ -42,7 +51,7 @@ export default createRouter({
   // DELETE: Eliminar imágenes de Cloudflare R2 (Protegido y validado)
   DELETE: apiHandler({ auth: true, body: uploadDeleteSchema }, async (req, res) => {
     const { urls } = req.body;
-    await deleteImagesFromR2(urls);
+    await removeUnusedImages(urls);
     return res.status(200).json({ ok: true });
   }),
 });

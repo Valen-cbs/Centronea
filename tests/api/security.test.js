@@ -1,14 +1,8 @@
-import crypto from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { SignJWT } from 'jose';
 import { verifyToken } from '../../api/_lib/auth.js';
 
-function timingSafeEqualStrings(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const hashA = crypto.createHash('sha256').update(a).digest();
-  const hashB = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(hashA, hashB);
-}
+import { timingSafeEqualStrings } from '../../api/login.js';
 
 describe('Security & Auth Hardening', () => {
   it('timingSafeEqualStrings debe validar cadenas idénticas correctamente', () => {

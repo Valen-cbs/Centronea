@@ -1,3 +1,4 @@
+import { HttpError } from '../_lib/httpError.js';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 
 /**
@@ -34,6 +35,8 @@ export async function uploadImage(buffer, mimeType, key) {
   const bucketName = process.env.R2_BUCKET_NAME || 'centronea-fotos';
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
 
+  if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
+
   await r2.send(
     new PutObjectCommand({
       Bucket: bucketName,
@@ -55,40 +58,24 @@ export async function deleteImagesFromR2(imageUrls = []) {
   if (!Array.isArray(imageUrls) || !imageUrls.length) return;
 
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
-  const keys = imageUrls
-    .map((url) => {
-      if (typeof url !== 'string' || !url.trim()) return null;
-      const cleanUrl = url.trim();
-      if (publicBase && cleanUrl.startsWith(publicBase)) {
-        return cleanUrl.replace(`${publicBase}/`, '');
-      }
-      try {
-        const parsed = new URL(cleanUrl);
-        return parsed.pathname.replace(/^\//, '');
-      } catch {
-        return cleanUrl.replace(/^\//, '');
-      }
-    })
-    .filter(Boolean);
-
+  if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
+  const base = new URL(`${publicBase}/`);
+  const keys = [...new Set(imageUrls.map(value => {
+    const url = new URL(value);
+    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.search || url.hash) {
+      throw new HttpError(400, 'La imagen no pertenece al almacenamiento de Centronea.');
+    }
+    const key = url.pathname.slice(base.pathname.length);
+    if (!key.startsWith('autos/') || key.includes('..') || key.includes('%')) {
+      throw new HttpError(400, 'Ruta de imagen inválida.');
+    }
+    return key;
+  }))];
   if (!keys.length) return;
-
-  try {
-    const r2 = getR2Client();
-    const bucketName = process.env.R2_BUCKET_NAME || 'centronea-fotos';
-
-    // R2 DeleteObjects permite hasta 1000 objetos por llamada
-    await r2.send(
-      new DeleteObjectsCommand({
-        Bucket: bucketName,
-        Delete: {
-          Objects: keys.map((Key) => ({ Key })),
-          Quiet: true,
-        },
-      })
-    );
-  } catch (err) {
-    console.warn('[storageService] Advertencia al eliminar imágenes de R2:', err?.message || err);
-  }
+  const r2 = getR2Client();
+  const result = await r2.send(new DeleteObjectsCommand({
+    Bucket: process.env.R2_BUCKET_NAME || 'centronea-fotos',
+    Delete: { Objects: keys.map(Key => ({ Key })), Quiet: true },
+  }));
+  if (result.Errors?.length) throw new Error('No se pudieron eliminar todas las imágenes.');
 }
-

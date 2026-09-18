@@ -1,3 +1,5 @@
+import { getExchangeRate } from './configService.js';
+import { withAbort } from '../_lib/abort.js';
 import { streamText } from 'ai';
 import { buildAgentSystemPrompt } from '../_lib/agentPrompt.js';
 import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.js';
@@ -12,33 +14,17 @@ export class ChatServiceError extends Error {
   }
 }
 
-// Caché en memoria para evitar saturar Neon DB en cada mensaje del usuario (TTL 60s)
-let cachedContext = {
-  data: null,
-  timestamp: 0,
-};
-const CACHE_TTL_MS = 60 * 1000;
-
-async function getCachedAgentContext() {
-  const now = Date.now();
-  if (cachedContext.data && now - cachedContext.timestamp < CACHE_TTL_MS) {
-    return cachedContext.data;
-  }
-
-  const [rawRate, fetchedGuide] = await Promise.all([
-    getConfigValue('usd_to_ars_rate', null),
-    getConfigValue('agent_business_guide', null),
+async function getAgentContext() {
+  const [rate, businessGuide, cars] = await Promise.all([
+    getExchangeRate(), getConfigValue('agent_business_guide', null), getAllAvailableCarsForAgent(),
   ]);
-
-  const rate = Number.isFinite(Number(rawRate)) && Number(rawRate) > 0 ? Number(rawRate) : null;
-  const availableCars = await getAllAvailableCarsForAgent(rate);
-
-  cachedContext = {
-    data: { availableCars, businessGuide: fetchedGuide },
-    timestamp: now,
-  };
-
-  return cachedContext.data;
+  const availableCars = cars.map(car => ({
+    ...car,
+    precio_usd: car.precio !== null ? Number(car.precio) : car.precio_ars !== null ? Math.round(Number(car.precio_ars) / rate) : null,
+    precio_ars: car.precio_ars !== null ? Number(car.precio_ars) : car.precio !== null ? Math.round(Number(car.precio) * rate) : null,
+    foto_url: car.foto_principal,
+  }));
+  return { availableCars, businessGuide };
 }
 
 export async function processChatStream(messages, options = {}) {
@@ -47,11 +33,12 @@ export async function processChatStream(messages, options = {}) {
   let businessGuide = null;
   
   try {
-    const context = await getCachedAgentContext();
+    const context = await getAgentContext();
     availableCars = context.availableCars;
     businessGuide = context.businessGuide;
   } catch (dbError) {
     console.error('[Chat API] Error al obtener datos de DB:', dbError);
+    throw new ChatServiceError(503, 'No pude verificar el inventario. Reintentá en unos instantes.', true);
   }
 
   // Optimización de latencia (TTFT) y tokens: limitamos el tamaño del inventario inyectado
@@ -80,23 +67,33 @@ export async function processChatStream(messages, options = {}) {
   let iterator = null;
   let firstChunk = '';
 
+  const requestSignal = options.signal || AbortSignal.timeout(45000);
   for (const candidate of candidates) {
+    requestSignal.throwIfAborted();
+    const candidateController = new AbortController();
+    const candidateSignal = AbortSignal.any([requestSignal, candidateController.signal]);
+    const firstTokenTimer = setTimeout(() => candidateController.abort(), 8000);
+    let iter;
     try {
       const streamResult = streamText({
         model: candidate.model,
         system: systemPrompt,
         messages: conversationMessages,
         temperature: isLive ? 0.7 : 0.65,
-        maxTokens: isLive ? 180 : 600,
+        abortSignal: candidateSignal,
+        maxOutputTokens: isLive ? 180 : 600,
         maxRetries: 0, // No esperar reintentos largos; saltar inmediatamente al siguiente candidato
       });
 
-      const iter = streamResult.textStream[Symbol.asyncIterator]();
-      const first = await iter.next();
+      iter = streamResult.textStream[Symbol.asyncIterator]();
+      const first = await withAbort(iter.next(), candidateSignal);
+      clearTimeout(firstTokenTimer);
 
       // Si el stream terminó sin emitir texto (error 429, 503 o cuota agotada), pasar al siguiente modelo
       if (first.done || !first.value) {
         console.warn(`[Chat Fallback] Modelo ${candidate.name} no devolvió tokens, probando siguiente...`);
+        candidateController.abort();
+        await iter.return?.();
         continue;
       }
 
@@ -105,7 +102,12 @@ export async function processChatStream(messages, options = {}) {
       successfulModelName = candidate.name;
       break; 
     } catch (candidateError) {
+      candidateController.abort();
+      try { await iter?.return?.(); } catch {}
+      requestSignal.throwIfAborted();
       console.warn(`[Chat Fallback] Modelo ${candidate.name} no disponible (${candidateError?.message || candidateError}), probando siguiente...`);
+    } finally {
+      clearTimeout(firstTokenTimer);
     }
   }
 

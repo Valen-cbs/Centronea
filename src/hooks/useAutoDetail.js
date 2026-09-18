@@ -3,21 +3,10 @@ import { useLocation } from 'react-router-dom';
 import { normalizeAutoRow } from '../lib/carImages.js';
 import { api } from '../lib/apiClient.js';
 
-const STORAGE_CATALOG_CACHE_KEY = 'centronea_default_catalog_cache_v2';
-
+import { readCatalogSnapshot } from '../lib/catalogCache.js';
 function findAutoInLocalCache(targetId) {
-  if (typeof window === 'undefined' || !targetId) return null;
-  try {
-    const raw = sessionStorage.getItem(STORAGE_CATALOG_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    const list = parsed?.data;
-    if (Array.isArray(list)) {
-      const found = list.find((item) => String(item.id) === String(targetId));
-      return found ? normalizeAutoRow(found) : null;
-    }
-  } catch {}
-  return null;
+  const row = readCatalogSnapshot()?.data.find(item => String(item.id) === String(targetId));
+  return row ? normalizeAutoRow(row) : null;
 }
 
 export function useAutoDetail(id) {
@@ -79,7 +68,7 @@ export function useAutoDetail(id) {
         }
 
         // Si ya teníamos el auto precargado, mantenemos los datos visibles y registramos el error
-        if (!initialData) {
+        if (!initialData || fetchError.status === 404) {
           setError(fetchError.message || 'No se pudo cargar el vehículo.');
           setAuto(null);
         }

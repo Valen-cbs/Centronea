@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SignJWT } from 'jose';
+const { sql, storage } = vi.hoisted(() => ({ sql: vi.fn(), storage: vi.fn() }));
+vi.mock('../../api/_lib/db.js', () => ({ getSql: () => sql }));
+vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: storage, uploadImage: vi.fn() }));
+import autos from '../../api/autos.js';
+import detail from '../../api/autos/[id].js';
+import photos from '../../api/autos/[id]/fotos.js';
+import config from '../../api/config.js';
+import { apiHandler } from '../../api/_lib/apiHandler.js';
+
+const id = '00000000-0000-4000-8000-000000000001';
+const car = { marca: 'Ford', modelo: 'Ranger', anio: 2023, kilometros: 100, precio: 10000, precio_ars: null,
+  estado: 'Usado', fotos: ['https://photos.example/autos/one.webp'] };
+let token;
+function response() {
+  return { statusCode: 200, headers: {}, setHeader(key, value) { this.headers[key] = value; },
+    status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+}
+async function call(handler, { method = 'GET', query = {}, body, auth = false } = {}) {
+  const res = response();
+  await handler({ method, query, body, headers: auth ? { authorization: `Bearer ${token}` } : {} }, res);
+  return res;
+}
+beforeEach(async () => {
+  sql.mockReset(); sql.unsafe = vi.fn(value => value); storage.mockReset().mockResolvedValue(undefined);
+  process.env.ADMIN_JWT_SECRET = 'test-secret-at-least-thirty-two-characters';
+  token = await new SignJWT({ username: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
+    .sign(new TextEncoder().encode(process.env.ADMIN_JWT_SECRET));
+});
+
+describe('HTTP contracts through services and repository', () => {
+  it('requires auth for administrative listing and all writes before querying DB', async () => {
+    expect((await call(autos, { query: { photos: 'all' } })).statusCode).toBe(401);
+    expect((await call(autos, { method: 'POST', body: car })).statusCode).toBe(401);
+    expect(sql).not.toHaveBeenCalled();
+  });
+  it('returns only public configuration and authenticates private reads', async () => {
+    sql.mockResolvedValue([{ clave: 'usd_to_ars_rate', valor: '1500' }, { clave: 'agent_business_guide', valor: 'private' }]);
+    const publicResult = await call(config);
+    expect(publicResult.body).toEqual({ usd_to_ars_rate: '1500' });
+    expect(publicResult.headers['Cache-Control']).toBe('no-store');
+    expect((await call(config, { query: { scope: 'admin' } })).statusCode).toBe(401);
+    expect((await call(config, { query: { scope: 'admin' }, auth: true })).body.agent_business_guide).toBe('private');
+  });
+  it('rejects malformed UUIDs before SQL and missing records with 404', async () => {
+    expect((await call(detail, { query: { id: 'invalid' } })).statusCode).toBe(400);
+    expect(sql).not.toHaveBeenCalled();
+    sql.mockResolvedValue([]);
+    for (const handler of [detail, photos]) expect((await call(handler, { query: { id } })).statusCode).toBe(404);
+    expect((await call(detail, { method: 'PUT', query: { id }, body: car, auth: true })).statusCode).toBe(404);
+    expect((await call(detail, { method: 'DELETE', query: { id }, auth: true })).statusCode).toBe(404);
+    expect(storage).not.toHaveBeenCalled();
+  });
+  it('enforces price and photo rules even when the client is bypassed', async () => {
+    for (const body of [{ ...car, precio: null }, { ...car, fotos: ['javascript:alert(1)'] }, { ...car, estado: 'anything' }]) {
+      expect((await call(autos, { method: 'POST', auth: true, body })).statusCode).toBe(400);
+    }
+    expect(sql).not.toHaveBeenCalled();
+  });
+  it('reports cleanup failure after a committed deletion without claiming the write failed', async () => {
+    sql.mockResolvedValueOnce([{ id, fotos: car.fotos }]).mockResolvedValueOnce([]);
+    storage.mockRejectedValue(new Error('R2 unavailable'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await call(detail, { method: 'DELETE', query: { id }, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toEqual({ ok: true, cleanupPending: true });
+    expect(storage).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+  it('preserves images referenced by another vehicle', async () => {
+    sql.mockResolvedValueOnce([{ id, fotos: car.fotos }]).mockResolvedValueOnce([{ url: car.fotos[0] }]);
+    await call(detail, { method: 'DELETE', query: { id }, auth: true });
+    expect(storage).toHaveBeenCalledWith([]);
+  });
+  it('does not expose internal errors, advertises allowed methods', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const handler = apiHandler(() => { throw new Error('password=secret SQL syntax'); });
+    const result = await call(handler);
+    expect(result.statusCode).toBe(500);
+    expect(result.body.error).toBe('Error interno del servidor.');
+    const unsupported = await call(autos, { method: 'PATCH' });
+    expect(unsupported.statusCode).toBe(405);
+    expect(unsupported.headers.Allow).toBe('GET, POST');
+    log.mockRestore();
+  });
+  it('uses current configuration for each catalog query and ignores client rate', async () => {
+    sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
+      .mockResolvedValueOnce([{ total: 1, data: [car] }])
+      .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1600' }])
+      .mockResolvedValueOnce([{ total: 0, data: [] }]);
+    const first = await call(autos, { query: { rate: '1' } });
+    expect(first.body.total).toBe(1);
+    expect(first.headers['Cache-Control']).toBe('no-store');
+    const second = await call(autos);
+    expect(second.body.total).toBe(0);
+    expect(sql.mock.calls[1].slice(1)).toContain(1500);
+    expect(sql.mock.calls[3].slice(1)).toContain(1600);
+  });
+});
+
+it('resolves carousel selections from current rows and drops deleted selections', async () => {
+  const removed = '00000000-0000-4000-8000-000000000002';
+  sql.mockResolvedValueOnce([{ clave: 'centronea_carousel_config', valor: JSON.stringify({ initialCars: [{id,precio:1},{id:removed,precio:2}] }) }])
+    .mockResolvedValueOnce([{...car,id,precio:30000}]);
+  const result = await call(config);
+  const carousel = JSON.parse(result.body.centronea_carousel_config);
+  expect(carousel.initialCars).toHaveLength(1);
+  expect(carousel.initialCars[0].precio).toBe(30000);
+});

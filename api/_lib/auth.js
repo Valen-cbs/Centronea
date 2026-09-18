@@ -9,5 +9,5 @@ export async function verifyToken(req) {
   if (!token) throw new Error('No autorizado');
 
   const secret = new TextEncoder().encode(jwtSecret);
-  await jwtVerify(token, secret);
+  await jwtVerify(token, secret, { algorithms: ['HS256'], requiredClaims: ['exp', 'iat'] });
 }

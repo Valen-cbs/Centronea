@@ -1,3 +1,6 @@
+import { getPublicConfig } from './_services/configService.js';
+import { verifyToken } from './_lib/auth.js';
+import { HttpError } from './_lib/httpError.js';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { getAllConfig, updateConfig } from './_repositories/configRepository.js';
 import { configUpdateSchema } from './_schemas/configSchemas.js';
@@ -6,8 +9,11 @@ export default createRouter({
   // GET: devolver configuración pública
   GET: apiHandler(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=86400');
-    const config = await getAllConfig();
+    const isAdmin = req.query?.scope === 'admin';
+    if (isAdmin) {
+      try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
+    }
+    const config = await (isAdmin ? getAllConfig() : getPublicConfig());
     return res.status(200).json(config);
   }),
 

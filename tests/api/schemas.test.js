@@ -92,12 +92,12 @@ describe('Auto Schemas (autoCreateSchema & autoUpdateSchema)', () => {
 });
 
 describe('Config Schemas (configUpdateSchema)', () => {
-  it('debe permitir actualizar una clave de texto genérica', () => {
+  it('debe rechazar claves de configuración desconocidas', () => {
     const result = configUpdateSchema.safeParse({
       clave: 'telefono_contacto',
       valor: '+5493624123456',
     });
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
   });
 
   it('debe validar que usd_to_ars_rate sea un número mayor a 0', () => {
@@ -130,15 +130,15 @@ describe('Config Schemas (configUpdateSchema)', () => {
 describe('Upload Schemas (uploadSchema & uploadDeleteSchema)', () => {
   it('debe validar un payload de imagen con dataUrl', () => {
     const result = uploadSchema.safeParse({
-      dataUrl: 'data:image/webp;base64,UklGRk...',
-      autoId: 10,
+      dataUrl: 'data:image/webp;base64,UklGRg==',
+      autoId: '00000000-0000-4000-8000-000000000010',
     });
     expect(result.success).toBe(true);
   });
 
   it('debe fallar si dataUrl no se suministra', () => {
     const result = uploadSchema.safeParse({
-      autoId: 10,
+      autoId: '00000000-0000-4000-8000-000000000010',
     });
     expect(result.success).toBe(false);
   });

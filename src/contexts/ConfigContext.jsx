@@ -55,7 +55,7 @@ export function ConfigProvider({ children }) {
         } catch {}
       }
     } catch (err) {
-      console.warn('No se pudo cargar la configuración desde Neon DB:', err);
+      throw err;
     }
   }, []);
 
@@ -72,7 +72,7 @@ export function ConfigProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    refreshConfig();
+    refreshConfig().catch(err => console.warn('No se pudo cargar la configuración:', err));
   }, [refreshConfig]);
 
   const value = React.useMemo(

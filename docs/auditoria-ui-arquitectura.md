@@ -1,3 +1,5 @@
+> Referencia histórica. Los contratos técnicos actuales y las correcciones del 18/09/2026 se documentan en [arquitectura.md](arquitectura.md) y [refactorizacion-2026-09-18.md](refactorizacion-2026-09-18.md). El esquema SQL vigente está en [esquema-verificado.sql](esquema-verificado.sql).
+
 # Auditoría técnica y mejoras locales — 14/09/2026
 
 ## Alcance y evidencia

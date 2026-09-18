@@ -1,10 +1,11 @@
 import { Navigate, useLocation } from 'react-router-dom';
-import { isAdminAuthenticated } from '../lib/adminAuth.js';
+import { useAdminAuth } from '../hooks/useAdminAuth.js';
 
 export default function ProtectedRoute({ children }) {
   const location = useLocation();
+  const { isAuthenticated } = useAdminAuth();
 
-  if (!isAdminAuthenticated()) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 

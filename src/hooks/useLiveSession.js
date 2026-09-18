@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { chatApi } from '../lib/apiClient.js';
 import { neuralSpeechPlayer } from '../services/audio/neuralSpeechPlayer.js';
-import { AudioRecorder } from '../services/audio/audioRecorder.js';
+import { LiveAudioCapture } from '../services/audio/liveAudioCapture.js';
+import { readTextStream } from '../services/textStream.js';
 import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../services/audio/transcriptionService.js';
-import { VoiceActivityDetector } from '../services/audio/voiceActivityDetector.js';
 
 /**
  * useLiveSession - Custom Hook / GRASP Controller para la sesión en vivo de CentroAI.
@@ -35,10 +35,8 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
   // Flags de seguridad atómica para evitar ejecuciones fantasma en segundo plano
   const isTerminatedRef = useRef(!isOpen);
   const activeTimersRef = useRef(new Set());
-  const webSpeechRef = useRef(null);
-  const recorderRef = useRef(new AudioRecorder());
-  const vadRef = useRef(new VoiceActivityDetector());
-  const micStreamRef = useRef(null);
+  const captureRef = useRef(null);
+  if (!captureRef.current) captureRef.current = new LiveAudioCapture();
   const silenceTimerRef = useRef(null);
   const liveAbortControllerRef = useRef(null);
   const hasSpokenRef = useRef(false);
@@ -89,7 +87,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
   // Monitor del nivel del micrófono del usuario y VAD desacoplado
   const stopMicAnalysis = useCallback(() => {
     try {
-      vadRef.current.stop();
+      captureRef.current.detector.stop();
     } catch (_) {}
   }, []);
 
@@ -98,7 +96,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       return;
     }
 
-    vadRef.current.start({
+    captureRef.current.detector.start({
       stream,
       audioCtx: neuralSpeechPlayer.getAudioContext(),
       onVolume: (vol) => {
@@ -132,18 +130,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
     }
-    if (webSpeechRef.current) {
-      try {
-        webSpeechRef.current.abortListening();
-      } catch (_) {}
-      webSpeechRef.current = null;
-    }
-    // Pausar pistas para evitar retroalimentación sin destruir el hardware en móviles
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((track) => {
-        track.enabled = false;
-      });
-    }
+    captureRef.current.pause();
     setLiveVolume(0);
   }, [stopMicAnalysis]);
 
@@ -166,36 +153,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     // 4. Detener y silenciar el reproductor de voz neural y vaciar cola
     neuralSpeechPlayer.stop();
 
-    // 5. Abortar el reconocimiento de voz nativo (Web Speech API)
-    if (webSpeechRef.current) {
-      try {
-        webSpeechRef.current.abortListening();
-      } catch (_) {}
-      webSpeechRef.current = null;
-    }
-
-    // 6. Detener el detector de actividad de voz (VAD)
-    stopMicAnalysis();
-
-    // 7. Apagar y liberar de inmediato el hardware del micrófono (apaga punto rojo del navegador)
-    if (micStreamRef.current) {
-      try {
-        micStreamRef.current.getTracks().forEach((track) => {
-          try {
-            track.enabled = false;
-            track.stop();
-          } catch (_) {}
-        });
-      } catch (_) {}
-      micStreamRef.current = null;
-    }
-
-    // 8. Cancelar grabador de respaldo y liberar sus pistas
-    try {
-      if (recorderRef.current) {
-        recorderRef.current.cancel();
-      }
-    } catch (_) {}
+    captureRef.current.dispose();
 
     setLiveVolume(0);
     setSessionState('idle');
@@ -216,7 +174,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     let finalText = (speechStr || lastSpokenTextRef.current || '').trim();
 
     // 1. Solo si no hay texto de WebSpeech, detener grabador para transcribir con Gemini de respaldo
-    if (!finalText && recorderRef.current?.isRecording()) {
+    if (!finalText && captureRef.current.recorder?.isRecording()) {
       try {
         if (isTerminatedRef.current || !isOpenRef.current) {
           isProcessingTurnRef.current = false;
@@ -225,7 +183,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         sessionStateRef.current = 'thinking';
         setSessionState('thinking');
         setUserTranscript('Transcribiendo audio...');
-        const audioBlob = await recorderRef.current.stop();
+        const audioBlob = await captureRef.current.recorder.stop();
         if (isTerminatedRef.current || !isOpenRef.current) {
           isProcessingTurnRef.current = false;
           return;
@@ -236,8 +194,8 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       } catch (err) {
         console.warn('[useLiveSession] Error en transcripción remota:', err);
       }
-    } else if (recorderRef.current?.isRecording()) {
-      recorderRef.current.stop().catch(() => {});
+    } else if (captureRef.current.recorder?.isRecording()) {
+      captureRef.current.recorder.stop().catch(() => {});
     }
 
     if (isTerminatedRef.current || !isOpenRef.current) {
@@ -315,6 +273,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       const response = await chatApi.streamChat({
         messages: updatedHistory,
         sessionId: 'live-voice-session',
+        mode: 'live',
         signal: controller.signal,
       });
 
@@ -324,25 +283,10 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
         return;
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
       let fullResponse = '';
-
-      while (true) {
-        if (controller.signal.aborted || !isOpenRef.current || isTerminatedRef.current) {
-          try { await reader.cancel(); } catch (_) {}
-          break;
-        }
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (controller.signal.aborted || !isOpenRef.current || isTerminatedRef.current) {
-          try { await reader.cancel(); } catch (_) {}
-          break;
-        }
-        const chunk = decoder.decode(value, { stream: true });
+      for await (const chunk of readTextStream(response, controller.signal)) {
+        if (!isOpenRef.current || isTerminatedRef.current) break;
         fullResponse += chunk;
-
-        // PIPELINING DIRECTO: Inyectar chunks al reproductor para sintetizar y reproducir en vuelo
         neuralSpeechPlayer.feedChunk(chunk);
         setAgentTranscript(fullResponse);
       }
@@ -403,60 +347,15 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     hasSpokenRef.current = false;
 
     // 1. Obtener stream con cancelación de eco y supresión de ruido (o reactivar existente)
-    let stream = micStreamRef.current;
-    if (!stream || !stream.active) {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-
-        // Verificación estricta post-await: ¿El usuario cerró el modal mientras el navegador pedía permiso?
-        if (isTerminatedRef.current || !isOpenRef.current || isMutedRef.current) {
-          stream.getTracks().forEach((t) => {
-            try {
-              t.enabled = false;
-              t.stop();
-            } catch (_) {}
-          });
-          return;
-        }
-        micStreamRef.current = stream;
-      } catch (err) {
-        if (isTerminatedRef.current || !isOpenRef.current) return;
-        console.warn('[useLiveSession] Permiso de micrófono no otorgado:', err);
-        return;
-      }
-    } else {
-      if (isTerminatedRef.current || !isOpenRef.current) {
-        stream.getTracks().forEach((t) => {
-          try {
-            t.enabled = false;
-            t.stop();
-          } catch (_) {}
-        });
-        micStreamRef.current = null;
-        return;
-      }
-      // Reactivar pistas del stream existente en 0ms sin recargar permisos del navegador
-      stream.getTracks().forEach((t) => {
-        t.enabled = true;
-      });
+    let stream;
+    try {
+      stream = await captureRef.current.acquire();
+    } catch (err) {
+      if (!isTerminatedRef.current && isOpenRef.current) console.warn('[useLiveSession] Micrófono:', err);
+      return;
     }
-
-    if (isTerminatedRef.current || !isOpenRef.current) {
-      if (stream) {
-        stream.getTracks().forEach((t) => {
-          try {
-            t.enabled = false;
-            t.stop();
-          } catch (_) {}
-        });
-      }
-      micStreamRef.current = null;
+    if (!stream || isTerminatedRef.current || !isOpenRef.current || isMutedRef.current) {
+      captureRef.current.pause();
       return;
     }
 
@@ -467,8 +366,8 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     // 2. Iniciar grabador de respaldo reutilizando el mismo stream (cero doble getUserMedia)
     if (stream && !isTerminatedRef.current && isOpenRef.current) {
       try {
-        if (!recorderRef.current.isRecording()) {
-          await recorderRef.current.start(stream);
+        if (!captureRef.current.recorder.isRecording()) {
+          await captureRef.current.recorder.start(stream);
         }
       } catch (recErr) {
         console.warn('[useLiveSession] AudioRecorder start:', recErr);
@@ -477,7 +376,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
 
     if (isTerminatedRef.current || !isOpenRef.current) {
       try {
-        recorderRef.current.cancel();
+        captureRef.current.recorder.cancel();
       } catch (_) {}
       return;
     }
@@ -485,7 +384,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
     // 3. Iniciar reconocimiento WebSpeech nativo con VAD adaptativo de ultra-baja latencia
     if (WebSpeechTranscriptionStrategy.isSupported() && !isTerminatedRef.current && isOpenRef.current) {
       const strategy = new WebSpeechTranscriptionStrategy({ lang: 'es-AR' });
-      webSpeechRef.current = strategy;
+      captureRef.current.recognition = strategy;
 
       strategy.startListening({
         onTranscript: (speech, meta = {}) => {
@@ -554,8 +453,8 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
       isMutedRef.current = true;
       stopTurnAudio();
       try {
-        if (recorderRef.current?.isRecording()) {
-          recorderRef.current.stop().catch(() => {});
+        if (captureRef.current.recorder?.isRecording()) {
+          captureRef.current.recorder.stop().catch(() => {});
         }
       } catch (_) {}
       sessionStateRef.current = 'muted';
