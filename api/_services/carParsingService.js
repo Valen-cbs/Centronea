@@ -5,7 +5,7 @@ import { HttpError } from '../_lib/httpError.js';
 import { getExchangeRate } from './configService.js';
 
 export async function parseCarInstruction({ text, currentState = {}, rate = null }, signal = AbortSignal.timeout(25000)) {
-  const candidates = getCandidateModels();
+  const candidates = getCandidateModels({ purpose: 'parse' });
   if (candidates.length === 0) {
     throw new HttpError(503, 'Servicio de IA no configurado.');
   }

@@ -175,7 +175,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="relative flex items-center gap-2">
           <button
             type="button"
             onClick={() => setIsVoiceOpen((prev) => !prev)}
@@ -196,16 +196,16 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               Cancelar edición
             </button>
           )}
+
+          {/* Asistente de voz desplegable flotante */}
+          <AdminVoiceAssistant
+            currentState={values}
+            onApplyDraft={handleApplyAiDraft}
+            isOpen={isVoiceOpen}
+            onClose={() => setIsVoiceOpen(false)}
+          />
         </div>
       </div>
-
-      {/* Asistente de voz desplegable */}
-      <AdminVoiceAssistant
-        currentState={values}
-        onApplyDraft={handleApplyAiDraft}
-        isOpen={isVoiceOpen}
-        onClose={() => setIsVoiceOpen(false)}
-      />
 
       <form noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
         <CarFieldsGrid
