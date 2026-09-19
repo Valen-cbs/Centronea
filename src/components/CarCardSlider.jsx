@@ -91,6 +91,9 @@ export default function CarCardSlider({
         <img
           src={photo}
           alt={`${marca} ${modelo}`}
+          width={640}
+          height={400}
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
           className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition duration-500 group-hover:scale-105 pointer-events-none"
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'auto'}

@@ -13,7 +13,7 @@ export default function HeroSlide({ car, priority = false }) {
         alt={`${car.marca} ${car.modelo}`}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
-        decoding="async"
+        decoding={priority ? 'sync' : 'async'}
         className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
       />
 
