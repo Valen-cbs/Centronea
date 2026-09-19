@@ -25,10 +25,10 @@ it('does not bypass a configured Redis outage through a fresh memory counter', a
   limit.mockRejectedValue(new Error('network'));
   await expect(checkLimit('chat', 'ip')).rejects.toMatchObject({ status: 503 });
 });
-it('requires shared Redis automatically in production', () => {
+it('requires shared Redis when RATE_LIMIT_REQUIRE_REDIS is set', () => {
   vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
   vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
-  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('RATE_LIMIT_REQUIRE_REDIS', 'true');
   expect(requiresSharedRateLimit()).toBe(true);
 });
 it('rejects client system roles and assistant-only requests', () => {

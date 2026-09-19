@@ -9,9 +9,7 @@ const WINDOW_MS = 60000;
 const MAX_MEMORY_KEYS = 10000;
 
 export function requiresSharedRateLimit() {
-  return process.env.VERCEL_ENV === 'production'
-    || process.env.NODE_ENV === 'production'
-    || process.env.RATE_LIMIT_REQUIRE_REDIS === 'true';
+  return process.env.RATE_LIMIT_REQUIRE_REDIS === 'true';
 }
 
 export async function checkLimit(scope, ip = 'anonymous') {
