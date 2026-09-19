@@ -22,7 +22,7 @@ import { HttpError } from '../_lib/httpError.js';
 export class GeminiTranscriptionProvider {
   constructor(options = {}) {
     this.id = 'gemini';
-    this.modelName = options.modelName || 'gemini-2.5-flash';
+    this.modelName = options.modelName || 'gemini-3.6-flash';
     this.apiKey = options.apiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   }
 
@@ -69,9 +69,8 @@ export class GeminiTranscriptionProvider {
     const google = createGoogleGenerativeAI({ apiKey: activeKey });
     const candidateModels = [
       this.modelName,
-      'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
-      'gemini-2.0-flash',
+      'gemini-3.6-flash',
+      'gemini-3.5-flash-lite',
     ].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i);
 
     const defaultPrompt = (

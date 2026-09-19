@@ -15,9 +15,8 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
   const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   if (googleApiKey) {
     const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
-    googleCandidates.push({ name: 'google:gemini-2.5-flash', model: google('gemini-2.5-flash') });
-    googleCandidates.push({ name: 'google:gemini-2.5-flash-lite', model: google('gemini-2.5-flash-lite') });
-    googleCandidates.push({ name: 'google:gemini-2.0-flash', model: google('gemini-2.0-flash') });
+    googleCandidates.push({ name: 'google:gemini-3.6-flash', model: google('gemini-3.6-flash') });
+    googleCandidates.push({ name: 'google:gemini-3.5-flash-lite', model: google('gemini-3.5-flash-lite') });
   }
 
   // 2. Groq (Ultra-rápido por hardware LPU)
@@ -28,9 +27,9 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
       apiKey: groqApiKey,
     });
     if (purpose === 'parse') {
-      groqCandidates.push({ name: 'groq:llama-3.3-70b-versatile', model: groq.chat('llama-3.3-70b-versatile') });
+      groqCandidates.push({ name: 'groq:qwen/qwen3.8-27b', model: groq.chat('qwen/qwen3.8-27b') });
     }
-    groqCandidates.push({ name: 'groq:llama-3.1-8b-instant', model: groq.chat('llama-3.1-8b-instant') });
+    groqCandidates.push({ name: 'groq:openai/gpt-oss-120b', model: groq.chat('openai/gpt-oss-120b') });
   }
 
   // Google Gemini tiene máxima prioridad por su fluidez conversacional rioplatense,
