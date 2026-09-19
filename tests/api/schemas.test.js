@@ -6,6 +6,7 @@ import {
 } from '../../api/_schemas/autoSchemas.js';
 import { configUpdateSchema } from '../../api/_schemas/configSchemas.js';
 import { uploadSchema, uploadDeleteSchema } from '../../api/_schemas/uploadSchemas.js';
+import { parsedCarSchema } from '../../api/_schemas/carParsingSchemas.js';
 
 describe('Auth Schemas (loginSchema)', () => {
   it('debe validar exitosamente un usuario y contraseña válidos', () => {
@@ -156,3 +157,45 @@ describe('Upload Schemas (uploadSchema & uploadDeleteSchema)', () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe('parsedCarSchema (AI extraction coercion)', () => {
+  it('debe validar y coercer números enviados como cadenas por el modelo de IA', () => {
+    const result = parsedCarSchema.safeParse({
+      marca: 'Toyota',
+      modelo: 'Corolla',
+      anio: '2022',
+      kilometros: '0',
+      precio: '$25.000',
+      precio_ars: '30000000',
+      estado: 'Nuevo',
+      descripcion: 'Auto nuevo',
+      respuestaAsistente: 'Listo Miguel',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.anio).toBe(2022);
+      expect(result.data.kilometros).toBe(0);
+      expect(result.data.precio).toBe(25000);
+      expect(result.data.precio_ars).toBe(30000000);
+      expect(result.data.estado).toBe('Nuevo');
+    }
+  });
+
+  it('debe tolerar valores null o undefined en campos opcionales', () => {
+    const result = parsedCarSchema.safeParse({
+      marca: null,
+      modelo: null,
+      anio: null,
+      kilometros: null,
+      precio: null,
+      precio_ars: null,
+      estado: null,
+      descripcion: null,
+      respuestaAsistente: 'Faltan datos',
+    });
+
+    expect(result.success).toBe(true);
+  });
+});
+

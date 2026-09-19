@@ -95,8 +95,8 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
       const response = await generateText({
         model: candidate.model,
         prompt: systemPrompt,
-        maxOutputTokens: 700,
-        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+        maxOutputTokens: 450,
+        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
         temperature: 0.2,
         maxRetries: 0,
       });

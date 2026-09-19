@@ -100,7 +100,6 @@ export default function Login() {
                 value={form.email}
                 onChange={handleChange('email')}
                 autoComplete="email"
-                placeholder="admin@centronea.com"
                 className="field-base"
               />
             </div>
@@ -115,7 +114,6 @@ export default function Login() {
                 value={form.password}
                 onChange={handleChange('password')}
                 autoComplete="current-password"
-                placeholder="Ingresá tu contraseña"
                 className="field-base"
               />
             </div>
@@ -144,16 +142,6 @@ export default function Login() {
                 <span>Ingresar al panel</span>
               )}
             </button>
-
-            <div className="pt-2 text-center">
-              <Link
-                to="/"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-accent-600 dark:text-dm-400 dark:hover:text-accent-400 transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Volver al catálogo de vehículos</span>
-              </Link>
-            </div>
           </form>
         </div>
       </section>

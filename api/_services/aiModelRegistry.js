@@ -25,9 +25,8 @@ export function getCandidateModels({ isLive = false } = {}) {
       baseURL: 'https://api.groq.com/openai/v1',
       apiKey: groqApiKey,
     });
-    groqCandidates.push({ name: 'groq:openai/gpt-oss-120b', model: groq.chat('openai/gpt-oss-120b') });
-    groqCandidates.push({ name: 'groq:openai/gpt-oss-20b', model: groq.chat('openai/gpt-oss-20b') });
     groqCandidates.push({ name: 'groq:qwen/qwen3.8-27b', model: groq.chat('qwen/qwen3.8-27b') });
+    groqCandidates.push({ name: 'groq:openai/gpt-oss-120b', model: groq.chat('openai/gpt-oss-120b') });
   }
 
   // En modo Live priorizamos Gemini para garantizar voz humana y natural. Groq queda como fallback.

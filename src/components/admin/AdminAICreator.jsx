@@ -1,29 +1,28 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Upload, Trash2, Car, Loader2, ArrowRight, Bot, X, Image as ImageIcon, AlertCircle } from 'lucide-react';
+import { Sparkles, Trash2, Loader2, Bot, Image as ImageIcon, AlertCircle } from 'lucide-react';
 import ChatInputForm from '../chat/ChatInputForm.jsx';
 import ChatVoiceIndicator from '../chat/ChatVoiceIndicator.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
+import ImageManager from './ImageManager.jsx';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { requestCarDraft } from '../../services/carDraftService.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
 
+const EMPTY_PHOTOS = [];
+const noop = () => {};
 
 /**
  * AdminAICreator - Carga de vehículos asistida por CentroAI y edición manual integrada.
- * 
- * Diseño enfocado y centrado (max-w-4xl mx-auto):
- * - CentroAI Copilot en la parte superior como consola de dictado y comandos de voz.
- * - Ficha completa del vehículo y fotos debajo, organizada en cuadrícula editable.
- * - Proporciones equilibradas en desktop con márgenes laterales y flujo natural en mobile.
+ * Formato unificado con AutoForm (campos arriba, fotos abajo, botones estándar).
  */
 export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   const { usdToArsRate } = useConfig();
   const [newFiles, setNewFiles] = useState([]);
   const [carData, setCarData] = useState(createCarFormValues);
   const [assistantMessage, setAssistantMessage] = useState(
-    'Hola Miguel. Podés dictarme por micrófono o escribir los datos del auto (marca, modelo, año, estado nuevo/usado, km, precio en USD o pesos). Yo armo la ficha acá abajo y vos podés corregir lo que quieras a mano antes de publicar.'
+    'Hola Miguel, dictame o escribí los datos del vehículo para armar la ficha.'
   );
   const [isGenerating, setIsGenerating] = useState(false);
   const [textInput, setTextInput] = useState('');
@@ -58,7 +57,6 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     },
   });
 
-  const fileInputRef = useRef(null);
   const chatMessagesRef = useRef(null);
   const fichaRef = useRef(null);
 
@@ -72,15 +70,13 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     }
   }, [assistantMessage]);
 
-  const handleFilesSelected = (e) => {
-    const files = Array.from(e.target.files);
+  const handleFilesSelected = (files) => {
     const preparedFiles = files.map((file) =>
       Object.assign(file, {
         preview: URL.createObjectURL(file),
       })
     );
     setNewFiles((prev) => [...prev, ...preparedFiles]);
-    if (fileInputRef.current) fileInputRef.current.value = '';
     if (fieldErrors.fotos) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -90,7 +86,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     }
   };
 
-  const handleRemoveFile = (preview) => {
+  const handleRemoveNewFile = (preview) => {
     setNewFiles((prev) => {
       const target = prev.find((f) => f.preview === preview);
       if (target) URL.revokeObjectURL(target.preview);
@@ -160,57 +156,44 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
       
       {/* 1. CABECERA Y CONSOLA DE CENTROAI (Copilot Superior) */}
       <section className="glass-panel overflow-hidden border border-accent-500/30 bg-gradient-to-b from-white/95 to-slate-50/90 dark:from-dm-950/95 dark:to-dm-900/90 shadow-xl">
-        <header className="px-3.5 py-3 sm:px-5 sm:py-4 bg-slate-900 dark:bg-black text-white flex items-center justify-between">
+        <header className="px-3.5 py-3 sm:px-5 sm:py-3.5 bg-slate-900 dark:bg-black text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5 sm:gap-3">
             <Sparkles className="h-5 w-5 text-amber-400 shrink-0" />
-            <div>
-              <h2 className="text-sm sm:text-base font-semibold tracking-tight text-white">
-                CentroAI Copilot
-              </h2>
-            </div>
+            <h2 className="text-sm sm:text-base font-semibold tracking-tight text-white">
+              CentroAI Copilot
+            </h2>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => fichaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="flex items-center gap-1 sm:gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs text-white transition border border-white/10 cursor-pointer"
-              title="Bajar directo a la ficha editable"
-            >
-              <span>👇 Ver ficha</span>
-            </button>
-
-            <button
-              onClick={onCancel}
-              type="button"
-              className="flex items-center gap-1 sm:gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs text-white transition cursor-pointer"
-              title="Cancelar y volver a la tabla"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Cancelar</span>
-            </button>
-          </div>
+          <button
+            onClick={onCancel}
+            type="button"
+            className="flex items-center gap-1 sm:gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs text-white transition cursor-pointer"
+            title="Cancelar y volver a la tabla"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Cancelar</span>
+          </button>
         </header>
 
-        {/* Mensajes del Asistente (solo si hay respuesta o procesando) */}
+        {/* Mensajes del Asistente */}
         {(assistantMessage || isGenerating) && (
           <div 
             ref={chatMessagesRef}
-            className="p-3.5 sm:p-5 max-h-36 sm:max-h-48 overflow-y-auto overscroll-contain space-y-2.5 sm:space-y-3"
+            className="p-3.5 sm:p-4 max-h-32 sm:max-h-40 overflow-y-auto overscroll-contain space-y-2.5"
           >
             {assistantMessage && (
               <div className="flex gap-3 items-start">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-100 dark:bg-accent-500/20 text-accent-600 dark:text-accent-400">
-                  <Bot className="h-4 w-4" />
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-100 dark:bg-accent-500/20 text-accent-600 dark:text-accent-400">
+                  <Bot className="h-3.5 w-3.5" />
                 </div>
-                <div className="bg-slate-100 dark:bg-dm-900 rounded-2xl rounded-tl-none p-3 text-xs sm:text-sm text-slate-800 dark:text-dm-100 max-w-2xl leading-relaxed">
+                <div className="bg-slate-100 dark:bg-dm-900 rounded-2xl rounded-tl-none px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 dark:text-dm-100 max-w-2xl leading-relaxed">
                   {assistantMessage}
                 </div>
               </div>
             )}
 
             {isGenerating && (
-              <div className="flex gap-3 items-center text-slate-500 dark:text-dm-400 text-xs sm:text-sm">
+              <div className="flex gap-2.5 items-center text-slate-500 dark:text-dm-400 text-xs sm:text-sm">
                 <Loader2 className="w-4 h-4 animate-spin text-accent-500" />
                 <span>Analizando datos del vehículo con CentroAI...</span>
               </div>
@@ -218,7 +201,7 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
           </div>
         )}
 
-        {/* Input de Voz y Texto con idéntica distribución y estética al chat principal (sin modo LIVE) */}
+        {/* Input de Voz y Texto */}
         <div className="border-t border-slate-200/80 dark:border-dm-800 bg-white dark:bg-slate-950">
           <ChatVoiceIndicator
             isListening={isListening}
@@ -261,90 +244,22 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
         </div>
       </section>
 
-      {/* 2. FICHA DEL VEHÍCULO Y FOTOS (Centro de Edición y Publicación) */}
-      <section ref={fichaRef} className="glass-panel p-4 sm:p-6 lg:p-7 space-y-4 sm:space-y-6 scroll-mt-24">
-        
-        {/* Cabecera de la ficha */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 dark:border-dm-800 pb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-dm-200">
-              <Car className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Ficha del Vehículo
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-dm-400">
-                Se completa sola con lo que hablás con CentroAI y podés retocar cualquier campo a mano
-              </p>
-            </div>
-          </div>
+      {/* 2. FICHA DEL VEHÍCULO Y FOTOS (Idéntico formato y orden a AutoForm) */}
+      <section ref={fichaRef} className="glass-panel p-4 sm:p-6 lg:p-7">
+        <div className="mb-4 sm:mb-6 flex items-center justify-between">
+          <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">
+            Ficha del Vehículo
+          </h2>
 
           {newFiles.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-semibold self-start sm:self-auto">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
               <ImageIcon className="w-3.5 h-3.5" />
-              {newFiles.length} foto{newFiles.length > 1 ? 's' : ''} lista{newFiles.length > 1 ? 's' : ''}
+              {newFiles.length} foto{newFiles.length > 1 ? 's' : ''} seleccionada{newFiles.length > 1 ? 's' : ''}
             </span>
           )}
         </div>
 
-        {/* A. Dropzone de fotos */}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-2">
-            1. Fotos del Vehículo <span className="text-rose-500">*</span>
-          </label>
-          <div
-            className="relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 dark:border-dm-700 bg-slate-50/70 dark:bg-dm-900/40 p-5 transition-colors hover:bg-slate-100 dark:hover:bg-dm-800"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <input
-              type="file"
-              multiple
-              accept="image/jpeg, image/png, image/webp"
-              className="hidden"
-              ref={fileInputRef}
-              onChange={handleFilesSelected}
-            />
-            <Upload className="mb-2 h-6 w-6 text-slate-400" />
-            <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-dm-300 text-center">
-              Hacé clic acá para seleccionar fotos del auto<br />
-              <span className="text-[11px] font-normal text-slate-500">JPG, PNG o WEBP (máx. 5MB por foto)</span>
-            </p>
-          </div>
-
-          {newFiles.length > 0 && (
-            <div className="mt-3 flex gap-2.5 overflow-x-auto pb-2">
-              {newFiles.map((f) => (
-                <div key={f.preview} className="relative h-18 w-24 shrink-0 rounded-xl overflow-hidden ring-1 ring-slate-200 dark:ring-dm-700 shadow-sm group">
-                  <img src={f.preview} alt="preview" className="h-full w-full object-cover" />
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRemoveFile(f.preview);
-                    }}
-                    className="absolute top-1 right-1 bg-black/70 p-1 rounded-full text-white hover:bg-rose-600 transition"
-                    title="Eliminar foto"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {fieldErrors.fotos && (
-            <div className="mt-2.5 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
-              <span>{fieldErrors.fotos}</span>
-            </div>
-          )}
-        </div>
-
-        {/* B. Formulario de campos editables */}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-2">
-            2. Datos del Vehículo
-          </label>
-          
+        <form noValidate onSubmit={handleFinalSubmit} className="space-y-4 sm:space-y-6">
           <CarFieldsGrid
             values={carData}
             errors={fieldErrors}
@@ -357,31 +272,41 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
               precio: precioInputRef,
             }}
           />
-        </div>
 
-
-        {/* Botón de Publicación Final */}
-        <div className="pt-2 border-t border-slate-200/80 dark:border-dm-800">
-          <button
-            type="button"
-            onClick={handleFinalSubmit}
-            disabled={saving || isGenerating}
-            className="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-slate-900 dark:bg-white px-6 py-3.5 text-sm font-semibold text-white dark:text-slate-900 transition-transform active:scale-[0.98] disabled:opacity-70 shadow-lg shadow-slate-950/10"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="h-5 w-5 animate-spin" />
-                <span>Publicando vehículo en stock...</span>
-              </>
-            ) : (
-              <>
-                <span>Confirmar y Publicar en Catálogo</span>
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </>
+          {/* Administrador de Fotos al final, idéntico a AutoForm */}
+          <div className="space-y-2">
+            <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">
+              Fotos del vehículo <span className="text-rose-500">*</span>
+            </label>
+            <ImageManager
+              newFiles={newFiles}
+              onFilesSelected={handleFilesSelected}
+              onRemoveNewFile={handleRemoveNewFile}
+              existingPhotos={EMPTY_PHOTOS}
+              onRemoveExistingPhoto={noop}
+              onReorderExistingPhotos={noop}
+            />
+            {fieldErrors.fotos && (
+              <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">
+                <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-rose-500" />
+                <span>{fieldErrors.fotos}</span>
+              </div>
             )}
-          </button>
-        </div>
+          </div>
 
+          <div className="flex flex-col gap-2.5 sm:flex-row pt-1">
+            <button type="submit" disabled={saving || isGenerating} className="btn-primary">
+              {saving ? 'Publicando...' : 'Publicar vehículo'}
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="btn-secondary"
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
       </section>
 
     </div>

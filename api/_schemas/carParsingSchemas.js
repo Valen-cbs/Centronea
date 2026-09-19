@@ -7,12 +7,37 @@ export const parseRequestSchema = z.object({
   rate: z.number().positive().optional(),
 });
 
+const coerceNullableInt = z.preprocess((val) => {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/[^0-9]/g, '');
+    return cleaned ? parseInt(cleaned, 10) : null;
+  }
+  return typeof val === 'number' ? Math.round(val) : val;
+}, z.number().int().nullable().optional());
+
+const coerceNullablePositive = z.preprocess((val) => {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/[^0-9]/g, '');
+    return cleaned ? parseInt(cleaned, 10) : null;
+  }
+  return typeof val === 'number' ? Math.round(val) : val;
+}, z.number().positive().nullable().optional());
+
 export const parsedCarSchema = z.object({
-  marca: z.string().max(100).nullable().optional(), modelo: z.string().max(200).nullable().optional(),
-  anio: z.number().int().min(1900).max(2099).nullable().optional(),
-  kilometros: z.number().int().nonnegative().nullable().optional(),
-  precio: z.number().positive().nullable().optional(), precio_ars: z.number().positive().nullable().optional(),
-  estado: z.enum(CAR_STATES).nullable().optional(), descripcion: z.string().max(10000).nullable().optional(),
+  marca: z.string().max(100).nullable().optional(),
+  modelo: z.string().max(200).nullable().optional(),
+  anio: coerceNullableInt.refine((val) => val === null || val === undefined || (val >= 1900 && val <= 2099), {
+    message: 'Año inválido',
+  }),
+  kilometros: coerceNullableInt.refine((val) => val === null || val === undefined || val >= 0, {
+    message: 'Kilómetros inválidos',
+  }),
+  precio: coerceNullablePositive,
+  precio_ars: coerceNullablePositive,
+  estado: z.enum(CAR_STATES).nullable().optional(),
+  descripcion: z.string().max(10000).nullable().optional(),
   respuestaAsistente: z.string().min(1).max(2000),
 });
 
