@@ -51,18 +51,18 @@ export async function retryPendingMediaCleanup(limit = 25) {
 
 export async function createAuto(data) {
   const id = await repository.createAuto(data);
-  await invalidateData('vehicles');
+  invalidateData('vehicles');
   return { ok: true, id };
 }
 export async function updateAuto(id, data) {
   const updated = await repository.updateAuto(id, data);
   if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
-  await invalidateData('vehicles');
+  invalidateData('vehicles');
   return { ok: true, cleanupPending: await cleanupPhotos(updated) };
 }
 export async function deleteAuto(id) {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
-  await invalidateData('vehicles');
+  invalidateData('vehicles');
   return { ok: true, cleanupPending: await cleanupPhotos(deleted) };
 }

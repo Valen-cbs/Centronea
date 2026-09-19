@@ -30,5 +30,5 @@ export async function updateConfig(clave, valor) {
     ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now()
   `;
   inFlightConfigPromise = null;
-  await invalidateData('config');
+  invalidateData('config');
 }
