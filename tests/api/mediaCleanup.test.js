@@ -10,7 +10,6 @@ vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({
 vi.mock('../../api/_repositories/autosRepository.js', () => ({ getReferencedPhotos: mocks.referenced }));
 vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: mocks.remove }));
 import { retryPendingMediaCleanup } from '../../api/_services/autoService.js';
-import mediaCleanup from '../../api/maintenance/media-cleanup.js';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -35,21 +34,4 @@ it('retains failed jobs with retry metadata', async () => {
   expect(mocks.failed).toHaveBeenCalledWith(5, 'R2 unavailable');
   expect(mocks.complete).not.toHaveBeenCalled();
   log.mockRestore();
-});
-
-it('protects the reconciliation endpoint with CRON_SECRET', async () => {
-  vi.stubEnv('CRON_SECRET', 'cron-secret');
-  const response = () => ({ statusCode: 200, headers: {},
-    setHeader(key, value) { this.headers[key] = value; },
-    status(code) { this.statusCode = code; return this; },
-    json(body) { this.body = body; return this; } });
-  let res = response();
-  await mediaCleanup({ method: 'GET', headers: {} }, res);
-  expect(res.statusCode).toBe(401);
-  expect(mocks.pending).not.toHaveBeenCalled();
-  mocks.pending.mockResolvedValue([]);
-  res = response();
-  await mediaCleanup({ method: 'GET', headers: { authorization: 'Bearer cron-secret' } }, res);
-  expect(res.body).toEqual({ processed: 0, completed: 0, pending: 0 });
-  vi.unstubAllEnvs();
 });

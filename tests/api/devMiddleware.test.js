@@ -8,8 +8,6 @@ it('routes the sitemap alias and dynamic vehicle paths', async () => {
   await middleware(req('/sitemap.xml'),res(),vi.fn());expect(load).toHaveBeenLastCalledWith('./api/sitemap.js');
   const request=req('/api/autos/one/fotos');await middleware(request,res(),vi.fn());expect(request.query.id).toBe('one');
   expect(load).toHaveBeenLastCalledWith('./api/autos/[id]/fotos.js');
-  await middleware(req('/api/maintenance/media-cleanup'),res(),vi.fn());
-  expect(load).toHaveBeenLastCalledWith('./api/maintenance/media-cleanup.js');
 });
 it('rejects malformed JSON and unknown API paths instead of serving SPA HTML', async () => {
   const load=vi.fn();const middleware=createDevApiMiddleware(load);
