@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, ArrowRight, Loader2, CheckCircle2, AlertCircle, X, RotateCcw, Volume2 } from 'lucide-react';
+import { Mic, ArrowRight, Loader2, AlertCircle, X, RotateCcw, Volume2 } from 'lucide-react';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { requestCarDraft } from '../../services/carDraftService.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
@@ -12,9 +12,8 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
   const { usdToArsRate } = useConfig();
   const [transcript, setTranscript] = useState('');
   const [isDrafting, setIsDrafting] = useState(false);
-  const [lastDraftSummary, setLastDraftSummary] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
-  const [status, setStatus] = useState('idle'); // 'idle' | 'listening' | 'transcribing' | 'processing' | 'success' | 'error'
+  const [status, setStatus] = useState('idle'); // 'idle' | 'listening' | 'transcribing' | 'processing' | 'error'
   const transcriptRef = useRef('');
   const popoverRef = useRef(null);
 
@@ -50,16 +49,11 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
 
       if (changes && Object.keys(changes).length > 0) {
         onApplyDraft(changes);
-
-        const summaryParts = [];
-        if (changes.marca || changes.modelo) summaryParts.push(`${changes.marca || ''} ${changes.modelo || ''}`.trim());
-        if (changes.anio) summaryParts.push(changes.anio);
-        if (changes.precio) summaryParts.push(`USD ${changes.precio.toLocaleString('es-AR')}`);
-        else if (changes.precio_ars) summaryParts.push(`$${changes.precio_ars.toLocaleString('es-AR')} ARS`);
-        if (changes.estado) summaryParts.push(changes.estado);
-
-        setLastDraftSummary(summaryParts.join(' • '));
-        setStatus('success');
+        onClose();
+        setStatus('idle');
+        setTranscript('');
+        transcriptRef.current = '';
+        setErrorMessage('');
       } else {
         setErrorMessage('No se pudieron extraer datos del auto en lo dictado.');
         setStatus('error');
@@ -256,48 +250,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
           </div>
         )}
 
-        {/* 4. SUCCESS */}
-        {status === 'success' && (
-          <div className="space-y-2">
-            <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-500/10 p-2.5 flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div className="space-y-0.5 min-w-0 flex-1">
-                <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                  Ficha cargada con éxito
-                </p>
-                {lastDraftSummary && (
-                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 truncate">
-                    {lastDraftSummary}
-                  </p>
-                )}
-                <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                  Datos aplicados al formulario abajo.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-1.5 pt-0.5">
-              <button
-                type="button"
-                onClick={handleStartRecording}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-dm-200 hover:bg-slate-50 transition cursor-pointer"
-              >
-                <RotateCcw className="h-3 w-3" />
-                <span>Dictar otro</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="inline-flex items-center rounded-lg bg-slate-900 dark:bg-white px-2.5 py-1 text-[11px] font-semibold text-white dark:text-slate-900 hover:opacity-90 transition cursor-pointer"
-              >
-                <span>Listo</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 5. ERROR */}
+        {/* 4. ERROR */}
         {status === 'error' && (
           <div className="space-y-2">
             <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-2.5 flex items-start gap-2">

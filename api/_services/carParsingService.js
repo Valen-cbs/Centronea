@@ -65,7 +65,12 @@ Reglas para el campo "estado":
 Actualizá los campos de la ficha aplicando la instrucción de Miguel sobre el estado actual.
 Si Miguel da datos nuevos, agregalos o sobreescribí los viejos.
 Si Miguel pide corregir algo, cambialo.
-Generá una descripción de venta profesional en texto plano (sin markdown, sin asteriscos, sin emojis). Si el vehículo tiene equipamiento relevante, listá cada característica en una línea separada, comenzando con un guion simple "-". Máximo 6 líneas. Ejemplo de formato correcto:
+Reglas estrictas para el campo "descripcion":
+- Redactá una descripción de venta profesional atractiva en texto plano.
+- ESTRICTAMENTE PROHIBIDO formato markdown: cero asteriscos (**), cero negritas, cero cursivas, cero enlaces markdown, cero emojis.
+- NUNCA incluyas el precio ni la cotización dentro de la descripción (los precios se registran exclusivamente en sus campos numéricos "precio" o "precio_ars").
+- Si el vehículo tiene equipamiento o características relevantes, redactá una breve introducción comercial y luego listá cada característica en una línea separada, comenzando con un guion simple "-". Máximo 6 líneas. Ejemplo de formato correcto:
+Excelente estado general, listo para transferir.
 - Motor 2.0 turbo 170cv
 - Caja automática CVT
 - Techo panorámico
@@ -104,6 +109,14 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
       const jsonMatch = response.text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         extractedData = parsedCarSchema.parse(JSON.parse(jsonMatch[0]));
+
+        // Sanitización defensiva: garantizar texto plano estricto en la descripción
+        if (extractedData.descripcion) {
+          extractedData.descripcion = extractedData.descripcion
+            .replace(/\*\*/g, '')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .trim();
+        }
 
         // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
         if (extractedData.precio != null && extractedData.precio_ars != null && extractedData.precio === extractedData.precio_ars) {

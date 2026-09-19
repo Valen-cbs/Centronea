@@ -99,3 +99,27 @@ it('converts ARS to USD if user asks for USD/cotizacion and only precio_ars was 
   expect(result.precio_ars).toBe(30000000);
   expect(result.precio).toBe(20000);
 });
+
+it('sanitizes markdown syntax from descripcion ensuring clean plain text', async () => {
+  deps.generateText.mockResolvedValue({
+    text: JSON.stringify({
+      marca: 'Toyota',
+      modelo: 'Corolla',
+      anio: 2023,
+      kilometros: 10000,
+      precio: 20000,
+      precio_ars: null,
+      estado: 'Usado',
+      descripcion: '**Excelente estado** general.\n- Motor **2.0** con [ficha oficial](https://toyota.com)',
+      respuestaAsistente: 'Listo Miguel',
+    }),
+  });
+
+  const result = await parseCarInstruction({
+    text: 'toyota corolla 2023',
+    currentState: {},
+  });
+
+  expect(result.descripcion).toBe('Excelente estado general.\n- Motor 2.0 con ficha oficial');
+});
+

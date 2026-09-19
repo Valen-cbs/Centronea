@@ -18,6 +18,7 @@ function normalizeExistingPhotos(photos = []) {
 }
 
 export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
+  const formTopRef = useRef(null);
   const marcaInputRef = useRef(null);
   const modeloInputRef = useRef(null);
   const anioInputRef = useRef(null);
@@ -166,10 +167,13 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       }
       return next;
     });
+
+    // Desplazar suavemente al inicio del formulario para ver inmediatamente los datos cargados sin notificación
+    formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
-    <section className="glass-panel p-4 sm:p-6 lg:p-7">
+    <section ref={formTopRef} className="glass-panel p-4 sm:p-6 lg:p-7">
       <div className="mb-4 sm:mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>

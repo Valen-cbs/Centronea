@@ -7,6 +7,7 @@ import { createOpenAI } from '@ai-sdk/openai';
  * calidez y dialecto rioplatense sin sonar acartonado ni robotizado.
  */
 export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
+  void isLive;
   const googleCandidates = [];
   const groqCandidates = [];
 
@@ -31,12 +32,9 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
     groqCandidates.push({ name: 'groq:openai/gpt-oss-120b', model: groq.chat('openai/gpt-oss-120b') });
   }
 
-  // Para tareas de parseo corto de vehículos, Groq es prioritario por su bajísima latencia sub-300ms.
-  if (purpose === 'parse' && !isLive) {
-    return [...groqCandidates, ...googleCandidates];
-  }
-
-  // Para chat conversacional y modo Live (con inventario extenso), Gemini es prioritario
-  // por su cuota generosa de 1.000.000 TPM (evita errores 429 de Groq) y dialecto rioplatense natural.
+  // Google Gemini tiene máxima prioridad por su fluidez conversacional rioplatense,
+  // redacción comercial limpia y cuota de 1.000.000 TPM sin saturación.
+  // Groq actúa como fallback ultra-rápido de respaldo.
   return [...googleCandidates, ...groqCandidates];
 }
+
