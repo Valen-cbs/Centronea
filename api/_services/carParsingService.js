@@ -65,16 +65,21 @@ Reglas para el campo "estado":
 Actualizá los campos de la ficha aplicando la instrucción de Miguel sobre el estado actual.
 Si Miguel da datos nuevos, agregalos o sobreescribí los viejos.
 Si Miguel pide corregir algo, cambialo.
-Reglas estrictas para el campo "descripcion":
-- Redactá una descripción de venta profesional atractiva en texto plano.
-- ESTRICTAMENTE PROHIBIDO formato markdown: cero asteriscos (**), cero negritas, cero cursivas, cero enlaces markdown, cero emojis.
+Reglas para el campo "descripcion":
+- Generá una descripción comercial completa, profesional, atractiva e interesante para publicar en el catálogo de Centronea.
+- Aunque Miguel dé datos mínimos o escuetos, redactá una excelente descripción de venta destacando las virtudes, confort, confiabilidad, diseño y prestaciones típicas del modelo y versión.
+- Usá viñetas con emojis atractivos (ej: ✨, 🚗, 🛡️, ⚙️, 💎, 🔑) para resaltar los puntos fuertes y el equipamiento.
+- NO uses asteriscos de markdown (** ni __) para que el texto se lea limpio e impecable en la pantalla sin caracteres residuales.
 - NUNCA incluyas el precio ni la cotización dentro de la descripción (los precios se registran exclusivamente en sus campos numéricos "precio" o "precio_ars").
-- Si el vehículo tiene equipamiento o características relevantes, redactá una breve introducción comercial y luego listá cada característica en una línea separada, comenzando con un guion simple "-". Máximo 6 líneas. Ejemplo de formato correcto:
-Excelente estado general, listo para transferir.
-- Motor 2.0 turbo 170cv
-- Caja automática CVT
-- Techo panorámico
-- 4 airbags
+
+Ejemplo de formato ideal:
+Impecable Toyota Corolla 2022, un referente absoluto en confort, confiabilidad y bajo costo de mantenimiento. Unidad en estado sobresaliente, lista para transferir y disfrutar.
+
+✨ Estado impecable, seleccionado y revisado
+🚗 Excelente andar urbano y en ruta
+⚙️ Motorización eficiente y confiable
+🛡️ Máximo estándar en seguridad y confort
+🔑 Documentación al día, listo para transferir
 En "respuestaAsistente": redactá una respuesta amigable y corta (máximo 2 oraciones) confirmando lo que hiciste y, si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo amablemente a Miguel para completar la ficha.
 
 Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdown extra fuera del JSON):
@@ -100,8 +105,8 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
       const response = await generateText({
         model: candidate.model,
         prompt: systemPrompt,
-        maxOutputTokens: 450,
-        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+        maxOutputTokens: 700,
+        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
         temperature: 0.2,
         maxRetries: 0,
       });
