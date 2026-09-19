@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 /**
@@ -132,17 +132,21 @@ export default function CentroAISittingRobot({
   const [speechBubble, setSpeechBubble] = useState('');
   const [clickCount, setClickCount] = useState(0);
   const [floatingHeart, setFloatingHeart] = useState(false);
+  const waveTimerRef = useRef(null);
+  const bubbleTimerRef = useRef(null);
 
   // Saludo efusivo y alegre al abrirse el chat
   useEffect(() => {
     if (isOpen) {
+      clearTimeout(waveTimerRef.current);
+      clearTimeout(bubbleTimerRef.current);
       setIsWaving(true);
       setSpeechBubble('¡Hola! 👋 ¿En qué te ayudo?');
-      const waveTimer = setTimeout(() => setIsWaving(false), 3200);
-      const bubbleTimer = setTimeout(() => setSpeechBubble(''), 4000);
+      waveTimerRef.current = setTimeout(() => setIsWaving(false), 3200);
+      bubbleTimerRef.current = setTimeout(() => setSpeechBubble(''), 4000);
       return () => {
-        clearTimeout(waveTimer);
-        clearTimeout(bubbleTimer);
+        clearTimeout(waveTimerRef.current);
+        clearTimeout(bubbleTimerRef.current);
       };
     }
   }, [isOpen]);
@@ -160,6 +164,8 @@ export default function CentroAISittingRobot({
   // Interacción táctil o click: saluda con energía, tira frase y suelta un corazoncito/estrella
   const handleRobotClick = (e) => {
     e.stopPropagation();
+    clearTimeout(waveTimerRef.current);
+    clearTimeout(bubbleTimerRef.current);
     setIsWaving(true);
     setFloatingHeart(true);
     setTimeout(() => setFloatingHeart(false), 1200);
@@ -176,8 +182,8 @@ export default function CentroAISittingRobot({
     setSpeechBubble(phrases[clickCount % phrases.length]);
     setClickCount((prev) => prev + 1);
 
-    setTimeout(() => setIsWaving(false), 2600);
-    setTimeout(() => setSpeechBubble(''), 3800);
+    waveTimerRef.current = setTimeout(() => setIsWaving(false), 2600);
+    bubbleTimerRef.current = setTimeout(() => setSpeechBubble(''), 3800);
   };
 
   const isExcited = isWaving || isHovered;
@@ -217,14 +223,15 @@ export default function CentroAISittingRobot({
       </AnimatePresence>
 
       {/* Globo de diálogo flotante interactivo */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {(speechBubble || isListening || (isThinking && !speechBubble)) && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.85 }}
+            key={speechBubble ? `speech-${speechBubble}` : isListening ? 'listening' : 'thinking'}
+            initial={{ opacity: 0, y: 4, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.85 }}
-            transition={{ type: 'spring', damping: 16, stiffness: 200 }}
-            className={`absolute -top-8 sm:-top-9 left-2 sm:left-1/2 sm:-translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-950/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border backdrop-blur-md z-40 flex items-center gap-1.5 pointer-events-none drop-shadow-lg ${
+            exit={{ opacity: 0, y: 3, scale: 0.92 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className={`absolute -top-8 sm:-top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900 text-white text-[11px] sm:text-xs font-semibold shadow-xl border z-40 flex items-center gap-1.5 pointer-events-none select-none ${
               isListening ? 'border-rose-400/80 ring-2 ring-rose-500/20' : 'border-accent-400/50'
             }`}
           >
@@ -250,7 +257,7 @@ export default function CentroAISittingRobot({
               <span>{speechBubble}</span>
             )}
             {/* Puntero del globo apuntando hacia el robot */}
-            <div className={`absolute -bottom-1 left-8 sm:left-1/2 sm:-translate-x-1/2 w-2.5 h-2.5 bg-slate-900 dark:bg-slate-950 rotate-45 border-r border-b ${
+            <div className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-slate-900 rotate-45 border-r border-b ${
               isListening ? 'border-rose-400/80' : 'border-accent-400/50'
             }`} />
           </motion.div>

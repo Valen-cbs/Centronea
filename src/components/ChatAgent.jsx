@@ -21,6 +21,7 @@ export default function ChatAgent() {
   const [isButtonHovered, setIsButtonHovered] = useState(false);
 
   const handleOpenChat = useCallback(() => {
+    setIsButtonHovered(false);
     setHasEverOpened(true);
     setIsOpen(true);
   }, []);
@@ -49,11 +50,13 @@ export default function ChatAgent() {
         onMouseLeave={handleMouseLeave}
       >
         {/* Robot que se asoma periódicamente desde el chat al navegar por el catálogo o inmediatamente por hover */}
-        <CentroAIPeekingRobot
-          isOpen={isOpen}
-          isHoveredExternal={isButtonHovered}
-          onOpenChat={handleOpenChat}
-        />
+        {!isOpen && (
+          <CentroAIPeekingRobot
+            isOpen={isOpen}
+            isHoveredExternal={isButtonHovered}
+            onOpenChat={handleOpenChat}
+          />
+        )}
 
         <motion.button
           whileHover={{ scale: 1.05 }}
