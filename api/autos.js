@@ -10,7 +10,11 @@ export default createRouter({
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
     }
-    return res.json(await getCatalog(req.query, isAdmin));
+    const result = await getCatalog(req.query, isAdmin);
+    if (!isAdmin) {
+      res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60');
+    }
+    return res.json(result);
   }),
   POST: apiHandler({ auth: true, body: autoCreateSchema }, async (req, res) => {
     return res.status(201).json(await createAuto(req.body));

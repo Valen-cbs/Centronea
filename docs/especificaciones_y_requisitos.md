@@ -29,7 +29,7 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 
 ### 2.2. Módulo de Inteligencia Artificial (CentroAI)
 - **Asistente Virtual Integrado:** Widget flotante en la esquina inferior derecha con un avatar 3D (Robot) animado según su estado (esperando, escuchando, pensando, hablando).
-- **Conciencia de Contexto (Context-Aware):** La IA tiene acceso en tiempo real a la base de datos (con TTL de 60s en memoria) para conocer exactamente el stock vigente, precios bimonetarios y características técnicas.
+- **Conciencia de Contexto (Context-Aware):** La IA consulta el stock vigente en cada petición. La caché Redis (si está configurada) o la caché local por instancia (15s TTL) evitan golpes repetidos a Neon.
 - **Entrada de Voz Multimodal (SOLID/GRASP):**
   - **Dictado en tiempo real (Web Speech API):** Transcripción instantánea mientras el usuario habla.
   - **Transcripción de Respaldo por IA (Gemini Flash):** Grabación de audio (`MediaRecorder`) enviada al servidor para transcripción precisa si el navegador no soporta dictado nativo.
@@ -37,10 +37,10 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 - **Modo LIVE (Conversación de Voz Continua):**
   - Modal inmersivo a pantalla completa con orbe holográfico animado que interactúa por voz sin necesidad de teclear.
   - **Aislamiento de Scroll (`useScrollIsolation`):** Previene que el scroll de la página de fondo se mueva durante la interacción por voz en dispositivos móviles y de escritorio.
-  - **Síntesis de Voz Neural Argentina:** Audio generado por Microsoft Edge TTS (voz rioplatense Tomás) con fallback de alta disponibilidad a Google TTS y aceleración en Edge CDN vía peticiones `GET` cacheadas por 24 horas.
+  - **Síntesis de Voz Neural Argentina:** Audio generado por Microsoft Edge TTS (voz rioplatense Tomás) con fallback de alta disponibilidad a Google TTS.
 - **Multi-Model Fallback:** Enrutador de resiliencia que intenta primero con Gemini 2.5 Flash y, en caso de cuota excedida o latencia, conmuta de forma transparente a Groq (Llama 3.3 70B Versatile).
 - **Auditoría Post-Respuesta:** Clasificación automática de riesgos (`riskFlag`) y almacenamiento asíncrono en la tabla `chat_logs` de Neon DB sin demorar la entrega del stream al usuario.
-- **Prevención de Abuso:** Limitador de peticiones (Rate Limiter) respaldado por Upstash Redis para evitar consumo masivo de la API de IA.
+- **Prevención de Abuso:** Limitador de peticiones (Rate Limiter) respaldado por Upstash Redis si está configurado, con fallback en memoria por instancia.
 
 ### 2.3. Módulo de Administración (Dashboard)
 - **Autenticación Segura:** Sistema de login mediante JWT almacenado en `sessionStorage`.
@@ -68,12 +68,12 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 
 ### 3.2. Rendimiento y Conformidad (ISO/IEC 25010:2023 & RFC 9111)
 - **Time Behaviour (Comportamiento Temporal):**
-  - **Renderizado en 0ms (SWR Client):** El catálogo de portada se hidrata instantáneamente desde `sessionStorage`, eliminando la espera visual para el usuario.
-  - **Edge Caching Global (24 Horas):** Cabeceras `s-maxage=86400` y `stale-while-revalidate=604800` en Vercel CDN. El 98% del tráfico público se resuelve en **15–25ms** sin despertar a la base de datos.
-  - **Serverless Memory TTL (15m):** Los repositorios de backend mantienen datos calientes en la memoria de la función, respondiendo en 0.01ms y evitando el cold start de Neon DB.
+  - **Renderizado instantáneo (SWR Client):** El catálogo de portada se hidrata instantáneamente desde `sessionStorage` en visitas recurrentes durante la misma sesión.
+  - **Edge Caching CDN (Vercel):** Catálogo y configuración pública con `s-maxage=30, stale-while-revalidate=60`. Sitemap con `s-maxage=3600`. Previsualizaciones OG con `s-maxage=300`.
+  - **Caché en memoria por instancia:** `dataCache.js` mantiene resultados calientes por hasta 15 segundos por instancia serverless, amortiguando requests concurrentes.
+  - **Redis opcional:** Si `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` están configurados, la caché se comparte entre todas las instancias serverless.
 - **Resource Utilization (Utilización de Recursos):**
   - **Normalización de Claves de Caché:** El cliente omite parámetros predeterminados, unificando todas las peticiones de portada bajo `/api/autos`.
-  - **Desacople de Peticiones:** La consulta secundaria de 25 autos para el carrusel Hero se posterga vía `requestIdleCallback` para no competir con el renderizado inicial del catálogo.
   - **Deduplicación en Vuelo:** Llamadas concurrentes idénticas en el frontend comparten la misma promesa HTTP en memoria.
 - **Métricas W3C Core Web Vitals:**
   - **LCP (Largest Contentful Paint):** Las 4 primeras tarjetas cargan con `loading="eager"` y `fetchPriority="high"`.

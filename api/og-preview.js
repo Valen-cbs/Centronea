@@ -1,5 +1,6 @@
 import { carIdSchema } from '../shared/carSchemas.js';
 import { getAutoById } from './_repositories/autosRepository.js';
+import { rememberData } from './_lib/dataCache.js';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -26,7 +27,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const auto = await getAutoById(id);
+    const auto = await rememberData('vehicles', { type: 'detail', id }, () => getAutoById(id), { ttlSeconds: 60 });
 
     if (!auto) {
       // Si el auto no existe, redirigir al catálogo
@@ -97,10 +98,7 @@ export default async function handler(req, res) {
 </html>`;
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader(
-      'Cache-Control',
-      'no-store'
-    );
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
     return res.status(200).send(html);
   } catch (err) {
     console.error('Error generating og-preview:', err);
