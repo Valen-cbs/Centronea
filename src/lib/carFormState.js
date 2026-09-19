@@ -1,0 +1,30 @@
+/** Estado editable: conserva cadenas vacías hasta la validación del envío. */
+export function createCarFormValues(car = {}) {
+  const estado = car.estado ?? 'Usado';
+  return {
+    marca: car.marca ?? '',
+    modelo: car.modelo ?? '',
+    anio: car.anio ?? '',
+    kilometros: car.kilometros ?? (estado === 'Nuevo' ? 0 : ''),
+    precio: car.precio ?? '',
+    precio_ars: car.precio_ars ?? '',
+    descripcion: car.descripcion ?? '',
+    estado,
+  };
+}
+
+export function changeCarField(previous, field, value) {
+  const next = { ...previous, [field]: value };
+  if (field === 'estado' && value === 'Nuevo' &&
+      (previous.kilometros === '' || previous.kilometros == null)) {
+    next.kilometros = 0;
+  }
+  return next;
+}
+
+export function clearCarFieldError(errors, field) {
+  const next = { ...errors };
+  delete next[field];
+  if (field === 'precio' || field === 'precio_ars') delete next.precio;
+  return next;
+}

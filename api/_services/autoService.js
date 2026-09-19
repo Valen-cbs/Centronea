@@ -2,11 +2,23 @@ import * as repository from '../_repositories/autosRepository.js';
 import { deleteImagesFromR2 } from './storageService.js';
 import { getExchangeRate } from './configService.js';
 import { HttpError } from '../_lib/httpError.js';
+import { invalidateData, rememberData } from '../_lib/dataCache.js';
+import * as cleanupRepository from '../_repositories/mediaCleanupRepository.js';
 
 export async function getCatalog(query, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
   const rate = needsRate ? await getExchangeRate() : null;
-  return repository.getPaginatedCatalog(query, isAdmin, rate);
+  if (isAdmin) return repository.getPaginatedCatalog(query, true, rate);
+  return rememberData('vehicles', { type: 'catalog', query, rate },
+    () => repository.getPaginatedCatalog(query, false, rate));
+}
+
+export async function getAutoDetail(id) {
+  return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id));
+}
+
+export async function getAutoPhotos(id) {
+  return rememberData('vehicles', { type: 'photos', id }, () => repository.getFotosByAutoId(id));
 }
 
 export async function removeUnusedImages(urls) {
@@ -14,29 +26,43 @@ export async function removeUnusedImages(urls) {
   await deleteImagesFromR2(urls.filter(url => !referenced.has(url)));
 }
 
-async function cleanupPhotos(urls) {
-  if (!urls.length) return false;
+async function cleanupPhotos({ cleanup_job_id: jobId, cleanup_urls: urls = [] }) {
+  if (!jobId || !urls.length) return false;
   try {
     await removeUnusedImages(urls);
+    await cleanupRepository.markMediaCleanupComplete(jobId);
     return false;
   } catch (error) {
-    // La escritura ya fue confirmada. No devolver un error que induzca a repetirla.
-    console.error('[media cleanup] Requiere reintento:', { urls, message: error.message });
+    try { await cleanupRepository.markMediaCleanupFailed(jobId, error.message); }
+    catch (queueError) { console.error('[media cleanup] No se pudo registrar el reintento:', queueError.message); }
+    console.error('[media cleanup] Reintento durable pendiente:', { jobId, message: error.message });
     return true;
   }
 }
 
+export async function retryPendingMediaCleanup(limit = 25) {
+  const jobs = await cleanupRepository.getPendingMediaCleanupJobs(limit);
+  let completed = 0;
+  for (const job of jobs) {
+    if (!await cleanupPhotos({ cleanup_job_id: job.id, cleanup_urls: job.urls })) completed += 1;
+  }
+  return { processed: jobs.length, completed, pending: jobs.length - completed };
+}
+
 export async function createAuto(data) {
-  return { ok: true, id: await repository.createAuto(data) };
+  const id = await repository.createAuto(data);
+  await invalidateData('vehicles');
+  return { ok: true, id };
 }
 export async function updateAuto(id, data) {
-  const previous = await repository.getAutoById(id);
-  if (!previous || !await repository.updateAuto(id, data)) throw new HttpError(404, 'Vehículo no encontrado');
-  const removed = (previous.fotos || []).filter(url => !data.fotos.includes(url));
-  return { ok: true, cleanupPending: await cleanupPhotos(removed) };
+  const updated = await repository.updateAuto(id, data);
+  if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
+  await invalidateData('vehicles');
+  return { ok: true, cleanupPending: await cleanupPhotos(updated) };
 }
 export async function deleteAuto(id) {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
-  return { ok: true, cleanupPending: await cleanupPhotos(deleted.fotos || []) };
+  await invalidateData('vehicles');
+  return { ok: true, cleanupPending: await cleanupPhotos(deleted) };
 }

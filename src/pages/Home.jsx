@@ -1,4 +1,4 @@
-import { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import CatalogSection from '../components/CatalogSection.jsx';
@@ -6,10 +6,7 @@ import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
 import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
 import { usePageSeo } from '../hooks/usePageSeo.js';
 
-// HeroSection carga Swiper (~100kb). Lo separamos del bundle inicial para
-// no bloquear la pintura del catálogo (LCP). Se carga en paralelo.
-const HeroSection = lazy(() => import('../components/HeroSection.jsx'));
-
+import HeroSection from '../components/HeroSection.jsx';
 
 const HOME_SEO = {
   title: 'Centronea - Autos Nuevos y Usados',
@@ -141,15 +138,11 @@ export default function Home() {
 
   return (
     <div className="section-shell space-y-8 sm:space-y-12">
-      <Suspense fallback={
-        <div className="w-full h-[280px] xs:h-[320px] sm:h-[400px] md:h-[460px] lg:h-[500px] rounded-2xl sm:rounded-3xl bg-slate-100 dark:bg-dm-900 animate-pulse" />
-      }>
-        <HeroSection
-          heroCars={heroCars}
-          searchQuery={filters.query}
-          onSearch={handleSearch}
-        />
-      </Suspense>
+      <HeroSection
+        heroCars={heroCars}
+        searchQuery={filters.query}
+        onSearch={handleSearch}
+      />
 
       <CatalogSection
         ref={catalogSectionRef}

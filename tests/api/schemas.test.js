@@ -3,7 +3,6 @@ import { loginSchema } from '../../api/_schemas/authSchemas.js';
 import {
   autoCreateSchema,
   autoQuerySchema,
-  autoUpdateSchema,
 } from '../../api/_schemas/autoSchemas.js';
 import { configUpdateSchema } from '../../api/_schemas/configSchemas.js';
 import { uploadSchema, uploadDeleteSchema } from '../../api/_schemas/uploadSchemas.js';
@@ -157,4 +156,3 @@ describe('Upload Schemas (uploadSchema & uploadDeleteSchema)', () => {
     expect(result.success).toBe(false);
   });
 });
-

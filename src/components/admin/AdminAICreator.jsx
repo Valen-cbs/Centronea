@@ -4,9 +4,10 @@ import ChatInputForm from '../chat/ChatInputForm.jsx';
 import ChatVoiceIndicator from '../chat/ChatVoiceIndicator.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
-import { api } from '../../lib/apiClient.js';
+import { requestCarDraft } from '../../services/carDraftService.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
+import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
 
 
 /**
@@ -20,16 +21,7 @@ import { validateCarForm } from '../../lib/carForm.js';
 export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   const { usdToArsRate } = useConfig();
   const [newFiles, setNewFiles] = useState([]);
-  const [carData, setCarData] = useState({
-    marca: '',
-    modelo: '',
-    anio: '',
-    kilometros: '',
-    precio: '',
-    precio_ars: '',
-    estado: 'Usado',
-    descripcion: '',
-  });
+  const [carData, setCarData] = useState(createCarFormValues);
   const [assistantMessage, setAssistantMessage] = useState(
     'Hola Miguel. Podés dictarme por micrófono o escribir los datos del auto (marca, modelo, año, estado nuevo/usado, km, precio en USD o pesos). Yo armo la ficha acá abajo y vos podés corregir lo que quieras a mano antes de publicar.'
   );
@@ -107,25 +99,9 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
   };
 
   const handleFieldChange = (field, value) => {
-    setCarData((prev) => {
-      const next = { ...prev, [field]: value };
-      if (
-        field === 'estado' &&
-        value === 'Nuevo' &&
-        (prev.kilometros === '' || prev.kilometros === null || prev.kilometros === undefined)
-      ) {
-        next.kilometros = 0;
-      }
-      return next;
-    });
-
+    setCarData((previous) => changeCarField(previous, field, value));
     if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
-      setFieldErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        if (field === 'precio' || field === 'precio_ars') delete next.precio;
-        return next;
-      });
+      setFieldErrors((previous) => clearCarFieldError(previous, field));
     }
   };
 
@@ -135,38 +111,13 @@ export default function AdminAICreator({ onCancel, onSubmit, saving }) {
     setTextInput('');
 
     try {
-      const data = await api.post('/api/parse-car', {
-        text: text.trim(),
-        currentState: carData,
+      const { changes, assistantMessage } = await requestCarDraft({
+        text, currentState: carData, rate: usdToArsRate,
       });
-
-      const { respuestaAsistente, ...newCarData } = data.result;
-
-      // Derivar precio faltante usando la cotización cargada en el panel admin (en cache de sesión).
-      // Solo actúa si la IA devolvió exactamente uno de los dos y la cotización está disponible.
-      // Nunca sobreescribe un valor que la IA ya determinó.
-      if (usdToArsRate && Number.isFinite(usdToArsRate) && usdToArsRate > 0) {
-        const hasUSD = newCarData.precio != null && newCarData.precio > 0;
-        const hasARS = newCarData.precio_ars != null && newCarData.precio_ars > 0;
-
-        if (hasARS && !hasUSD) {
-          // Usuario dio precio en ARS → derivar USD
-          newCarData.precio = Math.round(newCarData.precio_ars / usdToArsRate);
-        } else if (hasUSD && !hasARS) {
-          // Usuario dio precio en USD → derivar ARS
-          newCarData.precio_ars = Math.round(newCarData.precio * usdToArsRate);
-        }
-      }
-
-      setCarData((prev) => ({
-        ...prev,
-        ...Object.fromEntries(
-          Object.entries(newCarData).filter(([, v]) => v !== null && v !== undefined && v !== '')
-        ),
-      }));
+      setCarData((previous) => ({ ...previous, ...changes }));
 
       setAssistantMessage(
-        respuestaAsistente || '¡Listo Miguel! Actualicé los datos en la ficha de abajo. Revisala y modificá a mano lo que necesites.'
+        assistantMessage || '¡Listo Miguel! Actualicé los datos en la ficha de abajo. Revisala y modificá a mano lo que necesites.'
       );
     } catch (err) {
       console.error('[AdminAICreator Error]:', err);

@@ -8,6 +8,7 @@ const ConfigContext = createContext({
   usdToArsRate: null,
   carouselConfig: null,
   configMap: {},
+  configReady: false,
   refreshConfig: () => Promise.resolve(),
   updateCarouselConfig: () => Promise.resolve(),
 });
@@ -22,6 +23,7 @@ export function ConfigProvider({ children }) {
     return null;
   });
 
+  const [configReady, setConfigReady] = useState(false);
   const [configMap, setConfigMap] = useState({});
 
   const [carouselConfig, setCarouselConfig] = useState(() => {
@@ -56,6 +58,8 @@ export function ConfigProvider({ children }) {
       }
     } catch (err) {
       throw err;
+    } finally {
+      setConfigReady(true);
     }
   }, []);
 
@@ -76,8 +80,8 @@ export function ConfigProvider({ children }) {
   }, [refreshConfig]);
 
   const value = React.useMemo(
-    () => ({ usdToArsRate, carouselConfig, configMap, refreshConfig, updateCarouselConfig }),
-    [usdToArsRate, carouselConfig, configMap, refreshConfig, updateCarouselConfig]
+    () => ({ usdToArsRate, carouselConfig, configMap, configReady, refreshConfig, updateCarouselConfig }),
+    [usdToArsRate, carouselConfig, configMap, configReady, refreshConfig, updateCarouselConfig]
   );
 
   return (

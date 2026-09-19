@@ -1,5 +1,5 @@
 import { waitUntil } from '@vercel/functions';
-import { once } from 'node:events';
+import { createResponseStream } from './_lib/responseStream.js';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { chatRequestSchema } from './_schemas/chatSchemas.js';
 import { saveChatLog } from './_repositories/chatLogsRepository.js';
@@ -12,10 +12,8 @@ export default createRouter({
   POST: apiHandler({ body: chatRequestSchema }, async (req, res) => {
     await enforceRateLimit(req, res, 'chat');
     const { messages, sessionId, mode } = req.body;
-    const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]);
-    const onClose = () => { if (!res.writableEnded) controller.abort(); };
-    res.on('close', onClose);
+    const connection = createResponseStream(res, 45000);
+    const { signal } = connection;
     let iterator;
     try {
       const result = await processChatStream(messages, { sessionId, isLive: mode === 'live' || sessionId === 'live-voice-session', signal });
@@ -29,7 +27,7 @@ export default createRouter({
       while (true) {
         signal.throwIfAborted();
         fullResponseText += chunk;
-        if (!res.write(chunk)) await once(res, 'drain', { signal });
+        await connection.write(chunk);
         const next = await iterator.next();
         if (next.done) break;
         chunk = next.value;
@@ -43,7 +41,7 @@ export default createRouter({
       });
       try { waitUntil(log); } catch { await log; }
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (connection.disconnected) return;
       if (!res.headersSent) {
         return res.status(error instanceof ChatServiceError ? error.status : 503).json({
           error: error instanceof ChatServiceError ? error.message : 'Hubo una interrupción. Reintentá tu consulta.',
@@ -54,9 +52,9 @@ export default createRouter({
         res.end('\n\n[La respuesta se interrumpió. Por favor reintentá tu consulta.]');
       }
     } finally {
-      controller.abort();
+      connection.abort();
       try { await iterator?.return?.(); } catch { /* La conexión puede estar cerrada. */ }
-      res.off('close', onClose);
+      connection.dispose();
     }
   }),
 });

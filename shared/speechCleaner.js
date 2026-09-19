@@ -16,7 +16,7 @@ const BULLET_REGEX = /^[ \t]*[-*•][ \t]+/gm;
 const CTA_LINK_REGEX = /\[\s*(?:ver\s+auto|ver\s+el\s+auto|ver\s+veh[ií]culo|ver\s+ficha(?:\s+t[eé]cnica)?|ver\s+m[aá]s|ver\s+detalle|m[aá]s\s+info(?:rmaci[oó]n)?|click\s+ac[aá]|hac[eé]\s+clic[^\]]*|hablar\s+con\s+miguel[^\]]*|whatsapp[^\]]*|consultar\s+ac[aá]|ir\s+a\s+la\s+ficha|abrir\s+cat[aá]logo)\s*\]\([^)]*\)/gi;
 
 // Regex para frases textuales residuales de botones de pantalla
-const RESIDUAL_CTA_REGEX = /(?:[-–—|•/,\.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+veh[ií]culo|ver\s+ficha(?:\s+t[eé]cnica)?|ver\s+m[aá]s|ver\s+detalle|hac[eé]\s+clic\s+ac[aá]|hac[eé]\s+clic|click\s+ac[aá]|toc[aá]\s+el\s+bot[oó]n|toc[aá]\s+el\s+enlace|en\s+el\s+siguiente\s+link|abrir\s+enlace)\b\.?/gi;
+const RESIDUAL_CTA_REGEX = /(?:[-–—|•/,.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+veh[ií]culo|ver\s+ficha(?:\s+t[eé]cnica)?|ver\s+m[aá]s|ver\s+detalle|hac[eé]\s+clic\s+ac[aá]|hac[eé]\s+clic|click\s+ac[aá]|toc[aá]\s+el\s+bot[oó]n|toc[aá]\s+el\s+enlace|en\s+el\s+siguiente\s+link|abrir\s+enlace)\b\.?/gi;
 
 export function formatSpokenNumber(numStr) {
   const clean = String(numStr).replace(/\./g, '').replace(/,/g, '');

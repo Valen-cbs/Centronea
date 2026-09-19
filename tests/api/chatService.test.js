@@ -5,6 +5,12 @@ vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: deps.g
 vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAllAvailableCarsForAgent: deps.cars }));
 vi.mock('../../api/_repositories/configRepository.js', () => ({ getConfigValue: deps.config }));
 vi.mock('../../api/_services/aiModelRegistry.js', () => ({ getCandidateModels: deps.models }));
+// El caché es transparente en tests: siempre invoca al producer para aislar el comportamiento del repositorio.
+vi.mock('../../api/_lib/dataCache.js', () => ({
+  rememberData: (_ns, _key, producer) => producer(),
+  invalidateData: vi.fn(),
+  resetDataCacheForTests: vi.fn(),
+}));
 import { processChatStream } from '../../api/_services/chatService.js';
 const messages = [{ role: 'user', content: 'Hola' }];
 beforeEach(() => {

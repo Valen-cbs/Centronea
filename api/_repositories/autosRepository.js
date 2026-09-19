@@ -62,16 +62,41 @@ export async function createAuto({ marca, modelo, anio, kilometros, precio, prec
 
 export async function updateAuto(id, { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
   const rows = await getSql()`
-    UPDATE autos SET marca = ${marca}, modelo = ${modelo}, anio = ${anio}, kilometros = ${kilometros},
-      precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado},
-      fotos = ${fotos}, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ${id} RETURNING id
+    WITH previous AS (
+      SELECT fotos FROM autos WHERE id = ${id} FOR UPDATE
+    ), updated AS (
+      UPDATE autos SET marca = ${marca}, modelo = ${modelo}, anio = ${anio}, kilometros = ${kilometros},
+        precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado},
+        fotos = ${fotos}, updated_at = CURRENT_TIMESTAMP
+      FROM previous WHERE autos.id = ${id} RETURNING autos.id
+    ), removed AS (
+      SELECT COALESCE(array_agg(url), ARRAY[]::text[]) AS urls
+      FROM (SELECT unnest(previous.fotos) AS url FROM previous
+            EXCEPT SELECT unnest(${fotos}::text[]) AS url) difference
+    ), queued AS (
+      INSERT INTO media_cleanup_jobs (urls)
+      SELECT removed.urls FROM removed, updated WHERE cardinality(removed.urls) > 0
+      RETURNING id
+    )
+    SELECT updated.id, removed.urls AS cleanup_urls,
+      (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
+    FROM updated CROSS JOIN removed
   `;
   return rows[0] || null;
 }
 
 export async function deleteAuto(id) {
-  const rows = await getSql()`DELETE FROM autos WHERE id = ${id} RETURNING id, fotos`;
+  const rows = await getSql()`
+    WITH deleted AS (
+      DELETE FROM autos WHERE id = ${id} RETURNING id, fotos
+    ), queued AS (
+      INSERT INTO media_cleanup_jobs (urls)
+      SELECT fotos FROM deleted WHERE cardinality(fotos) > 0 RETURNING id
+    )
+    SELECT deleted.id, deleted.fotos AS cleanup_urls,
+      (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
+    FROM deleted
+  `;
   return rows[0] || null;
 }
 

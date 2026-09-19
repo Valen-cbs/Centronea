@@ -1,14 +1,15 @@
 import { Gauge } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getCachedPhotos, fetchAndCachePhotos } from '../hooks/useAutosCatalog.js';
+import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
 
 import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
-import CarLightbox from './CarLightbox.jsx';
 import { useTiltSpotlight } from '../hooks/useTiltSpotlight.js';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
+
+const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 
 /**
  * Componente de tarjeta de vehículo.
@@ -19,6 +20,7 @@ export default function CarCard({ auto, priority = false }) {
   const detailPath = `/auto/${auto.id}`;
   const [photos, setPhotos] = useState(auto.fotos);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [hasOpenedGallery, setHasOpenedGallery] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
@@ -94,6 +96,7 @@ export default function CarCard({ auto, priority = false }) {
   }, [auto.id, hasMultiplePhotos, isLoadingPhotos, photos]);
 
   const openModal = async (initialIndex = activeIndex) => {
+    setHasOpenedGallery(true);
     setCurrentImageIndex(initialIndex);
     setIsModalOpen(true);
     if (photos.length <= 1 && hasMultiplePhotos) {
@@ -254,16 +257,20 @@ export default function CarCard({ auto, priority = false }) {
         </div>
       </article>
 
-      <CarLightbox
-        isOpen={isModalOpen}
-        onClose={closeModal}
-        photos={photos}
-        currentIndex={currentImageIndex}
-        onNavigate={handleLightboxNavigate}
-        autoTitle={`${auto.marca} ${auto.modelo}`}
-        totalCount={auto.fotos_total}
-        carId={auto.id}
-      />
+      {hasOpenedGallery && (
+        <Suspense fallback={null}>
+          <CarLightbox
+            isOpen={isModalOpen}
+            onClose={closeModal}
+            photos={photos}
+            currentIndex={currentImageIndex}
+            onNavigate={handleLightboxNavigate}
+            autoTitle={`${auto.marca} ${auto.modelo}`}
+            totalCount={auto.fotos_total}
+            carId={auto.id}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

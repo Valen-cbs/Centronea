@@ -92,7 +92,7 @@ ${inventoryFormatted}
 /**
  * Chequeo post-respuesta para detectar posibles anomalías o alucinaciones de precios.
  */
-export function auditResponseIntegrity(responseText, availableCars = []) {
+export function auditResponseIntegrity(responseText, _availableCars = []) {
   let riskFlag = false;
   const reason = [];
 

@@ -297,7 +297,7 @@ class NeuralSpeechPlayer {
       } else {
         // Fallback HTML5 Audio si Web Audio está bloqueado
         try {
-          const blob = new Blob([audioData], { type: 'audio/mpeg' });
+          const blob = new Blob([/** @type {ArrayBuffer} */ (audioData)], { type: 'audio/mpeg' });
           const url = URL.createObjectURL(blob);
           const audio = new Audio(url);
           this.currentAudioEl = audio;

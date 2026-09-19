@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run check:production-env && npm run build",
+  "crons": [
+    { "path": "/api/maintenance/media-cleanup", "schedule": "*/15 * * * *" }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

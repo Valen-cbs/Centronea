@@ -1,4 +1,4 @@
-import { once } from 'node:events';
+import { createResponseStream } from './_lib/responseStream.js';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
 import { enforceRateLimit } from './_lib/rateLimiter.js';
 import { ttsSchema } from './_schemas/mediaSchemas.js';
@@ -11,27 +11,24 @@ const handleTTS = apiHandler(async (req, res) => {
   await enforceRateLimit(req, res, 'tts');
   const text = cleanTextForSpeech(input.text);
   if (!text) throw new HttpError(400, 'El texto a sintetizar es requerido.');
-  const controller = new AbortController();
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]);
-  const onClose = () => { if (!res.writableEnded) controller.abort(); };
-  res.on('close', onClose);
+  const connection = createResponseStream(res, 25000);
+  const { signal } = connection;
   try {
     for await (const chunk of synthesizeSpeech({ ...input, text, signal })) {
       signal.throwIfAborted();
       if (!res.headersSent) res.setHeader('Content-Type', 'audio/mpeg');
-      if (!res.write(chunk)) await once(res, 'drain', { signal });
+      await connection.write(chunk);
     }
     res.end();
   } catch (error) {
-    if (controller.signal.aborted) return;
+    if (connection.disconnected) return;
     if (res.headersSent) {
       res.destroy(error);
       return;
     }
     throw new HttpError(503, 'No se pudo generar el audio de voz.');
   } finally {
-    controller.abort();
-    res.off('close', onClose);
+    connection.dispose();
   }
 });
 export default createRouter({ GET: handleTTS, POST: handleTTS });

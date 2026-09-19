@@ -2,9 +2,14 @@ import { getCarSummariesByIds } from '../_repositories/autosRepository.js';
 import { carIdSchema } from '../../shared/carSchemas.js';
 import { getAllConfig, getConfigValue } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
+import { rememberData } from '../_lib/dataCache.js';
 
 const PUBLIC_KEYS = ['usd_to_ars_rate', 'centronea_carousel_config'];
 export async function getPublicConfig() {
+  return rememberData('config', { type: 'public' }, buildPublicConfig, { ttlSeconds: 30 });
+}
+
+async function buildPublicConfig() {
   const all = await getAllConfig();
   const publicConfig = Object.fromEntries(PUBLIC_KEYS.filter(key => Object.hasOwn(all, key)).map(key => [key, all[key]]));
   if (publicConfig.centronea_carousel_config) {
@@ -21,7 +26,8 @@ export async function getPublicConfig() {
 }
 
 export async function getExchangeRate() {
-  const rate = Number(await getConfigValue('usd_to_ars_rate'));
+  const rate = Number(await rememberData('config', { type: 'exchange-rate' },
+    () => getConfigValue('usd_to_ars_rate'), { ttlSeconds: 30 }));
   if (!Number.isFinite(rate) || rate <= 0) {
     throw new HttpError(503, 'La cotización no está disponible. Reintentá en unos instantes.');
   }

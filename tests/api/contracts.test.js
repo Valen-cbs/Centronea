@@ -8,6 +8,7 @@ import detail from '../../api/autos/[id].js';
 import photos from '../../api/autos/[id]/fotos.js';
 import config from '../../api/config.js';
 import { apiHandler } from '../../api/_lib/apiHandler.js';
+import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const car = { marca: 'Ford', modelo: 'Ranger', anio: 2023, kilometros: 100, precio: 10000, precio_ars: null,
@@ -23,6 +24,7 @@ async function call(handler, { method = 'GET', query = {}, body, auth = false } 
   return res;
 }
 beforeEach(async () => {
+  resetDataCacheForTests();
   sql.mockReset(); sql.unsafe = vi.fn(value => value); storage.mockReset().mockResolvedValue(undefined);
   process.env.ADMIN_JWT_SECRET = 'test-secret-at-least-thirty-two-characters';
   token = await new SignJWT({ username: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
@@ -59,17 +61,20 @@ describe('HTTP contracts through services and repository', () => {
     expect(sql).not.toHaveBeenCalled();
   });
   it('reports cleanup failure after a committed deletion without claiming the write failed', async () => {
-    sql.mockResolvedValueOnce([{ id, fotos: car.fotos }]).mockResolvedValueOnce([]);
+    sql.mockResolvedValueOnce([{ id, cleanup_urls: car.fotos, cleanup_job_id: 7 }])
+      .mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     storage.mockRejectedValue(new Error('R2 unavailable'));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const result = await call(detail, { method: 'DELETE', query: { id }, auth: true });
+    expect(sql.mock.calls[0][0].join(' ')).toContain('media_cleanup_jobs');
     expect(result.statusCode).toBe(200);
     expect(result.body).toEqual({ ok: true, cleanupPending: true });
     expect(storage).toHaveBeenCalledOnce();
     log.mockRestore();
   });
   it('preserves images referenced by another vehicle', async () => {
-    sql.mockResolvedValueOnce([{ id, fotos: car.fotos }]).mockResolvedValueOnce([{ url: car.fotos[0] }]);
+    sql.mockResolvedValueOnce([{ id, cleanup_urls: car.fotos, cleanup_job_id: 8 }])
+      .mockResolvedValueOnce([{ url: car.fotos[0] }]).mockResolvedValueOnce([]);
     await call(detail, { method: 'DELETE', query: { id }, auth: true });
     expect(storage).toHaveBeenCalledWith([]);
   });
@@ -87,15 +92,18 @@ describe('HTTP contracts through services and repository', () => {
   it('uses current configuration for each catalog query and ignores client rate', async () => {
     sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
       .mockResolvedValueOnce([{ total: 1, data: [car] }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1600' }])
       .mockResolvedValueOnce([{ total: 0, data: [] }]);
     const first = await call(autos, { query: { rate: '1' } });
     expect(first.body.total).toBe(1);
     expect(first.headers['Cache-Control']).toBe('no-store');
+    expect((await call(config, { method: 'PUT', auth: true,
+      body: { clave: 'usd_to_ars_rate', valor: '1600' } })).body).toEqual({ ok: true });
     const second = await call(autos);
     expect(second.body.total).toBe(0);
     expect(sql.mock.calls[1].slice(1)).toContain(1500);
-    expect(sql.mock.calls[3].slice(1)).toContain(1600);
+    expect(sql.mock.calls[4].slice(1)).toContain(1600);
   });
 });
 

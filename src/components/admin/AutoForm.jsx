@@ -3,18 +3,8 @@ import { AlertCircle } from 'lucide-react';
 import ImageManager from './ImageManager.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
+import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
 
-
-const initialValues = {
-  marca: '',
-  modelo: '',
-  anio: '',
-  kilometros: '',
-  precio: '',
-  precio_ars: '',
-  descripcion: '',
-  estado: 'Usado',
-};
 
 function normalizeExistingPhotos(photos = []) {
   return photos
@@ -33,7 +23,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   const kmInputRef = useRef(null);
   const precioInputRef = useRef(null);
 
-  const [values, setValues] = useState(initialValues);
+  const [values, setValues] = useState(createCarFormValues);
   const [existingPhotos, setExistingPhotos] = useState([]);
   const [removedPhotos, setRemovedPhotos] = useState([]);
   const [newFiles, setNewFiles] = useState([]);
@@ -45,24 +35,14 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     setServerError('');
 
     if (!currentAuto) {
-      setValues(initialValues);
+      setValues(createCarFormValues());
       setExistingPhotos([]);
       setRemovedPhotos([]);
       setNewFiles([]);
       return;
     }
 
-    const isNewCar = (currentAuto.estado ?? 'Usado') === 'Nuevo';
-    setValues({
-      marca: currentAuto.marca ?? '',
-      modelo: currentAuto.modelo ?? '',
-      anio: currentAuto.anio ?? '',
-      kilometros: currentAuto.kilometros ?? (isNewCar ? 0 : ''),
-      precio: currentAuto.precio ?? '',
-      precio_ars: currentAuto.precio_ars ?? '',
-      descripcion: currentAuto.descripcion ?? '',
-      estado: currentAuto.estado ?? 'Usado',
-    });
+    setValues(createCarFormValues(currentAuto));
     setExistingPhotos(normalizeExistingPhotos(currentAuto.fotos));
     setRemovedPhotos([]);
     setNewFiles([]);
@@ -81,29 +61,9 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   );
 
   const handleFieldChange = (field, nextValue) => {
-    setValues((previous) => {
-      const next = { ...previous, [field]: nextValue };
-      // Si el usuario cambia el estado a "Nuevo" y el kilometraje estaba vacío, sugerir 0 km
-      if (
-        field === 'estado' &&
-        nextValue === 'Nuevo' &&
-        (previous.kilometros === '' || previous.kilometros === null || previous.kilometros === undefined)
-      ) {
-        next.kilometros = 0;
-      }
-      return next;
-    });
-
-    // Si el campo tenía un error, limpiarlo inmediatamente mientras el usuario escribe
+    setValues((previous) => changeCarField(previous, field, nextValue));
     if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
-      setFieldErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        if (field === 'precio' || field === 'precio_ars') {
-          delete next.precio;
-        }
-        return next;
-      });
+      setFieldErrors((previous) => clearCarFieldError(previous, field));
     }
   };
 
@@ -149,7 +109,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   };
 
   const resetForm = () => {
-    setValues(initialValues);
+    setValues(createCarFormValues());
     setExistingPhotos([]);
     setRemovedPhotos([]);
     setNewFiles([]);

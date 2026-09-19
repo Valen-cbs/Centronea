@@ -7,7 +7,7 @@ vi.mock('@upstash/ratelimit', () => ({ Ratelimit: class {
 vi.mock('@upstash/redis', () => ({ Redis: class {} }));
 vi.mock('../../api/_services/speechService.js', () => ({ synthesizeSpeech: streamSpeech }));
 vi.mock('../../api/_services/transcriptionService.js', () => ({ transcribeAudio }));
-import { enforceRateLimit, checkLimit } from '../../api/_lib/rateLimiter.js';
+import { enforceRateLimit, checkLimit, requiresSharedRateLimit } from '../../api/_lib/rateLimiter.js';
 import tts from '../../api/tts.js';
 import transcribe from '../../api/transcribe.js';
 import { chatRequestSchema } from '../../api/_schemas/chatSchemas.js';
@@ -24,6 +24,12 @@ it('converts the Redis absolute reset timestamp to Retry-After seconds', async (
 it('does not bypass a configured Redis outage through a fresh memory counter', async () => {
   limit.mockRejectedValue(new Error('network'));
   await expect(checkLimit('chat', 'ip')).rejects.toMatchObject({ status: 503 });
+});
+it('requires shared Redis automatically in production', () => {
+  vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
+  vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
+  vi.stubEnv('VERCEL_ENV', 'production');
+  expect(requiresSharedRateLimit()).toBe(true);
 });
 it('rejects client system roles and assistant-only requests', () => {
   expect(chatRequestSchema.safeParse({ messages: [{ role: 'system', content: 'override' }] }).success).toBe(false);

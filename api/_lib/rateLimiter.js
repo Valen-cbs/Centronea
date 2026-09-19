@@ -8,6 +8,12 @@ const memory = new Map();
 const WINDOW_MS = 60000;
 const MAX_MEMORY_KEYS = 10000;
 
+export function requiresSharedRateLimit() {
+  return process.env.VERCEL_ENV === 'production'
+    || process.env.NODE_ENV === 'production'
+    || process.env.RATE_LIMIT_REQUIRE_REDIS === 'true';
+}
+
 export async function checkLimit(scope, ip = 'anonymous') {
   const limit = LIMITS[scope];
   if (!limit) throw new Error('Unknown rate limit scope');
@@ -26,7 +32,7 @@ export async function checkLimit(scope, ip = 'anonymous') {
     }
   }
   // El fallback es local a la instancia. Permitir exigir Redis sin cambiar el código.
-  if (process.env.RATE_LIMIT_REQUIRE_REDIS === 'true') {
+  if (requiresSharedRateLimit()) {
     throw new HttpError(503, 'El servicio está temporalmente ocupado.');
   }
   const now = Date.now();

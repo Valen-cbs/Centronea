@@ -4,13 +4,14 @@ export const carIdSchema = z.string().uuid('ID de vehículo inválido');
 export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Vendido', 'Disponible'];
 const optionalNumber = (schema) => z.preprocess(
   (value) => value === '' || value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? null : (typeof value === 'string' || typeof value === 'number') ? value : NaN,
-  schema.nullable(),
+  /** @type {any} */ (schema).nullable(),
 );
 
 const carFields = {
   marca: z.string().trim().min(1, 'La marca es obligatoria').max(100),
   modelo: z.string().trim().min(1, 'El modelo es obligatorio').max(200),
-  anio: z.union([z.string(), z.number()]).pipe(z.coerce.number().int('El año debe ser entero').min(1900, 'Año inválido').max(2099, 'Año inválido')),
+  anio: z.union([z.string(), z.number()]).transform(Number)
+    .pipe(z.number().int('El año debe ser entero').min(1900, 'Año inválido').max(2099, 'Año inválido')),
   kilometros: optionalNumber(z.coerce.number().int().min(0, 'Los kilómetros no pueden ser negativos').max(Number.MAX_SAFE_INTEGER)),
   precio: optionalNumber(z.coerce.number().positive('El precio debe ser mayor a 0')),
   precio_ars: optionalNumber(z.coerce.number().positive('El precio en ARS debe ser mayor a 0')),

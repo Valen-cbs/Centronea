@@ -101,7 +101,7 @@ export class WebSpeechTranscriptionStrategy {
   /**
    * Inicia el reconocimiento en vivo continuo con callbacks de eventos.
    * @param {Object} callbacks
-   * @param {(text: string) => void} callbacks.onTranscript
+   * @param {(text: string, metadata?: Object) => void} callbacks.onTranscript
    * @param {(error: any) => void} [callbacks.onError]
    */
   startListening({ onTranscript, onError }) {

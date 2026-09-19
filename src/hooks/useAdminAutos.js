@@ -1,22 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeAutoRow } from '../lib/carImages.js';
 import { parsePositiveInteger } from '../lib/carNormalizer.js';
-import { api } from '../lib/apiClient.js';
+import { fetchAdminAutosRows } from '../services/catalogService.js';
+import { catalogPagination } from '../lib/catalogPagination.js';
 import { useAutosMutations } from './useAutosMutations.js';
 
-
-async function fetchAdminAutosRows(filters) {
-  return api.get('/api/autos', {
-    query: filters.query,
-    estado: filters.estado,
-    sortBy: filters.sortBy,
-    page: filters.page,
-    pageSize: filters.pageSize,
-    minPrice: filters.minPrice,
-    maxPrice: filters.maxPrice,
-    photos: 'all',
-  });
-}
 
 /**
  * Hook especializado para la administración de vehículos.
@@ -65,16 +53,9 @@ export function useAdminAutos(filters = {}) {
     try {
       const result = await fetchAdminAutosRows(queryFilters);
       if (requestVersion !== requestVersionRef.current) return;
-      const totalPages = Math.max(1, Math.ceil(result.total / queryFilters.pageSize));
 
       setAutos((result.data || []).map(normalizeAutoRow));
-      setPagination({
-        page: queryFilters.page,
-        pageSize: queryFilters.pageSize,
-        total: result.total,
-        totalPages,
-        hasMore: queryFilters.page < totalPages,
-      });
+      setPagination(catalogPagination(result.total, queryFilters));
     } catch (fetchError) {
       if (requestVersion !== requestVersionRef.current) return;
       setQueryError(fetchError.message || 'No se pudieron cargar los vehículos.');

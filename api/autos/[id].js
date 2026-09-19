@@ -1,6 +1,5 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { getAutoById } from '../_repositories/autosRepository.js';
-import { updateAuto, deleteAuto } from '../_services/autoService.js';
+import { getAutoDetail, updateAuto, deleteAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 
 export default createRouter({
@@ -9,7 +8,7 @@ export default createRouter({
     const { id } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
-    const auto = await getAutoById(id);
+    const auto = await getAutoDetail(id);
     if (!auto) {
       throw new HttpError(404, 'Vehículo no encontrado');
     }

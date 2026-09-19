@@ -1,58 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { normalizeAutoRow, normalizeCarPhotos } from '../lib/carImages.js';
+import { normalizeAutoRow } from '../lib/carImages.js';
 import { parsePositiveInteger, parseOptionalNumber } from '../lib/carNormalizer.js';
-import { api } from '../lib/apiClient.js';
+import { fetchAutosRows } from '../services/catalogService.js';
+import { catalogPagination } from '../lib/catalogPagination.js';
+
+// Compatibilidad con consumidores anteriores del módulo.
+export { fetchAutosRows, fetchAutoPhotosById, getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
 
 import { readCatalogSnapshot, saveCatalogSnapshot } from '../lib/catalogCache.js';
 
 /**
- * Petición al catálogo con normalización estricta de la clave de caché:
- * Omitimos parámetros por defecto para que la URL sea limpia ("/api/autos")
- * y todos los clientes compartan exactamente la misma entrada en Vercel Edge CDN (RFC 9111).
- */
-export async function fetchAutosRows(filters = {}) {
-  const cleanParams = {};
-
-  if (filters.query?.trim()) cleanParams.query = filters.query.trim();
-  if (filters.estado && filters.estado !== 'Todos') cleanParams.estado = filters.estado;
-  if (filters.sortBy && filters.sortBy !== 'price_desc') cleanParams.sortBy = filters.sortBy;
-  if (filters.page && Number(filters.page) !== 1) cleanParams.page = filters.page;
-  if (filters.pageSize && Number(filters.pageSize) !== 12) cleanParams.pageSize = filters.pageSize;
-  if (filters.minPrice !== undefined && filters.minPrice !== null) cleanParams.minPrice = filters.minPrice;
-  if (filters.maxPrice !== undefined && filters.maxPrice !== null) cleanParams.maxPrice = filters.maxPrice;
-  if (filters.currency) cleanParams.currency = filters.currency;
-  if (filters.photos) cleanParams.photos = filters.photos;
-
-  return api.get('/api/autos', cleanParams);
-}
-
-
-export async function fetchAutoPhotosById(id) {
-  const result = await api.get(`/api/autos/${id}/fotos`);
-  return normalizeCarPhotos(result.fotos);
-}
-
-// Cache en memoria de fotos completas por id de vehículo.
-// Persiste durante toda la sesión sin necesidad de localStorage ni indexedDB.
-// Clave: auto.id (string UUID), Valor: string[] de URLs
-const photosCache = new Map();
-
-export function getCachedPhotos(id) {
-  return photosCache.get(id) ?? null;
-}
-
-export async function fetchAndCachePhotos(id) {
-  if (photosCache.has(id)) return photosCache.get(id);
-  const photos = await fetchAutoPhotosById(id);
-  if (photos.length > 0) photosCache.set(id, photos);
-  return photos;
-}
-
-
-/**
  * Hook para el catálogo público de vehículos.
- * Implementa el patrón Stale-While-Revalidate en cliente (ISO/IEC 25010 Time Behaviour)
- * para renderizado instantáneo en 0ms y actualización suave en segundo plano.
+ * Muestra el último snapshot disponible mientras revalida los datos de la API.
  */
 export function useAutosCatalog(filters = {}) {
   const isDefaultView =
@@ -121,17 +80,10 @@ export function useAutosCatalog(filters = {}) {
     try {
       const result = await fetchAutosRows(queryFilters);
       if (requestVersion !== requestVersionRef.current) return;
-      const totalPages = Math.max(1, Math.ceil(result.total / queryFilters.pageSize));
 
       const normalizedList = (result.data || []).map(normalizeAutoRow);
       setAutos(normalizedList);
-      setPagination({
-        page: queryFilters.page,
-        pageSize: queryFilters.pageSize,
-        total: result.total,
-        totalPages,
-        hasMore: queryFilters.page < totalPages,
-      });
+      setPagination(catalogPagination(result.total, queryFilters));
 
       // Guardar en caché local si es la vista principal por defecto
       if (isDefaultView && Array.isArray(result.data)) {

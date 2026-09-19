@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { fetchAutosRows } from './useAutosCatalog.js';
+import { fetchAutosRows } from '../services/catalogService.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import {
   buildCarouselCycles,
@@ -9,8 +9,8 @@ import {
 
 const STORAGE_KEY = 'centronea_carousel_config';
 const LEGACY_STORAGE_KEY = 'centronea_hero_cars';
-export function useHeroCarousel({ autos: initialCatalog = [], totalAutos } = {}) {
-  const { carouselConfig: contextConfig, usdToArsRate } = useConfig();
+export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
+  const { carouselConfig: contextConfig, usdToArsRate, configReady } = useConfig();
   
   const [topCatalogCars, setTopCatalogCars] = useState(() => initialCatalog);
   const [currentTime, setCurrentTime] = useState(Date.now());
@@ -22,8 +22,9 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos } = {})
     return DEFAULT_CAROUSEL_CONFIG;
   });
 
-  // El carrusel revalida aunque ya tenga veinte autos o un inventario vacío.
+  // Esperar la cotización revalidada evita consultar dos veces al iniciar.
   useEffect(() => {
+    if (!configReady) return;
     let active = true;
     const timer = setTimeout(async () => {
       try {
@@ -32,9 +33,9 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos } = {})
       } catch (error) {
         console.warn('[useHeroCarousel] No se pudo actualizar el catálogo:', error);
       }
-    }, 300);
+    }, 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [usdToArsRate, contextConfig]);
+  }, [usdToArsRate, configReady]);
 
   // Sincronizar con el contexto global o cambios en localStorage
   useEffect(() => {

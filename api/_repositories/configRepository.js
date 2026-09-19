@@ -1,4 +1,5 @@
 import { getSql } from '../_lib/db.js';
+import { invalidateData } from '../_lib/dataCache.js';
 
 // Sólo se comparten lecturas simultáneas. No se retienen datos entre peticiones:
 // una invalidación local no alcanza a otras instancias serverless.
@@ -29,4 +30,5 @@ export async function updateConfig(clave, valor) {
     ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now()
   `;
   inFlightConfigPromise = null;
+  await invalidateData('config');
 }

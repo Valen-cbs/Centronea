@@ -1,6 +1,6 @@
 import { autoIdQuerySchema } from '../../_schemas/autoSchemas.js';
 import { createRouter, apiHandler, HttpError } from '../../_lib/apiHandler.js';
-import { getFotosByAutoId } from '../../_repositories/autosRepository.js';
+import { getAutoPhotos } from '../../_services/autoService.js';
 
 export default createRouter({
   // GET: Obtener fotos del auto
@@ -8,7 +8,7 @@ export default createRouter({
     const { id } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
-    const fotos = await getFotosByAutoId(id);
+    const fotos = await getAutoPhotos(id);
     if (fotos === null) throw new HttpError(404, 'Vehículo no encontrado');
     return res.status(200).json({ fotos });
   }),

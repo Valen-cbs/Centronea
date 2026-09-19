@@ -1,5 +1,6 @@
 import { getExchangeRate } from './configService.js';
 import { withAbort } from '../_lib/abort.js';
+import { rememberData } from '../_lib/dataCache.js';
 import { streamText } from 'ai';
 import { buildAgentSystemPrompt } from '../_lib/agentPrompt.js';
 import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.js';
@@ -16,7 +17,11 @@ export class ChatServiceError extends Error {
 
 async function getAgentContext() {
   const [rate, businessGuide, cars] = await Promise.all([
-    getExchangeRate(), getConfigValue('agent_business_guide', null), getAllAvailableCarsForAgent(),
+    getExchangeRate(),
+    rememberData('config', { type: 'agent-guide' },
+      () => getConfigValue('agent_business_guide', null), { ttlSeconds: 60 }),
+    rememberData('vehicles', { type: 'agent-cars' },
+      () => getAllAvailableCarsForAgent(), { ttlSeconds: 15 }),
   ]);
   const availableCars = cars.map(car => ({
     ...car,
@@ -52,7 +57,7 @@ export async function processChatStream(messages, options = {}) {
       ? m.content
           .replace(/\[\s*(?:ver\s+auto|ver\s+ficha|ver\s+m[aá]s|click|hablar\s+con\s+miguel)[^\]]*\]\([^)]*\)/gi, '')
           .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-          .replace(/(?:[-–—|•/,\.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+ficha|ver\s+m[aá]s|hac[eé]\s+clic)\b\.?/gi, '')
+          .replace(/(?:[-–—|•/,.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+ficha|ver\s+m[aá]s|hac[eé]\s+clic)\b\.?/gi, '')
           .trim()
       : m.content,
   }));

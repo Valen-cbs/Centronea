@@ -48,3 +48,5 @@
  * @property {() => void} [onEnd] - Callback al finalizar la locución completa.
  * @property {(err: Error) => void} [onError] - Callback en caso de fallo o interrupción abrupta.
  */
+
+export {};

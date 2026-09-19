@@ -27,6 +27,10 @@ export default defineConfig(({ mode }) => {
       cssCodeSplit: true,
       reportCompressedSize: false,
       rollupOptions: {
+        onwarn(warning, warn) {
+          if (warning.code === 'INVALID_ANNOTATION' && warning.id?.includes('/zod/')) return;
+          warn(warning);
+        },
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
@@ -43,4 +47,3 @@ export default defineConfig(({ mode }) => {
     },
   };
 });
-
