@@ -114,31 +114,29 @@ export class WebSpeechTranscriptionStrategy {
     try {
       const recognition = new SpeechRecognition();
       this.recognition = recognition;
-      recognition.lang = this.lang;
+      const browserLang = (typeof navigator !== 'undefined' && navigator.language) || 'es-AR';
+      recognition.lang = browserLang.startsWith('es') ? browserLang : 'es-AR';
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
-      let finalTranscript = '';
-
       recognition.onresult = (event) => {
         let interimTranscript = '';
-        let hasFinalInBatch = false;
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
+        let currentFinal = '';
+        for (let i = 0; i < event.results.length; ++i) {
           const res = event.results[i];
           if (res.isFinal) {
-            finalTranscript += (finalTranscript ? ' ' : '') + res[0].transcript.trim();
-            hasFinalInBatch = true;
+            currentFinal += (currentFinal ? ' ' : '') + res[0].transcript.trim();
           } else {
-            interimTranscript += res[0].transcript;
+            interimTranscript += (interimTranscript ? ' ' : '') + res[0].transcript.trim();
           }
         }
-        const speech = (finalTranscript + (interimTranscript ? ' ' + interimTranscript : '')).trim();
+        const speech = (currentFinal + (interimTranscript ? ' ' + interimTranscript : '')).trim();
         if (speech) {
           onTranscript?.(speech, {
-            isFinal: hasFinalInBatch && !interimTranscript.trim(),
-            finalTranscript: finalTranscript.trim(),
-            interimTranscript: interimTranscript.trim(),
+            isFinal: Boolean(currentFinal && !interimTranscript),
+            finalTranscript: currentFinal,
+            interimTranscript,
           });
         }
       };
@@ -149,6 +147,19 @@ export class WebSpeechTranscriptionStrategy {
           return;
         }
         onError?.(event);
+      };
+
+      recognition.onend = () => {
+        // Si sigue activo el puntero a esta misma instancia, reiniciar para mantener la escucha continua
+        if (this.recognition === recognition) {
+          try {
+            recognition.start();
+          } catch (_) {
+            if (this.recognition === recognition) {
+              this.startListening({ onTranscript, onError });
+            }
+          }
+        }
       };
 
       recognition.start();

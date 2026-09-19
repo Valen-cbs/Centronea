@@ -13,7 +13,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
   const [transcript, setTranscript] = useState('');
   const [isDrafting, setIsDrafting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [status, setStatus] = useState('idle'); // 'idle' | 'listening' | 'transcribing' | 'processing' | 'error'
   const transcriptRef = useRef('');
   const popoverRef = useRef(null);
 
@@ -28,45 +27,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  const processVoice = async (textToProcess) => {
-    const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
-    if (!cleanText) {
-      setErrorMessage('No se detectó audio con datos del vehículo.');
-      setStatus('error');
-      return;
-    }
-
-    setIsDrafting(true);
-    setStatus('processing');
-    setErrorMessage('');
-
-    try {
-      const { changes } = await requestCarDraft({
-        text: cleanText,
-        currentState,
-        rate: usdToArsRate,
-      });
-
-      if (changes && Object.keys(changes).length > 0) {
-        onApplyDraft(changes);
-        onClose();
-        setStatus('idle');
-        setTranscript('');
-        transcriptRef.current = '';
-        setErrorMessage('');
-      } else {
-        setErrorMessage('No se pudieron extraer datos del auto en lo dictado.');
-        setStatus('error');
-      }
-    } catch (err) {
-      console.error('[AdminVoiceAssistant Error]:', err);
-      setErrorMessage(err?.message || 'Ocurrió un error al procesar los datos con la IA.');
-      setStatus('error');
-    } finally {
-      setIsDrafting(false);
-    }
-  };
-
   const {
     isListening,
     isProcessing: isVoiceProcessing,
@@ -74,6 +34,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
     errorMessage: voiceError,
     startListening,
     stopListening,
+    cancelListening,
   } = useVoiceInput({
     onTranscript: (spokenText, autoSend = false) => {
       const clean = (spokenText || '').trim();
@@ -87,51 +48,98 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
     onStop: () => {},
   });
 
+  // Limpiar estado al cerrar
   useEffect(() => {
-    if (isListening) {
-      setStatus('listening');
-    } else if (isVoiceProcessing) {
-      setStatus('transcribing');
+    if (!isOpen) {
+      cancelListening();
+      setTranscript('');
+      transcriptRef.current = '';
+      setErrorMessage('');
     }
-  }, [isListening, isVoiceProcessing]);
+  }, [isOpen, cancelListening]);
 
+  // Capturar errores del hook de voz
   useEffect(() => {
     if (voiceError) {
       setErrorMessage(voiceError);
-      setStatus('error');
     }
   }, [voiceError]);
+
+  const processVoice = async (textToProcess) => {
+    const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
+    if (!cleanText) {
+      setErrorMessage('No se detectó audio con datos del vehículo.');
+      return;
+    }
+
+    setIsDrafting(true);
+    setErrorMessage('');
+
+    try {
+      const { changes } = await requestCarDraft({
+        text: cleanText,
+        currentState,
+        rate: usdToArsRate,
+      });
+
+      if (changes && Object.keys(changes).length > 0) {
+        onApplyDraft(changes);
+        onClose();
+        setTranscript('');
+        transcriptRef.current = '';
+        setErrorMessage('');
+      } else {
+        setErrorMessage('No se pudieron extraer datos del auto en lo dictado.');
+      }
+    } catch (err) {
+      console.error('[AdminVoiceAssistant Error]:', err);
+      setErrorMessage(err?.message || 'Ocurrió un error al procesar los datos con la IA.');
+    } finally {
+      setIsDrafting(false);
+    }
+  };
+
+  // Estado calculado determinísticamente para evitar bloqueos
+  const status = isDrafting
+    ? 'processing'
+    : isVoiceProcessing
+    ? 'transcribing'
+    : isListening
+    ? 'listening'
+    : errorMessage
+    ? 'error'
+    : 'idle';
 
   const handleStartRecording = () => {
     setTranscript('');
     transcriptRef.current = '';
     setErrorMessage('');
-    setStatus('listening');
     startListening('');
   };
 
   const handleSend = () => {
+    const current = (transcriptRef.current || transcript).trim();
+    if (current) {
+      if (isListening) {
+        stopListening(false);
+      }
+      processVoice(current);
+      return;
+    }
+
     if (isListening) {
-      // stopListening con autoSend=true envía automáticamente en onTranscript al terminar de transcribir
       stopListening(true);
       return;
     }
-    const current = (transcriptRef.current || transcript).trim();
-    if (current) {
-      processVoice(current);
-    } else {
-      setErrorMessage('Por favor dictá los datos del auto.');
-      setStatus('error');
-    }
+
+    setErrorMessage('Por favor dictá los datos del auto.');
   };
 
   const handleCancel = () => {
-    if (isListening) {
-      stopListening(false);
-    }
+    cancelListening();
     setTranscript('');
     transcriptRef.current = '';
-    setStatus('idle');
+    setErrorMessage('');
   };
 
   if (!isOpen) return null;
@@ -155,7 +163,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
         <button
           type="button"
           onClick={() => {
-            if (isListening) stopListening(false);
+            cancelListening();
             onClose();
           }}
           className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-dm-800 dark:hover:text-dm-200 transition cursor-pointer"
@@ -241,11 +249,11 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
         )}
 
         {/* 3. PROCESSING / TRANSCRIBING */}
-        {(status === 'processing' || status === 'transcribing' || isDrafting || isVoiceProcessing) && (
+        {(status === 'processing' || status === 'transcribing') && (
           <div className="flex flex-col items-center py-3 text-center space-y-1.5">
             <Loader2 className="h-5 w-5 animate-spin text-accent-500" />
             <p className="text-xs font-semibold text-slate-800 dark:text-dm-100">
-              {status === 'transcribing' || isVoiceProcessing ? 'Transcribiendo audio...' : 'Procesando datos con IA...'}
+              {status === 'transcribing' ? 'Transcribiendo audio...' : 'Procesando datos con IA...'}
             </p>
           </div>
         )}

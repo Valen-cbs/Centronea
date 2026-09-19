@@ -22,13 +22,43 @@ import { HttpError } from '../_lib/httpError.js';
 export class GeminiTranscriptionProvider {
   constructor(options = {}) {
     this.id = 'gemini';
-    this.modelName = options.modelName || 'gemini-3.5-flash-lite';
+    this.modelName = options.modelName || 'gemini-2.5-flash';
     this.apiKey = options.apiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   }
 
   async transcribe({ audioBuffer, mimeType, prompt }) {
     if (!audioBuffer || audioBuffer.length < 2000) {
       return '';
+    }
+
+    // 1. Acelerador Groq Whisper: si GROQ_API_KEY está disponible, transcribir en < 700ms
+    const groqKey = process.env.GROQ_API_KEY;
+    if (groqKey) {
+      try {
+        const formData = new FormData();
+        const audioBlob = new Blob([audioBuffer], { type: mimeType || 'audio/webm' });
+        formData.append('file', audioBlob, 'audio.webm');
+        formData.append('model', 'whisper-large-v3-turbo');
+        formData.append('language', 'es');
+        formData.append('response_format', 'json');
+
+        const groqRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${groqKey}` },
+          body: formData,
+          signal: AbortSignal.timeout(4500),
+        });
+
+        if (groqRes.ok) {
+          const groqData = await groqRes.json();
+          const groqText = (groqData.text || '').trim();
+          if (groqText && !groqText.toUpperCase().includes('SILENCE') && groqText !== '.') {
+            return groqText;
+          }
+        }
+      } catch (groqErr) {
+        console.warn('[Transcription] Groq Whisper fallback a Gemini:', groqErr?.message);
+      }
     }
 
     const activeKey = this.apiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
@@ -39,12 +69,9 @@ export class GeminiTranscriptionProvider {
     const google = createGoogleGenerativeAI({ apiKey: activeKey });
     const candidateModels = [
       this.modelName,
-      'gemini-3.5-flash-lite',
-      'gemini-3.1-flash-lite',
-      'gemini-flash-lite-latest',
-      'gemini-3.5-flash',
-      'gemini-3.6-flash',
-      'gemini-flash-latest',
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash',
     ].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i);
 
     const defaultPrompt = (
@@ -57,7 +84,7 @@ export class GeminiTranscriptionProvider {
     let rawText = '';
     let lastError = null;
 
-    const signal = AbortSignal.timeout(20000);
+    const signal = AbortSignal.timeout(12000);
     for (const modelName of candidateModels) {
       signal.throwIfAborted();
       try {

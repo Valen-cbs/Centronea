@@ -71,7 +71,7 @@ export function useVoiceInput({
     const base = baseTextRef.current.trim();
     const recorder = recorderRef.current;
 
-    // 2. Si el reconocimiento en vivo ya capturó el texto con éxito, retornamos directamente sin esperar empaquetado de Blob
+    // 2. Si el reconocimiento en vivo capturó texto, usamos de inmediato ese texto
     if (liveText) {
       if (recorder.isRecording()) {
         recorder.stop().catch(() => {});
@@ -87,7 +87,7 @@ export function useVoiceInput({
       return;
     }
 
-    // 3. Si no hubo texto en vivo, detener grabador para obtener Blob de audio y procesar con Gemini
+    // 3. Si no hubo texto en vivo, detener grabador para obtener Blob de audio y procesar con IA
     let audioBlob = null;
     if (recorder.isRecording()) {
       try {
@@ -102,17 +102,18 @@ export function useVoiceInput({
     setIsListening(false);
 
     // 4. Detección de click accidental o silencio sin voz
-    // Si la grabación duró menos de 750ms o el archivo es insignificante (< 1800 bytes de cabecera),
-    // reconocemos que no se dijo nada y volvemos al estado inicial sin consultar IA ni dejar bloqueado el chat
-    if (duration < 750 || !audioBlob || audioBlob.size < 1800) {
+    if (duration < 600 || !audioBlob || audioBlob.size < 1800) {
       liveTextRef.current = '';
       baseTextRef.current = '';
       setIsProcessing(false);
+      if (duration >= 600) {
+        setErrorMessage('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
+      }
       onStop?.();
       return;
     }
 
-    // 5. Si hay audio grabado con tamaño y duración válidos, transcribimos con IA (Gemini Flash)
+    // 5. Si hay audio grabado con tamaño y duración válidos, transcribimos con IA
     if (isCancelledRef.current) return;
     setIsProcessing(true);
     try {
@@ -120,19 +121,19 @@ export function useVoiceInput({
       if (isCancelledRef.current) return;
 
       const isSilence = !transcribedText || 
-        transcribedText.toUpperCase() === 'SILENCE' || 
+        transcribedText.toUpperCase().includes('SILENCE') || 
         transcribedText.toUpperCase() === 'NO_SPEECH';
 
       if (!isSilence) {
         const combined = base ? `${base} ${transcribedText}` : transcribedText;
         onTranscript?.(combined, willAutoSend);
+      } else {
+        setErrorMessage('No se detectaron palabras en el audio. Por favor intentá de nuevo.');
       }
     } catch (transcribeErr) {
       if (isCancelledRef.current) return;
       console.warn('[useVoiceInput] Transcripción no completada:', transcribeErr?.message);
-      if (duration > 2500) {
-        setErrorMessage('No pudimos entender el audio. Por favor intentá de nuevo.');
-      }
+      setErrorMessage('No pudimos entender el audio. Por favor intentá de nuevo.');
     } finally {
       if (!isCancelledRef.current) {
         liveTextRef.current = '';
@@ -193,51 +194,58 @@ export function useVoiceInput({
     startTimeRef.current = Date.now();
     baseTextRef.current = currentInputText ? currentInputText.trim() : '';
 
-    const recorder = recorderRef.current;
+    // 1. Iniciar dictado en vivo de forma sincrónica con el gesto del usuario (User Activation)
+    let webSpeechActive = false;
+    if (transcriptionService.getWebSpeech && WebSpeechTranscriptionStrategy.isSupported()) {
+      try {
+        if (webSpeechRef.current) {
+          webSpeechRef.current.abortListening();
+          webSpeechRef.current = null;
+        }
 
-    // 1. Iniciar hardware de grabación
-    try {
-      await recorder.start();
-    } catch (err) {
-      setErrorMessage(err.message || 'Error al iniciar el micrófono.');
-      setIsListening(false);
-      return;
+        const speechStrategy = transcriptionService.getWebSpeech();
+        webSpeechRef.current = speechStrategy;
+
+        speechStrategy.startListening({
+          onTranscript: (speechPart) => {
+            if (isCancelledRef.current) return;
+            const cleanPart = (speechPart || '').trim();
+            if (!cleanPart) return;
+
+            liveTextRef.current = cleanPart;
+            const base = baseTextRef.current;
+            const combined = base ? `${base} ${cleanPart}` : cleanPart;
+            onTranscript?.(combined, false);
+
+            // Timeout de seguridad generoso (60s) para no cortar al usuario mientras habla o piensa
+            clearSilenceTimer();
+            silenceTimerRef.current = setTimeout(() => {
+              stopListening(false);
+            }, 60000);
+          },
+          onError: (speechError) => {
+            console.warn('[useVoiceInput] Web Speech info:', speechError?.error || speechError);
+          },
+        });
+        webSpeechActive = true;
+      } catch (speechErr) {
+        console.warn('[useVoiceInput] WebSpeech error al iniciar:', speechErr);
+      }
     }
 
     setIsListening(true);
 
-    // 2. Iniciar dictado en vivo en navegadores compatibles (Web Speech)
-    if (transcriptionService.getWebSpeech) {
-      if (webSpeechRef.current) {
-        webSpeechRef.current.abortListening();
-        webSpeechRef.current = null;
+    // 2. Iniciar hardware de grabación de respaldo
+    const recorder = recorderRef.current;
+    try {
+      await recorder.start();
+    } catch (err) {
+      console.warn('[useVoiceInput] Grabador de audio no iniciado:', err?.message);
+      // Si ni WebSpeech ni el grabador pudieron iniciar, informamos error
+      if (!webSpeechActive) {
+        setErrorMessage(err.message || 'Error al iniciar el micrófono.');
+        setIsListening(false);
       }
-
-      const speechStrategy = transcriptionService.getWebSpeech();
-      webSpeechRef.current = speechStrategy;
-
-      speechStrategy.startListening({
-        onTranscript: (speechPart, meta = {}) => {
-          if (isCancelledRef.current) return;
-          const cleanPart = (speechPart || '').trim();
-          if (!cleanPart) return;
-
-          liveTextRef.current = cleanPart;
-          const base = baseTextRef.current;
-          const combined = base ? `${base} ${cleanPart}` : cleanPart;
-          onTranscript?.(combined, false);
-
-          // Pausar automáticamente con timeout adaptativo
-          clearSilenceTimer();
-          const delay = meta.isFinal ? 2200 : 3800;
-          silenceTimerRef.current = setTimeout(() => {
-            stopListening(false);
-          }, delay);
-        },
-        onError: (speechError) => {
-          console.log('[useVoiceInput] Web Speech info:', speechError);
-        },
-      });
     }
   }, [isListening, onTranscript, stopListening, transcriptionService]);
 
