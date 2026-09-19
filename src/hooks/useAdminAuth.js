@@ -28,9 +28,12 @@ export function useAdminAuth() {
     return result;
   };
 
-  const logout = () => {
+  const logout = (redirectTo = '/') => {
     logoutAdmin();
     setSession(null);
+    if (redirectTo && typeof window !== 'undefined') {
+      window.location.replace(redirectTo);
+    }
   };
 
   return {

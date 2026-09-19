@@ -2,11 +2,21 @@ import { generateText } from 'ai';
 import { getCandidateModels } from './aiModelRegistry.js';
 import { parsedCarSchema } from '../_schemas/carParsingSchemas.js';
 import { HttpError } from '../_lib/httpError.js';
+import { getExchangeRate } from './configService.js';
 
-export async function parseCarInstruction({ text, currentState }, signal = AbortSignal.timeout(25000)) {
+export async function parseCarInstruction({ text, currentState = {}, rate = null }, signal = AbortSignal.timeout(25000)) {
   const candidates = getCandidateModels();
   if (candidates.length === 0) {
     throw new HttpError(503, 'Servicio de IA no configurado.');
+  }
+
+  let effectiveRate = Number(rate);
+  if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) {
+    try {
+      effectiveRate = await getExchangeRate();
+    } catch {
+      effectiveRate = Number(process.env.USD_TO_ARS_RATE) || 1500;
+    }
   }
 
   const systemPrompt = `
@@ -19,11 +29,33 @@ ${JSON.stringify(currentState, null, 2)}
 Instrucción de Miguel:
 "${text}"
 
+Cotización actual del dólar (USD/ARS):
+1 USD = $${effectiveRate.toLocaleString('es-AR')} ARS
+
 Campos obligatorios y prioritarios de la ficha:
 1. Marca (ej: Toyota, Ford, Chevrolet)
 2. Modelo y versión (ej: Corolla XEI, Ranger XLT)
 3. Año de fabricación (ej: 2022)
 4. Estado ("Nuevo" para 0km / a estrenar, o "Usado")
+
+Reglas estrictas para PRECIOS Y MONEDAS:
+- "precio" almacena EXCLUSIVAMENTE el valor en DÓLARES ESTADOUNIDENSES (USD).
+- "precio_ars" almacena EXCLUSIVAMENTE el valor en PESOS ARGENTINOS (ARS).
+- Si Miguel indica el precio en PESOS (ej: "30 millones de pesos", "30.000.000", "$28M", "en pesos"):
+  * Asigná "precio_ars": valor en pesos como número entero (ej: 30000000).
+  * Si Miguel pide ponerlo en USD, calcular en dólares, o con la cotización actual:
+    calculá precio = Math.round(precio_ars / ${effectiveRate}) (ej: 30000000 / ${effectiveRate} = ${Math.round(30000000 / effectiveRate)}).
+  * Si NO pidió convertir a dólares, dejá "precio" en null (o conservá el de currentState si ya existía).
+  * NUNCA pongas el valor en pesos dentro del campo "precio".
+- Si Miguel indica el precio en DÓLARES (ej: "25 mil dólares", "25.000 USD", "u$s 25000", "en dólares"):
+  * Asigná "precio": valor en dólares como número entero (ej: 25000).
+  * Si Miguel pide calcularlo en pesos o con la cotización:
+    precio_ars = Math.round(precio * ${effectiveRate}) (ej: 25000 * ${effectiveRate} = ${Math.round(25000 * effectiveRate)}).
+  * Si NO pidió convertir a pesos, dejá "precio_ars" en null (o conservá el de currentState si ya existía).
+  * NUNCA pongas el valor en dólares dentro del campo "precio_ars".
+- Si Miguel pide convertir el precio que ya estaba cargado en currentState a la otra moneda (ej: "ponelo en USD con la cotización"):
+  * Usá la cotización 1 USD = ${effectiveRate} ARS para calcular la conversión aritmética exacta.
+- NUNCA repitas el mismo número en "precio" y en "precio_ars". En Argentina un auto de 30 millones de pesos no vale 30 millones de dólares.
 
 Reglas para el campo "estado":
 - Si Miguel menciona "0km", "cero km", "nuevo", "a estrenar" o "sin rodar": el estado DEBE ser "Nuevo". Si no especificó kilometraje, asigná kilometros: 0.
@@ -72,6 +104,25 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
       const jsonMatch = response.text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         extractedData = parsedCarSchema.parse(JSON.parse(jsonMatch[0]));
+
+        // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
+        if (extractedData.precio != null && extractedData.precio_ars != null && extractedData.precio === extractedData.precio_ars) {
+          if (extractedData.precio >= 100_000) {
+            extractedData.precio_ars = extractedData.precio;
+            extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
+          } else {
+            extractedData.precio_ars = Math.round(extractedData.precio * effectiveRate);
+          }
+        }
+
+        // Si la instrucción solicitaba cotización o conversión a USD y sólo se tiene precio en pesos
+        const lowerText = text.toLowerCase();
+        const asksUsd = lowerText.includes('usd') || lowerText.includes('dolar') || lowerText.includes('dólar');
+        const asksRate = lowerText.includes('cotiz') || lowerText.includes('cambio');
+        if ((asksUsd || asksRate) && extractedData.precio_ars != null && extractedData.precio_ars > 0 && (!extractedData.precio || extractedData.precio === extractedData.precio_ars)) {
+          extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
+        }
+
         break;
       }
     } catch (err) {

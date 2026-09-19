@@ -31,8 +31,7 @@ export default function AdminReport() {
           <button
             type="button"
             onClick={() => {
-              logout();
-              navigate('/', { replace: true });
+              logout('/');
             }}
             className="btn-secondary"
           >

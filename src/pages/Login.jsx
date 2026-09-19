@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 
 export default function Login() {
@@ -60,11 +60,22 @@ export default function Login() {
 
       <section className="relative z-10 w-full max-w-md overflow-hidden glass-panel p-8 sm:p-10 shadow-panel">
         <div className="relative space-y-8">
-          <div className="space-y-4 text-center">
-            <span className="inline-flex rounded-full border border-accent-500/25 bg-accent-500/10 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.32em] text-accent-600 dark:text-accent-400">
-              Acceso administrativo
-            </span>
+          <div className="flex items-center justify-between">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-dm-400 dark:hover:text-white transition-colors group cursor-pointer"
+              title="Volver a la página principal y catálogo"
+            >
+              <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+              <span>Volver al catálogo</span>
+            </Link>
 
+            <span className="inline-flex rounded-full border border-accent-500/25 bg-accent-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.25em] text-accent-600 dark:text-accent-400">
+              Admin
+            </span>
+          </div>
+
+          <div className="space-y-4 text-center">
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-400 dark:text-dm-400">
                 Centronea Automotores
@@ -133,6 +144,16 @@ export default function Login() {
                 <span>Ingresar al panel</span>
               )}
             </button>
+
+            <div className="pt-2 text-center">
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-accent-600 dark:text-dm-400 dark:hover:text-accent-400 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver al catálogo de vehículos</span>
+              </Link>
+            </div>
           </form>
         </div>
       </section>

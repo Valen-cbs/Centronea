@@ -133,8 +133,7 @@ export default function AdminPanel() {
         onOpenAgentConfig={() => setAgentModalOpen(true)}
         onOpenCarouselConfig={() => setCarouselModalOpen(true)}
         onLogout={() => {
-          logout();
-          navigate('/', { replace: true });
+          logout('/');
         }}
       />
 
