@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Mic, ChevronDown } from 'lucide-react';
 import ImageManager from './ImageManager.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
+import AdminVoiceAssistant from './AdminVoiceAssistant.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
 
@@ -29,6 +30,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   const [newFiles, setNewFiles] = useState([]);
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
+  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
 
   useEffect(() => {
     setFieldErrors({});
@@ -152,6 +154,20 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     }
   };
 
+  const handleApplyAiDraft = (changes) => {
+    setValues((prev) => ({ ...prev, ...changes }));
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      Object.keys(changes).forEach((key) => {
+        delete next[key];
+      });
+      if (changes.precio || changes.precio_ars) {
+        delete next.precio;
+      }
+      return next;
+    });
+  };
+
   return (
     <section className="glass-panel p-4 sm:p-6 lg:p-7">
       <div className="mb-4 sm:mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -159,12 +175,37 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
         </div>
 
-        {currentAuto && (
-          <button type="button" onClick={onCancel} className="btn-secondary">
-            Cancelar edición
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsVoiceOpen((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              isVoiceOpen
+                ? 'border-accent-500 bg-accent-50 text-accent-700 dark:border-accent-500/50 dark:bg-accent-500/10 dark:text-accent-300 shadow-xs'
+                : 'border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800'
+            }`}
+            title="Cargar o modificar datos por voz con IA"
+          >
+            <Mic className="w-4 h-4 text-accent-500" />
+            <span>Cargar con voz</span>
+            <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isVoiceOpen ? 'rotate-180' : ''}`} />
           </button>
-        )}
+
+          {currentAuto && (
+            <button type="button" onClick={onCancel} className="btn-secondary">
+              Cancelar edición
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Asistente de voz desplegable */}
+      <AdminVoiceAssistant
+        currentState={values}
+        onApplyDraft={handleApplyAiDraft}
+        isOpen={isVoiceOpen}
+        onClose={() => setIsVoiceOpen(false)}
+      />
 
       <form noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
         <CarFieldsGrid
