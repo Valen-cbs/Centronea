@@ -1,12 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { invalidateData, rememberData, resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 
 beforeEach(() => {
-  vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
-  vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
   resetDataCacheForTests();
 });
-afterEach(() => vi.unstubAllEnvs());
 
 it('shares simultaneous work and returns isolated values', async () => {
   let resolve;
