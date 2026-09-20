@@ -90,4 +90,37 @@ describe('CarDetail Page Component', () => {
     expect(screen.getByText(/18\.000\s*km/)).toBeDefined();
     expect(screen.getByText(/42\.000/)).toBeDefined();
   });
+
+  it('renders photo navigation arrows and thumbnails when vehicle has multiple photos', () => {
+    const multiPhotoCar = {
+      id: '00000000-0000-4000-8000-000000000002',
+      marca: 'Toyota',
+      modelo: 'Corolla GR',
+      anio: 2024,
+      kilometros: 5000,
+      precio: 45000,
+      precio_ars: null,
+      estado: 'Usado',
+      descripcion: 'Deportivo.',
+      fotos: ['https://r2.centronea.com/foto1.webp', 'https://r2.centronea.com/foto2.webp'],
+      fotos_total: 2,
+    };
+
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: multiPhotoCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000002']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('button', { name: /foto siguiente/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /foto anterior/i })).toBeDefined();
+  });
 });

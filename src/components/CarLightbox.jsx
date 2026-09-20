@@ -25,7 +25,6 @@ export default function CarLightbox({
 }) {
   const hasMultiplePhotos = (totalCount || photos.length) > 1;
   const currentPhoto = photos[currentIndex] ?? photos[0];
-  const touchStartX = useRef(null);
   const activeThumbnailRef = useRef(null);
   const [isZoomed, setIsZoomed] = useState(false);
   const [direction, setDirection] = useState(0);
@@ -69,27 +68,6 @@ export default function CarLightbox({
       setIsZoomed((prev) => !prev);
     }
     lastTapRef.current = now;
-  };
-
-  // Soporte de gestos táctiles horizontales si no está zoomeado
-  const handleTouchStart = (e) => {
-    if (isZoomed) return;
-    touchStartX.current = e.touches[0].clientX;
-  };
-
-  const handleTouchEnd = (e) => {
-    if (isZoomed || touchStartX.current === null) return;
-    const touchEndX = e.changedTouches[0].clientX;
-    const deltaX = touchStartX.current - touchEndX;
-    touchStartX.current = null;
-
-    if (Math.abs(deltaX) > 45) {
-      if (deltaX > 0) {
-        handleNext('swipe');
-      } else {
-        handlePrev('swipe');
-      }
-    }
   };
 
   // Auto-scroll de la miniatura activa para mantenerla siempre a la vista
@@ -191,8 +169,6 @@ export default function CarLightbox({
           <div
             className="relative z-10 flex min-h-0 w-full flex-1 items-center justify-center py-2 sm:py-3 touch-none"
             onClick={(e) => e.stopPropagation()}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
           >
             {/* Flecha izquierda en Desktop */}
             {hasMultiplePhotos && photos.length > 1 && (

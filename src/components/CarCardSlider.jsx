@@ -1,65 +1,117 @@
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 /**
- * Componente para manejar la presentación visual, swipe y carrusel en miniatura
- * dentro de la tarjeta del vehículo.
- * Principio SRP: Aislar la interacción táctil y controles visuales de la foto.
+ * Componente para manejar la presentación visual, swipe táctil interactivo a 120fps
+ * y carrusel continuo dentro de la tarjeta del vehículo.
+ * Principio SRP: Aislar la interacción gestual y controles de la foto.
  */
 export default function CarCardSlider({
+  photos = [],
   photo,
   marca,
   modelo,
   estado,
-  activeIndex,
-  totalPhotos,
+  activeIndex = 0,
+  totalPhotos = 1,
   onOpenModal,
   onPrev,
   onNext,
   priority = false,
 }) {
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+
   const swipeStartXRef = useRef(null);
   const swipeStartYRef = useRef(null);
+  const touchStartTimeRef = useRef(0);
+  const hasDeterminedDirectionRef = useRef(false);
   const isSwipingRef = useRef(false);
-  const hasMultiplePhotos = totalPhotos > 1;
+
+  const availablePhotos = Array.isArray(photos) && photos.length > 0
+    ? photos
+    : [photo].filter(Boolean);
+
+  const effectiveTotal = Math.max(totalPhotos, availablePhotos.length);
+  const hasMultiplePhotos = effectiveTotal > 1;
+
+  // Safe index within available photos
+  const safeActiveIndex = availablePhotos.length > 0
+    ? Math.min(activeIndex, availablePhotos.length - 1)
+    : 0;
 
   const handleTouchStart = (event) => {
-    if (!hasMultiplePhotos) return;
-    isSwipingRef.current = false;
+    if (!hasMultiplePhotos || !event.touches[0]) return;
     swipeStartXRef.current = event.touches[0].clientX;
     swipeStartYRef.current = event.touches[0].clientY;
+    touchStartTimeRef.current = Date.now();
+    hasDeterminedDirectionRef.current = false;
+    isSwipingRef.current = false;
   };
 
   const handleTouchMove = (event) => {
-    if (!hasMultiplePhotos || swipeStartXRef.current === null) return;
+    if (!hasMultiplePhotos || swipeStartXRef.current === null || !event.touches[0]) return;
     const currentX = event.touches[0].clientX;
     const currentY = event.touches[0].clientY;
-    const deltaX = Math.abs(currentX - swipeStartXRef.current);
-    const deltaY = Math.abs(currentY - swipeStartYRef.current);
-    if (deltaX > 10 && deltaX > deltaY) {
-      isSwipingRef.current = true;
+    const deltaX = currentX - swipeStartXRef.current;
+    const deltaY = currentY - swipeStartYRef.current;
+
+    // Discriminar entre scroll vertical y swipe horizontal
+    if (!hasDeterminedDirectionRef.current) {
+      if (Math.abs(deltaY) > 8 && Math.abs(deltaY) > Math.abs(deltaX)) {
+        // Es un scroll vertical nativo: soltar control para no trabar la página
+        swipeStartXRef.current = null;
+        return;
+      }
+      if (Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY)) {
+        // Es un swipe horizontal deliberado
+        hasDeterminedDirectionRef.current = true;
+        isSwipingRef.current = true;
+        setIsDragging(true);
+      }
+    }
+
+    if (hasDeterminedDirectionRef.current) {
+      // Resistencia elástica en los bordes si no hay más fotos en esa dirección
+      const isAtStart = safeActiveIndex === 0 && deltaX > 0;
+      const isAtEnd = safeActiveIndex === availablePhotos.length - 1 && deltaX < 0;
+      const appliedOffset = isAtStart || isAtEnd ? deltaX * 0.35 : deltaX;
+      setDragOffset(appliedOffset);
     }
   };
 
   const handleTouchEnd = (event) => {
-    if (!hasMultiplePhotos || swipeStartXRef.current === null) return;
-    const swipeEndX = event.changedTouches[0].clientX;
-    const swipeDistance = swipeEndX - swipeStartXRef.current;
+    if (!hasMultiplePhotos || swipeStartXRef.current === null) {
+      setIsDragging(false);
+      setDragOffset(0);
+      return;
+    }
+
+    const swipeEndX = event.changedTouches?.[0]?.clientX ?? swipeStartXRef.current;
+    const deltaX = swipeEndX - swipeStartXRef.current;
+    const duration = Date.now() - touchStartTimeRef.current;
+    const velocity = Math.abs(deltaX) / Math.max(duration, 1);
+
     swipeStartXRef.current = null;
     swipeStartYRef.current = null;
+    setIsDragging(false);
+    setDragOffset(0);
 
-    if (Math.abs(swipeDistance) >= 30) {
+    // Umbral de swipe: 35px o flick rápido con velocidad > 0.25px/ms
+    if (Math.abs(deltaX) >= 35 || (Math.abs(deltaX) >= 15 && velocity > 0.25)) {
       isSwipingRef.current = true;
-      if (swipeDistance > 0) {
+      if (deltaX > 0) {
         onPrev(event, 'swipe');
       } else {
         onNext(event, 'swipe');
       }
       setTimeout(() => {
         isSwipingRef.current = false;
-      }, 150);
-    } else {
-      isSwipingRef.current = false;
+      }, 200);
+    } else if (hasDeterminedDirectionRef.current) {
+      setTimeout(() => {
+        isSwipingRef.current = false;
+      }, 200);
     }
   };
 
@@ -68,7 +120,7 @@ export default function CarCardSlider({
       e.preventDefault();
       e.stopPropagation();
     }
-    if (isSwipingRef.current) {
+    if (isSwipingRef.current || isDragging) {
       isSwipingRef.current = false;
       return;
     }
@@ -77,43 +129,76 @@ export default function CarCardSlider({
 
   return (
     <div
-      className="relative overflow-hidden bg-slate-100 dark:bg-dm-800"
+      className="relative overflow-hidden bg-slate-100 dark:bg-dm-800 touch-pan-y select-none"
+      style={{ touchAction: 'pan-y' }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
     >
       <button
         type="button"
         onClick={handleCardClick}
         aria-label={`Abrir galería de ${marca} ${modelo}`}
-        className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2 cursor-pointer"
+        className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2 cursor-pointer overflow-hidden"
       >
-        <img
-          src={photo}
-          alt={`${marca} ${modelo}`}
-          width={640}
-          height={400}
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-          className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition duration-500 group-hover:scale-105 pointer-events-none"
-          loading={priority ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : 'auto'}
-          decoding={priority ? 'sync' : 'async'}
-        />
+        {/* Carril de fotos con aceleración por GPU y seguimiento táctil 1:1 */}
+        {availablePhotos.length > 1 ? (
+          <div
+            className="flex w-full h-56 sm:h-60 transform-gpu will-change-transform"
+            style={{
+              transform: isDragging
+                ? `translate3d(calc(-${safeActiveIndex * 100}% + ${dragOffset}px), 0, 0)`
+                : `translate3d(-${safeActiveIndex * 100}%, 0, 0)`,
+              transition: isDragging ? 'none' : 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
+            }}
+          >
+            {availablePhotos.map((imgSrc, idx) => (
+              <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
+                <img
+                  src={imgSrc}
+                  alt={`${marca} ${modelo} ${idx + 1}`}
+                  width={640}
+                  height={400}
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+                  className="h-full w-full object-cover aspect-[16/10] transition duration-500 md:group-hover:scale-105 pointer-events-none"
+                  loading={priority && idx === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
+                  decoding={priority && idx === 0 ? 'sync' : 'async'}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <img
+            src={availablePhotos[0] || photo}
+            alt={`${marca} ${modelo}`}
+            width={640}
+            height={400}
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+            className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition duration-500 md:group-hover:scale-105 pointer-events-none"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
+            decoding={priority ? 'sync' : 'async'}
+          />
+        )}
+
         {/* Estado badge */}
-        <div className="absolute left-3 top-3 rounded-full bg-white/90 dark:bg-dm-950/90 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow backdrop-blur pointer-events-none">
+        <div className="absolute left-3 top-3 rounded-full bg-white/90 dark:bg-dm-950/90 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow backdrop-blur pointer-events-none z-10">
           {estado}
         </div>
+
         {/* Counter badge */}
-        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur pointer-events-none">
+        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur pointer-events-none z-10">
           <ImageIcon className="h-3.5 w-3.5" />
-          {activeIndex + 1}/{totalPhotos}
+          {activeIndex + 1}/{effectiveTotal}
         </div>
 
         {/* Paginación elástica dinámica estilo iOS */}
         {hasMultiplePhotos && (
           <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-white/10 z-10 pointer-events-none transition-opacity duration-300">
-            {Array.from({ length: Math.min(totalPhotos, 6) }).map((_, i) => {
-              const isActive = i === activeIndex;
+            {Array.from({ length: Math.min(effectiveTotal, 6) }).map((_, i) => {
+              const isActive = i === (activeIndex % Math.min(effectiveTotal, 6));
               return (
                 <span
                   key={i}

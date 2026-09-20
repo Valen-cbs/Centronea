@@ -9,14 +9,14 @@ export default function HeroSlide({ car, priority = false }) {
       className="relative h-full w-full cursor-pointer group select-none overflow-hidden"
       style={{ contain: 'paint' }}
     >
-      {/* Imagen principal de fondo con optimización de LCP */}
+      {/* Imagen principal de fondo con optimización de LCP y composición GPU */}
       <img
         src={imageUrl}
         alt={`${car.marca} ${car.modelo}`}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         decoding={priority ? 'sync' : 'async'}
-        className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+        className="absolute inset-0 w-full h-full object-cover object-center transform-gpu will-change-transform motion-safe:transition-transform motion-safe:duration-500 md:group-hover:scale-105"
       />
 
       {/* Degradado oscuro para máxima legibilidad */}
@@ -24,14 +24,14 @@ export default function HeroSlide({ car, priority = false }) {
 
       {/* Información del auto en el slide */}
       <div className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8 md:p-12 z-10 pointer-events-none">
-        <div className="max-w-2xl transform transition-transform duration-300 group-hover:translate-x-1">
-          <h2 className="font-['Fraunces'] text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white drop-shadow-md leading-tight">
+        <div className="max-w-2xl transform-gpu transition-transform duration-300 md:group-hover:translate-x-1">
+          <h2 className="font-['Fraunces'] text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-tight [text-shadow:_0_2px_10px_rgba(0,0,0,0.8)]">
             {car.marca}{' '}
             <span className="text-accent-400 font-semibold">
               {car.modelo}
             </span>
           </h2>
-          <p className="mt-1 sm:mt-1.5 text-xs sm:text-sm md:text-base font-medium text-slate-300 drop-shadow">
+          <p className="mt-1 sm:mt-1.5 text-xs sm:text-sm md:text-base font-medium text-slate-300 [text-shadow:_0_1px_4px_rgba(0,0,0,0.7)]">
             Año {car.anio}
           </p>
         </div>

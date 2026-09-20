@@ -1,0 +1,210 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import CarCardSlider from '../../src/components/CarCardSlider.jsx';
+
+describe('CarCardSlider Touch & Gesture Invariants (120fps Mobile UX)', () => {
+  const samplePhotos = [
+    'https://r2.centronea.com/autos/foto1.webp',
+    'https://r2.centronea.com/autos/foto2.webp',
+    'https://r2.centronea.com/autos/foto3.webp',
+  ];
+
+  it('configures touch-pan-y CSS property to delegate horizontal swipe without browser delay', () => {
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={vi.fn()}
+        onPrev={vi.fn()}
+        onNext={vi.fn()}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+    expect(sliderRoot.className).toContain('touch-pan-y');
+    expect(sliderRoot.style.touchAction).toBe('pan-y');
+  });
+
+  it('triggers onNext with "swipe" method when dragged to the left past the threshold', () => {
+    const onNextMock = vi.fn();
+    const onPrevMock = vi.fn();
+    const onOpenModalMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={onOpenModalMock}
+        onPrev={onPrevMock}
+        onNext={onNextMock}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+
+    // Simular arrastre táctil hacia la izquierda (deltaX = -60px)
+    fireEvent.touchStart(sliderRoot, {
+      touches: [{ clientX: 200, clientY: 100 }],
+    });
+    fireEvent.touchMove(sliderRoot, {
+      touches: [{ clientX: 140, clientY: 100 }],
+    });
+    fireEvent.touchEnd(sliderRoot, {
+      changedTouches: [{ clientX: 140, clientY: 100 }],
+    });
+
+    expect(onNextMock).toHaveBeenCalledTimes(1);
+    expect(onNextMock.mock.calls[0][1]).toBe('swipe');
+    expect(onPrevMock).not.toHaveBeenCalled();
+    expect(onOpenModalMock).not.toHaveBeenCalled();
+  });
+
+  it('triggers onPrev with "swipe" method when dragged to the right past the threshold', () => {
+    const onNextMock = vi.fn();
+    const onPrevMock = vi.fn();
+    const onOpenModalMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[1]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={1}
+        totalPhotos={3}
+        onOpenModal={onOpenModalMock}
+        onPrev={onPrevMock}
+        onNext={onNextMock}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+
+    // Simular arrastre táctil hacia la derecha (deltaX = +60px)
+    fireEvent.touchStart(sliderRoot, {
+      touches: [{ clientX: 100, clientY: 100 }],
+    });
+    fireEvent.touchMove(sliderRoot, {
+      touches: [{ clientX: 160, clientY: 100 }],
+    });
+    fireEvent.touchEnd(sliderRoot, {
+      changedTouches: [{ clientX: 160, clientY: 100 }],
+    });
+
+    expect(onPrevMock).toHaveBeenCalledTimes(1);
+    expect(onPrevMock.mock.calls[0][1]).toBe('swipe');
+    expect(onNextMock).not.toHaveBeenCalled();
+    expect(onOpenModalMock).not.toHaveBeenCalled();
+  });
+
+  it('does NOT trigger navigation on micro-movements below threshold', () => {
+    const onNextMock = vi.fn();
+    const onPrevMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={vi.fn()}
+        onPrev={onPrevMock}
+        onNext={onNextMock}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+
+    // Movimiento menor a 15px
+    fireEvent.touchStart(sliderRoot, {
+      touches: [{ clientX: 100, clientY: 100 }],
+    });
+    fireEvent.touchMove(sliderRoot, {
+      touches: [{ clientX: 108, clientY: 100 }],
+    });
+    fireEvent.touchEnd(sliderRoot, {
+      changedTouches: [{ clientX: 108, clientY: 100 }],
+    });
+
+    expect(onPrevMock).not.toHaveBeenCalled();
+    expect(onNextMock).not.toHaveBeenCalled();
+  });
+
+  it('does NOT intercept vertical scrolling gestures', () => {
+    const onNextMock = vi.fn();
+    const onPrevMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={vi.fn()}
+        onPrev={onPrevMock}
+        onNext={onNextMock}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+
+    // Desplazamiento claramente vertical (deltaY = 50px, deltaX = 4px)
+    fireEvent.touchStart(sliderRoot, {
+      touches: [{ clientX: 100, clientY: 100 }],
+    });
+    fireEvent.touchMove(sliderRoot, {
+      touches: [{ clientX: 104, clientY: 150 }],
+    });
+    fireEvent.touchEnd(sliderRoot, {
+      changedTouches: [{ clientX: 104, clientY: 150 }],
+    });
+
+    expect(onPrevMock).not.toHaveBeenCalled();
+    expect(onNextMock).not.toHaveBeenCalled();
+  });
+
+  it('triggers onOpenModal when tapped without dragging', () => {
+    const onOpenModalMock = vi.fn();
+
+    render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={onOpenModalMock}
+        onPrev={vi.fn()}
+        onNext={vi.fn()}
+      />
+    );
+
+    const button = screen.getByRole('button', { name: /abrir galería de toyota corolla/i });
+    fireEvent.click(button);
+
+    expect(onOpenModalMock).toHaveBeenCalledWith(0);
+  });
+});

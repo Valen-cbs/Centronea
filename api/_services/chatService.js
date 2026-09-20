@@ -19,9 +19,9 @@ async function getAgentContext() {
   const [rate, businessGuide, cars] = await Promise.all([
     getExchangeRate(),
     rememberData('config', { type: 'agent-guide' },
-      () => getConfigValue('agent_business_guide', null), { ttlSeconds: 60 }),
+      () => getConfigValue('agent_business_guide', null), { ttlSeconds: 120 }),
     rememberData('vehicles', { type: 'agent-cars' },
-      () => getAllAvailableCarsForAgent(), { ttlSeconds: 15 }),
+      () => getAllAvailableCarsForAgent(), { ttlSeconds: 120 }),
   ]);
   const availableCars = cars.map(car => ({
     ...car,
@@ -53,8 +53,8 @@ export async function processChatStream(messages, options = {}) {
     throw new ChatServiceError(503, 'No pude verificar el inventario. Reintentá en unos instantes.', true);
   }
 
-  // Optimización de latencia (TTFT) y tokens: limitamos el tamaño del inventario inyectado
-  const carsForPrompt = isLive ? availableCars.slice(0, 30) : availableCars.slice(0, 60);
+  // El asistente debe conocer la totalidad del stock disponible para responder con precisión sobre cualquier auto
+  const carsForPrompt = availableCars;
   const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { isLive });
 
   // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos y limpiando artefactos visuales previos

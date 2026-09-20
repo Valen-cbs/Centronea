@@ -29,12 +29,18 @@ export default function HeroCarousel({ cars }) {
       modules={[Autoplay, Pagination]}
       pagination={{ clickable: true, dynamicBullets: true }}
       autoplay={{ delay: 6000, disableOnInteraction: false }}
-      speed={800}
+      speed={380}
+      touchAngle={45}
+      threshold={6}
+      resistanceRatio={0.75}
+      touchStartPreventDefault={false}
+      passiveListeners={true}
+      touchReleaseOnEdges={true}
       loop={canLoop}
       slidesPerView={1}
       spaceBetween={0}
       watchSlidesProgress
-      className="w-full h-full select-none"
+      className="w-full h-full select-none touch-pan-y"
     >
       {uniqueCars.map((car, index) => (
         <SwiperSlide key={car.id} className="relative w-full h-full overflow-hidden">

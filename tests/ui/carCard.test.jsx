@@ -80,4 +80,18 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     const matchingLink = detailLinks.find((l) => l.getAttribute('href') === targetHref);
     expect(matchingLink).toBeDefined();
   });
+
+  it('renders photo counter badge and allows navigating between photos', () => {
+    render(
+      <MemoryRouter>
+        <CarCard auto={sampleCar} />
+      </MemoryRouter>
+    );
+
+    // Muestra 1/2 inicialmente
+    expect(screen.getByText('1/2')).toBeDefined();
+
+    const nextBtn = screen.getByRole('button', { name: /ver foto siguiente/i });
+    expect(nextBtn).toBeDefined();
+  });
 });

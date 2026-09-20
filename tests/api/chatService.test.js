@@ -50,3 +50,34 @@ it('reads inventory again on the next conversation request', async () => {
   const second = await processChatStream(messages); await second.iterator.return();
   expect(deps.cars).toHaveBeenCalledTimes(2);
 });
+
+it('includes the complete available stock in prompt inventory so AI knows every car', async () => {
+  const allCars = Array.from({ length: 40 }, (_, i) => ({
+    id: `car-${i}`,
+    marca: 'Marca',
+    modelo: `Modelo-${i}`,
+    anio: 2020 + (i % 4),
+    precio: 10000 + i * 500,
+    precio_ars: null,
+    kilometros: i * 1000,
+    estado: 'Usado',
+    foto_principal: `https://foto/${i}.webp`,
+  }));
+  deps.cars.mockResolvedValue(allCars);
+  deps.streamText.mockImplementation(() => ({ textStream: (async function*(){ yield 'Ok'; })() }));
+
+  // Chat estándar: incluye todos los autos (sin omitir ninguno)
+  const chatStream = await processChatStream(messages);
+  await chatStream.iterator.return();
+  const standardSystemPrompt = deps.streamText.mock.calls[0][0].system;
+  expect(standardSystemPrompt).toContain('Modelo-0');
+  expect(standardSystemPrompt).toContain('Modelo-39');
+
+  // Modo Live: también conoce todo el inventario
+  const liveStream = await processChatStream(messages, { isLive: true });
+  await liveStream.iterator.return();
+  const liveSystemPrompt = deps.streamText.mock.calls[1][0].system;
+  expect(liveSystemPrompt).toContain('Modelo-0');
+  expect(liveSystemPrompt).toContain('Modelo-39');
+});
+

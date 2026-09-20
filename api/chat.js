@@ -22,6 +22,7 @@ export default createRouter({
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store, no-transform');
       res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
       let fullResponseText = '';
       let chunk = result.firstChunk;
       while (true) {

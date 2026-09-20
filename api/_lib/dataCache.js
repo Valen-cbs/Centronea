@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const LOCAL_TTL_MS = 15_000;
+const MAX_LOCAL_TTL_MS = 120_000;
 const MAX_LOCAL_ENTRIES = 500;
 const localEntries = new Map();
 const localVersions = new Map();
@@ -25,11 +25,11 @@ function getVersion(namespace) {
 
 /**
  * Caché acotada en memoria por instancia. Deduplica peticiones concurrentes
- * idénticas y mantiene los resultados calientes hasta 15 segundos.
+ * idénticas y mantiene los resultados calientes hasta 60-120 segundos.
  * La base de datos sigue siendo la fuente de verdad; el Edge CDN de Vercel
  * (s-maxage) cubre la caché compartida entre instancias.
  */
-export async function rememberData(namespace, keyParts, producer, { ttlSeconds = 15 } = {}) {
+export async function rememberData(namespace, keyParts, producer, { ttlSeconds = 60 } = {}) {
   const version = getVersion(namespace);
   const identity = `${namespace}:${version}:${compactKey(JSON.stringify(keyParts))}`;
   const now = Date.now();
@@ -40,7 +40,8 @@ export async function rememberData(namespace, keyParts, producer, { ttlSeconds =
   const request = (async () => {
     const value = await producer();
     pruneLocal(now);
-    localEntries.set(identity, { value, expiresAt: now + Math.min(ttlSeconds * 1000, LOCAL_TTL_MS) });
+    const ttlMs = Math.max(1000, Math.min(ttlSeconds * 1000, MAX_LOCAL_TTL_MS));
+    localEntries.set(identity, { value, expiresAt: now + ttlMs });
     return value;
   })();
 

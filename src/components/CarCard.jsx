@@ -45,15 +45,16 @@ export default function CarCard({ auto, priority = false }) {
   const hasMultiplePhotos = auto.fotos_total > 1;
   const activePhoto = photos[activeIndex] ?? auto.primaryPhoto;
 
-  // Precarga la imagen siguiente en el buffer del browser para que sea instantánea al navegar.
-  // Solo actúa cuando ya tenemos las URLs completas en memoria (después del prefetch on-hover).
+  // Precarga bidireccional de fotos contiguas en el buffer del navegador para deslizamiento a 0ms
   useEffect(() => {
     if (photos.length <= 1) return;
     const nextIndex = activeIndex === photos.length - 1 ? 0 : activeIndex + 1;
-    const nextUrl = photos[nextIndex];
-    if (!nextUrl) return;
-    const img = new Image();
-    img.src = nextUrl;
+    const prevIndex = activeIndex === 0 ? photos.length - 1 : activeIndex - 1;
+    const targets = [photos[nextIndex], photos[prevIndex]].filter(Boolean);
+    targets.forEach((url) => {
+      const img = new Image();
+      img.src = url;
+    });
   }, [photos, activeIndex]);
 
   // Prefetch silencioso: busca las fotos restantes y las guarda en cache.
@@ -183,6 +184,7 @@ export default function CarCard({ auto, priority = false }) {
         />
 
         <CarCardSlider
+          photos={photos}
           photo={activePhoto}
           marca={auto.marca}
           modelo={auto.modelo}
