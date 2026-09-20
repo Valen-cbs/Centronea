@@ -1,5 +1,7 @@
-import React, { useId } from 'react';
+import React, { useId, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import RobotSvgDefs, { getRobotDefIds } from './robot/RobotSvgDefs.jsx';
+import RobotEyes from './robot/RobotEyes.jsx';
 
 export default function CentroAIRobot({ 
   size = 'md', 
@@ -9,6 +11,7 @@ export default function CentroAIRobot({
 }) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const ids = useMemo(() => getRobotDefIds(`cai_${uid}`), [uid]);
 
   const sizeClasses = {
     xs: 'w-6 h-6',
@@ -32,57 +35,26 @@ export default function CentroAIRobot({
         />
       )}
 
-      {/* SVG del Rostro del Robotito CentroAI (mismo diseño blanco titanio y visor OLED que la mascota animada) */}
+      {/* SVG del Rostro del Robotito CentroAI */}
       <svg
         viewBox="0 0 100 82"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full drop-shadow-md"
       >
-        <defs>
-          {/* Chasis Blanco Titanio / Cerámica Pulida (igual al robot en movimiento) */}
-          <linearGradient id={`headBody-${uid}`} x1="20" y1="15" x2="80" y2="70" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#FFFFFF" />
-            <stop offset="0.6" stopColor="#F1F5F9" />
-            <stop offset="1" stopColor="#CBD5E1" />
-          </linearGradient>
-
-          {/* Pantalla Visor Digital OLED Espejada */}
-          <linearGradient id={`headVisor-${uid}`} x1="24" y1="27" x2="76" y2="57" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#0B1120" />
-            <stop offset="0.5" stopColor="#020617" />
-            <stop offset="1" stopColor="#0F172A" />
-          </linearGradient>
-
-          {/* Cyan Neón Luminoso */}
-          <linearGradient id={`headCyan-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop stopColor="#38BDF8" />
-            <stop offset="1" stopColor="#0284C7" />
-          </linearGradient>
-
-          {/* Filtro Resplandor Neón LED */}
-          <filter id={`headGlow-${uid}`} x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="2.2" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
-
-          {/* Sombra Suave del Chasis */}
-          <filter id={`headShadow-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="2" stdDeviation="1.8" floodColor="#0F172A" floodOpacity="0.25" />
-          </filter>
-        </defs>
+        <RobotSvgDefs customIds={ids} />
 
         {/* --- Antena superior con faro de energía --- */}
         <line x1="50" y1="20" x2="50" y2="8" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="50" cy="7" r="4.5" fill={`url(#headCyan-${uid})`} filter={`url(#headGlow-${uid})`} />
+        <circle cx="50" cy="7" r="4.5" fill={`url(#${ids.cyanGrad})`} filter={`url(#${ids.glowFilter})`} />
         <circle cx="50" cy="7" r="2" fill="#FFFFFF" />
 
         {/* --- Orejas / Sensores laterales --- */}
         <rect x="13" y="34" width="7" height="18" rx="3.5" fill="#64748B" />
-        <circle cx="16.5" cy="43" r="2" fill="#38BDF8" filter={`url(#headGlow-${uid})`} />
+        <circle cx="16.5" cy="43" r="2" fill="#38BDF8" filter={`url(#${ids.glowFilter})`} />
 
         <rect x="80" y="34" width="7" height="18" rx="3.5" fill="#64748B" />
-        <circle cx="83.5" cy="43" r="2" fill="#38BDF8" filter={`url(#headGlow-${uid})`} />
+        <circle cx="83.5" cy="43" r="2" fill="#38BDF8" filter={`url(#${ids.glowFilter})`} />
 
         {/* --- Cabeza del Robot (Casco aerodinámico blanco titanio) --- */}
         <rect 
@@ -91,10 +63,10 @@ export default function CentroAIRobot({
           width="64" 
           height="46" 
           rx="20" 
-          fill={`url(#headBody-${uid})`} 
+          fill={`url(#${ids.bodyGrad})`} 
           stroke="#94A3B8" 
           strokeWidth="1.8"
-          filter={`url(#headShadow-${uid})`}
+          filter={`url(#${ids.softShadow})`}
         />
 
         {/* Brillo superior en la cabeza (Efecto glossy blanco brillante) */}
@@ -113,7 +85,7 @@ export default function CentroAIRobot({
           width="52" 
           height="30" 
           rx="13" 
-          fill={`url(#headVisor-${uid})`} 
+          fill={`url(#${ids.visorGrad})`} 
           stroke="#1E293B" 
           strokeWidth="1.5"
         />
@@ -126,13 +98,15 @@ export default function CentroAIRobot({
         />
 
         {/* --- Ojos Digitales LED (Grandes, luminosos, cian brillante) --- */}
-        {/* Ojo izquierdo */}
-        <circle cx="37" cy="42" r="5.2" fill={`url(#headCyan-${uid})`} filter={`url(#headGlow-${uid})`} />
-        <circle cx="38.8" cy="40.2" r="1.8" fill="#FFFFFF" opacity="0.95" />
-
-        {/* Ojo derecho */}
-        <circle cx="63" cy="42" r="5.2" fill={`url(#headCyan-${uid})`} filter={`url(#headGlow-${uid})`} />
-        <circle cx="64.8" cy="40.2" r="1.8" fill="#FFFFFF" opacity="0.95" />
+        <RobotEyes
+          variant="neutral"
+          cxLeft={37}
+          cxRight={63}
+          cy={42}
+          radius={5.2}
+          cyanGradId={ids.cyanGrad}
+          glowFilterId={ids.glowFilter}
+        />
 
         {/* --- Sonrisa LED digital sutil --- */}
         <path 
@@ -141,7 +115,7 @@ export default function CentroAIRobot({
           strokeWidth="2.2" 
           strokeLinecap="round" 
           opacity="0.9" 
-          filter={`url(#headGlow-${uid})`}
+          filter={`url(#${ids.glowFilter})`}
         />
 
         {/* --- Pequeño cuello articulado --- */}

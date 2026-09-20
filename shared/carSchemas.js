@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_CAR_PHOTOS } from './constants.js';
 
 export const carIdSchema = z.string().uuid('ID de vehículo inválido');
 export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Vendido', 'Disponible'];
@@ -34,5 +35,5 @@ export const photoUrlSchema = z.string().url().max(2048).refine(
 );
 export const carWriteSchema = z.object({
   ...carFields,
-  fotos: z.array(photoUrlSchema).min(1, 'El vehículo debe tener al menos una foto.').max(50),
+  fotos: z.array(photoUrlSchema).min(1, 'El vehículo debe tener al menos una foto.').max(MAX_CAR_PHOTOS),
 }).superRefine(requirePrice).transform(normalizeNewCar);

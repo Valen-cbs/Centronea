@@ -1,9 +1,12 @@
 import { useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 
+const DEFAULT_REPORT_URL = 'https://datastudio.google.com/embed/reporting/c6ccd471-cd01-4732-91d7-9d3dad3a9624/page/YagxF';
+
 export default function AdminReport() {
   const navigate = useNavigate();
   const { logout } = useAdminAuth();
+  const reportUrl = import.meta.env?.VITE_ADMIN_REPORT_URL || DEFAULT_REPORT_URL;
 
   return (
     <main className="section-shell space-y-8 py-10">
@@ -52,7 +55,7 @@ export default function AdminReport() {
         <div className="aspect-[4/3] min-h-[420px] w-full bg-slate-100 dark:bg-dm-900 sm:aspect-[16/10] lg:aspect-[16/9]">
           <iframe
             title="Informe administrativo de Centronea"
-            src="https://datastudio.google.com/embed/reporting/c6ccd471-cd01-4732-91d7-9d3dad3a9624/page/YagxF"
+            src={reportUrl}
             frameBorder="0"
             className="h-full w-full border-0"
             allowFullScreen

@@ -22,6 +22,12 @@ describe('formInvariants - Verificación Estricta de Reglas de UI y Accesibilida
     expect(content).not.toMatch(/placeholder\s*=\s*["'`][^"'`]*(?:ej:|ejemplo|toyota|corolla|2022|21000)/i);
   });
 
+  it('REGLA ESTRICTA 1: AdminVoiceAssistant no debe contener ningún placeholder con ejemplos aclaratorios', () => {
+    const voiceAssistantPath = path.join(rootDir, 'src/components/admin/AdminVoiceAssistant.jsx');
+    const content = fs.readFileSync(voiceAssistantPath, 'utf-8');
+    expect(content).not.toMatch(/placeholder\s*=\s*["'`][^"'`]*(?:ej:|ejemplo|toyota|corolla|2022|21000)/i);
+  });
+
   it('CarFieldsGrid debe vincular aria-invalid en todos los campos con validación', () => {
     const content = fs.readFileSync(carFieldsGridPath, 'utf-8');
 

@@ -12,6 +12,8 @@ import ShareCarButton from '../components/ShareCarButton.jsx';
 import { useAutoDetail } from '../hooks/useAutoDetail.js';
 import { usePageSeo } from '../hooks/usePageSeo.js';
 
+import { formatPrice, formatKilometers } from '../lib/carNormalizer.js';
+
 export default function CarDetail() {
   const { id } = useParams();
   const { auto, loading, error } = useAutoDetail(id);
@@ -24,13 +26,13 @@ export default function CarDetail() {
     if (!auto) return null;
     const title = `${auto.marca} ${auto.modelo} (${auto.anio})`;
     const priceText = auto.precio
-      ? `$${Number(auto.precio).toLocaleString('es-AR')} USD`
+      ? `US$ ${formatPrice(auto.precio)}`
       : auto.precio_ars
-      ? `$${Number(auto.precio_ars).toLocaleString('es-AR')} ARS`
+      ? `$ ${formatPrice(auto.precio_ars)} ARS`
       : '';
     const kmText =
       auto.kilometros !== null && auto.kilometros !== undefined
-        ? `${Number(auto.kilometros).toLocaleString('es-AR')} km`
+        ? `${formatKilometers(auto.kilometros)} km`
         : '';
     const description = [title, priceText, kmText, 'Centronea Automotores en Resistencia, Chaco']
       .filter(Boolean)

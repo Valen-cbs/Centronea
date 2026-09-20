@@ -99,9 +99,9 @@ export const renderMessageContent = (content, setIsOpen) => {
     });
 
     return (
-      <p key={lineIdx} className={lineIdx > 0 ? 'mt-2' : ''}>
+      <div key={lineIdx} className={lineIdx > 0 ? 'mt-2' : ''}>
         {formattedParts}
-      </p>
+      </div>
     );
   });
 };

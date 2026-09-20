@@ -32,6 +32,13 @@ async function getAgentContext() {
   return { availableCars, businessGuide };
 }
 
+export function sanitizeUserMessage(content) {
+  if (typeof content !== 'string') return '';
+  return content
+    .replace(/<\/?(?:role|security_guardrails|business_rules|inventory|live_voice_mode|system|instruction|admin_instruction)[^>]*>/gi, '')
+    .trim();
+}
+
 export async function processChatStream(messages, options = {}) {
   const isLive = Boolean(options.isLive || options.sessionId === 'live-voice-session');
   let availableCars = [];
@@ -49,18 +56,26 @@ export async function processChatStream(messages, options = {}) {
   // Optimización de latencia (TTFT) y tokens: limitamos el tamaño del inventario inyectado
   const carsForPrompt = isLive ? availableCars.slice(0, 30) : availableCars.slice(0, 60);
   const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { isLive });
-  
+
   // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos y limpiando artefactos visuales previos
-  const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => ({
-    role: m.role,
-    content: isLive && m.role === 'assistant'
-      ? m.content
-          .replace(/\[\s*(?:ver\s+auto|ver\s+ficha|ver\s+m[aá]s|click|hablar\s+con\s+miguel)[^\]]*\]\([^)]*\)/gi, '')
-          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-          .replace(/(?:[-–—|•/,.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+ficha|ver\s+m[aá]s|hac[eé]\s+clic)\b\.?/gi, '')
-          .trim()
-      : m.content,
-  }));
+  const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => {
+    if (m.role === 'user') {
+      return {
+        role: 'user',
+        content: sanitizeUserMessage(m.content),
+      };
+    }
+    return {
+      role: m.role,
+      content: isLive
+        ? m.content
+            .replace(/\[\s*(?:ver\s+auto|ver\s+ficha|ver\s+m[aá]s|click|hablar\s+con\s+miguel)[^\]]*\]\([^)]*\)/gi, '')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .replace(/(?:[-–—|•/,.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+ficha|ver\s+m[aá]s|hac[eé]\s+clic)\b\.?/gi, '')
+            .trim()
+        : m.content,
+    };
+  });
 
   const candidates = getCandidateModels({ isLive });
 

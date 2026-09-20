@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import RobotSvgDefs from './robot/RobotSvgDefs.jsx';
+import RobotEyes from './robot/RobotEyes.jsx';
 
 const CATALOG_PHRASES = [
   '¡Hola! 👋 ¿Buscás tu próximo auto?',
@@ -26,6 +28,15 @@ const LOOK_RIGHT_DURATION = 1000; // 1.0s mirando a la derecha
 const GREET_DURATION = 3100; // 3.1s saludando y mensaje (+1.5s extra para lectura cómoda)
 const HIDE_DURATION = 320; // 0.32s ocultándose rápido de vuelta
 // Duración total activa: 700 + 1000 + 1000 + 3100 + 320 = 6120ms (~6.1s)
+
+const PEEK_DEF_IDS = {
+  bodyGrad: 'peekBodyGrad',
+  torsoGrad: 'peekTorsoGrad',
+  visorGrad: 'peekVisorGrad',
+  cyanGrad: 'peekCyanGrad',
+  glowFilter: 'peekGlowFilter',
+  softShadow: 'peekSoftShadow',
+};
 
 export default function CentroAIPeekingRobot({ 
   isOpen = false, 
@@ -299,45 +310,7 @@ export default function CentroAIPeekingRobot({
           xmlns="http://www.w3.org/2000/svg"
           className="w-full h-full drop-shadow-xl"
         >
-          <defs>
-            {/* Degradado Chasis Blanco Titanio */}
-            <linearGradient id="peekBodyGrad" x1="20" y1="10" x2="90" y2="90" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#FFFFFF" />
-              <stop offset="0.6" stopColor="#F1F5F9" />
-              <stop offset="1" stopColor="#CBD5E1" />
-            </linearGradient>
-
-            {/* Degradado Torso */}
-            <linearGradient id="peekTorsoGrad" x1="33" y1="58" x2="77" y2="88" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#FFFFFF" />
-              <stop offset="0.75" stopColor="#E2E8F0" />
-              <stop offset="1" stopColor="#94A3B8" />
-            </linearGradient>
-
-            {/* Degradado Pantalla Visor Digital OLED */}
-            <linearGradient id="peekVisorGrad" x1="29" y1="24" x2="81" y2="52" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#0B1120" />
-              <stop offset="0.5" stopColor="#020617" />
-              <stop offset="1" stopColor="#0F172A" />
-            </linearGradient>
-
-            {/* Degradado Cyan Neón */}
-            <linearGradient id="peekCyanGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop stopColor="#38BDF8" />
-              <stop offset="1" stopColor="#0284C7" />
-            </linearGradient>
-
-            {/* Filtro Resplandor Neón */}
-            <filter id="peekGlowFilter" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="2.2" result="blur" />
-              <feComposite in="SourceGraphic" in2="blur" operator="over" />
-            </filter>
-
-            {/* Sombra Suave */}
-            <filter id="peekSoftShadow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="2" stdDeviation="1.8" floodColor="#0F172A" floodOpacity="0.25" />
-            </filter>
-          </defs>
+          <RobotSvgDefs customIds={PEEK_DEF_IDS} />
 
           {/* ================= TORSO Y PECHO ================= */}
           {/* Cuerpo principal que asoma */}
@@ -481,46 +454,16 @@ export default function CentroAIPeekingRobot({
                 stiffness: 160,
               }}
             >
-              {isGreeting ? (
-                /* Ojos felices sonrientes en arco (^ ^) al saludar */
-                <g>
-                  <path
-                    d="M37 38C37 32 45 32 45 38"
-                    stroke="#38BDF8"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    filter="url(#peekGlowFilter)"
-                  />
-                  <path
-                    d="M65 38C65 32 73 32 73 38"
-                    stroke="#38BDF8"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    filter="url(#peekGlowFilter)"
-                  />
-                </g>
-              ) : (
-                /* Ojos redondos brillantes curiosos que espían a los costados */
-                <g>
-                  {/* Ojo izquierdo */}
-                  <circle cx="41" cy="38" r="5" fill="url(#peekCyanGrad)" filter="url(#peekGlowFilter)" />
-                  <circle
-                    cx={phase === 'look_left' ? 39.5 : phase === 'look_right' ? 42.5 : 41.8}
-                    cy="36.8"
-                    r="1.8"
-                    fill="#FFFFFF"
-                  />
-
-                  {/* Ojo derecho */}
-                  <circle cx="69" cy="38" r="5" fill="url(#peekCyanGrad)" filter="url(#peekGlowFilter)" />
-                  <circle
-                    cx={phase === 'look_left' ? 67.5 : phase === 'look_right' ? 70.5 : 69.8}
-                    cy="36.8"
-                    r="1.8"
-                    fill="#FFFFFF"
-                  />
-                </g>
-              )}
+              <RobotEyes
+                variant={isGreeting ? 'happy' : 'neutral'}
+                cxLeft={41}
+                cxRight={69}
+                cy={38}
+                radius={5}
+                lookDirection={phase === 'look_left' ? 'left' : phase === 'look_right' ? 'right' : 'center'}
+                cyanGradId={PEEK_DEF_IDS.cyanGrad}
+                glowFilterId={PEEK_DEF_IDS.glowFilter}
+              />
             </motion.g>
 
             {/* Sonrisa LED digital */}

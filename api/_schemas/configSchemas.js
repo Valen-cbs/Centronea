@@ -11,12 +11,13 @@ const carouselSchema = z.object({
   cycleOverride: z.number().int().min(0).max(3).nullable().optional(),
 });
 export const configUpdateSchema = z.object({
-  clave: z.enum(['usd_to_ars_rate', 'centronea_carousel_config', 'agent_business_guide']),
+  clave: z.enum(['usd_to_ars_rate', 'centronea_carousel_config', 'agent_business_guide', 'whatsapp_phone']),
   valor: z.union([z.string().trim().min(1).max(100000), z.number().finite()]),
 }).superRefine(({ clave, valor }, ctx) => {
   let valid = true;
   if (clave === 'usd_to_ars_rate') valid = Number.isFinite(Number(valor)) && Number(valor) > 0;
   if (clave === 'agent_business_guide') valid = typeof valor === 'string' && valor.length <= 20000;
+  if (clave === 'whatsapp_phone') valid = typeof valor === 'string' && /^\+?[0-9]{8,20}$/.test(valor.trim());
   if (clave === 'centronea_carousel_config') {
     try { valid = carouselSchema.safeParse(JSON.parse(String(valor))).success; } catch { valid = false; }
   }

@@ -84,26 +84,31 @@ export function hasNumericValue(value) {
   return parseOptionalNumber(value) !== null;
 }
 
+const esArNumberFormatter = new Intl.NumberFormat('es-AR', {
+  maximumFractionDigits: 0,
+});
+
+/**
+ * Formatea un número con separación de miles en formato es-AR.
+ */
+export function formatLocalizedNumber(value) {
+  const num = parseOptionalNumber(value);
+  if (num === null) return '';
+  return esArNumberFormatter.format(num);
+}
+
 /**
  * Formatea un número como precio en formato es-AR.
  */
 export function formatPrice(value) {
-  const num = parseOptionalNumber(value);
-  if (num === null) return '';
-  return new Intl.NumberFormat('es-AR', {
-    maximumFractionDigits: 0,
-  }).format(num);
+  return formatLocalizedNumber(value);
 }
 
 /**
- * Formatea kilometraje.
+ * Formatea kilometraje en formato es-AR.
  */
 export function formatKilometers(value) {
-  const num = parseOptionalNumber(value);
-  if (num === null) return '';
-  return new Intl.NumberFormat('es-AR', {
-    maximumFractionDigits: 0,
-  }).format(num);
+  return formatLocalizedNumber(value);
 }
 
 /**

@@ -7,6 +7,8 @@ import {
 import { configUpdateSchema } from '../../api/_schemas/configSchemas.js';
 import { uploadSchema, uploadDeleteSchema } from '../../api/_schemas/uploadSchemas.js';
 import { parsedCarSchema } from '../../api/_schemas/carParsingSchemas.js';
+import { chatRequestSchema } from '../../api/_schemas/chatSchemas.js';
+import { transcribeSchema, ttsSchema } from '../../api/_schemas/mediaSchemas.js';
 
 describe('Auth Schemas (loginSchema)', () => {
   it('debe validar exitosamente un usuario y contraseña válidos', () => {
@@ -198,4 +200,91 @@ describe('parsedCarSchema (AI extraction coercion)', () => {
     expect(result.success).toBe(true);
   });
 });
+
+describe('Chat Request Schema (chatRequestSchema)', () => {
+  it('valida exitosamente un historial de mensajes válido que culmina en rol user', () => {
+    const valid = {
+      messages: [
+        { role: 'assistant', content: 'Hola, ¿en qué te ayudo?' },
+        { role: 'user', content: '¿Tienen la Ranger?' },
+      ],
+      sessionId: 'sess-123',
+      mode: 'chat',
+    };
+    const result = chatRequestSchema.safeParse(valid);
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza si el último mensaje no es del usuario', () => {
+    const invalid = {
+      messages: [
+        { role: 'user', content: 'Hola' },
+        { role: 'assistant', content: 'Hola de vuelta' },
+      ],
+    };
+    const result = chatRequestSchema.safeParse(invalid);
+    expect(result.success).toBe(false);
+  });
+
+  it('rechaza mensajes que superan los 2500 caracteres', () => {
+    const invalid = {
+      messages: [
+        { role: 'user', content: 'a'.repeat(2501) },
+      ],
+    };
+    const result = chatRequestSchema.safeParse(invalid);
+    expect(result.success).toBe(false);
+  });
+
+  it('rechaza si la lista de mensajes está vacía', () => {
+    const invalid = { messages: [] };
+    const result = chatRequestSchema.safeParse(invalid);
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('Media & TTS Schemas (transcribeSchema & ttsSchema)', () => {
+  it('valida transcribeSchema con audio base64 válido y mimeType soportado', () => {
+    const valid = {
+      audio: Buffer.from('fake-audio-bytes').toString('base64'),
+      mimeType: 'audio/webm',
+      provider: 'gemini',
+    };
+    const result = transcribeSchema.safeParse(valid);
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza transcribeSchema con base64 corrupto', () => {
+    const invalid = {
+      audio: 'esto-no-es-base64!',
+      mimeType: 'audio/webm',
+    };
+    const result = transcribeSchema.safeParse(invalid);
+    expect(result.success).toBe(false);
+  });
+
+  it('valida ttsSchema con texto, voz válida y rate por defecto', () => {
+    const valid = {
+      text: 'Hola, bienvenido a Centronea',
+      voice: 'es-AR-TomasNeural',
+    };
+    const result = ttsSchema.safeParse(valid);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.rate).toBe('+4%');
+    }
+  });
+
+  it('rechaza ttsSchema con texto vacío o voz neural fuera de formato', () => {
+    const emptyText = ttsSchema.safeParse({ text: '   ' });
+    expect(emptyText.success).toBe(false);
+
+    const invalidVoice = ttsSchema.safeParse({
+      text: 'Hola',
+      voice: 'voice-invalida',
+    });
+    expect(invalidVoice.success).toBe(false);
+  });
+});
+
 

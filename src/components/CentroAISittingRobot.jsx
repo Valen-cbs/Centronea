@@ -1,116 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getThinkingText } from '../lib/robotIntents.js';
+import RobotSvgDefs from './robot/RobotSvgDefs.jsx';
 
-/**
- * Analiza la última pregunta del usuario y retorna un texto dinámico y específico para el robot
- */
-export function getThinkingText(query = '') {
-  if (!query || typeof query !== 'string') return 'Pensando respuesta...';
-  const q = query.toLowerCase().trim();
+export { getThinkingText };
 
-  // Financiación / Cuotas
-  if (
-    q.includes('cuota') ||
-    q.includes('financi') ||
-    q.includes('anticipo') ||
-    q.includes('credito') ||
-    q.includes('crédito') ||
-    q.includes('banco') ||
-    q.includes('tasa') ||
-    q.includes('prendario') ||
-    q.includes('interes') ||
-    q.includes('interés') ||
-    q.includes('meses')
-  ) {
-    return 'Calculando financiación...';
-  }
-
-  // Permuta / Toma de usados
-  if (
-    q.includes('permuta') ||
-    q.includes('permut') ||
-    q.includes('tomar') ||
-    q.includes('toman') ||
-    q.includes('parte de pago') ||
-    q.includes('llave por llave') ||
-    q.includes('llave contra llave') ||
-    q.includes('entregar mi') ||
-    q.includes('mi usado')
-  ) {
-    return 'Analizando permuta...';
-  }
-
-  // Garantía / Estado mecánico / Papeles
-  if (
-    q.includes('garant') ||
-    q.includes('mecanic') ||
-    q.includes('mecánic') ||
-    q.includes('motor') ||
-    q.includes('caja') ||
-    q.includes('revis') ||
-    q.includes('peritaje') ||
-    q.includes('papel') ||
-    q.includes('transferencia') ||
-    q.includes('deuda') ||
-    q.includes('patente')
-  ) {
-    return 'Verificando garantía y estado...';
-  }
-
-  // Ubicación / Horarios / Visita
-  if (
-    q.includes('donde') ||
-    q.includes('dónde') ||
-    q.includes('ubicac') ||
-    q.includes('direccion') ||
-    q.includes('dirección') ||
-    q.includes('horario') ||
-    q.includes('abren') ||
-    q.includes('abierto') ||
-    q.includes('visita') ||
-    q.includes('probar') ||
-    q.includes('agencia')
-  ) {
-    return 'Consultando horarios y visita...';
-  }
-
-  // Modelos o marcas específicas
-  const carKeywords = [
-    'focus', 'fiesta', 'gol', 'cruze', 'cronos', 'hilux', 'ranger', '208', '2008', '308', 'amarok',
-    'corolla', 'civic', 'etios', 'sandero', 'duster', 'ecosport', 'eco sport', 'suran', 'kangoo',
-    'partner', 'berlingo', 'kwid', 't-cross', 'tcross', 'tracker', 'yaris', 'polo', 'virtus', 'toro',
-    's10', 'saveiro', 'strada', 'compass', 'renegade', 'kicks', 'onix', 'prisma', 'spin', 'captur',
-    'stepway', 'logan', 'palio', 'siena', 'argo', 'mobi', 'ka', 'sw4', 'peugeot', 'ford', 'chevrolet',
-    'volkswagen', 'vw', 'toyota', 'fiat', 'renault', 'honda', 'nissan', 'jeep'
-  ];
-  const matchedCar = carKeywords.find((c) => q.includes(c));
-  if (matchedCar) {
-    const formatted = matchedCar.length <= 3 ? matchedCar.toUpperCase() : matchedCar.charAt(0).toUpperCase() + matchedCar.slice(1);
-    return `Buscando datos de ${formatted}...`;
-  }
-
-  // Stock / Catálogo general
-  if (
-    q.includes('stock') ||
-    q.includes('auto') ||
-    q.includes('coche') ||
-    q.includes('camioneta') ||
-    q.includes('vehiculo') ||
-    q.includes('vehículo') ||
-    q.includes('disponib') ||
-    q.includes('catalogo') ||
-    q.includes('catálogo') ||
-    q.includes('tenes') ||
-    q.includes('tienen') ||
-    q.includes('precio') ||
-    q.includes('cuanto vale') ||
-    q.includes('cuánto')
-  ) {
-    return 'Revisando stock disponible...';
-  }
-
-  return 'Pensando respuesta...';
-}
+const SITTING_DEF_IDS = {
+  bodyGrad: 'robotBodyGrad',
+  torsoGrad: 'robotTorsoGrad',
+  visorGrad: 'robotVisorGrad',
+  cyanGrad: 'robotCyanGrad',
+  glowFilter: 'robotGlowFilter',
+  softShadow: 'softShadow',
+};
 
 /**
  * CentroAISittingRobot - Mascota interactiva premium de Centronea
@@ -295,45 +197,7 @@ export default function CentroAISittingRobot({
           xmlns="http://www.w3.org/2000/svg"
           className="w-full h-full drop-shadow-2xl"
         >
-          <defs>
-            {/* Chasis Blanco Titanio / Cerámica Pulida */}
-            <linearGradient id="robotBodyGrad" x1="25" y1="10" x2="105" y2="100" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#FFFFFF" />
-              <stop offset="0.6" stopColor="#F1F5F9" />
-              <stop offset="1" stopColor="#CBD5E1" />
-            </linearGradient>
-
-            {/* Sombra suave interna del chasis */}
-            <linearGradient id="robotTorsoGrad" x1="40" y1="52" x2="84" y2="88" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#FFFFFF" />
-              <stop offset="0.75" stopColor="#E2E8F0" />
-              <stop offset="1" stopColor="#94A3B8" />
-            </linearGradient>
-
-            {/* Pantalla Visor Digital OLED Profunda */}
-            <linearGradient id="robotVisorGrad" x1="36" y1="20" x2="88" y2="50" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#0B1120" />
-              <stop offset="0.5" stopColor="#020617" />
-              <stop offset="1" stopColor="#0F172A" />
-            </linearGradient>
-
-            {/* Cyan Neón Vibrante */}
-            <linearGradient id="robotCyanGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop stopColor="#38BDF8" />
-              <stop offset="1" stopColor="#0284C7" />
-            </linearGradient>
-
-            {/* Cyan Glow Filter */}
-            <filter id="robotGlowFilter" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="2.5" result="blur" />
-              <feComposite in="SourceGraphic" in2="blur" operator="over" />
-            </filter>
-
-            {/* Filtro de sombra suave para extremidades */}
-            <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#0F172A" floodOpacity="0.25" />
-            </filter>
-          </defs>
+          <RobotSvgDefs customIds={SITTING_DEF_IDS} />
 
           {/* ================= PIERNAS COLGANDO SOBRE EL BORDE (y = 88 es el borde) ================= */}
           {/* Muslo izquierdo horizontal apoyado */}

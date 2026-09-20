@@ -1,0 +1,80 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { getPublicConfig, getExchangeRate } from '../../api/_services/configService.js';
+import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
+
+const mockGetAllConfig = vi.fn();
+const mockGetConfigValue = vi.fn();
+const mockGetCarSummaries = vi.fn();
+
+vi.mock('../../api/_repositories/configRepository.js', () => ({
+  getAllConfig: () => mockGetAllConfig(),
+  getConfigValue: (key) => mockGetConfigValue(key),
+}));
+
+vi.mock('../../api/_repositories/autosRepository.js', () => ({
+  getCarSummariesByIds: (ids) => mockGetCarSummaries(ids),
+}));
+
+describe('configService (Public projection & Exchange rate)', () => {
+  beforeEach(() => {
+    resetDataCacheForTests();
+    vi.clearAllMocks();
+  });
+
+  describe('getPublicConfig', () => {
+    it('filters private keys and only exposes public keys (usd_to_ars_rate, centronea_carousel_config, whatsapp_phone)', async () => {
+      mockGetAllConfig.mockResolvedValue({
+        usd_to_ars_rate: '1420',
+        centronea_carousel_config: JSON.stringify({ intervalHours: 6, initialCars: [] }),
+        whatsapp_phone: '5493624966677',
+        agent_system_prompt: 'SECRET_PROMPT',
+        admin_private_key: 'SECRET_KEY',
+      });
+
+      const config = await getPublicConfig();
+
+      expect(config.usd_to_ars_rate).toBe('1420');
+      expect(config.centronea_carousel_config).toBeDefined();
+      expect(config.whatsapp_phone).toBe('5493624966677');
+      expect(config.agent_system_prompt).toBeUndefined();
+      expect(config.admin_private_key).toBeUndefined();
+    });
+
+    it('sanitizes initialCars in centronea_carousel_config by querying repository for valid UUIDs', async () => {
+      const validUuid = '00000000-0000-4000-8000-000000000001';
+      const fakeCarSummary = { id: validUuid, marca: 'Toyota', modelo: 'Corolla' };
+
+      mockGetAllConfig.mockResolvedValue({
+        centronea_carousel_config: JSON.stringify({
+          intervalHours: 6,
+          initialCars: [{ id: validUuid }, { id: 'not-a-uuid' }],
+        }),
+      });
+      mockGetCarSummaries.mockResolvedValue([fakeCarSummary]);
+
+      const config = await getPublicConfig();
+      const parsed = JSON.parse(config.centronea_carousel_config);
+
+      expect(mockGetCarSummaries).toHaveBeenCalledWith([validUuid]);
+      expect(parsed.initialCars).toEqual([fakeCarSummary]);
+    });
+  });
+
+  describe('getExchangeRate', () => {
+    it('returns numeric exchange rate when valid positive number', async () => {
+      mockGetConfigValue.mockResolvedValue('1350.50');
+
+      const rate = await getExchangeRate();
+      expect(rate).toBe(1350.5);
+    });
+
+    it('throws HttpError 503 if rate is missing, non-positive or not a number', async () => {
+      mockGetConfigValue.mockResolvedValue('0');
+      await expect(getExchangeRate()).rejects.toThrow(/cotización no está disponible/);
+
+      resetDataCacheForTests();
+      mockGetConfigValue.mockResolvedValue('not-a-number');
+      await expect(getExchangeRate()).rejects.toThrow(/cotización no está disponible/);
+    });
+  });
+});

@@ -1,4 +1,5 @@
 import { getSql } from '../_lib/db.js';
+import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 
 const ORDER_BY = {
   published_desc: 'updated_at DESC, id DESC',
@@ -11,7 +12,7 @@ const ORDER_BY = {
 
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy = 'price_desc', page = 1,
-  pageSize = 12, minPrice = null, maxPrice = null, currency = 'USD' }, isAdmin = false, rate = null) {
+  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD' }, isAdmin = false, rate = null) {
   const sql = getSql();
   const pattern = query.trim() ? `%${query.trim()}%` : null;
   const state = estado === 'Todos' ? null : estado;

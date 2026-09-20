@@ -1,0 +1,115 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import ChatMessageItem, { renderMessageContent } from '../../src/components/chat/ChatMessageItem.jsx';
+
+describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
+  describe('renderMessageContent parser', () => {
+    it('returns null if content is empty or null', () => {
+      expect(renderMessageContent('')).toBeNull();
+      expect(renderMessageContent(null)).toBeNull();
+    });
+
+    it('renders bold text wrapped in strong tag', () => {
+      render(<div>{renderMessageContent('Hola **Centronea** bienvenida')}</div>);
+      const strong = screen.getByText('Centronea');
+      expect(strong.tagName.toLowerCase()).toBe('strong');
+    });
+
+    it('renders internal car link as React Router Link', () => {
+      const setIsOpen = vi.fn();
+      render(
+        <MemoryRouter>
+          <div>{renderMessageContent('Mirá esta [Toyota Hilux](/auto/00000000-0000-4000-8000-000000000001)', setIsOpen)}</div>
+        </MemoryRouter>
+      );
+
+      const link = screen.getByText('Toyota Hilux');
+      expect(link).toBeDefined();
+      const anchor = link.closest('a');
+      expect(anchor.getAttribute('href')).toBe('/auto/00000000-0000-4000-8000-000000000001');
+
+      fireEvent.click(anchor);
+      expect(setIsOpen).toHaveBeenCalledWith(false);
+    });
+
+    it('renders WhatsApp link as MiguelWhatsAppButton', () => {
+      render(
+        <MemoryRouter>
+          <div>{renderMessageContent('[Consultar por WhatsApp](whatsapp:miguel)')}</div>
+        </MemoryRouter>
+      );
+
+      expect(screen.getByText('Hablar con Miguel')).toBeDefined();
+      expect(screen.getByText('Titular')).toBeDefined();
+    });
+
+    it('renders external link with target _blank and rel noreferrer', () => {
+      render(<div>{renderMessageContent('[Google Maps](https://maps.google.com)')}</div>);
+      const link = screen.getByText('Google Maps');
+      const anchor = link.closest('a');
+      expect(anchor.getAttribute('href')).toBe('https://maps.google.com');
+      expect(anchor.getAttribute('target')).toBe('_blank');
+      expect(anchor.getAttribute('rel')).toBe('noreferrer');
+    });
+  });
+
+  describe('ChatMessageItem Component', () => {
+    const baseMessage = {
+      id: 'msg-1',
+      role: 'assistant',
+      content: '¡Hola! ¿Cómo estás?',
+    };
+
+    it('renders assistant message with robot icon and content', () => {
+      render(
+        <MemoryRouter>
+          <ChatMessageItem message={baseMessage} isLast={false} />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByText('¡Hola! ¿Cómo estás?')).toBeDefined();
+    });
+
+    it('renders user message aligned appropriately', () => {
+      const userMessage = {
+        id: 'msg-2',
+        role: 'user',
+        content: 'Quiero ver una camioneta',
+      };
+
+      render(
+        <MemoryRouter>
+          <ChatMessageItem message={userMessage} isLast={false} />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByText('Quiero ver una camioneta')).toBeDefined();
+    });
+
+    it('shows regenerate button for last assistant message when not loading and messagesLength > 1', () => {
+      const onRegenerate = vi.fn();
+      render(
+        <MemoryRouter>
+          <ChatMessageItem
+            message={baseMessage}
+            isUser={false}
+            isLast={true}
+            isLoading={false}
+            messagesLength={2}
+            onRegenerate={onRegenerate}
+          />
+        </MemoryRouter>
+      );
+
+      const regenBtn = screen.getByTitle('Volver a generar otra respuesta');
+      expect(regenBtn).toBeDefined();
+      fireEvent.click(regenBtn);
+      expect(onRegenerate).toHaveBeenCalledOnce();
+    });
+  });
+});

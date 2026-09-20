@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../lib/apiClient.js';
+import { MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
 
 const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
@@ -7,6 +8,7 @@ const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
 const ConfigContext = createContext({
   usdToArsRate: null,
   carouselConfig: null,
+  whatsappPhone: MIGUEL_WHATSAPP_PHONE,
   configMap: {},
   configReady: false,
   refreshConfig: () => Promise.resolve(),
@@ -79,9 +81,11 @@ export function ConfigProvider({ children }) {
     refreshConfig().catch(err => console.warn('No se pudo cargar la configuración:', err));
   }, [refreshConfig]);
 
+  const whatsappPhone = configMap?.whatsapp_phone || MIGUEL_WHATSAPP_PHONE;
+
   const value = React.useMemo(
-    () => ({ usdToArsRate, carouselConfig, configMap, configReady, refreshConfig, updateCarouselConfig }),
-    [usdToArsRate, carouselConfig, configMap, configReady, refreshConfig, updateCarouselConfig]
+    () => ({ usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, refreshConfig, updateCarouselConfig }),
+    [usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, refreshConfig, updateCarouselConfig]
   );
 
   return (

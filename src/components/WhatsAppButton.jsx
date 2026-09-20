@@ -1,14 +1,13 @@
 import { MessageCircle } from 'lucide-react';
 import { useMemo } from 'react';
+import { MIGUEL_WHATSAPP_PHONE, buildWhatsAppUrl } from '../../shared/constants.js';
+import { useConfig } from '../contexts/ConfigContext.jsx';
 
-const MIGUEL_WHATSAPP_PHONE = '5493624966677';
-
-export function buildWhatsappHref(auto, currentUrl, phone) {
+export function buildWhatsappHref(auto, currentUrl, phone = MIGUEL_WHATSAPP_PHONE) {
   if (!auto) return '#';
   const url = currentUrl || (typeof window !== 'undefined' ? window.location.href : '');
   const message = `Hola Centronea, me interesa consultar por el estado y disponibilidad de este auto: ${auto.marca} ${auto.modelo} ${auto.anio}. URL: ${url}`;
-  const cleanPhone = (phone || '').replace(/\D/g, '');
-  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+  return buildWhatsAppUrl({ phone, text: message });
 }
 
 export default function WhatsAppButton({
@@ -18,7 +17,8 @@ export default function WhatsAppButton({
   className = '',
   label = 'Consultar por WhatsApp',
 }) {
-  const phone = propPhone || MIGUEL_WHATSAPP_PHONE;
+  const { whatsappPhone } = useConfig();
+  const phone = propPhone || whatsappPhone || MIGUEL_WHATSAPP_PHONE;
   const href = useMemo(() => buildWhatsappHref(auto, url, phone), [auto, url, phone]);
 
   return (
