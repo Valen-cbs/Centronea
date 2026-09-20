@@ -207,4 +207,69 @@ describe('CarCardSlider Touch & Gesture Invariants (120fps Mobile UX)', () => {
 
     expect(onOpenModalMock).toHaveBeenCalledWith(0);
   });
+
+  it('triggers onNext when dragged horizontally with mouse on desktop', () => {
+    const onNextMock = vi.fn();
+    const onPrevMock = vi.fn();
+    const onOpenModalMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={onOpenModalMock}
+        onPrev={onPrevMock}
+        onNext={onNextMock}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+
+    // Simular arrastre con mouse hacia la izquierda (deltaX = -60px)
+    fireEvent.mouseDown(sliderRoot, { button: 0, clientX: 200, clientY: 100 });
+    fireEvent.mouseMove(sliderRoot, { clientX: 140, clientY: 100 });
+    fireEvent.mouseUp(sliderRoot, { clientX: 140, clientY: 100 });
+
+    expect(onNextMock).toHaveBeenCalledTimes(1);
+    expect(onNextMock.mock.calls[0][1]).toBe('swipe');
+    expect(onPrevMock).not.toHaveBeenCalled();
+    expect(onOpenModalMock).not.toHaveBeenCalled();
+  });
+
+  it('prevents accidental modal opening when mouse drag ends on the card', () => {
+    const onOpenModalMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={onOpenModalMock}
+        onPrev={vi.fn()}
+        onNext={vi.fn()}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+    const button = screen.getByRole('button', { name: /abrir galería de toyota corolla/i });
+
+    // Drag gesture with mouse
+    fireEvent.mouseDown(sliderRoot, { button: 0, clientX: 200, clientY: 100 });
+    fireEvent.mouseMove(sliderRoot, { clientX: 140, clientY: 100 });
+    fireEvent.mouseUp(sliderRoot, { clientX: 140, clientY: 100 });
+
+    // Browser fires click on the button immediately after mouseUp
+    fireEvent.click(button);
+
+    expect(onOpenModalMock).not.toHaveBeenCalled();
+  });
 });

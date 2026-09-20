@@ -1,11 +1,34 @@
+import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import heroImage from '../assets/hero-car.webp';
 
 export default function HeroSlide({ car, priority = false }) {
   const navigate = useNavigate();
+  const pointerDownPos = useRef({ x: 0, y: 0 });
   const imageUrl = car.fotos?.[0] || heroImage;
+
+  const handlePointerDown = (e) => {
+    pointerDownPos.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handleClick = (e) => {
+    if (e.detail === 0) {
+      navigate(`/auto/${car.id}`, { state: { auto: car } });
+      return;
+    }
+    const dist = Math.hypot(e.clientX - pointerDownPos.current.x, e.clientY - pointerDownPos.current.y);
+    if (dist > 8) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    navigate(`/auto/${car.id}`, { state: { auto: car } });
+  };
+
   return (
-    <div onClick={() => navigate(`/auto/${car.id}`, { state: { auto: car } })}
+    <div
+      onPointerDown={handlePointerDown}
+      onClick={handleClick}
       className="relative h-full w-full cursor-pointer group select-none overflow-hidden"
       style={{ contain: 'paint' }}
     >
@@ -13,10 +36,12 @@ export default function HeroSlide({ car, priority = false }) {
       <img
         src={imageUrl}
         alt={`${car.marca} ${car.modelo}`}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         decoding={priority ? 'sync' : 'async'}
-        className="absolute inset-0 w-full h-full object-cover object-center transform-gpu will-change-transform motion-safe:transition-transform motion-safe:duration-500 md:group-hover:scale-105"
+        className="absolute inset-0 w-full h-full object-cover object-center transform-gpu will-change-transform motion-safe:transition-transform motion-safe:duration-500 md:group-hover:scale-105 pointer-events-none"
       />
 
       {/* Degradado oscuro para máxima legibilidad */}

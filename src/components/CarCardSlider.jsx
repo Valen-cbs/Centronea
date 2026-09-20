@@ -23,11 +23,11 @@ export default function CarCardSlider({
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
-  const swipeStartXRef = useRef(null);
-  const swipeStartYRef = useRef(null);
-  const touchStartTimeRef = useRef(0);
-  const hasDeterminedDirectionRef = useRef(false);
-  const isSwipingRef = useRef(false);
+  const startXRef = useRef(null);
+  const startYRef = useRef(null);
+  const startTimeRef = useRef(0);
+  const hasMovedRef = useRef(false);
+  const didDragRef = useRef(false);
 
   const availablePhotos = Array.isArray(photos) && photos.length > 0
     ? photos
@@ -35,86 +35,134 @@ export default function CarCardSlider({
 
   const effectiveTotal = Math.max(totalPhotos, availablePhotos.length);
   const hasMultiplePhotos = effectiveTotal > 1;
+  const hasPendingPhotos = availablePhotos.length < effectiveTotal;
+  const renderedTotal = hasPendingPhotos ? availablePhotos.length + 1 : availablePhotos.length;
 
-  // Safe index within available photos
-  const safeActiveIndex = availablePhotos.length > 0
-    ? Math.min(activeIndex, availablePhotos.length - 1)
+  // Safe index within rendered items
+  const safeActiveIndex = renderedTotal > 0
+    ? Math.min(activeIndex, renderedTotal - 1)
     : 0;
 
-  const handleTouchStart = (event) => {
+  const handleDragStart = (clientX, clientY) => {
     onPrefetch?.();
-    if (!hasMultiplePhotos || !event.touches[0]) return;
-    swipeStartXRef.current = event.touches[0].clientX;
-    swipeStartYRef.current = event.touches[0].clientY;
-    touchStartTimeRef.current = Date.now();
-    hasDeterminedDirectionRef.current = false;
-    isSwipingRef.current = false;
+    if (!hasMultiplePhotos) return;
+
+    startXRef.current = clientX;
+    startYRef.current = clientY;
+    startTimeRef.current = Date.now();
+    hasMovedRef.current = false;
+    didDragRef.current = false;
   };
 
-  const handleTouchMove = (event) => {
-    if (!hasMultiplePhotos || swipeStartXRef.current === null || !event.touches[0]) return;
-    const currentX = event.touches[0].clientX;
-    const currentY = event.touches[0].clientY;
-    const deltaX = currentX - swipeStartXRef.current;
-    const deltaY = currentY - swipeStartYRef.current;
+  const handleDragMove = (clientX, clientY) => {
+    if (!hasMultiplePhotos || startXRef.current === null) return;
+    const deltaX = clientX - startXRef.current;
+    const deltaY = clientY - startYRef.current;
 
-    // Discriminar entre scroll vertical y swipe horizontal
-    if (!hasDeterminedDirectionRef.current) {
+    // Discriminar entre scroll vertical y arrastre horizontal
+    if (!hasMovedRef.current) {
       if (Math.abs(deltaY) > 8 && Math.abs(deltaY) > Math.abs(deltaX)) {
         // Es un scroll vertical nativo: soltar control para no trabar la página
-        swipeStartXRef.current = null;
+        startXRef.current = null;
         return;
       }
-      if (Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY)) {
-        // Es un swipe horizontal deliberado
-        hasDeterminedDirectionRef.current = true;
-        isSwipingRef.current = true;
+      if (Math.abs(deltaX) > 6 && Math.abs(deltaX) > Math.abs(deltaY)) {
+        hasMovedRef.current = true;
+        didDragRef.current = true;
         setIsDragging(true);
       }
     }
 
-    if (hasDeterminedDirectionRef.current) {
-      // Resistencia elástica en los bordes si no hay más fotos en esa dirección
-      const isAtStart = safeActiveIndex === 0 && deltaX > 0;
-      const isAtEnd = safeActiveIndex === availablePhotos.length - 1 && deltaX < 0;
-      const appliedOffset = isAtStart || isAtEnd ? deltaX * 0.35 : deltaX;
+    if (hasMovedRef.current) {
+      // Resistencia elástica solo en los extremos reales si no hay más fotos
+      const isAtRealStart = safeActiveIndex === 0 && deltaX > 0;
+      const isAtRealEnd = safeActiveIndex === effectiveTotal - 1 && deltaX < 0;
+      const appliedOffset = isAtRealStart || isAtRealEnd ? deltaX * 0.35 : deltaX;
       setDragOffset(appliedOffset);
     }
   };
 
-  const handleTouchEnd = (event) => {
-    if (!hasMultiplePhotos || swipeStartXRef.current === null) {
+  const handleDragEnd = (clientX, event) => {
+    if (!hasMultiplePhotos || startXRef.current === null) {
       setIsDragging(false);
       setDragOffset(0);
       return;
     }
 
-    const swipeEndX = event.changedTouches?.[0]?.clientX ?? swipeStartXRef.current;
-    const deltaX = swipeEndX - swipeStartXRef.current;
-    const duration = Date.now() - touchStartTimeRef.current;
-    const velocity = Math.abs(deltaX) / Math.max(duration, 1);
+    const deltaX = clientX - startXRef.current;
+    const duration = Math.max(1, Date.now() - startTimeRef.current);
+    const velocity = Math.abs(deltaX) / duration;
 
-    swipeStartXRef.current = null;
-    swipeStartYRef.current = null;
+    const movedEnough = Math.abs(deltaX) >= 28 || (Math.abs(deltaX) >= 12 && velocity > 0.22);
+    startXRef.current = null;
+    startYRef.current = null;
     setIsDragging(false);
     setDragOffset(0);
 
-    // Umbral de swipe: 35px o flick rápido con velocidad > 0.25px/ms
-    if (Math.abs(deltaX) >= 35 || (Math.abs(deltaX) >= 15 && velocity > 0.25)) {
-      isSwipingRef.current = true;
+    if (movedEnough) {
+      didDragRef.current = true;
       if (deltaX > 0) {
         onPrev(event, 'swipe');
       } else {
         onNext(event, 'swipe');
       }
-      setTimeout(() => {
-        isSwipingRef.current = false;
-      }, 200);
-    } else if (hasDeterminedDirectionRef.current) {
-      setTimeout(() => {
-        isSwipingRef.current = false;
-      }, 200);
     }
+
+    setTimeout(() => {
+      didDragRef.current = false;
+    }, 150);
+  };
+
+  // Touch event handlers (móvil y vitest compatibility)
+  const handleTouchStart = (e) => {
+    if (!e.touches?.[0]) return;
+    handleDragStart(e.touches[0].clientX, e.touches[0].clientY);
+  };
+
+  const handleTouchMove = (e) => {
+    if (!e.touches?.[0]) return;
+    handleDragMove(e.touches[0].clientX, e.touches[0].clientY);
+  };
+
+  const handleTouchEnd = (e) => {
+    const endX = e.changedTouches?.[0]?.clientX ?? startXRef.current ?? 0;
+    handleDragEnd(endX, e);
+  };
+
+  const handleTouchCancel = () => {
+    startXRef.current = null;
+    startYRef.current = null;
+    setIsDragging(false);
+    setDragOffset(0);
+    setTimeout(() => {
+      didDragRef.current = false;
+    }, 100);
+  };
+
+  // Mouse event handlers (soporte completo de arrastre en desktop)
+  const isMouseDownRef = useRef(false);
+
+  const handleMouseDown = (e) => {
+    if (e.button !== 0) return;
+    isMouseDownRef.current = true;
+    handleDragStart(e.clientX, e.clientY);
+  };
+
+  const handleMouseMove = (e) => {
+    if (!isMouseDownRef.current) return;
+    handleDragMove(e.clientX, e.clientY);
+  };
+
+  const handleMouseUp = (e) => {
+    if (!isMouseDownRef.current) return;
+    isMouseDownRef.current = false;
+    handleDragEnd(e.clientX, e);
+  };
+
+  const handleMouseLeave = () => {
+    if (!isMouseDownRef.current) return;
+    isMouseDownRef.current = false;
+    handleTouchCancel();
   };
 
   const handleCardClick = (e) => {
@@ -122,8 +170,8 @@ export default function CarCardSlider({
       e.preventDefault();
       e.stopPropagation();
     }
-    if (isSwipingRef.current || isDragging) {
-      isSwipingRef.current = false;
+    if (didDragRef.current || isDragging) {
+      didDragRef.current = false;
       return;
     }
     onOpenModal(activeIndex);
@@ -131,12 +179,16 @@ export default function CarCardSlider({
 
   return (
     <div
-      className="relative overflow-hidden bg-slate-100 dark:bg-dm-800 touch-pan-y select-none"
+      className="relative overflow-hidden bg-slate-100 dark:bg-dm-800 touch-pan-y select-none cursor-grab active:cursor-grabbing"
       style={{ touchAction: 'pan-y' }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseLeave}
     >
       <button
         type="button"
@@ -145,7 +197,7 @@ export default function CarCardSlider({
         className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2 cursor-pointer overflow-hidden"
       >
         {/* Carril de fotos con aceleración por GPU y seguimiento táctil 1:1 */}
-        {availablePhotos.length > 1 ? (
+        {renderedTotal > 1 ? (
           <div
             className="flex w-full h-56 sm:h-60 transform-gpu"
             style={{
@@ -163,6 +215,8 @@ export default function CarCardSlider({
                   alt={`${marca} ${modelo} ${idx + 1}`}
                   width={640}
                   height={400}
+                  draggable={false}
+                  onDragStart={(e) => e.preventDefault()}
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
                   className="h-full w-full object-cover aspect-[16/10] transition duration-500 md:group-hover:scale-105 pointer-events-none"
                   loading={priority && idx === 0 ? 'eager' : 'lazy'}
@@ -171,6 +225,14 @@ export default function CarCardSlider({
                 />
               </div>
             ))}
+            {hasPendingPhotos && (
+              <div
+                key="placeholder-loading-slide"
+                className="min-w-full w-full h-full flex-shrink-0 overflow-hidden bg-slate-200 dark:bg-dm-800 animate-pulse flex items-center justify-center pointer-events-none"
+              >
+                <ImageIcon className="h-7 w-7 text-slate-400/80 dark:text-dm-500/80 animate-pulse" />
+              </div>
+            )}
           </div>
         ) : (
           <img

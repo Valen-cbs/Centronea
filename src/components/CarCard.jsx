@@ -27,7 +27,6 @@ export default function CarCard({ auto, priority = false }) {
   const [hasOpenedGallery, setHasOpenedGallery] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const cardRef = useTiltSpotlight({ maxTilt: 3.5 });
 
@@ -36,7 +35,6 @@ export default function CarCard({ auto, priority = false }) {
     setActiveIndex(0);
     setCurrentImageIndex(0);
     setIsModalOpen(false);
-    setIsLoadingPhotos(false);
   }, [auto.id]);
 
   // Actualizar fotos si llegan datos actualizados del catálogo o Neon
@@ -62,44 +60,40 @@ export default function CarCard({ auto, priority = false }) {
   }, [photos, activeIndex]);
 
   // Prefetch silencioso: busca las fotos restantes y las guarda en cache.
-  // Se llama al hacer hover, antes de que el usuario clickee la flecha.
+  // Se llama al hacer hover o interactuar, antes de que el usuario clickee la flecha.
   // Con 3 fotos ya incluidas en el catálogo, solo se activa si hay más fotos que las recibidas.
   const prefetchPhotos = useCallback(() => {
-    if (!hasMultiplePhotos || photos.length >= auto.fotos_total || isLoadingPhotos) return;
+    if (!hasMultiplePhotos || photos.length >= auto.fotos_total) return;
     // Si ya están en cache in-memory, aplicarlas directamente
     const cached = getCachedPhotos(auto.id);
-    if (cached) {
+    if (cached && cached.length > 0) {
       setPhotos(cached);
       return;
     }
-    setIsLoadingPhotos(true);
     fetchAndCachePhotos(auto.id)
-      .then((loaded) => { if (loaded.length > 0) setPhotos(loaded); })
-      .catch(() => {})
-      .finally(() => setIsLoadingPhotos(false));
-  }, [auto.id, auto.fotos_total, hasMultiplePhotos, isLoadingPhotos, photos.length]);
+      .then((loaded) => { if (loaded && loaded.length > 0) setPhotos(loaded); })
+      .catch(() => {});
+  }, [auto.id, auto.fotos_total, hasMultiplePhotos, photos.length]);
 
   const ensureGalleryPhotos = useCallback(async () => {
     if (!hasMultiplePhotos || photos.length >= auto.fotos_total) return photos;
     // Revisar cache in-memory primero (0ms)
     const cached = getCachedPhotos(auto.id);
-    if (cached) {
+    if (cached && cached.length > 0) {
       setPhotos(cached);
       return cached;
     }
-    if (isLoadingPhotos) return photos;
-    setIsLoadingPhotos(true);
     try {
       const loaded = await fetchAndCachePhotos(auto.id);
-      const next = loaded.length ? loaded : photos;
-      setPhotos(next);
-      return next;
+      if (loaded && loaded.length > 0) {
+        setPhotos(loaded);
+        return loaded;
+      }
+      return photos;
     } catch {
       return photos;
-    } finally {
-      setIsLoadingPhotos(false);
     }
-  }, [auto.id, auto.fotos_total, hasMultiplePhotos, isLoadingPhotos, photos]);
+  }, [auto.id, auto.fotos_total, hasMultiplePhotos, photos]);
 
   const openModal = async (initialIndex = activeIndex) => {
     setHasOpenedGallery(true);
@@ -121,12 +115,22 @@ export default function CarCard({ auto, priority = false }) {
       ensureGalleryPhotos();
     }
     const available = photos;
-    const nextIndex = activeIndex === 0 ? available.length - 1 : activeIndex - 1;
-    setActiveIndex(nextIndex);
+    const nextIndex = activeIndex === 0 ? (auto.fotos_total || available.length) - 1 : activeIndex - 1;
+    if (nextIndex >= available.length && photos.length < auto.fotos_total) {
+      ensureGalleryPhotos().then((loaded) => {
+        if (loaded && loaded.length > 0) {
+          setActiveIndex(loaded.length - 1);
+        } else {
+          setActiveIndex(available.length - 1);
+        }
+      });
+    } else {
+      setActiveIndex(nextIndex);
+    }
     trackCarPhotoNavigation({
       carId: auto.id,
       carTitle: `${auto.marca} ${auto.modelo}`.trim(),
-      photoIndex: nextIndex + 1,
+      photoIndex: Math.min(nextIndex + 1, auto.fotos_total || available.length),
       totalPhotos: auto.fotos_total || available.length,
       method,
     });
@@ -140,20 +144,23 @@ export default function CarCard({ auto, priority = false }) {
 
     if (hasMore) {
       ensureGalleryPhotos().then((loaded) => {
-        if (loaded && loaded.length > available.length) {
-          if (isAtLast) {
-            setActiveIndex(available.length);
-          }
+        if (!loaded || loaded.length <= available.length) {
+          setActiveIndex((curr) => (curr >= available.length ? available.length - 1 : curr));
         }
       });
     }
 
-    const nextIndex = isAtLast && hasMore ? activeIndex : isAtLast ? 0 : activeIndex + 1;
+    const nextIndex = isAtLast && hasMore
+      ? available.length
+      : isAtLast
+        ? 0
+        : activeIndex + 1;
+
     setActiveIndex(nextIndex);
     trackCarPhotoNavigation({
       carId: auto.id,
       carTitle: `${auto.marca} ${auto.modelo}`.trim(),
-      photoIndex: (isAtLast && hasMore ? activeIndex : nextIndex) + 1,
+      photoIndex: Math.min(nextIndex + 1, auto.fotos_total || available.length),
       totalPhotos: auto.fotos_total || available.length,
       method,
     });

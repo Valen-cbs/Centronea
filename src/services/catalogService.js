@@ -68,6 +68,7 @@ export async function fetchAutoPhotosById(id) {
 // Persiste durante toda la sesión sin necesidad de localStorage ni indexedDB.
 // Clave: auto.id (string UUID), Valor: string[] de URLs
 const photosCache = new Map();
+const inFlightPhotos = new Map();
 
 export function getCachedPhotos(id) {
   return photosCache.get(id) ?? null;
@@ -75,9 +76,21 @@ export function getCachedPhotos(id) {
 
 export async function fetchAndCachePhotos(id) {
   if (photosCache.has(id)) return photosCache.get(id);
-  const photos = await fetchAutoPhotosById(id);
-  if (photos.length > 0) photosCache.set(id, photos);
-  return photos;
+  if (inFlightPhotos.has(id)) return inFlightPhotos.get(id);
+
+  const request = fetchAutoPhotosById(id)
+    .then((photos) => {
+      if (Array.isArray(photos) && photos.length > 0) {
+        photosCache.set(id, photos);
+      }
+      return photos;
+    })
+    .finally(() => {
+      inFlightPhotos.delete(id);
+    });
+
+  inFlightPhotos.set(id, request);
+  return request;
 }
 
 
