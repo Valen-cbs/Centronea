@@ -2,12 +2,13 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 
 /**
- * Retorna la lista de modelos de IA candidatos en orden de prioridad y estabilidad.
- * En modo Live (voz hablada), Gemini tiene prioridad por su prosodia humana,
- * calidez y dialecto rioplatense sin sonar acartonado ni robotizado.
+ * Retorna la lista de modelos de IA candidatos en orden de prioridad y estabilidad según el contexto:
+ * - Modo Chat cliente (texto / audio no-live): Groq tiene prioridad por respuesta ultra-rápida (LPU).
+ * - Modo Live (voz hablada en vivo): Gemini tiene prioridad por prosodia humana y calidez en dialecto rioplatense.
+ * - Modo Parse (carga de fichas vehiculares de Miguel en Admin): Gemini tiene prioridad por precisión y estructuración.
+ * Si el proveedor prioritario no responde o agota cuota, actúa automáticamente el otro como fallback de respaldo.
  */
 export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
-  void isLive;
   const googleCandidates = [];
   const groqCandidates = [];
 
@@ -36,9 +37,13 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
     groqCandidates.push({ name: `groq:${groqChatModel}`, model: groq.chat(groqChatModel) });
   }
 
-  // Google Gemini tiene máxima prioridad por su fluidez conversacional rioplatense,
-  // redacción comercial limpia y cuota de 1.000.000 TPM sin saturación.
-  // Groq actúa como fallback ultra-rápido de respaldo.
+  // Priorización contextual:
+  // - Chat cliente (texto o notas de audio en chat estándar): Groq primero, Gemini de respaldo.
+  // - Modo llamada en vivo (Live) o Carga de vehículos (Parse): Gemini primero, Groq de respaldo.
+  if (purpose === 'chat' && !isLive) {
+    return [...groqCandidates, ...googleCandidates];
+  }
+
   return [...googleCandidates, ...groqCandidates];
 }
 
