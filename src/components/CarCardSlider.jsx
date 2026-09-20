@@ -145,12 +145,13 @@ export default function CarCardSlider({
         {/* Carril de fotos con aceleración por GPU y seguimiento táctil 1:1 */}
         {availablePhotos.length > 1 ? (
           <div
-            className="flex w-full h-56 sm:h-60 transform-gpu will-change-transform"
+            className="flex w-full h-56 sm:h-60 transform-gpu"
             style={{
               transform: isDragging
                 ? `translate3d(calc(-${safeActiveIndex * 100}% + ${dragOffset}px), 0, 0)`
                 : `translate3d(-${safeActiveIndex * 100}%, 0, 0)`,
               transition: isDragging ? 'none' : 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
+              willChange: isDragging ? 'transform' : 'auto',
             }}
           >
             {availablePhotos.map((imgSrc, idx) => (
@@ -184,19 +185,19 @@ export default function CarCardSlider({
         )}
 
         {/* Estado badge */}
-        <div className="absolute left-3 top-3 rounded-full bg-white/90 dark:bg-dm-950/90 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow backdrop-blur pointer-events-none z-10">
+        <div className="absolute left-3 top-3 rounded-full bg-white/95 dark:bg-dm-950/95 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow pointer-events-none z-10">
           {estado}
         </div>
 
         {/* Counter badge */}
-        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur pointer-events-none z-10">
+        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/85 px-2.5 py-1 text-xs font-semibold text-white shadow-lg pointer-events-none z-10">
           <ImageIcon className="h-3.5 w-3.5" />
           {activeIndex + 1}/{effectiveTotal}
         </div>
 
         {/* Paginación elástica dinámica estilo iOS */}
         {hasMultiplePhotos && (
-          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-white/10 z-10 pointer-events-none transition-opacity duration-300">
+          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/70 border border-white/10 z-10 pointer-events-none transition-opacity duration-300">
             {Array.from({ length: Math.min(effectiveTotal, 6) }).map((_, i) => {
               const isActive = i === (activeIndex % Math.min(effectiveTotal, 6));
               return (

@@ -73,7 +73,7 @@ const CatalogSection = forwardRef(function CatalogSection(
                 contentVisibility: 'auto',
                 containIntrinsicSize: '0 450px',
               }}
-              className="h-full transform-gpu"
+              className="h-full"
             >
               <CarCard auto={auto} priority={index < 4} />
             </motion.div>

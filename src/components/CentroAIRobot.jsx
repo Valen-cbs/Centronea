@@ -28,10 +28,13 @@ export default function CentroAIRobot({
     <div 
       className={`relative inline-flex items-center justify-center select-none ${selectedSizeClass} ${className}`}
     >
-      {/* Resplandor de fondo Neón (Cyan / Sky) */}
+      {/* Resplandor de fondo Neón (Cyan / Sky) — compositor puro: sin filter:blur, solo opacity pulsante */}
       {glow && (
         <div 
-          className="absolute inset-0 rounded-full bg-gradient-to-tr from-sky-500/50 via-cyan-400/40 to-blue-600/40 blur-md -z-10 animate-pulse"
+          className="absolute inset-0 rounded-full -z-10 animate-pulse"
+          style={{
+            background: 'radial-gradient(circle at 50% 50%, rgba(56,189,248,0.55) 0%, rgba(34,211,238,0.35) 40%, rgba(37,99,235,0.15) 70%, transparent 100%)',
+          }}
         />
       )}
 

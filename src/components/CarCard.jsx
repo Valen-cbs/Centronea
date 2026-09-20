@@ -170,6 +170,7 @@ export default function CarCard({ auto, priority = false }) {
         style={{
           transform: 'perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))',
           transition: 'transform 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.3s ease',
+          contain: 'layout style',
         }}
         className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-dm-900 shadow-md shadow-slate-900/5 dark:shadow-black/50 transition-[transform,box-shadow,border-color] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-2xl dark:hover:shadow-accent-500/10 dark:hover:border-accent-400/40"
       >

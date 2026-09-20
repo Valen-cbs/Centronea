@@ -188,7 +188,7 @@ export default function CarDetailGallery({
                 type="button"
                 onClick={(e) => handlePrev(e, 'arrow')}
                 aria-label="Foto anterior"
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 rounded-full bg-slate-950/70 p-2 text-white backdrop-blur-md transition-all hover:bg-slate-950/90 active:scale-95 md:opacity-0 md:group-hover:opacity-100"
+                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 rounded-full bg-slate-950/80 p-2 text-white transition-all hover:bg-slate-950/90 active:scale-95 md:opacity-0 md:group-hover:opacity-100"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -196,7 +196,7 @@ export default function CarDetailGallery({
                 type="button"
                 onClick={(e) => handleNext(e, 'arrow')}
                 aria-label="Foto siguiente"
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 rounded-full bg-slate-950/70 p-2 text-white backdrop-blur-md transition-all hover:bg-slate-950/90 active:scale-95 md:opacity-0 md:group-hover:opacity-100"
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 rounded-full bg-slate-950/80 p-2 text-white transition-all hover:bg-slate-950/90 active:scale-95 md:opacity-0 md:group-hover:opacity-100"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -205,7 +205,7 @@ export default function CarDetailGallery({
 
           {/* Badge flotante de zoom en la foto principal */}
           {activePhoto && (
-            <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition-all group-hover:bg-slate-950/90 group-hover:scale-105 pointer-events-none">
+            <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-white shadow-lg transition-all group-hover:bg-slate-950/95 group-hover:scale-105 pointer-events-none">
               <Maximize2 className="h-3.5 w-3.5" />
               <span>Ver en pantalla completa</span>
             </div>
@@ -249,7 +249,7 @@ export default function CarDetailGallery({
                     type="button"
                     onClick={(e) => handleDirectZoom(index, e)}
                     aria-label={`Ampliar foto ${index + 1}`}
-                    className="absolute top-2 right-2 p-1.5 rounded-xl bg-slate-950/75 text-white opacity-80 sm:opacity-0 sm:group-hover/thumb:opacity-100 transition-opacity hover:bg-slate-950/95 shadow-md backdrop-blur-sm"
+                    className="absolute top-2 right-2 p-1.5 rounded-xl bg-slate-950/80 text-white opacity-80 sm:opacity-0 sm:group-hover/thumb:opacity-100 transition-opacity hover:bg-slate-950/95 shadow-md"
                     title="Ampliar a pantalla completa"
                   >
                     <Maximize2 className="h-3 w-3" />
