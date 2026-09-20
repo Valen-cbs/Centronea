@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import { saveCar, deleteCar } from '../services/carService.js';
-export { normalizeCarPayload, normalizeCarPayload as normalizePayload } from '../lib/carForm.js';
 
 export function useAutosMutations(onSuccess) {
   const [saving, setSaving] = useState(false);

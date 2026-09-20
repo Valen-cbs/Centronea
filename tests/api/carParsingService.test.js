@@ -10,7 +10,11 @@ vi.mock('ai', () => ({ generateText: deps.generateText }));
 vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: deps.getExchangeRate }));
 vi.mock('../../api/_services/aiModelRegistry.js', () => ({ getCandidateModels: deps.models }));
 
-import { parseCarInstruction } from '../../api/_services/carParsingService.js';
+import {
+  parseCarInstruction,
+  buildCarParsingPrompt,
+  sanitizeParsedCarResult,
+} from '../../api/_services/carParsingService.js';
 
 beforeEach(() => {
   for (const mock of Object.values(deps)) mock.mockReset();
@@ -121,5 +125,37 @@ it('sanitizes markdown syntax from descripcion ensuring clean plain text', async
   });
 
   expect(result.descripcion).toBe('Excelente estado general.\n- Motor 2.0 con ficha oficial');
+});
+
+it('buildCarParsingPrompt genera la plantilla con el estado previo y la cotización formateada', () => {
+  const prompt = buildCarParsingPrompt({
+    text: 'Toyota Yaris 2022',
+    currentState: { marca: 'Toyota' },
+    effectiveRate: 1400,
+  });
+
+  expect(prompt).toContain('Toyota Yaris 2022');
+  expect(prompt).toContain('1.400');
+  expect(prompt).toContain('"marca": "Toyota"');
+  expect(prompt).toContain('Reglas estrictas para PRECIOS Y MONEDAS');
+});
+
+it('sanitizeParsedCarResult normaliza campos y resuelve inconsistencias de conversión', () => {
+  const rawJson = {
+    marca: 'Ford',
+    modelo: 'Ranger',
+    anio: 2023,
+    kilometros: 15000,
+    precio: 45000000,
+    precio_ars: 45000000,
+    estado: 'Usado',
+    descripcion: '**Impecable** con [enlace](http://...)',
+    respuestaAsistente: 'Listo',
+  };
+
+  const sanitized = sanitizeParsedCarResult(rawJson, 1500, 'en pesos con conversion a dolares');
+  expect(sanitized.precio_ars).toBe(45000000);
+  expect(sanitized.precio).toBe(30000);
+  expect(sanitized.descripcion).toBe('Impecable con enlace');
 });
 

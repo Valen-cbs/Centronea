@@ -3,9 +3,6 @@ import { normalizeAutoRow, parsePositiveInteger, parseOptionalNumber } from '../
 import { fetchAutosRows } from '../services/catalogService.js';
 import { catalogPagination } from '../lib/catalogPagination.js';
 
-// Compatibilidad con consumidores anteriores del módulo.
-export { fetchAutosRows, fetchAutoPhotosById, getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
-
 import { readCatalogSnapshot, saveCatalogSnapshot } from '../lib/catalogCache.js';
 
 /**

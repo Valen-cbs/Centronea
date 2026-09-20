@@ -1,11 +1,5 @@
-/**
- * Genera el System Prompt seguro (sandboxed con etiquetas XML)
- * combinando la Guía de Negocio, Guardrails defensivos y el Inventario actual.
- */
-export function buildAgentSystemPrompt(availableCars = [], businessGuide = null, options = {}) {
-  const isLive = Boolean(options.isLive);
-  if (!businessGuide || !businessGuide.trim()) {
-    businessGuide = `
+export function getDefaultBusinessGuide() {
+  return `
 [POLÍTICAS DE FINANCIACIÓN]
 - Financiación en cuotas fijas (12 a 48 meses) solo para modelos 2018+. Anticipo mínimo: 30%.
 - Aprobación ágil con DNI y buen historial crediticio.
@@ -15,23 +9,36 @@ export function buildAgentSystemPrompt(availableCars = [], businessGuide = null,
 
 [PERMUTAS]
 - Se toman usados en parte de pago. Tasación presencial en agencia.
-    `.trim();
+  `.trim();
+}
+
+export function formatInventoryForPrompt(availableCars = [], isLive = false) {
+  if (!Array.isArray(availableCars) || availableCars.length === 0) {
+    return 'No hay vehículos disponibles en este momento.';
   }
 
-  const inventoryFormatted = availableCars.length > 0
-    ? availableCars.map((c) => {
-        const usd = c.precio_usd ? `USD ${c.precio_usd}` : '';
-        const ars = c.precio_ars ? `ARS $${Number(c.precio_ars).toLocaleString('es-AR')}` : '';
-        const precio = [usd, ars].filter(Boolean).join(' / ') || 'Consultar';
-        const km = c.kilometros !== null && c.kilometros !== undefined
-          ? `${Number(c.kilometros).toLocaleString('es-AR')} km`
-          : (c.estado === 'Nuevo' ? '0 km' : 'No especificado');
-        if (isLive) {
-          return `- ${c.marca} ${c.modelo} año ${c.anio}: ${precio}, ${km}, estado ${c.estado}.`;
-        }
-        return `- [${c.marca} ${c.modelo} ${c.anio}](/auto/${c.id}) | ${precio} | ${km} | ${c.estado}`;
-      }).join('\n')
-    : 'No hay vehículos disponibles en este momento.';
+  return availableCars.map((c) => {
+    const usd = c.precio_usd ? `USD ${c.precio_usd}` : '';
+    const ars = c.precio_ars ? `ARS $${Number(c.precio_ars).toLocaleString('es-AR')}` : '';
+    const precio = [usd, ars].filter(Boolean).join(' / ') || 'Consultar';
+    const km = c.kilometros !== null && c.kilometros !== undefined
+      ? `${Number(c.kilometros).toLocaleString('es-AR')} km`
+      : (c.estado === 'Nuevo' ? '0 km' : 'No especificado');
+    if (isLive) {
+      return `- ${c.marca} ${c.modelo} año ${c.anio}: ${precio}, ${km}, estado ${c.estado}.`;
+    }
+    return `- [${c.marca} ${c.modelo} ${c.anio}](/auto/${c.id}) | ${precio} | ${km} | ${c.estado}`;
+  }).join('\n');
+}
+
+/**
+ * Genera el System Prompt seguro (sandboxed con etiquetas XML)
+ * combinando la Guía de Negocio, Guardrails defensivos y el Inventario actual.
+ */
+export function buildAgentSystemPrompt(availableCars = [], businessGuide = null, options = {}) {
+  const isLive = Boolean(options.isLive);
+  const effectiveGuide = (businessGuide && businessGuide.trim()) ? businessGuide.trim() : getDefaultBusinessGuide();
+  const inventoryFormatted = formatInventoryForPrompt(availableCars, isLive);
 
   return `
 <role>
@@ -80,7 +87,7 @@ INSTRUCCIONES PARA CONVERSACIÓN POR VOZ EN TIEMPO REAL (MODO LLAMADA TELEFÓNIC
 </live_voice_mode>
 ` : ''}
 <business_rules>
-${businessGuide}
+${effectiveGuide}
 </business_rules>
 
 <inventory>

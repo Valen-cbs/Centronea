@@ -1,0 +1,75 @@
+import { describe, it, expect } from 'vitest';
+import {
+  formatInventoryForPrompt,
+  getDefaultBusinessGuide,
+  buildAgentSystemPrompt,
+  auditResponseIntegrity,
+} from '../../api/_lib/agentPrompt.js';
+
+describe('agentPrompt - Generación de System Prompt y Control de Integridad', () => {
+  it('retorna mensaje por defecto cuando el inventario está vacío', () => {
+    expect(formatInventoryForPrompt([])).toBe('No hay vehículos disponibles en este momento.');
+    expect(formatInventoryForPrompt(null)).toBe('No hay vehículos disponibles en este momento.');
+  });
+
+  it('formatea inventario para modo Chat con enlaces Markdown y precios', () => {
+    const cars = [
+      {
+        id: '123',
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2022,
+        precio_usd: 24000,
+        precio_ars: 28000000,
+        kilometros: 45000,
+        estado: 'Usado',
+      },
+    ];
+
+    const formatted = formatInventoryForPrompt(cars, false);
+    expect(formatted).toContain('- [Toyota Corolla 2022](/auto/123)');
+    expect(formatted).toContain('USD 24000 / ARS $28.000.000');
+    expect(formatted).toContain('45.000 km');
+    expect(formatted).toContain('Usado');
+  });
+
+  it('formatea inventario para modo Live sin corchetes ni URLs', () => {
+    const cars = [
+      {
+        id: '123',
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2022,
+        precio_usd: 24000,
+        precio_ars: null,
+        kilometros: null,
+        estado: 'Nuevo',
+      },
+    ];
+
+    const formatted = formatInventoryForPrompt(cars, true);
+    expect(formatted).not.toContain('[');
+    expect(formatted).not.toContain('](/auto/');
+    expect(formatted).toContain('- Toyota Corolla año 2022: USD 24000, 0 km, estado Nuevo.');
+  });
+
+  it('buildAgentSystemPrompt incluye etiquetas XML y guía de negocio por defecto', () => {
+    const prompt = buildAgentSystemPrompt([], null, { isLive: false });
+    expect(prompt).toContain('<role>');
+    expect(prompt).toContain('<security_guardrails>');
+    expect(prompt).toContain('<business_rules>');
+    expect(prompt).toContain('<inventory>');
+    expect(prompt).toContain(getDefaultBusinessGuide());
+  });
+
+  it('auditResponseIntegrity detecta frases sospechosas o alucinaciones de descuentos', () => {
+    const cleanResponse = 'Tenemos un Toyota Corolla 2022 en excelente estado.';
+    expect(auditResponseIntegrity(cleanResponse).riskFlag).toBe(false);
+
+    const suspiciousResponse = 'Te lo puedo dejar en 20 millones si venís hoy.';
+    const audit = auditResponseIntegrity(suspiciousResponse);
+    expect(audit.riskFlag).toBe(true);
+    expect(audit.reason.length).toBeGreaterThan(0);
+  });
+});
+

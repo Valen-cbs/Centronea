@@ -4,22 +4,8 @@ import { parsedCarSchema } from '../_schemas/carParsingSchemas.js';
 import { HttpError } from '../_lib/httpError.js';
 import { getExchangeRate } from './configService.js';
 
-export async function parseCarInstruction({ text, currentState = {}, rate = null }, signal = AbortSignal.timeout(25000)) {
-  const candidates = getCandidateModels({ purpose: 'parse' });
-  if (candidates.length === 0) {
-    throw new HttpError(503, 'Servicio de IA no configurado.');
-  }
-
-  let effectiveRate = Number(rate);
-  if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) {
-    try {
-      effectiveRate = await getExchangeRate();
-    } catch {
-      effectiveRate = Number(process.env.USD_TO_ARS_RATE) || 1500;
-    }
-  }
-
-  const systemPrompt = `
+export function buildCarParsingPrompt({ text, currentState = {}, effectiveRate = 1500 }) {
+  return `
 Sos el Asistente de Inteligencia Artificial de la concesionaria Centronea.
 Tu tarea es ayudar a Miguel (el dueño y administrador) a dar de alta o actualizar la ficha de un vehículo en base a sus instrucciones de voz o texto.
 
@@ -94,7 +80,57 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
 "descripcion": "string con la descripción comercial",
 "respuestaAsistente": "string con tu mensaje a Miguel"
 }
-`;
+`.trim();
+}
+
+export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '') {
+  const extractedData = parsedCarSchema.parse(rawJson);
+
+  // Sanitización defensiva: garantizar texto plano estricto en la descripción
+  if (extractedData.descripcion) {
+    extractedData.descripcion = extractedData.descripcion
+      .replace(/\*\*/g, '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .trim();
+  }
+
+  // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
+  if (extractedData.precio != null && extractedData.precio_ars != null && extractedData.precio === extractedData.precio_ars) {
+    if (extractedData.precio >= 100_000) {
+      extractedData.precio_ars = extractedData.precio;
+      extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
+    } else {
+      extractedData.precio_ars = Math.round(extractedData.precio * effectiveRate);
+    }
+  }
+
+  // Si la instrucción solicitaba cotización o conversión a USD y sólo se tiene precio en pesos
+  const lowerText = text.toLowerCase();
+  const asksUsd = lowerText.includes('usd') || lowerText.includes('dolar') || lowerText.includes('dólar');
+  const asksRate = lowerText.includes('cotiz') || lowerText.includes('cambio');
+  if ((asksUsd || asksRate) && extractedData.precio_ars != null && extractedData.precio_ars > 0 && (!extractedData.precio || extractedData.precio === extractedData.precio_ars)) {
+    extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
+  }
+
+  return extractedData;
+}
+
+export async function parseCarInstruction({ text, currentState = {}, rate = null }, signal = AbortSignal.timeout(25000)) {
+  const candidates = getCandidateModels({ purpose: 'parse' });
+  if (candidates.length === 0) {
+    throw new HttpError(503, 'Servicio de IA no configurado.');
+  }
+
+  let effectiveRate = Number(rate);
+  if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) {
+    try {
+      effectiveRate = await getExchangeRate();
+    } catch {
+      effectiveRate = Number(process.env.USD_TO_ARS_RATE) || 1500;
+    }
+  }
+
+  const systemPrompt = buildCarParsingPrompt({ text, currentState, effectiveRate });
 
   let extractedData = null;
   let lastError = null;
@@ -113,34 +149,8 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
 
       const jsonMatch = response.text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        extractedData = parsedCarSchema.parse(JSON.parse(jsonMatch[0]));
-
-        // Sanitización defensiva: garantizar texto plano estricto en la descripción
-        if (extractedData.descripcion) {
-          extractedData.descripcion = extractedData.descripcion
-            .replace(/\*\*/g, '')
-            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-            .trim();
-        }
-
-        // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
-        if (extractedData.precio != null && extractedData.precio_ars != null && extractedData.precio === extractedData.precio_ars) {
-          if (extractedData.precio >= 100_000) {
-            extractedData.precio_ars = extractedData.precio;
-            extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
-          } else {
-            extractedData.precio_ars = Math.round(extractedData.precio * effectiveRate);
-          }
-        }
-
-        // Si la instrucción solicitaba cotización o conversión a USD y sólo se tiene precio en pesos
-        const lowerText = text.toLowerCase();
-        const asksUsd = lowerText.includes('usd') || lowerText.includes('dolar') || lowerText.includes('dólar');
-        const asksRate = lowerText.includes('cotiz') || lowerText.includes('cambio');
-        if ((asksUsd || asksRate) && extractedData.precio_ars != null && extractedData.precio_ars > 0 && (!extractedData.precio || extractedData.precio === extractedData.precio_ars)) {
-          extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
-        }
-
+        const rawJson = JSON.parse(jsonMatch[0]);
+        extractedData = sanitizeParsedCarResult(rawJson, effectiveRate, text);
         break;
       }
     } catch (err) {

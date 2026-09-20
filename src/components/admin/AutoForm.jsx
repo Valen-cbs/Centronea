@@ -5,17 +5,7 @@ import CarFieldsGrid from './CarFieldsGrid.jsx';
 import AdminVoiceAssistant from './AdminVoiceAssistant.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
-
-
-function normalizeExistingPhotos(photos = []) {
-  return photos
-    .map((photo) => (typeof photo === 'string' ? photo : photo?.url))
-    .filter(Boolean)
-    .map((url, index) => ({
-      id: `photo-${index}-${url.slice(-12)}`,
-      url,
-    }));
-}
+import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
 
 export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   const formTopRef = useRef(null);
@@ -26,12 +16,21 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   const precioInputRef = useRef(null);
 
   const [values, setValues] = useState(createCarFormValues);
-  const [existingPhotos, setExistingPhotos] = useState([]);
-  const [removedPhotos, setRemovedPhotos] = useState([]);
-  const [newFiles, setNewFiles] = useState([]);
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
+
+  const {
+    existingPhotos,
+    removedPhotos,
+    newFiles,
+    totalPhotosCount,
+    handleFilesSelected,
+    handleRemoveNewFile,
+    handleRemoveExistingPhoto,
+    handleReorderExistingPhotos,
+    resetPhotos,
+  } = useCarPhotosState(currentAuto?.fotos);
 
   useEffect(() => {
     setFieldErrors({});
@@ -39,24 +38,13 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
 
     if (!currentAuto) {
       setValues(createCarFormValues());
-      setExistingPhotos([]);
-      setRemovedPhotos([]);
-      setNewFiles([]);
+      resetPhotos([]);
       return;
     }
 
     setValues(createCarFormValues(currentAuto));
-    setExistingPhotos(normalizeExistingPhotos(currentAuto.fotos));
-    setRemovedPhotos([]);
-    setNewFiles([]);
-  }, [currentAuto]);
-
-  useEffect(
-    () => () => {
-      newFiles.forEach((file) => URL.revokeObjectURL(file.preview));
-    },
-    [newFiles],
-  );
+    resetPhotos(currentAuto.fotos);
+  }, [currentAuto, resetPhotos]);
 
   const title = useMemo(
     () => (currentAuto ? 'Editar vehículo' : 'Publicar nuevo vehículo'),
@@ -70,16 +58,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     }
   };
 
-  const handleFilesSelected = (files) => {
-    const preparedFiles = files.map((file) =>
-      Object.assign(file, {
-        preview: URL.createObjectURL(file),
-      }),
-    );
-
-    setNewFiles((previous) => [...previous, ...preparedFiles]);
-
-    // Limpiar error de fotos si ya seleccionó archivos
+  const onFilesSelected = (files) => {
+    handleFilesSelected(files);
     if (fieldErrors.fotos) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -89,33 +69,9 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     }
   };
 
-  const handleRemoveNewFile = (preview) => {
-    setNewFiles((previous) => {
-      const targetFile = previous.find((file) => file.preview === preview);
-      if (targetFile) {
-        URL.revokeObjectURL(targetFile.preview);
-      }
-      return previous.filter((file) => file.preview !== preview);
-    });
-  };
-
-  const handleRemoveExistingPhoto = (photoToRemove) => {
-    setExistingPhotos((previous) => previous.filter((photo) => photo.id !== photoToRemove.id));
-
-    if (photoToRemove.databaseId || photoToRemove.url) {
-      setRemovedPhotos((previous) => [...previous, photoToRemove]);
-    }
-  };
-
-  const handleReorderExistingPhotos = (reorderedPhotos) => {
-    setExistingPhotos(reorderedPhotos);
-  };
-
   const resetForm = () => {
     setValues(createCarFormValues());
-    setExistingPhotos([]);
-    setRemovedPhotos([]);
-    setNewFiles([]);
+    resetPhotos([]);
     setFieldErrors({});
     setServerError('');
   };
@@ -125,7 +81,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     setFieldErrors({});
     setServerError('');
 
-    const { isValid, errors } = validateCarForm(values, existingPhotos.length + newFiles.length);
+    const { isValid, errors } = validateCarForm(values, totalPhotosCount);
 
     // Si hay errores de validación, mostrarlos inline y enfocar el primer campo afectado
     if (!isValid) {
@@ -232,7 +188,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </label>
           <ImageManager
             newFiles={newFiles}
-            onFilesSelected={handleFilesSelected}
+            onFilesSelected={onFilesSelected}
             onRemoveNewFile={handleRemoveNewFile}
             existingPhotos={existingPhotos}
             onRemoveExistingPhoto={handleRemoveExistingPhoto}
