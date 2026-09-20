@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 
 import CatalogSection from '../components/CatalogSection.jsx';
 import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
@@ -34,24 +34,57 @@ const HOME_SEO = {
 
 export default function Home() {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const catalogSectionRef = useRef(null);
   const shouldScrollToCatalogRef = useRef(false);
 
   usePageSeo(HOME_SEO);
 
-  const [filters, setFilters] = useState({
-    query: '',
-    estado: 'Todos',
-    sortBy: 'price_desc',
-  });
-  const [page, setPage] = useState(1);
+  const initialQuery = searchParams.get('q') || searchParams.get('query') || '';
+  const initialEstado = searchParams.get('estado') || 'Todos';
+  const initialSortBy = searchParams.get('sortBy') || 'price_desc';
+  const initialPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+
+  const [filters, setFilters] = useState(() => ({
+    query: initialQuery,
+    estado: initialEstado,
+    sortBy: initialSortBy,
+  }));
+  const [page, setPage] = useState(initialPage);
+
+  // Sincronizar hacia atrás/adelante en el historial del navegador
+  useEffect(() => {
+    const q = searchParams.get('q') || searchParams.get('query') || '';
+    const est = searchParams.get('estado') || 'Todos';
+    const sort = searchParams.get('sortBy') || 'price_desc';
+    const p = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+
+    setFilters((prev) => {
+      if (prev.query === q && prev.estado === est && prev.sortBy === sort) return prev;
+      return { query: q, estado: est, sortBy: sort };
+    });
+    setPage((prev) => (prev === p ? prev : p));
+  }, [searchParams]);
+
+  const updateUrlParams = useCallback(
+    (nextFilters, nextPage) => {
+      const params = new URLSearchParams();
+      if (nextFilters.query?.trim()) params.set('q', nextFilters.query.trim());
+      if (nextFilters.estado && nextFilters.estado !== 'Todos') params.set('estado', nextFilters.estado);
+      if (nextFilters.sortBy && nextFilters.sortBy !== 'price_desc') params.set('sortBy', nextFilters.sortBy);
+      if (nextPage && nextPage > 1) params.set('page', String(nextPage));
+
+      setSearchParams(params, { replace: true });
+    },
+    [setSearchParams],
+  );
 
   const databaseFilters = useMemo(
     () => ({ ...filters, page, pageSize: 12 }),
     [filters, page],
   );
 
-  const { autos, loading, error, pagination, refetch } = useAutosCatalog(databaseFilters);
+  const { autos, loading, isNavigating, error, pagination, refetch } = useAutosCatalog(databaseFilters);
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
   const { heroCars } = useHeroCarousel({ autos, totalAutos: pagination.total });
@@ -93,9 +126,10 @@ export default function Home() {
       if (loading || target === page) return;
       shouldScrollToCatalogRef.current = true;
       setPage(target);
+      updateUrlParams(filters, target);
       scrollToCatalog();
     },
-    [loading, page, pagination.totalPages, scrollToCatalog],
+    [filters, loading, page, pagination.totalPages, scrollToCatalog, updateUrlParams],
   );
 
   const handleSearch = useCallback(
@@ -109,32 +143,52 @@ export default function Home() {
       shouldScrollToCatalogRef.current = true;
       startTransition(() => {
         setPage(1);
-        setFilters((p) => ({ ...p, query: next }));
+        setFilters((p) => {
+          const updated = { ...p, query: next };
+          updateUrlParams(updated, 1);
+          return updated;
+        });
       });
     },
-    [filters.query, scrollToCatalog],
+    [filters.query, scrollToCatalog, updateUrlParams],
   );
 
-  const handleEstadoChange = useCallback((estado) => {
-    setPage(1);
-    setFilters((p) => ({ ...p, estado }));
-  }, []);
+  const handleEstadoChange = useCallback(
+    (estado) => {
+      setPage(1);
+      setFilters((p) => {
+        const updated = { ...p, estado };
+        updateUrlParams(updated, 1);
+        return updated;
+      });
+    },
+    [updateUrlParams],
+  );
 
-  const handleSortChange = useCallback((sortBy) => {
-    setPage(1);
-    setFilters((p) => ({ ...p, sortBy }));
-  }, []);
+  const handleSortChange = useCallback(
+    (sortBy) => {
+      setPage(1);
+      setFilters((p) => {
+        const updated = { ...p, sortBy };
+        updateUrlParams(updated, 1);
+        return updated;
+      });
+    },
+    [updateUrlParams],
+  );
 
   const handleResetFilters = useCallback(() => {
     startTransition(() => {
-      setFilters({
+      const reset = {
         query: '',
         estado: 'Todos',
         sortBy: 'price_desc',
-      });
+      };
+      setFilters(reset);
       setPage(1);
+      updateUrlParams(reset, 1);
     });
-  }, []);
+  }, [updateUrlParams]);
 
   return (
     <div className="section-shell space-y-8 sm:space-y-12">
@@ -152,6 +206,7 @@ export default function Home() {
         onResetFilters={handleResetFilters}
         autos={autos}
         loading={loading}
+        isNavigating={isNavigating}
         error={error}
         onRetry={refetch}
         pagination={pagination}

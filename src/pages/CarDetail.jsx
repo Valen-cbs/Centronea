@@ -1,6 +1,6 @@
 import { ArrowLeft, CalendarDays, Gauge, ImageIcon, Tag } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import CarDetailGallery from '../components/CarDetailGallery.jsx';
 import CarDetailSkeleton from '../components/CarDetailSkeleton.jsx';
@@ -16,7 +16,15 @@ import { formatPrice, formatKilometers } from '../lib/carNormalizer.js';
 
 export default function CarDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { auto, loading, error } = useAutoDetail(id);
+
+  const handleBackToCatalog = (e) => {
+    if (window.history.length > 1) {
+      e.preventDefault();
+      navigate(-1);
+    }
+  };
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -83,6 +91,7 @@ export default function CarDetail() {
       <div className="section-shell space-y-6">
         <Link
           to="/"
+          onClick={handleBackToCatalog}
           className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-300 dark:hover:text-white transition"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -101,6 +110,7 @@ export default function CarDetail() {
       <div className="section-shell space-y-6">
         <Link
           to="/"
+          onClick={handleBackToCatalog}
           className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-300 dark:hover:text-white transition"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -120,6 +130,7 @@ export default function CarDetail() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link
           to="/"
+          onClick={handleBackToCatalog}
           className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-300 dark:hover:text-white transition"
         >
           <ArrowLeft className="h-4 w-4" />

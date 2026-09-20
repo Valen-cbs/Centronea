@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
-import { useScroll, useSpring, useTransform, motion } from 'framer-motion';
 import { useTheme } from '../contexts/ThemeContext.jsx';
 import heroLogo from '../assets/hero-car.webp';
 
@@ -11,30 +10,33 @@ export default function Header() {
   const { theme, toggleTheme } = useTheme();
   const [isScrolled, setIsScrolled] = useState(false);
 
-  // Física de scroll para el rayo láser neón
-  const { scrollYProgress } = useScroll();
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 280,
-    damping: 30,
-    restDelta: 0.001,
-  });
-
-  const photonX = useTransform(smoothProgress, [0, 1], ['0%', '100%']);
-  const laserOpacity = useTransform(smoothProgress, [0, 0.012], [0, 1]);
-  // Opacidad inversa: visible cuando está arriba del todo sin scrollear
-  const idleStarOpacity = useTransform(smoothProgress, [0, 0.02], [1, 0]);
-
-  // Tiempos clave calibrados para que los 4 lados sean perfectamente simétricos y visibles
-  // (38% arriba, 12% derecha, 38% abajo, 12% izquierda)
-  const keyframeTimes = [0, 0.38, 0.5, 0.88, 1];
+  const laserRef = useRef(null);
+  const progressBarRef = useRef(null);
+  const photonRef = useRef(null);
 
   useEffect(() => {
     let ticking = false;
     const handleScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
-          const next = window.scrollY > 20;
+          const scrollY = window.scrollY;
+          const next = scrollY > 20;
           setIsScrolled((prev) => (prev !== next ? next : prev));
+
+          // Barra láser y fotón guía sin re-renders de React (100% en GPU)
+          const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+          const progress = docHeight > 0 ? Math.min(1, Math.max(0, scrollY / docHeight)) : 0;
+
+          if (progressBarRef.current) {
+            progressBarRef.current.style.transform = `scaleX(${progress})`;
+          }
+          if (photonRef.current) {
+            photonRef.current.style.left = `${progress * 100}%`;
+          }
+          if (laserRef.current) {
+            laserRef.current.style.opacity = progress > 0.012 ? '1' : '0';
+          }
+
           ticking = false;
         });
         ticking = true;
@@ -74,24 +76,8 @@ export default function Header() {
         <div className="relative">
           {/* Sombra de luz difusa que orbita detrás del header (SOLO cuando está arriba del todo; se apaga al scrollear para liberar 100% de CPU/GPU) */}
           {!isScrolled && (
-            <motion.div
-              style={{ opacity: idleStarOpacity }}
-              className="absolute inset-0 pointer-events-none -z-10 overflow-visible"
-            >
-              <motion.div
-                animate={{
-                  top: ['0%', '0%', '100%', '100%', '0%'],
-                  left: ['0%', '100%', '100%', '0%', '0%'],
-                }}
-                transition={{
-                  repeat: Infinity,
-                  duration: 12,
-                  ease: 'linear',
-                  times: keyframeTimes,
-                }}
-                style={{ x: '-50%', y: '-50%', willChange: 'transform' }}
-                className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full pointer-events-none flex items-center justify-center"
-              >
+            <div className="absolute inset-0 pointer-events-none -z-10 overflow-visible transition-opacity duration-300">
+              <div className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full pointer-events-none flex items-center justify-center animate-header-orbit -translate-x-1/2 -translate-y-1/2 will-change-transform">
                 {/* Halo de luz pura difusa con blur-2xl: suave, sutil y 100% homogéneo */}
                 <div
                   className="w-full h-full rounded-full blur-2xl pointer-events-none opacity-80 dark:opacity-90"
@@ -99,8 +85,8 @@ export default function Header() {
                     background: 'radial-gradient(circle, rgba(245,158,11,0.45) 0%, rgba(217,119,6,0.2) 45%, transparent 70%)',
                   }}
                 />
-              </motion.div>
-            </motion.div>
+              </div>
+            </div>
           )}
 
           <div
@@ -159,24 +145,27 @@ export default function Header() {
             </nav>
 
             {/* Línea Láser Neón de Progreso de Lectura con Fotón Guía (Estilo Linear / Vercel) */}
-            <motion.div
-              style={{ opacity: laserOpacity }}
+            <div
+              ref={laserRef}
+              style={{ opacity: 0, transition: 'opacity 0.2s ease-out' }}
               className="absolute inset-x-0 bottom-0 h-[2px] bg-slate-200/30 dark:bg-white/5 pointer-events-none overflow-visible"
             >
               {/* Haz de luz láser con gradiente ámbar a naranja y sombra difusa de neón */}
-              <motion.div
-                style={{ scaleX: smoothProgress, transformOrigin: 'left center' }}
+              <div
+                ref={progressBarRef}
+                style={{ transform: 'scaleX(0)', transformOrigin: 'left center' }}
                 className="h-full w-full bg-gradient-to-r from-amber-600 via-accent-500 to-orange-400 shadow-[0_0_8px_#f59e0b,0_0_16px_rgba(245,158,11,0.7)] will-change-transform"
               />
 
               {/* Fotón Guía luminoso en la punta del rayo */}
-              <motion.div
-                style={{ left: photonX, x: '-50%' }}
+              <div
+                ref={photonRef}
+                style={{ left: '0%', transform: 'translateX(-50%)' }}
                 className="absolute -top-[2.5px] w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#f59e0b,0_0_18px_#fbbf24] ring-1 ring-amber-300 z-10 flex items-center justify-center pointer-events-none will-change-[left]"
               >
                 <span className="w-1 h-1 rounded-full bg-accent-400" />
-              </motion.div>
-            </motion.div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

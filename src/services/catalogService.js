@@ -1,6 +1,33 @@
 import { api } from '../lib/apiClient.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
 
+const queryCache = new Map();
+const QUERY_CACHE_TTL_MS = 90_000;
+
+export function getCachedCatalogQuery(filters) {
+  const key = JSON.stringify(filters);
+  const entry = queryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > QUERY_CACHE_TTL_MS) {
+    queryCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+export function setCachedCatalogQuery(filters, data) {
+  const key = JSON.stringify(filters);
+  queryCache.set(key, { data, timestamp: Date.now() });
+  if (queryCache.size > 60) {
+    const oldestKey = queryCache.keys().next().value;
+    queryCache.delete(oldestKey);
+  }
+}
+
+export function clearCatalogQueryCache() {
+  queryCache.clear();
+}
+
 /**
  * Petición al catálogo con normalización estricta de la clave de caché:
  * Omitimos parámetros por defecto para que la URL sea limpia ("/api/autos")
@@ -19,7 +46,16 @@ export async function fetchAutosRows(filters = {}) {
   if (filters.currency) cleanParams.currency = filters.currency;
   if (filters.photos) cleanParams.photos = filters.photos;
 
-  return api.get('/api/autos', cleanParams);
+  const cached = getCachedCatalogQuery(cleanParams);
+  if (cached) {
+    return cached;
+  }
+
+  const result = await api.get('/api/autos', cleanParams);
+  if (result && Array.isArray(result.data)) {
+    setCachedCatalogQuery(cleanParams, result);
+  }
+  return result;
 }
 
 

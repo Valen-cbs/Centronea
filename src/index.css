@@ -203,3 +203,30 @@ html.dark {
   animation: orb-ring-expand 2.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
 }
 
+@keyframes header-orbit {
+  0% { top: 0%; left: 0%; }
+  38% { top: 0%; left: 100%; }
+  50% { top: 100%; left: 100%; }
+  88% { top: 100%; left: 0%; }
+  100% { top: 0%; left: 0%; }
+}
+
+.animate-header-orbit {
+  animation: header-orbit 12s linear infinite;
+}
+
+@keyframes card-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-fade-in {
+  animation: card-fade-in 0.32s ease-out both;
+}
+

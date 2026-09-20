@@ -1,11 +1,10 @@
+import { Suspense, lazy } from 'react';
 import SearchBar from './SearchBar.jsx';
 import heroImage from '../assets/hero-car.webp';
 
 import HeroSlide from './HeroSlide.jsx';
-import HeroCarousel from './HeroCarousel.jsx';
 
-import 'swiper/css';
-import 'swiper/css/pagination';
+const HeroCarousel = lazy(() => import('./HeroCarousel.jsx'));
 
 export default function HeroSection({ heroCars = [], searchQuery = '', onSearch }) {
   const hasHeroCars = Array.isArray(heroCars) && heroCars.length >= 3;
@@ -15,7 +14,9 @@ export default function HeroSection({ heroCars = [], searchQuery = '', onSearch 
       {/* Contenedor cinematográfico con altura idéntica en carga y renderizado (CLS = 0) */}
       <div className="relative w-full h-[280px] xs:h-[320px] sm:h-[400px] md:h-[460px] lg:h-[500px] rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl border border-slate-200/80 dark:border-white/10 bg-slate-950">
         {hasHeroCars ? (
-          <HeroCarousel cars={heroCars} />
+          <Suspense fallback={<HeroSlide car={heroCars[0]} priority />}>
+            <HeroCarousel cars={heroCars} />
+          </Suspense>
         ) : heroCars.length > 0 ? (
           <HeroSlide car={heroCars[0]} priority />
         ) : (

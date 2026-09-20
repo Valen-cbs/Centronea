@@ -28,6 +28,17 @@ export default function CarDetailGallery({
   const activePhoto = displayPhotos[selectedImage] || primaryPhoto || '';
   const hasMultiplePhotos = displayPhotos.length > 1;
 
+  // Precarga contigua de fotos adyacentes en la caché del navegador para transiciones a 0ms
+  useEffect(() => {
+    if (displayPhotos.length <= 1) return;
+    const nextIdx = selectedImage === displayPhotos.length - 1 ? 0 : selectedImage + 1;
+    const prevIdx = selectedImage === 0 ? displayPhotos.length - 1 : selectedImage - 1;
+    [displayPhotos[nextIdx], displayPhotos[prevIdx]].filter(Boolean).forEach((url) => {
+      const img = new Image();
+      img.src = url;
+    });
+  }, [displayPhotos, selectedImage]);
+
   // Desplaza la vista suavemente hacia la foto principal (ideal para móviles)
   const scrollToMainPhoto = () => {
     if (!mainImageRef.current) return;
@@ -167,14 +178,14 @@ export default function CarDetailGallery({
           style={{ touchAction: 'pan-y' }}
           title="Deslizá o hacé clic para ver en pantalla completa"
         >
-          <AnimatePresence initial={false} custom={slideDirection} mode="wait">
+          <AnimatePresence initial={false} custom={slideDirection}>
             <motion.img
               key={activePhoto}
               custom={slideDirection}
-              initial={{ opacity: 0.85, x: slideDirection > 0 ? 30 : slideDirection < 0 ? -30 : 0 }}
+              initial={{ opacity: 0.9, x: slideDirection > 0 ? 24 : slideDirection < 0 ? -24 : 0 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0.85, x: slideDirection > 0 ? -30 : 30 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
+              exit={{ opacity: 0, position: 'absolute', inset: 0 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
               src={activePhoto}
               alt={`${marca} ${modelo}`}
               className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out md:group-hover:scale-105"

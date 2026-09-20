@@ -17,6 +17,7 @@ export default function CarCardSlider({
   onOpenModal,
   onPrev,
   onNext,
+  onPrefetch,
   priority = false,
 }) {
   const [dragOffset, setDragOffset] = useState(0);
@@ -41,6 +42,7 @@ export default function CarCardSlider({
     : 0;
 
   const handleTouchStart = (event) => {
+    onPrefetch?.();
     if (!hasMultiplePhotos || !event.touches[0]) return;
     swipeStartXRef.current = event.touches[0].clientX;
     swipeStartYRef.current = event.touches[0].clientY;

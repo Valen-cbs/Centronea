@@ -38,6 +38,7 @@ export function useVehiclesQuery({
     hasMore: false,
   }));
   const [loading, setLoading] = useState(() => !initialSnapshot);
+  const [isNavigating, setIsNavigating] = useState(false);
   const [error, setError] = useState('');
 
   const queryFilters = useMemo(
@@ -68,8 +69,10 @@ export function useVehiclesQuery({
 
   const fetchAutos = useCallback(async () => {
     const requestVersion = ++requestVersionRef.current;
-    if (autosLengthRef.current === 0 || !isDefaultView) {
+    if (autosLengthRef.current === 0) {
       setLoading(true);
+    } else {
+      setIsNavigating(true);
     }
     setError('');
 
@@ -87,9 +90,12 @@ export function useVehiclesQuery({
     } catch (fetchError) {
       if (requestVersion !== requestVersionRef.current) return;
       setError(fetchError.message || 'No se pudieron cargar los vehículos.');
-      if (!isDefaultView) setAutos([]);
+      if (!isDefaultView && autosLengthRef.current === 0) setAutos([]);
     } finally {
-      if (requestVersion === requestVersionRef.current) setLoading(false);
+      if (requestVersion === requestVersionRef.current) {
+        setLoading(false);
+        setIsNavigating(false);
+      }
     }
   }, [fetcher, queryFilters, isDefaultView, onDataFetched]);
 
@@ -101,6 +107,7 @@ export function useVehiclesQuery({
   return {
     autos,
     loading,
+    isNavigating,
     error,
     pagination,
     refetch: fetchAutos,

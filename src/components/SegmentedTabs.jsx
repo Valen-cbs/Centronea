@@ -1,10 +1,7 @@
-import { motion } from 'framer-motion';
-
 export default function SegmentedTabs({
   tabs = [],
   activeTab,
   onChange,
-  layoutId = 'segmentedTabPill',
   className = '',
 }) {
   return (
@@ -28,10 +25,8 @@ export default function SegmentedTabs({
             }`}
           >
             {isSelected && (
-              <motion.div
-                layoutId={layoutId}
-                transition={{ type: 'spring', damping: 24, stiffness: 300 }}
-                className="absolute inset-0 rounded-xl bg-white dark:bg-dm-950 shadow-sm border border-slate-200/70 dark:border-dm-700 -z-10"
+              <div
+                className="absolute inset-0 rounded-xl bg-white dark:bg-dm-950 shadow-sm border border-slate-200/70 dark:border-dm-700 -z-10 animate-card-fade-in"
               />
             )}
             <span className="truncate">{tab.label}</span>

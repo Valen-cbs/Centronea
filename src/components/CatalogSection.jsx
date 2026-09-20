@@ -1,6 +1,5 @@
 import { forwardRef, useMemo } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { motion, useReducedMotion } from 'framer-motion';
 import CarCard from './CarCard.jsx';
 import EmptyState from './EmptyState.jsx';
 import FiltersBar from './FiltersBar.jsx';
@@ -15,6 +14,7 @@ const CatalogSection = forwardRef(function CatalogSection(
     onResetFilters,
     autos = [],
     loading = false,
+    isNavigating = false,
     error = null,
     pagination = { page: 1, totalPages: 1, total: 0, hasMore: false },
     onPageChange,
@@ -22,7 +22,6 @@ const CatalogSection = forwardRef(function CatalogSection(
   },
   ref,
 ) {
-  const reduceMotion = useReducedMotion();
   const headlineText = useMemo(
     () => (filters.query ? `Resultados para "${filters.query}"` : 'Vehículos disponibles'),
     [filters.query],
@@ -58,25 +57,19 @@ const CatalogSection = forwardRef(function CatalogSection(
       {loading ? (
         <LoadingGrid />
       ) : autos.length ? (
-        <div className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className={`grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 transition-opacity duration-200 ${isNavigating ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
           {autos.map((auto, index) => (
-            <motion.div
+            <div
               key={auto.id}
-              initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.32,
-                delay: Math.min(index * 0.04, 0.28),
-                ease: 'easeOut',
-              }}
               style={{
                 contentVisibility: 'auto',
                 containIntrinsicSize: '0 450px',
+                animationDelay: `${Math.min(index * 40, 280)}ms`,
               }}
-              className="h-full"
+              className="h-full animate-card-fade-in"
             >
-              <CarCard auto={auto} priority={index < 4} />
-            </motion.div>
+              <CarCard auto={auto} priority={index === 0} />
+            </div>
           ))}
         </div>
       ) : !error ? (

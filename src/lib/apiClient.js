@@ -27,7 +27,7 @@ async function request(endpoint, options = {}) {
     try {
       const response = await fetch(endpoint, {
         ...options,
-        cache: 'no-store',
+        cache: options.cache || 'no-store',
         headers,
       });
 

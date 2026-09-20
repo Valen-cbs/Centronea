@@ -11,6 +11,10 @@ import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 
+const preloadCarDetail = () => {
+  import('../pages/CarDetail.jsx');
+};
+
 /**
  * Componente de tarjeta de vehículo.
  * Principio DIP & SRP: Depende de la abstracción normalizada de auto
@@ -101,7 +105,7 @@ export default function CarCard({ auto, priority = false }) {
     setHasOpenedGallery(true);
     setCurrentImageIndex(initialIndex);
     setIsModalOpen(true);
-    if (photos.length <= 1 && hasMultiplePhotos) {
+    if (photos.length < auto.fotos_total && hasMultiplePhotos) {
       const fullPhotos = await ensureGalleryPhotos();
       if (fullPhotos && fullPhotos.length > 0) {
         setPhotos(fullPhotos);
@@ -113,7 +117,9 @@ export default function CarCard({ auto, priority = false }) {
 
   const goToPrevious = (event, method = 'arrow') => {
     if (event?.stopPropagation) event.stopPropagation();
-    // Actualización optimista: calcular índice sobre lo que ya hay en memoria
+    if (photos.length < auto.fotos_total && hasMultiplePhotos) {
+      ensureGalleryPhotos();
+    }
     const available = photos;
     const nextIndex = activeIndex === 0 ? available.length - 1 : activeIndex - 1;
     setActiveIndex(nextIndex);
@@ -124,38 +130,34 @@ export default function CarCard({ auto, priority = false }) {
       totalPhotos: auto.fotos_total || available.length,
       method,
     });
-    // Si aún faltan fotos, cargarlas en segundo plano sin bloquear el índice
-    if (available.length <= 1 && hasMultiplePhotos) {
-      ensureGalleryPhotos().then((loaded) => {
-        if (loaded && loaded.length > 1) {
-          setActiveIndex(nextIndex === 0 ? loaded.length - 1 : nextIndex - 1);
-        }
-      });
-    }
   };
 
   const goToNext = (event, method = 'arrow') => {
     if (event?.stopPropagation) event.stopPropagation();
     const available = photos;
-    const nextIndex = activeIndex === available.length - 1 ? 0 : activeIndex + 1;
+    const isAtLast = activeIndex === available.length - 1;
+    const hasMore = available.length < auto.fotos_total && hasMultiplePhotos;
+
+    if (hasMore) {
+      ensureGalleryPhotos().then((loaded) => {
+        if (loaded && loaded.length > available.length) {
+          if (isAtLast) {
+            setActiveIndex(available.length);
+          }
+        }
+      });
+    }
+
+    const nextIndex = isAtLast && hasMore ? activeIndex : isAtLast ? 0 : activeIndex + 1;
     setActiveIndex(nextIndex);
     trackCarPhotoNavigation({
       carId: auto.id,
       carTitle: `${auto.marca} ${auto.modelo}`.trim(),
-      photoIndex: nextIndex + 1,
+      photoIndex: (isAtLast && hasMore ? activeIndex : nextIndex) + 1,
       totalPhotos: auto.fotos_total || available.length,
       method,
     });
-    if (available.length <= 1 && hasMultiplePhotos) {
-      ensureGalleryPhotos().then((loaded) => {
-        if (loaded && loaded.length > 1) {
-          setActiveIndex(nextIndex === loaded.length - 1 ? 0 : nextIndex + 1);
-        }
-      });
-    }
   };
-
-
 
   const handleLightboxNavigate = (index) => {
     setCurrentImageIndex(index);
@@ -167,6 +169,7 @@ export default function CarCard({ auto, priority = false }) {
       <article
         ref={cardRef}
         onMouseEnter={prefetchPhotos}
+        onTouchStart={prefetchPhotos}
         style={{
           transform: 'perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))',
           transition: 'transform 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.3s ease',
@@ -195,6 +198,7 @@ export default function CarCard({ auto, priority = false }) {
           onOpenModal={openModal}
           onPrev={goToPrevious}
           onNext={goToNext}
+          onPrefetch={prefetchPhotos}
           priority={priority}
         />
 
@@ -208,6 +212,8 @@ export default function CarCard({ auto, priority = false }) {
               <Link
                 to={detailPath}
                 state={{ auto }}
+                onMouseEnter={preloadCarDetail}
+                onTouchStart={preloadCarDetail}
                 className="mt-1 inline-flex text-xl sm:text-2xl font-bold text-slate-900 dark:text-white transition hover:text-accent-600 dark:hover:text-accent-400"
               >
                 {auto.modelo}
@@ -253,7 +259,13 @@ export default function CarCard({ auto, priority = false }) {
                 />
               </div>
 
-              <Link to={detailPath} state={{ auto }} className="btn-secondary w-full text-center text-sm py-2.5">
+              <Link
+                to={detailPath}
+                state={{ auto }}
+                onMouseEnter={preloadCarDetail}
+                onTouchStart={preloadCarDetail}
+                className="btn-secondary w-full text-center text-sm py-2.5"
+              >
                 Ver detalle
               </Link>
             </div>
