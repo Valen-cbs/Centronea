@@ -69,7 +69,13 @@ export function buildCarouselCycles({
   // 2. Ciclo 0: Selección de Miguel (o los 5 más caros si aún no seleccionó)
   let cycle0Cars = [];
   if (Array.isArray(initialCars) && initialCars.length >= 3) {
-    cycle0Cars = sortCarsByPriceDesc(initialCars.slice(0, 5), rate);
+    const seen = new Set();
+    const uniqueInitial = initialCars.filter((c) => {
+      if (!c?.id || seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
+    cycle0Cars = sortCarsByPriceDesc(uniqueInitial.slice(0, 5), rate);
   } else {
     cycle0Cars = sortedCatalog.slice(0, Math.min(sortedCatalog.length, carsPerCycle));
   }

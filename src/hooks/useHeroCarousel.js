@@ -22,6 +22,13 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
     return DEFAULT_CAROUSEL_CONFIG;
   });
 
+  // Sincronizar catálogo inicial tan pronto useAutosCatalog lo entregue
+  useEffect(() => {
+    if (Array.isArray(initialCatalog) && initialCatalog.length > 0) {
+      setTopCatalogCars((prev) => (prev.length === 0 ? initialCatalog : prev));
+    }
+  }, [initialCatalog]);
+
   // Esperar la cotización revalidada evita consultar dos veces al iniciar.
   useEffect(() => {
     if (!configReady) return;
@@ -29,7 +36,7 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
     const timer = setTimeout(async () => {
       try {
         const result = await fetchAutosRows({ pageSize: 20, sortBy: 'price_desc' });
-        if (active) setTopCatalogCars(result.data || []);
+        if (active && result.data && result.data.length > 0) setTopCatalogCars(result.data);
       } catch (error) {
         console.warn('[useHeroCarousel] No se pudo actualizar el catálogo:', error);
       }

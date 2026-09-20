@@ -1,3 +1,4 @@
+import React, { useMemo } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import 'swiper/css';
@@ -5,13 +6,38 @@ import 'swiper/css/pagination';
 import HeroSlide from './HeroSlide.jsx';
 
 export default function HeroCarousel({ cars }) {
+  // Garantizar unicidad estricta por ID para evitar duplicación de slides o clones rotos
+  const uniqueCars = useMemo(() => {
+    if (!Array.isArray(cars)) return [];
+    const seen = new Set();
+    return cars.filter((c) => {
+      if (!c?.id || seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
+  }, [cars]);
+
+  if (uniqueCars.length === 0) return null;
+
+  const canLoop = uniqueCars.length >= 3;
+  // Key determinista: ante cambios en la lista de autos, Swiper se re-inicializa limpiamente
+  const swiperKey = uniqueCars.map((c) => c.id).join('-');
+
   return (
-    <Swiper modules={[Autoplay, Pagination]}
+    <Swiper
+      key={swiperKey}
+      modules={[Autoplay, Pagination]}
       pagination={{ clickable: true, dynamicBullets: true }}
       autoplay={{ delay: 6000, disableOnInteraction: false }}
-      speed={800} loop className="w-full h-full">
-      {cars.map((car, index) => (
-        <SwiperSlide key={car.id}>
+      speed={800}
+      loop={canLoop}
+      slidesPerView={1}
+      spaceBetween={0}
+      watchSlidesProgress
+      className="w-full h-full select-none"
+    >
+      {uniqueCars.map((car, index) => (
+        <SwiperSlide key={car.id} className="relative w-full h-full overflow-hidden">
           <HeroSlide car={car} priority={index === 0} />
         </SwiperSlide>
       ))}

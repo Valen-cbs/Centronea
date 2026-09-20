@@ -6,7 +6,9 @@ export default function HeroSlide({ car, priority = false }) {
   const imageUrl = car.fotos?.[0] || heroImage;
   return (
     <div onClick={() => navigate(`/auto/${car.id}`, { state: { auto: car } })}
-      className="relative h-full w-full cursor-pointer group select-none">
+      className="relative h-full w-full cursor-pointer group select-none overflow-hidden"
+      style={{ contain: 'paint' }}
+    >
       {/* Imagen principal de fondo con optimización de LCP */}
       <img
         src={imageUrl}
@@ -18,10 +20,10 @@ export default function HeroSlide({ car, priority = false }) {
       />
 
       {/* Degradado oscuro para máxima legibilidad */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10 sm:from-black/80 sm:via-black/20 sm:to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10 sm:from-black/80 sm:via-black/20 sm:to-transparent pointer-events-none" />
 
       {/* Información del auto en el slide */}
-      <div className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8 md:p-12 z-10">
+      <div className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8 md:p-12 z-10 pointer-events-none">
         <div className="max-w-2xl transform transition-transform duration-300 group-hover:translate-x-1">
           <h2 className="font-['Fraunces'] text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white drop-shadow-md leading-tight">
             {car.marca}{' '}
