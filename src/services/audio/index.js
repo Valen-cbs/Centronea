@@ -13,11 +13,6 @@ export {
   blobToBase64,
 } from './transcriptionService.js';
 export {
-  SpeechSpeaker,
-  defaultSpeechSpeaker,
-  findBestVoice,
-} from './speechSpeaker.js';
-export {
   cleanTextForSpeech,
   formatSpokenNumber,
 } from './speechCleaner.js';

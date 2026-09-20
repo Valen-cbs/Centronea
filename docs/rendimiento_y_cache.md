@@ -1,19 +1,38 @@
 # Frescura y rendimiento
 
-Política vigente desde la refactorización del 18/09/2026.
+Política vigente actualizada al 19/09/2026.
 
-Catálogo, detalle, fotos, configuración, sitemap y OpenGraph usan `Cache-Control: no-store`. No conservan snapshots de datos en RAM entre peticiones. La configuración comparte únicamente lecturas simultáneas; una escritura separa la siguiente lectura de cualquier consulta anterior todavía en vuelo.
+## Políticas de Caché HTTP y CDN
 
-Esto hace que una nueva petición posterior a una escritura confirmada consulte Neon, incluso cuando la atiende otra instancia. No implica actualización automática de una pestaña que no realiza nuevas consultas. Las consultas que ya estaban en vuelo pueden representar el estado anterior.
+El catálogo, las fotos, la configuración y el sitemap utilizan una estrategia de caché de alto rendimiento en el Edge de Vercel (región `gru1` - São Paulo) con revalidación en segundo plano (SWR) para minimizar las consultas a Neon DB sin comprometer la frescura:
 
-El catálogo cliente puede mostrar un snapshot de hasta 60 segundos mientras revalida. Las mutaciones borran ese snapshot local. Un 404 de detalle retira el vehículo precargado. El carrusel vuelve a pedir su catálogo y la API resuelve sus IDs seleccionados usando los registros actuales.
+- **Catálogo (`GET /api/autos`)**:
+  - `Cache-Control: public, s-maxage=60, stale-while-revalidate=300`.
+  - La respuesta pública incluye las primeras 3 fotos (`fotos[1:3]`) de cada auto para eliminar round-trips secundarios en la mayoría de las interacciones.
+  - La vista administrativa (`?photos=all`) exige JWT y responde siempre `no-store`.
 
-Los bundles versionados conservan su caché inmutable. Las imágenes de R2 conservan un año de caché con nombres únicos. Las listas de URLs son datos mutables y no usan esa política.
+- **Fotos (`GET /api/autos/:id/fotos`)**:
+  - `Cache-Control: public, s-maxage=120, stale-while-revalidate=600`.
+  - Las fotos de un auto se cachean en el CDN, evitando consultas repetidas a la base de datos por cada hover en el catálogo.
 
-## Coste y futuras mediciones
+- **Configuración pública (`GET /api/config`)**:
+  - `Cache-Control: public, s-maxage=30, stale-while-revalidate=60`.
+  - Respaldada en el servidor por `rememberData` con TTL de 30 segundos para reducir la carga de lectura de cotización y carrusel.
+  - Cualquier escritura (`PUT /api/config`) invalida la caché local inmediatamente mediante `invalidateData`.
 
-Eliminar el TTL de catálogo y la caché CDN aumenta lecturas de Neon y puede aumentar la latencia respecto de un acierto de CDN. Es un intercambio explícito para asegurar frescura sin una infraestructura de invalidación distribuida.
+- **Sitemap (`GET /api/sitemap`)**:
+  - `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400` (1 hora en Edge, 24h de stale).
 
-Antes de reintroducir caché compartida, medir solicitudes por navegación, p50/p95, carga de Neon y latencia tras una edición desde dos sesiones. Definir entonces una ventana de frescura y un mecanismo de invalidación o versionado verificable. No hay mediciones que respalden los anteriores porcentajes de aciertos ni promesas de 0 ms.
+- **OpenGraph Bot Preview (`GET /api/og-preview`)**:
+  - `Cache-Control: public, s-maxage=300, stale-while-revalidate=3600` (5 minutos en Edge).
 
-La suite local y el build verifican comportamiento y compilación; no certifican Web Vitals ni el rendimiento del sitio publicado.
+- **Inmutabilidad de Estáticos**:
+  - Bundles JS/CSS en `/assets/*`: `public, max-age=31536000, immutable`.
+  - Fotos de Cloudflare R2: `public, max-age=31536000, immutable`.
+  - Documentos HTML (`/index.html`): `public, max-age=0, must-revalidate`.
+
+## Caché del Cliente (Navegador)
+
+- El cliente mantiene una caché temporal en `sessionStorage` (`centronea_default_catalog_cache_v3`) con un TTL de 60 segundos únicamente para la vista por defecto sin filtros.
+- Las mutaciones en el panel de administración invalidan automáticamente el snapshot local.
+- Las fotos secundarias se memorizan en una `Map` en memoria (`photosCache`) durante la sesión del usuario.

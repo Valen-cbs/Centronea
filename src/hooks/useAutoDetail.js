@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { normalizeAutoRow } from '../lib/carImages.js';
+import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
 
 import { readCatalogSnapshot } from '../lib/catalogCache.js';

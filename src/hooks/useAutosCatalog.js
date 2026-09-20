@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { normalizeAutoRow } from '../lib/carImages.js';
-import { parsePositiveInteger, parseOptionalNumber } from '../lib/carNormalizer.js';
+import { normalizeAutoRow, parsePositiveInteger, parseOptionalNumber } from '../lib/carNormalizer.js';
 import { fetchAutosRows } from '../services/catalogService.js';
 import { catalogPagination } from '../lib/catalogPagination.js';
 

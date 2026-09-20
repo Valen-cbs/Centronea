@@ -38,7 +38,7 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
   - Modal inmersivo a pantalla completa con orbe holográfico animado que interactúa por voz sin necesidad de teclear.
   - **Aislamiento de Scroll (`useScrollIsolation`):** Previene que el scroll de la página de fondo se mueva durante la interacción por voz en dispositivos móviles y de escritorio.
   - **Síntesis de Voz Neural Argentina:** Audio generado por Microsoft Edge TTS (voz rioplatense Tomás) con fallback de alta disponibilidad a Google TTS.
-- **Multi-Model Fallback:** Enrutador de resiliencia que intenta primero con Gemini 2.5 Flash y, en caso de cuota excedida o latencia, conmuta de forma transparente a Groq (Llama 3.3 70B Versatile).
+- **Multi-Model Fallback:** Enrutador de resiliencia que prioriza Google Gemini (gemini-3.6-flash, gemini-3.5-flash-lite) y, en caso de cuota excedida o latencia, conmuta de forma transparente a Groq (qwen/qwen3.8-27b para parseo de fichas, openai/gpt-oss-120b y whisper-large-v3-turbo para audio).
 - **Auditoría Post-Respuesta:** Clasificación automática de riesgos (`riskFlag`) y almacenamiento asíncrono en la tabla `chat_logs` de Neon DB sin demorar la entrega del stream al usuario.
 - **Prevención de Abuso:** Limitador de peticiones (Rate Limiter) respaldado por Upstash Redis si está configurado, con fallback en memoria por instancia.
 
