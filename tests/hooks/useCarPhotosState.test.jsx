@@ -133,6 +133,34 @@ describe('useCarPhotosState - Gestión Aislada de Fotos y Previews', () => {
       expect(result.current.existingPhotos[1].url).toBe('https://r2.dev/foto1.jpg');
     });
 
+    it('assigns unique id to new files and reorders new files properly', () => {
+      const { result } = renderHook(() => useCarPhotosState([]));
+
+      const fakeFile1 = new File(['1'], 'auto1.jpg', { type: 'image/jpeg' });
+      const fakeFile2 = new File(['2'], 'auto2.jpg', { type: 'image/jpeg' });
+
+      act(() => {
+        result.current.handleFilesSelected([fakeFile1, fakeFile2]);
+      });
+
+      expect(result.current.newFiles).toHaveLength(2);
+      expect(result.current.newFiles[0].id).toBeDefined();
+      expect(result.current.newFiles[1].id).toBeDefined();
+      expect(result.current.newFiles[0].id).not.toBe(result.current.newFiles[1].id);
+
+      const reordered = [
+        result.current.newFiles[1],
+        result.current.newFiles[0],
+      ];
+
+      act(() => {
+        result.current.handleReorderNewFiles(reordered);
+      });
+
+      expect(result.current.newFiles[0].name).toBe('auto2.jpg');
+      expect(result.current.newFiles[1].name).toBe('auto1.jpg');
+    });
+
     it('resets photos and cleans up object URLs', () => {
       const { result } = renderHook(() => useCarPhotosState(initialUrls));
 

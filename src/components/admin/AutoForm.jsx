@@ -29,6 +29,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
     handleRemoveNewFile,
     handleRemoveExistingPhoto,
     handleReorderExistingPhotos,
+    handleReorderNewFiles,
     resetPhotos,
   } = useCarPhotosState(currentAuto?.fotos);
 
@@ -190,6 +191,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             newFiles={newFiles}
             onFilesSelected={onFilesSelected}
             onRemoveNewFile={handleRemoveNewFile}
+            onReorderNewFiles={handleReorderNewFiles}
             existingPhotos={existingPhotos}
             onRemoveExistingPhoto={handleRemoveExistingPhoto}
             onReorderExistingPhotos={handleReorderExistingPhotos}

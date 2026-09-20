@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DndContext,
   DragOverlay,
@@ -19,47 +20,18 @@ import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Trash2, Upload } from 'lucide-react';
 
 function formatFileSize(size) {
+  if (!size) return '';
   if (size >= 1024 * 1024) {
     return `${(size / (1024 * 1024)).toFixed(1)} MB`;
   }
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
-/**
- * Modifier que centra el DragOverlay en el cursor/dedo en todo momento.
- * Equivale a @dnd-kit/modifiers snapCenterToCursor sin instalar el paquete extra.
- * 
- * Cuando el overlay se ancla al top-left del elemento origen, al empezar a mover
- * desde el botón "Mover" (parte inferior de la tarjeta), el overlay completo salta
- * hacia arriba porque su referencia es el top-left de la figura. Este modifier
- * recalcula el transform para que el CENTRO del overlay siempre coincida con
- * la posición actual del puntero/dedo.
- */
-function snapCenterToCursor({ transform, draggingNodeRect, activatorEvent }) {
-  if (!draggingNodeRect || !activatorEvent) return transform;
-
-  // Coordenadas del cursor en el momento actual del drag
-  const activatorCoordinates = {
-    x: 'clientX' in activatorEvent ? activatorEvent.clientX : activatorEvent.touches?.[0]?.clientX ?? 0,
-    y: 'clientY' in activatorEvent ? activatorEvent.clientY : activatorEvent.touches?.[0]?.clientY ?? 0,
-  };
-
-  // Offset desde el top-left del elemento al centro del elemento
-  const offsetX = draggingNodeRect.width / 2;
-  const offsetY = draggingNodeRect.height / 2;
-
-  // Offset desde el punto de activación (donde hizo click/touch) al cursor actual
-  const activatorOffsetX = activatorCoordinates.x - draggingNodeRect.left;
-  const activatorOffsetY = activatorCoordinates.y - draggingNodeRect.top;
-
-  return {
-    ...transform,
-    x: transform.x + offsetX - activatorOffsetX,
-    y: transform.y + offsetY - activatorOffsetY,
-  };
-}
+const getFileId = (file) => file?.id || file?.preview || file?.name || String(Math.random());
 
 const dropAnimationConfig = {
+  duration: 220,
+  easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
   sideEffects: defaultDropAnimationSideEffects({
     styles: {
       active: {
@@ -69,7 +41,16 @@ const dropAnimationConfig = {
   }),
 };
 
-function SortableExistingPhoto({ photo, onRemove }) {
+function SortablePhotoCard({
+  id,
+  url,
+  alt,
+  badgeText,
+  isCover,
+  fileSize,
+  removeLabel,
+  onRemove,
+}) {
   const {
     attributes,
     listeners,
@@ -77,9 +58,7 @@ function SortableExistingPhoto({ photo, onRemove }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({
-    id: photo.id,
-  });
+  } = useSortable({ id });
 
   const style = {
     transform: CSS.Translate.toString(transform),
@@ -90,66 +69,119 @@ function SortableExistingPhoto({ photo, onRemove }) {
     <figure
       ref={setNodeRef}
       style={style}
-      // La figura entera recibe los listeners — no solo el botón
       {...attributes}
       {...listeners}
       className={`relative overflow-hidden rounded-2xl border bg-white dark:bg-dm-900 select-none touch-none ${
         isDragging
-          ? 'opacity-0 border-dashed border-accent-400 dark:border-accent-500'
+          ? 'opacity-30 border-dashed border-2 border-accent-400 dark:border-accent-500'
           : 'border-slate-200 dark:border-dm-700 shadow-sm hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing'
       }`}
     >
       <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800 pointer-events-none">
         <img
-          src={photo.url}
-          alt="Foto existente"
+          src={url}
+          alt={alt}
           draggable={false}
           className="h-full w-full select-none object-cover"
         />
-        <span className="absolute left-2 top-2 rounded-full bg-white/95 dark:bg-dm-950/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-700 dark:text-dm-200 shadow-sm pointer-events-none">
-          Actual
+        <span
+          className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] shadow-sm pointer-events-none ${
+            isCover
+              ? 'bg-accent-600 text-white font-bold'
+              : 'bg-white/95 dark:bg-dm-950/95 text-slate-700 dark:text-dm-200'
+          }`}
+        >
+          {badgeText}
         </span>
+        {fileSize ? (
+          <span className="absolute right-2 top-2 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-medium text-white shadow-sm pointer-events-none">
+            {fileSize}
+          </span>
+        ) : null}
       </div>
 
       <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
-        {/* Botón visual de hint — los listeners van en la figura entera */}
         <div
           aria-hidden="true"
-          className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-500 dark:text-dm-400 pointer-events-none select-none"
+          className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-600 dark:text-dm-300 pointer-events-none select-none"
         >
           <GripVertical className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">Mantené para mover</span>
+          <span>Mover</span>
         </div>
 
         <button
           type="button"
-          // stopPropagation: el click en eliminar no activa el drag del padre
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onRemove(photo);
+            onRemove();
           }}
           className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 text-sm font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20 cursor-pointer touch-auto"
         >
           <Trash2 className="h-4 w-4" />
-          <span className="hidden sm:inline">Eliminar</span>
+          <span className="hidden sm:inline">{removeLabel}</span>
         </button>
       </figcaption>
     </figure>
   );
 }
 
+function PhotoOverlayCard({ url, isCover, removeLabel = 'Eliminar' }) {
+  return (
+    <figure className="relative overflow-hidden rounded-2xl border-2 border-accent-500 dark:border-accent-400 bg-white dark:bg-dm-900 shadow-2xl shadow-slate-900/25 cursor-grabbing pointer-events-none w-full h-full transform-gpu will-change-transform">
+      <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
+        <img
+          src={url}
+          alt="Foto en movimiento"
+          draggable={false}
+          className="h-full w-full select-none object-cover"
+        />
+        <span
+          className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] shadow-sm text-white ${
+            isCover ? 'bg-accent-600 font-bold' : 'bg-accent-500 font-semibold'
+          }`}
+        >
+          Moviendo
+        </span>
+      </div>
+
+      <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
+        <div
+          aria-hidden="true"
+          className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-accent-300 dark:border-accent-600 bg-accent-50 dark:bg-accent-950/40 px-3 text-sm font-semibold text-accent-700 dark:text-accent-300 pointer-events-none select-none"
+        >
+          <GripVertical className="h-4 w-4 shrink-0" />
+          <span>Mover</span>
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-400 pointer-events-none select-none"
+        >
+          <Trash2 className="h-4 w-4" />
+          <span className="hidden sm:inline">{removeLabel}</span>
+        </div>
+      </figcaption>
+    </figure>
+  );
+}
+
 export default function ImageManager({
-  newFiles,
+  newFiles = [],
   onFilesSelected,
   onRemoveNewFile,
-  existingPhotos,
+  onReorderNewFiles,
+  existingPhotos = [],
   onRemoveExistingPhoto,
   onReorderExistingPhotos,
 }) {
   const inputRef = useRef(null);
+
   const [orderedExistingPhotos, setOrderedExistingPhotos] = useState(existingPhotos);
-  const [activeId, setActiveId] = useState(null);
+  const [activeExistingId, setActiveExistingId] = useState(null);
+
+  const [orderedNewFiles, setOrderedNewFiles] = useState(newFiles);
+  const [activeNewId, setActiveNewId] = useState(null);
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
@@ -157,7 +189,6 @@ export default function ImageManager({
     }),
     useSensor(TouchSensor, {
       activationConstraint: {
-        // Delay suficiente para diferenciar scroll de intención de drag
         delay: 200,
         tolerance: 8,
       },
@@ -168,6 +199,10 @@ export default function ImageManager({
     setOrderedExistingPhotos(existingPhotos);
   }, [existingPhotos]);
 
+  useEffect(() => {
+    setOrderedNewFiles(newFiles);
+  }, [newFiles]);
+
   const handleFiles = (fileList) => {
     const validFiles = Array.from(fileList).filter((file) => file.type.startsWith('image/'));
     if (validFiles.length) {
@@ -175,12 +210,13 @@ export default function ImageManager({
     }
   };
 
-  const handleDragStart = (event) => {
-    setActiveId(event.active.id);
+  // Drag & drop para fotos existentes
+  const handleExistingDragStart = (event) => {
+    setActiveExistingId(event.active.id);
   };
 
-  const handleDragEnd = (event) => {
-    setActiveId(null);
+  const handleExistingDragEnd = (event) => {
+    setActiveExistingId(null);
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     const oldIndex = orderedExistingPhotos.findIndex((photo) => photo.id === active.id);
@@ -188,11 +224,11 @@ export default function ImageManager({
     if (oldIndex === -1 || newIndex === -1) return;
     const nextOrder = arrayMove(orderedExistingPhotos, oldIndex, newIndex);
     setOrderedExistingPhotos(nextOrder);
-    onReorderExistingPhotos(nextOrder);
+    onReorderExistingPhotos?.(nextOrder);
   };
 
-  const handleDragCancel = () => {
-    setActiveId(null);
+  const handleExistingDragCancel = () => {
+    setActiveExistingId(null);
   };
 
   const handleRemoveExisting = (photo) => {
@@ -200,12 +236,43 @@ export default function ImageManager({
     onRemoveExistingPhoto(photo);
   };
 
-  const activePhoto = activeId
-    ? orderedExistingPhotos.find((photo) => photo.id === activeId)
+  // Drag & drop para archivos nuevos
+  const handleNewDragStart = (event) => {
+    setActiveNewId(event.active.id);
+  };
+
+  const handleNewDragEnd = (event) => {
+    setActiveNewId(null);
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = orderedNewFiles.findIndex((file) => getFileId(file) === active.id);
+    const newIndex = orderedNewFiles.findIndex((file) => getFileId(file) === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    const nextOrder = arrayMove(orderedNewFiles, oldIndex, newIndex);
+    setOrderedNewFiles(nextOrder);
+    onReorderNewFiles?.(nextOrder);
+  };
+
+  const handleNewDragCancel = () => {
+    setActiveNewId(null);
+  };
+
+  const handleRemoveNew = (file) => {
+    setOrderedNewFiles((prev) => prev.filter((item) => getFileId(item) !== getFileId(file)));
+    onRemoveNewFile(file.preview || file);
+  };
+
+  const activeExistingPhoto = activeExistingId
+    ? orderedExistingPhotos.find((photo) => photo.id === activeExistingId)
+    : null;
+
+  const activeNewFile = activeNewId
+    ? orderedNewFiles.find((file) => getFileId(file) === activeNewId)
     : null;
 
   return (
     <section className="space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-4 shadow-inner sm:p-5">
+      {/* Dropzone de selección y carga de imágenes */}
       <div
         role="button"
         tabIndex={0}
@@ -243,46 +310,70 @@ export default function ImageManager({
         />
       </div>
 
-      {newFiles.length > 0 && (
+      {/* Sección de archivos nuevos (recién subidos) con Drag & Drop completo */}
+      {orderedNewFiles.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">Archivos nuevos</p>
             </div>
             <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
-              {newFiles.length} pendientes
+              {orderedNewFiles.length} pendientes
             </span>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {newFiles.map((file) => (
-              <div
-                key={file.preview}
-                className="grid grid-cols-[4rem_1fr] gap-3 rounded-2xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 p-3 shadow-sm sm:grid-cols-[4rem_1fr_auto] sm:items-center"
-              >
-                <img
-                  src={file.preview}
-                  alt={file.name}
-                  className="h-16 w-16 rounded-2xl object-cover"
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{file.name}</p>
-                  <p className="text-xs text-slate-500 dark:text-dm-400">{formatFileSize(file.size)}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onRemoveNewFile(file.preview)}
-                  className="col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 px-3 text-xs font-semibold text-slate-700 dark:text-dm-300 transition hover:border-rose-300 hover:text-rose-600 sm:col-span-1"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Quitar
-                </button>
+          <DndContext
+            id="new-files-dnd"
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleNewDragStart}
+            onDragEnd={handleNewDragEnd}
+            onDragCancel={handleNewDragCancel}
+          >
+            <SortableContext
+              items={orderedNewFiles.map(getFileId)}
+              strategy={rectSortingStrategy}
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {orderedNewFiles.map((file, index) => {
+                  const id = getFileId(file);
+                  const isCover = orderedExistingPhotos.length === 0 && index === 0;
+                  return (
+                    <SortablePhotoCard
+                      key={id}
+                      id={id}
+                      url={file.preview}
+                      alt="Foto nueva"
+                      badgeText={isCover ? 'Portada' : 'Nueva'}
+                      isCover={isCover}
+                      fileSize={formatFileSize(file.size)}
+                      removeLabel="Quitar"
+                      onRemove={() => handleRemoveNew(file)}
+                    />
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </SortableContext>
+
+            {typeof document !== 'undefined'
+              ? createPortal(
+                  <DragOverlay dropAnimation={dropAnimationConfig}>
+                    {activeNewFile ? (
+                      <PhotoOverlayCard
+                        url={activeNewFile.preview}
+                        isCover={orderedExistingPhotos.length === 0 && orderedNewFiles.findIndex((f) => getFileId(f) === getFileId(activeNewFile)) === 0}
+                        removeLabel="Quitar"
+                      />
+                    ) : null}
+                  </DragOverlay>,
+                  document.body
+                )
+              : null}
+          </DndContext>
         </div>
       )}
 
+      {/* Sección de fotos existentes con Drag & Drop completo */}
       {orderedExistingPhotos.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
@@ -295,52 +386,50 @@ export default function ImageManager({
           </div>
 
           <DndContext
+            id="existing-photos-dnd"
             sensors={sensors}
             collisionDetection={closestCenter}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragCancel={handleDragCancel}
+            onDragStart={handleExistingDragStart}
+            onDragEnd={handleExistingDragEnd}
+            onDragCancel={handleExistingDragCancel}
           >
             <SortableContext
               items={orderedExistingPhotos.map((photo) => photo.id)}
               strategy={rectSortingStrategy}
             >
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {orderedExistingPhotos.map((photo) => (
-                  <SortableExistingPhoto
-                    key={photo.id}
-                    photo={photo}
-                    onRemove={handleRemoveExisting}
-                    isActive={photo.id === activeId}
-                  />
-                ))}
+                {orderedExistingPhotos.map((photo, index) => {
+                  const isCover = index === 0;
+                  return (
+                    <SortablePhotoCard
+                      key={photo.id}
+                      id={photo.id}
+                      url={photo.url}
+                      alt="Foto existente"
+                      badgeText={isCover ? 'Portada' : 'Actual'}
+                      isCover={isCover}
+                      removeLabel="Eliminar"
+                      onRemove={() => handleRemoveExisting(photo)}
+                    />
+                  );
+                })}
               </div>
             </SortableContext>
 
-            {/* DragOverlay: miniatura flotante centrada en el cursor (comportamiento iOS) */}
-            <DragOverlay
-              dropAnimation={dropAnimationConfig}
-              modifiers={[snapCenterToCursor]}
-            >
-              {activePhoto ? (
-                <figure
-                  className="relative overflow-hidden rounded-2xl border-2 border-accent-400 dark:border-accent-500 bg-white dark:bg-dm-900 shadow-2xl shadow-accent-500/30 scale-90 cursor-grabbing z-50 pointer-events-none transform-gpu will-change-transform"
-                  style={{ width: '100%' }}
-                >
-                  <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
-                    <img
-                      src={activePhoto.url}
-                      alt="Foto en movimiento"
-                      draggable={false}
-                      className="h-full w-full select-none object-cover"
-                    />
-                    <span className="absolute left-2 top-2 rounded-full bg-accent-500 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white shadow-md">
-                      Moviendo
-                    </span>
-                  </div>
-                </figure>
-              ) : null}
-            </DragOverlay>
+            {typeof document !== 'undefined'
+              ? createPortal(
+                  <DragOverlay dropAnimation={dropAnimationConfig}>
+                    {activeExistingPhoto ? (
+                      <PhotoOverlayCard
+                        url={activeExistingPhoto.url}
+                        isCover={orderedExistingPhotos.findIndex((p) => p.id === activeExistingPhoto.id) === 0}
+                        removeLabel="Eliminar"
+                      />
+                    ) : null}
+                  </DragOverlay>,
+                  document.body
+                )
+              : null}
           </DndContext>
         </div>
       )}

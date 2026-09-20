@@ -41,21 +41,27 @@ export function useCarPhotosState(initialPhotos = []) {
   }, []);
 
   const handleFilesSelected = useCallback((files) => {
-    const preparedFiles = files.map((file) =>
+    const timestamp = Date.now();
+    const preparedFiles = files.map((file, index) =>
       Object.assign(file, {
-        preview: URL.createObjectURL(file),
+        id: file.id || `new-file-${timestamp}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+        preview: file.preview || URL.createObjectURL(file),
       })
     );
     setNewFiles((previous) => [...previous, ...preparedFiles]);
   }, []);
 
-  const handleRemoveNewFile = useCallback((preview) => {
+  const handleRemoveNewFile = useCallback((fileOrPreview) => {
+    const preview = typeof fileOrPreview === 'string' ? fileOrPreview : fileOrPreview?.preview;
+    const fileId = typeof fileOrPreview === 'object' ? fileOrPreview?.id : null;
     setNewFiles((previous) => {
-      const targetFile = previous.find((file) => file.preview === preview);
+      const targetFile = previous.find(
+        (file) => (fileId && file.id === fileId) || (preview && file.preview === preview)
+      );
       if (targetFile?.preview) {
         URL.revokeObjectURL(targetFile.preview);
       }
-      return previous.filter((file) => file.preview !== preview);
+      return previous.filter((file) => file !== targetFile && file.preview !== preview);
     });
   }, []);
 
@@ -70,6 +76,10 @@ export function useCarPhotosState(initialPhotos = []) {
     setExistingPhotos(reorderedPhotos);
   }, []);
 
+  const handleReorderNewFiles = useCallback((reorderedFiles) => {
+    setNewFiles(reorderedFiles);
+  }, []);
+
   const totalPhotosCount = existingPhotos.length + newFiles.length;
 
   return {
@@ -81,6 +91,7 @@ export function useCarPhotosState(initialPhotos = []) {
     handleRemoveNewFile,
     handleRemoveExistingPhoto,
     handleReorderExistingPhotos,
+    handleReorderNewFiles,
     resetPhotos,
   };
 }

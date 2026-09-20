@@ -57,4 +57,42 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
       screen.getByText(/Arrastra imágenes aquí o haz clic para seleccionarlas/i)
     ).toBeDefined();
   });
+
+  it('renders newly uploaded files in sortable grid with cover badge and delete capability', () => {
+    const onRemoveNewMock = vi.fn();
+    const newFiles = [
+      { id: 'new-1', name: 'front.jpg', size: 1024 * 500, preview: 'blob:http://localhost/front.jpg' },
+      { id: 'new-2', name: 'interior.jpg', size: 1024 * 1024 * 2, preview: 'blob:http://localhost/interior.jpg' },
+    ];
+
+    const { container } = render(
+      <ImageManager
+        newFiles={newFiles}
+        onFilesSelected={vi.fn()}
+        onRemoveNewFile={onRemoveNewMock}
+        onReorderNewFiles={vi.fn()}
+        existingPhotos={[]}
+        onRemoveExistingPhoto={vi.fn()}
+        onReorderExistingPhotos={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('2 pendientes')).toBeDefined();
+
+    // Como no hay fotos existentes, la primera foto nueva tiene el badge de 'Portada'
+    expect(screen.getByText('Portada')).toBeDefined();
+    expect(screen.getByText('Nueva')).toBeDefined();
+
+    const photos = screen.getAllByAltText('Foto nueva');
+    expect(photos.length).toBe(2);
+
+    // Encuentra el botón 'Quitar' del primer archivo
+    const firstFigure = container.querySelector('figure');
+    expect(firstFigure).toBeTruthy();
+    const deleteBtn = firstFigure.querySelector('button');
+    expect(deleteBtn).toBeTruthy();
+    fireEvent.click(deleteBtn);
+    expect(onRemoveNewMock).toHaveBeenCalledWith('blob:http://localhost/front.jpg');
+  });
 });
+
