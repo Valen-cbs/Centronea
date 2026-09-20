@@ -25,11 +25,45 @@ function formatFileSize(size) {
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
+/**
+ * Modifier que centra el DragOverlay en el cursor/dedo en todo momento.
+ * Equivale a @dnd-kit/modifiers snapCenterToCursor sin instalar el paquete extra.
+ * 
+ * Cuando el overlay se ancla al top-left del elemento origen, al empezar a mover
+ * desde el botón "Mover" (parte inferior de la tarjeta), el overlay completo salta
+ * hacia arriba porque su referencia es el top-left de la figura. Este modifier
+ * recalcula el transform para que el CENTRO del overlay siempre coincida con
+ * la posición actual del puntero/dedo.
+ */
+function snapCenterToCursor({ transform, draggingNodeRect, activatorEvent }) {
+  if (!draggingNodeRect || !activatorEvent) return transform;
+
+  // Coordenadas del cursor en el momento actual del drag
+  const activatorCoordinates = {
+    x: 'clientX' in activatorEvent ? activatorEvent.clientX : activatorEvent.touches?.[0]?.clientX ?? 0,
+    y: 'clientY' in activatorEvent ? activatorEvent.clientY : activatorEvent.touches?.[0]?.clientY ?? 0,
+  };
+
+  // Offset desde el top-left del elemento al centro del elemento
+  const offsetX = draggingNodeRect.width / 2;
+  const offsetY = draggingNodeRect.height / 2;
+
+  // Offset desde el punto de activación (donde hizo click/touch) al cursor actual
+  const activatorOffsetX = activatorCoordinates.x - draggingNodeRect.left;
+  const activatorOffsetY = activatorCoordinates.y - draggingNodeRect.top;
+
+  return {
+    ...transform,
+    x: transform.x + offsetX - activatorOffsetX,
+    y: transform.y + offsetY - activatorOffsetY,
+  };
+}
+
 const dropAnimationConfig = {
   sideEffects: defaultDropAnimationSideEffects({
     styles: {
       active: {
-        opacity: '0.4',
+        opacity: '0',
       },
     },
   }),
@@ -39,7 +73,6 @@ function SortableExistingPhoto({ photo, onRemove }) {
   const {
     attributes,
     listeners,
-    setActivatorNodeRef,
     setNodeRef,
     transform,
     transition,
@@ -57,41 +90,46 @@ function SortableExistingPhoto({ photo, onRemove }) {
     <figure
       ref={setNodeRef}
       style={style}
-      className={`relative overflow-hidden rounded-2xl border bg-white dark:bg-dm-900 will-change-transform ${
+      // La figura entera recibe los listeners — no solo el botón
+      {...attributes}
+      {...listeners}
+      className={`relative overflow-hidden rounded-2xl border bg-white dark:bg-dm-900 select-none touch-none ${
         isDragging
-          ? 'opacity-20 border-dashed border-accent-400 dark:border-accent-500 scale-[0.98]'
-          : 'border-slate-200 dark:border-dm-700 shadow-sm hover:shadow-md transition-shadow'
+          ? 'opacity-0 border-dashed border-accent-400 dark:border-accent-500'
+          : 'border-slate-200 dark:border-dm-700 shadow-sm hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing'
       }`}
     >
-      <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
+      <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800 pointer-events-none">
         <img
           src={photo.url}
           alt="Foto existente"
           draggable={false}
           className="h-full w-full select-none object-cover"
         />
-        <span className="absolute left-2 top-2 rounded-full bg-white/95 dark:bg-dm-950/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-700 dark:text-dm-200 shadow-sm">
+        <span className="absolute left-2 top-2 rounded-full bg-white/95 dark:bg-dm-950/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-700 dark:text-dm-200 shadow-sm pointer-events-none">
           Actual
         </span>
       </div>
 
       <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
-        <button
-          ref={setActivatorNodeRef}
-          type="button"
-          aria-label="Reordenar foto"
-          className="inline-flex h-10 min-w-0 touch-none select-none items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 active:cursor-grabbing sm:cursor-grab cursor-grab"
-          {...attributes}
-          {...listeners}
+        {/* Botón visual de hint — los listeners van en la figura entera */}
+        <div
+          aria-hidden="true"
+          className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-500 dark:text-dm-400 pointer-events-none select-none"
         >
           <GripVertical className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">Mover</span>
-        </button>
+          <span className="hidden sm:inline">Mantené para mover</span>
+        </div>
 
         <button
           type="button"
-          onClick={() => onRemove(photo)}
-          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 text-sm font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20"
+          // stopPropagation: el click en eliminar no activa el drag del padre
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(photo);
+          }}
+          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 text-sm font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20 cursor-pointer touch-auto"
         >
           <Trash2 className="h-4 w-4" />
           <span className="hidden sm:inline">Eliminar</span>
@@ -112,9 +150,18 @@ export default function ImageManager({
   const inputRef = useRef(null);
   const [orderedExistingPhotos, setOrderedExistingPhotos] = useState(existingPhotos);
   const [activeId, setActiveId] = useState(null);
+
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 5 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        // Delay suficiente para diferenciar scroll de intención de drag
+        delay: 200,
+        tolerance: 8,
+      },
+    }),
   );
 
   useEffect(() => {
@@ -264,14 +311,22 @@ export default function ImageManager({
                     key={photo.id}
                     photo={photo}
                     onRemove={handleRemoveExisting}
+                    isActive={photo.id === activeId}
                   />
                 ))}
               </div>
             </SortableContext>
 
-            <DragOverlay dropAnimation={dropAnimationConfig}>
+            {/* DragOverlay: miniatura flotante centrada en el cursor (comportamiento iOS) */}
+            <DragOverlay
+              dropAnimation={dropAnimationConfig}
+              modifiers={[snapCenterToCursor]}
+            >
               {activePhoto ? (
-                <figure className="relative overflow-hidden rounded-2xl border-2 border-accent-400 dark:border-accent-500 bg-white dark:bg-dm-900 shadow-2xl scale-105 cursor-grabbing z-50 pointer-events-none transform-gpu will-change-transform">
+                <figure
+                  className="relative overflow-hidden rounded-2xl border-2 border-accent-400 dark:border-accent-500 bg-white dark:bg-dm-900 shadow-2xl shadow-accent-500/30 scale-90 cursor-grabbing z-50 pointer-events-none transform-gpu will-change-transform"
+                  style={{ width: '100%' }}
+                >
                   <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
                     <img
                       src={activePhoto.url}
@@ -283,18 +338,6 @@ export default function ImageManager({
                       Moviendo
                     </span>
                   </div>
-
-                  <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
-                    <div className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-accent-300 dark:border-accent-600 bg-accent-50 dark:bg-accent-950/40 px-3 text-sm font-semibold text-accent-700 dark:text-accent-300">
-                      <GripVertical className="h-4 w-4 shrink-0" />
-                      <span className="hidden sm:inline">Mover</span>
-                    </div>
-
-                    <div className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-400">
-                      <Trash2 className="h-4 w-4" />
-                      <span className="hidden sm:inline">Eliminar</span>
-                    </div>
-                  </figcaption>
                 </figure>
               ) : null}
             </DragOverlay>

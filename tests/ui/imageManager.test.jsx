@@ -12,9 +12,9 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     { id: 'photo-2', url: 'https://r2.centronea.com/autos/photo2.webp' },
   ];
 
-  it('renders existing photos with touch-none handles and delete buttons', () => {
+  it('renders existing photos with drag-enabled figures and delete buttons', () => {
     const onRemoveMock = vi.fn();
-    render(
+    const { container } = render(
       <ImageManager
         newFiles={[]}
         onFilesSelected={vi.fn()}
@@ -26,13 +26,18 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     );
 
     expect(screen.getByText('2 cargadas')).toBeDefined();
-    const moveButtons = screen.getAllByLabelText('Reordenar foto');
-    expect(moveButtons.length).toBe(2);
-    expect(moveButtons[0].className).toContain('touch-none');
 
-    const deleteButtons = screen.getAllByRole('button', { name: /Eliminar/i });
-    expect(deleteButtons.length).toBe(2);
-    fireEvent.click(deleteButtons[0]);
+    // Verifica que se renderizan las 2 imágenes de fotos existentes
+    const photos = screen.getAllByAltText('Foto existente');
+    expect(photos.length).toBe(2);
+
+    // Encuentra el botón de eliminar dentro de la primera figura del sortable
+    // (evita portales del DragOverlay que pueden generar copias)
+    const firstFigure = container.querySelector('figure');
+    expect(firstFigure).toBeTruthy();
+    const deleteBtn = firstFigure.querySelector('button');
+    expect(deleteBtn).toBeTruthy();
+    fireEvent.click(deleteBtn);
     expect(onRemoveMock).toHaveBeenCalledWith(existingPhotos[0]);
   });
 
