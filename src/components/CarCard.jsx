@@ -56,10 +56,11 @@ export default function CarCard({ auto, priority = false }) {
     img.src = nextUrl;
   }, [photos, activeIndex]);
 
-  // Prefetch silencioso: busca las fotos del auto y las guarda en cache.
+  // Prefetch silencioso: busca las fotos restantes y las guarda en cache.
   // Se llama al hacer hover, antes de que el usuario clickee la flecha.
+  // Con 3 fotos ya incluidas en el catálogo, solo se activa si hay más fotos que las recibidas.
   const prefetchPhotos = useCallback(() => {
-    if (!hasMultiplePhotos || photos.length > 1 || isLoadingPhotos) return;
+    if (!hasMultiplePhotos || photos.length >= auto.fotos_total || isLoadingPhotos) return;
     // Si ya están en cache in-memory, aplicarlas directamente
     const cached = getCachedPhotos(auto.id);
     if (cached) {
@@ -71,10 +72,10 @@ export default function CarCard({ auto, priority = false }) {
       .then((loaded) => { if (loaded.length > 0) setPhotos(loaded); })
       .catch(() => {})
       .finally(() => setIsLoadingPhotos(false));
-  }, [auto.id, hasMultiplePhotos, isLoadingPhotos, photos.length]);
+  }, [auto.id, auto.fotos_total, hasMultiplePhotos, isLoadingPhotos, photos.length]);
 
   const ensureGalleryPhotos = useCallback(async () => {
-    if (!hasMultiplePhotos || photos.length > 1) return photos;
+    if (!hasMultiplePhotos || photos.length >= auto.fotos_total) return photos;
     // Revisar cache in-memory primero (0ms)
     const cached = getCachedPhotos(auto.id);
     if (cached) {
@@ -93,7 +94,7 @@ export default function CarCard({ auto, priority = false }) {
     } finally {
       setIsLoadingPhotos(false);
     }
-  }, [auto.id, hasMultiplePhotos, isLoadingPhotos, photos]);
+  }, [auto.id, auto.fotos_total, hasMultiplePhotos, isLoadingPhotos, photos]);
 
   const openModal = async (initialIndex = activeIndex) => {
     setHasOpenedGallery(true);

@@ -15,7 +15,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
   const sql = getSql();
   const pattern = query.trim() ? `%${query.trim()}%` : null;
   const state = estado === 'Todos' ? null : estado;
-  const projection = isAdmin ? 'fotos' : `CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos`;
+  const projection = isAdmin ? 'fotos' : `fotos[1:3] AS fotos`;
   const rows = await sql`
     WITH filtered AS (
       SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,

@@ -97,7 +97,7 @@ describe('HTTP contracts through services and repository', () => {
       .mockResolvedValueOnce([{ total: 0, data: [] }]);
     const first = await call(autos, { query: { rate: '1' } });
     expect(first.body.total).toBe(1);
-    expect(first.headers['Cache-Control']).toBe('public, s-maxage=30, stale-while-revalidate=60');
+    expect(first.headers['Cache-Control']).toBe('public, s-maxage=60, stale-while-revalidate=300');
     expect((await call(config, { method: 'PUT', auth: true,
       body: { clave: 'usd_to_ars_rate', valor: '1600' } })).body).toEqual({ ok: true });
     const second = await call(autos);
