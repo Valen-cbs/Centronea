@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { DndContext, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  defaultDropAnimationSideEffects,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
 import {
   SortableContext,
   arrayMove,
@@ -16,6 +25,16 @@ function formatFileSize(size) {
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
+const dropAnimationConfig = {
+  sideEffects: defaultDropAnimationSideEffects({
+    styles: {
+      active: {
+        opacity: '0.4',
+      },
+    },
+  }),
+};
+
 function SortableExistingPhoto({ photo, onRemove }) {
   const {
     attributes,
@@ -30,16 +49,18 @@ function SortableExistingPhoto({ photo, onRemove }) {
   });
 
   const style = {
-    transform: CSS.Transform.toString(transform),
-    transition: isDragging ? undefined : transition,
+    transform: CSS.Translate.toString(transform),
+    transition: isDragging ? 'none' : transition,
   };
 
   return (
     <figure
       ref={setNodeRef}
       style={style}
-      className={`relative overflow-hidden rounded-2xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 transition will-change-transform ${
-        isDragging ? 'z-20 shadow-lg ring-2 ring-accent-400' : 'shadow-sm hover:shadow-md'
+      className={`relative overflow-hidden rounded-2xl border bg-white dark:bg-dm-900 will-change-transform ${
+        isDragging
+          ? 'opacity-20 border-dashed border-accent-400 dark:border-accent-500 scale-[0.98]'
+          : 'border-slate-200 dark:border-dm-700 shadow-sm hover:shadow-md transition-shadow'
       }`}
     >
       <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
@@ -59,7 +80,7 @@ function SortableExistingPhoto({ photo, onRemove }) {
           ref={setActivatorNodeRef}
           type="button"
           aria-label="Reordenar foto"
-          className="inline-flex h-10 min-w-0 touch-none select-none items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-700 dark:text-dm-200 transition hover:border-slate-300 dark:hover:border-dm-600 active:cursor-grabbing sm:cursor-grab"
+          className="inline-flex h-10 min-w-0 touch-none select-none items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 active:cursor-grabbing sm:cursor-grab cursor-grab"
           {...attributes}
           {...listeners}
         >
@@ -90,9 +111,10 @@ export default function ImageManager({
 }) {
   const inputRef = useRef(null);
   const [orderedExistingPhotos, setOrderedExistingPhotos] = useState(existingPhotos);
+  const [activeId, setActiveId] = useState(null);
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
   );
 
   useEffect(() => {
@@ -106,7 +128,12 @@ export default function ImageManager({
     }
   };
 
+  const handleDragStart = (event) => {
+    setActiveId(event.active.id);
+  };
+
   const handleDragEnd = (event) => {
+    setActiveId(null);
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     const oldIndex = orderedExistingPhotos.findIndex((photo) => photo.id === active.id);
@@ -117,10 +144,18 @@ export default function ImageManager({
     onReorderExistingPhotos(nextOrder);
   };
 
+  const handleDragCancel = () => {
+    setActiveId(null);
+  };
+
   const handleRemoveExisting = (photo) => {
     setOrderedExistingPhotos((prev) => prev.filter((item) => item.id !== photo.id));
     onRemoveExistingPhoto(photo);
   };
+
+  const activePhoto = activeId
+    ? orderedExistingPhotos.find((photo) => photo.id === activeId)
+    : null;
 
   return (
     <section className="space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-4 shadow-inner sm:p-5">
@@ -212,7 +247,13 @@ export default function ImageManager({
             </span>
           </div>
 
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
+          >
             <SortableContext
               items={orderedExistingPhotos.map((photo) => photo.id)}
               strategy={rectSortingStrategy}
@@ -227,6 +268,36 @@ export default function ImageManager({
                 ))}
               </div>
             </SortableContext>
+
+            <DragOverlay dropAnimation={dropAnimationConfig}>
+              {activePhoto ? (
+                <figure className="relative overflow-hidden rounded-2xl border-2 border-accent-400 dark:border-accent-500 bg-white dark:bg-dm-900 shadow-2xl scale-105 cursor-grabbing z-50 pointer-events-none transform-gpu will-change-transform">
+                  <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
+                    <img
+                      src={activePhoto.url}
+                      alt="Foto en movimiento"
+                      draggable={false}
+                      className="h-full w-full select-none object-cover"
+                    />
+                    <span className="absolute left-2 top-2 rounded-full bg-accent-500 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white shadow-md">
+                      Moviendo
+                    </span>
+                  </div>
+
+                  <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
+                    <div className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-accent-300 dark:border-accent-600 bg-accent-50 dark:bg-accent-950/40 px-3 text-sm font-semibold text-accent-700 dark:text-accent-300">
+                      <GripVertical className="h-4 w-4 shrink-0" />
+                      <span className="hidden sm:inline">Mover</span>
+                    </div>
+
+                    <div className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-400">
+                      <Trash2 className="h-4 w-4" />
+                      <span className="hidden sm:inline">Eliminar</span>
+                    </div>
+                  </figcaption>
+                </figure>
+              ) : null}
+            </DragOverlay>
           </DndContext>
         </div>
       )}
