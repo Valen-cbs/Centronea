@@ -112,11 +112,6 @@ export default function AdminTable({
             />
           </div>
 
-          {(sortBy === 'published_desc' || sortBy === 'published_asc') && (
-            <p className="text-right text-[11px] text-slate-400 dark:text-dm-500">
-              * Ordenado según la fecha de carga o última edición del vehículo.
-            </p>
-          )}
         </div>
       </div>
 

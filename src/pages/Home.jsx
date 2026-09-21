@@ -94,8 +94,6 @@ export default function Home() {
     if (!el) return;
     const top = el.getBoundingClientRect().top + window.scrollY - 132;
     window.scrollTo({ top: Math.max(0, top), left: 0, behavior: 'auto' });
-    document.documentElement.scrollTop = Math.max(0, top);
-    document.body.scrollTop = Math.max(0, top);
   }, []);
 
   // Hash link smooth scroll (e.g. #catalogo)
@@ -103,7 +101,11 @@ export default function Home() {
     if (!location.hash) return;
     const id = location.hash.replace('#', '');
     const tid = window.setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const target = document.getElementById(id);
+      if (!target) return;
+      // scrollIntoView no permite compensar el header fijo; calculamos el offset manualmente
+      const top = target.getBoundingClientRect().top + window.scrollY - 96;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }, 120);
     return () => window.clearTimeout(tid);
   }, [location.hash, loading]);

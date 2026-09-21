@@ -2,7 +2,7 @@ import { api } from '../lib/apiClient.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
 
 const queryCache = new Map();
-const QUERY_CACHE_TTL_MS = 90_000;
+const QUERY_CACHE_TTL_MS = 300_000; // 5 minutos (era 90s)
 
 function getCachedCatalogQuery(filters) {
   const key = JSON.stringify(filters);

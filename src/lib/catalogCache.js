@@ -1,5 +1,5 @@
 const KEY = 'centronea_default_catalog_cache_v3';
-const MAX_AGE_MS = 60000;
+const MAX_AGE_MS = 300_000; // 5 minutos (era 60s)
 export function readCatalogSnapshot() {
   if (typeof window === 'undefined') return null;
   try {

@@ -27,7 +27,7 @@ async function buildPublicConfig() {
 
 export async function getExchangeRate() {
   const rate = Number(await rememberData('config', { type: 'exchange-rate' },
-    () => getConfigValue('usd_to_ars_rate'), { ttlSeconds: 30 }));
+    () => getConfigValue('usd_to_ars_rate'), { ttlSeconds: 120 }));
   if (!Number.isFinite(rate) || rate <= 0) {
     throw new HttpError(503, 'La cotización no está disponible. Reintentá en unos instantes.');
   }

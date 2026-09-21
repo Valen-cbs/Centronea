@@ -119,7 +119,7 @@ export default function Header() {
                 type="button"
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
+                className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white transition-[background-color,color,transform,opacity] active:scale-95 touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
               >
                 {theme === 'dark' ? (
                   <Sun className="h-4 w-4 sm:h-5 sm:w-5 text-accent-400" />
@@ -131,14 +131,14 @@ export default function Header() {
               <button
                 type="button"
                 onClick={() => handleSectionNavigation('catalogo')}
-                className="rounded-full bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-slate-800 active:scale-95 dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 sm:px-4 sm:py-2 sm:text-sm"
+                className="rounded-full bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-[background-color,transform] hover:bg-slate-800 active:scale-95 touch-manipulation dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 sm:px-4 sm:py-2 sm:text-sm"
               >
                 Catálogo
               </button>
               <button
                 type="button"
                 onClick={() => handleSectionNavigation('contacto')}
-                className="rounded-full px-3 py-1.5 text-xs font-medium text-slate-600 transition-all hover:bg-slate-100 hover:text-slate-900 active:scale-95 dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white sm:px-4 sm:py-2 sm:text-sm"
+                className="rounded-full px-3 py-1.5 text-xs font-medium text-slate-600 transition-[background-color,color,transform] hover:bg-slate-100 hover:text-slate-900 active:scale-95 touch-manipulation dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white sm:px-4 sm:py-2 sm:text-sm"
               >
                 Contacto
               </button>

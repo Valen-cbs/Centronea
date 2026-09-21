@@ -4,6 +4,11 @@ import { Analytics } from '@vercel/analytics/react';
 import MainLayout from './layouts/MainLayout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import PageLoader from './components/PageLoader.jsx';
+import { fetchAutosRows } from './services/catalogService.js';
+
+// Prefetch silencioso al cargar el bundle: calienta la instancia serverless
+// y llena el queryCache para que el catálogo aparezca instantáneo.
+fetchAutosRows({}).catch(() => {});
 
 const Home = lazy(() => import('./pages/Home.jsx'));
 const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));

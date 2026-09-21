@@ -257,3 +257,11 @@ html.dark {
   animation: card-fade-in 0.32s ease-out both;
 }
 
+/* ===== PERFORMANCE: skip render del footer hasta que sea visible ===== */
+/* content-visibility: auto le dice al browser que puede saltear layout+paint del footer
+   hasta que entre en el viewport. contain-intrinsic-size reserva la altura para que
+   el scrollbar sea correcto antes de que se renderice. Sin cambios en el DOM. */
+footer {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 420px;
+}

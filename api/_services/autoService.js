@@ -10,7 +10,7 @@ export async function getCatalog(query, isAdmin = false) {
   const rate = needsRate ? await getExchangeRate() : null;
   if (isAdmin) return repository.getPaginatedCatalog(query, true, rate);
   return rememberData('vehicles', { type: 'catalog', query, rate },
-    () => repository.getPaginatedCatalog(query, false, rate));
+    () => repository.getPaginatedCatalog(query, false, rate), { ttlSeconds: 90 });
 }
 
 export async function getAutoDetail(id) {

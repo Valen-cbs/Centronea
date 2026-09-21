@@ -27,7 +27,9 @@ async function request(endpoint, options = {}) {
     try {
       const response = await fetch(endpoint, {
         ...options,
-        cache: options.cache || 'no-store',
+        // GETs públicos: respetar Cache-Control del servidor (s-maxage, stale-while-revalidate).
+        // Requests autenticados y mutaciones: no cachear nunca.
+        cache: options.cache ?? (isDeduplicable ? 'default' : 'no-store'),
         headers,
       });
 
