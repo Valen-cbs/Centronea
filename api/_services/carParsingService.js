@@ -4,7 +4,51 @@ import { parsedCarSchema } from '../_schemas/carParsingSchemas.js';
 import { HttpError } from '../_lib/httpError.js';
 import { getExchangeRate } from './configService.js';
 
+export function hasDescriptionIntent(text) {
+  if (!text || typeof text !== 'string') return false;
+  const lower = text.toLowerCase().trim();
+
+  // Patrones explícitos sobre descripción, texto, redacción o detalles del auto
+  const explicitDesc = [
+    /descripci[oó]n/,
+    /\btexto\b/,
+    /\bredacci[oó]n\b/,
+    /\bdetalle(?:s)?\b/,
+    /\bficha\b/,
+    /no me gust[oó]/,
+    /bastante poca/,
+    /muy poca/,
+    /muy corta/,
+    /m[aá]s (?:datos|info|informaci[oó]n|cosas|detalles|equipamiento)/,
+    /ampli[aá]/,
+    /complet[aá]/,
+    /describ[ií]/,
+    /rehac[eé]/,
+    /reescrib[ií]/,
+  ];
+  if (explicitDesc.some((pattern) => pattern.test(lower))) {
+    return true;
+  }
+
+  // Patrones para agregar más equipamiento o elementos a la ficha existente
+  const addContent = [
+    /(?:agreg[aá]|sum[aá]|inclu[ií]|incorpor[aá]|pon[eé])(?:le|me)?\s+(?:que|adem[aá]s|tambi[eé]n)/,
+    /(?:agreg[aá]|sum[aá]|inclu[ií])(?:le|me)?\s+(?:m[aá]s|nuev[ao]s?)/,
+  ];
+  if (addContent.some((pattern) => pattern.test(lower))) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * @param {{ text: string, currentState?: Record<string, any>, effectiveRate?: number }} params
+ */
 export function buildCarParsingPrompt({ text, currentState = {}, effectiveRate = 1500 }) {
+  const currentDesc = typeof currentState?.descripcion === 'string' ? currentState.descripcion : '';
+  const hasExistingDesc = currentDesc.trim().length > 0;
+
   return `
 Sos el Asistente de Inteligencia Artificial de la concesionaria Centronea.
 Tu tarea es ayudar a Miguel (el dueño y administrador) a dar de alta o actualizar la ficha de un vehículo en base a sus instrucciones de voz o texto.
@@ -43,6 +87,9 @@ Reglas estrictas para PRECIOS Y MONEDAS:
   * NUNCA pongas el valor en dólares dentro del campo "precio_ars".
 - Si Miguel pide convertir el precio que ya estaba cargado en currentState a la otra moneda (ej: "ponelo en USD con la cotización"):
   * Usá la cotización 1 USD = ${effectiveRate} ARS para calcular la conversión aritmética exacta.
+- Ajustes de precio relativos vs absolutos:
+  * Si Miguel da un valor absoluto (ej: "cámbiame el precio a 20.000", "aumentame el precio a 25 mil dólares"): asigná exactamente ese nuevo valor.
+  * Si Miguel pide un ajuste relativo sobre el valor actual (ej: "aumentale 2 mil dólares al precio", "subile 1 millón", "bajale 500 dólares"): calculá el resultado sumando o restando al precio existente en currentState.
 - NUNCA repitas el mismo número en "precio" y en "precio_ars". En Argentina un auto de 30 millones de pesos no vale 30 millones de dólares.
 
 Reglas para el campo "estado":
@@ -53,30 +100,56 @@ Reglas para el campo "estado":
 Actualizá los campos de la ficha aplicando la instrucción de Miguel sobre el estado actual.
 Si Miguel da datos nuevos, agregalos o sobreescribí los viejos.
 Si Miguel pide corregir algo, cambialo.
-Reglas para el campo "descripcion":
-- Generá una descripción comercial profesional, atractiva, concisa y equilibrada para el catálogo de Centronea.
-- NO debe ser excesivamente larga ni abrumadora (evitá parrafadas interminables o relleno genérico innecesario).
-- Estructura ideal:
-  1. Un breve párrafo de apertura (1 o 2 oraciones atractivas) presentando el vehículo, su segmento y estado general.
-  2. Entre 3 y 5 viñetas concisas con emojis para destacar especificaciones clave, equipamiento y confort.
-- ENRIQUECIMIENTO CON DATOS TÉCNICOS VERÍDICOS:
-  * Si Miguel es escueto o no da muchos detalles técnicos (ej: sólo indica "Toyota Corolla 2022" o "Ford Ranger XLT 2023"), enriquecé la descripción con características mecánicas y equipamiento de serie REALES y VERÍDICAS que conozcas con certeza sobre ese modelo, versión y año en el mercado argentino.
-  * Por ejemplo: cilindrada o potencia del motor (ej: motor 2.0 Dynamic Force de 170 CV), tipo de transmisión si es conocida, pantalla táctil con conectividad (Apple CarPlay / Android Auto), cámara de estacionamiento, control de estabilidad (ESP) o airbags.
-  * REGLA DE ORO DE CONFIABILIDAD: Solo incluí datos verídicos y comprobables del modelo/versión. NUNCA inventes accesorios opcionales no confirmados ni datos dudosos. La información debe ser 100% confiable y profesional.
-- Formato y estilo:
-  * Usá viñetas con emojis atractivos y limpios (ej: 🚗, ⚙️, 📱, 🛡️, ✨, 🔑).
-  * NO uses asteriscos de markdown (** ni __) para que el texto se lea limpio e impecable en la pantalla sin caracteres residuales.
-  * NUNCA incluyas el precio ni la cotización dentro de la descripción (los precios se registran exclusivamente en sus campos numéricos "precio" o "precio_ars").
 
-Ejemplo de formato ideal:
-Impecable Toyota Corolla XEI 2022, un referente absoluto en confort, confiabilidad y bajo costo de mantenimiento. Unidad seleccionada en estado sobresaliente, lista para transferir y disfrutar.
+${hasExistingDesc ? `REGLA CRÍTICA DE PRESERVACIÓN DE LA DESCRIPCIÓN:
+- La ficha YA CUENTA con una descripción cargada previamente:
+"""
+${currentDesc.trim()}
+"""
+- Si Miguel NO pidió de manera explícita cambiar, reescribir, ampliar o enriquecer la descripción (por ejemplo, solo pide "cámbiame el precio", "aumentame el precio", "cambiá los kilómetros", "es año 2021", "cambiá el modelo"):
+  DEBES asignar obligatoriamente "descripcion": null en el JSON devuelto.
+  PROHIBIDO alterar, reescribir o regenerar la descripción si Miguel no lo ordenó expresamente.
+- Si Miguel pide expresamente modificar o rehacer la descripción (ej: "cambiame la descripción", "no me gustó la descripción", "reescribila"):
+  Generá una nueva descripción técnica y concreta desde cero aplicando las reglas de estilo y formato técnico.
+- Si Miguel dice que la descripción es muy corta o pide agregar datos específicos (ej: "la descripción es bastante poca", "agregale que tiene techo solar", "sumale más datos"):
+  Tomá la descripción previa de currentState e incorporá los nuevos datos concretos solicitados manteniendo el formato estructurado.` : `REGLA PARA NUEVA DESCRIPCIÓN:
+- Como la ficha aún no tiene descripción cargada, redactá una ficha técnica con datos verídicos y concretos del modelo.`}
 
-🚗 Motor 2.0 Dynamic Force de 170 CV con caja automática Direct Shift CVT
-📱 Central multimedia táctil con conectividad Apple CarPlay y Android Auto
-🛡️ 7 airbags, control de estabilidad (ESP) y frenos ABS con EBD
-✨ Climatizador automático digital y tapizados en excelente estado
-🔑 Documentación al día, listo para transferir
-En "respuestaAsistente": redactá una respuesta amigable y corta (máximo 2 oraciones) confirmando lo que hiciste y, si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo amablemente a Miguel para completar la ficha.
+REGLAS DE ESTILO Y CONTENIDO PARA "descripcion" (CUANDO CORRESPONDA GENERARLA O MODIFICARLA):
+- CERO RELLENO, CERO CLICHÉS DE IA Y CERO TEXTO ABRUMADOR ("SIN HABLAR MUCHO"):
+  * PROHIBIDO terminantemente usar frases hechas de IA, clichés publicitarios o relleno genérico como:
+    - "cumple con todos los estándares" / "altos estándares"
+    - "un referente absoluto" / "referente en su segmento"
+    - "diseño que roba miradas" / "cautivador" / "líneas elegantes"
+    - "máxima confiabilidad y confort" / "sinónimo de excelencia"
+    - "unidad seleccionada en estado sobresaliente"
+    - "experiencia de manejo superior / inigualable"
+    - "oportunidad única e imperdible"
+    - "para los conductores más exigentes"
+  * PROHIBIDAS las parrafadas introductorias pomposas o discursos de ventas vacíos.
+- ESTRUCTURA CENTRALIZADA, TÉCNICA Y LIMPIA:
+  1. Una única línea inicial sobria y concisa presentando marca, modelo, versión y estado (ej: "Toyota Corolla XEI 2.0 CVT 2022. Unidad en óptimo estado, lista para transferir.").
+  2. Viñetas limpias con emojis agrupando datos concretos y verificables:
+     🚗 Motor y Transmisión: Motorización exacta (cilindrada, potencia CV, combustible) y caja (manual/automática y marchas).
+     🛡️ Seguridad: Dotación real verificable (airbags exactos, control de estabilidad ESP, control de tracción, frenos ABS con EBD, anclajes ISOFIX).
+     📱 Tecnología y Confort: Central multimedia (pulgadas), compatibilidad Apple CarPlay / Android Auto, cámara de retroceso, sensores, climatizador.
+     ⚙️ Equipamiento: Llantas de aleación, control crucero, faros o elementos específicos de esa versión.
+     🔑 Estado: Documentación al día, grabado de autopartes, verificación técnica al día.
+- DATOS VÁLIDOS Y CONCRETOS DEL MERCADO ARGENTINO:
+  * Solo incluí especificaciones reales y comprobables del modelo, versión y año en Argentina. NUNCA inventes equipamiento dudoso.
+  * Formato: NO uses asteriscos de markdown (** ni __).
+  * NUNCA incluyas el precio dentro de la descripción (los precios van exclusivamente en "precio" o "precio_ars").
+
+Ejemplo de formato ideal de descripción:
+Toyota Corolla XEI 2022 Automático. Unidad seleccionada en óptimo estado, lista para transferir.
+
+🚗 Motor 2.0 Dynamic Force 170 CV con caja automática Direct Shift CVT (10 marchas preprogramadas)
+🛡️ Seguridad: 7 airbags (frontales, laterales, cortina y rodilla), control de estabilidad (ESP), control de tracción (TRC) y frenos ABS con EBD
+📱 Confort y Multimedia: Central multimedia de 8" con Apple CarPlay y Android Auto, cámara de retroceso y climatizador automático digital
+⚙️ Equipamiento: Control de velocidad crucero, llantas de aleación de 16", encendido automático de luces y faros antiniebla LED
+🔑 Estado: VTV vigente, grabado de autopartes y documentación al día
+
+En "respuestaAsistente": redactá una respuesta amigable, directa y corta (máximo 2 oraciones) confirmando exactamente qué datos cargaste o modificaste (ej: "Listo Miguel, aumenté el precio a USD 25.000 manteniendo la descripción actual"). Si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo directamente.
 
 Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdown extra fuera del JSON):
 {
@@ -87,7 +160,7 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
 "precio": number_o_null,
 "precio_ars": number_o_null,
 "estado": "Nuevo" o "Usado",
-"descripcion": "string con la descripción comercial",
+"descripcion": "string con la descripción comercial o null si se preserva",
 "respuestaAsistente": "string con tu mensaje a Miguel"
 }
 `.trim();
@@ -102,7 +175,7 @@ function stripHtml(str) {
     .trim();
 }
 
-export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '') {
+export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', currentState = {}) {
   const extractedData = parsedCarSchema.parse(rawJson);
 
   // Sanitización defensiva contra scripts y HTML en todos los campos de texto
@@ -117,6 +190,16 @@ export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '') {
         .replace(/\*\*/g, '')
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     );
+  }
+
+  // Preservación defensiva de la descripción existente:
+  // Si currentState ya contiene una descripción y el usuario NO manifestó intención de modificarla,
+  // forzar extractedData.descripcion = null para garantizar que no se sobrescriba.
+  const currentDesc = currentState?.descripcion;
+  if (currentDesc && typeof currentDesc === 'string' && currentDesc.trim().length > 0) {
+    if (!hasDescriptionIntent(text)) {
+      extractedData.descripcion = null;
+    }
   }
 
   // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
@@ -175,7 +258,7 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
       const jsonMatch = response.text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const rawJson = JSON.parse(jsonMatch[0]);
-        extractedData = sanitizeParsedCarResult(rawJson, effectiveRate, text);
+        extractedData = sanitizeParsedCarResult(rawJson, effectiveRate, text, currentState);
         break;
       }
     } catch (err) {

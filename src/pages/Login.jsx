@@ -1,13 +1,25 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { Loader2, AlertCircle, ArrowLeft, ShieldAlert } from 'lucide-react';
+import {
+  Loader2,
+  AlertCircle,
+  ArrowLeft,
+  ShieldAlert,
+  User,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertTriangle,
+  ArrowRight,
+} from 'lucide-react';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAdminAuth();
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState({ username: '', password: '' });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -28,7 +40,7 @@ export default function Login() {
     event.preventDefault();
     if (isSubmitting) return;
 
-    if (!form.email.trim() || !form.password) {
+    if (!form.username.trim() || !form.password) {
       setError('Por favor completá tu usuario y contraseña.');
       return;
     }
@@ -37,7 +49,7 @@ export default function Login() {
     setError('');
 
     try {
-      const result = await login(form.email, form.password);
+      const result = await login(form.username.trim(), form.password);
 
       if (!result.ok) {
         setError(result.message);
@@ -52,117 +64,162 @@ export default function Login() {
     }
   };
 
-
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 dark:bg-dm-950 px-4 py-10 sm:px-6">
-      {/* Luz ambiental difusa superior izquierda (el toque cálido característico) */}
-      <div className="absolute left-[-4rem] top-[-3rem] sm:left-[-2rem] sm:top-[-2rem] h-80 w-80 sm:h-96 sm:w-96 rounded-full bg-accent-400/25 dark:bg-accent-500/25 blur-3xl pointer-events-none" />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#09090b] px-4 py-10 sm:px-6">
+      {/* Resplandor ambiental ámbar / naranja superior */}
+      <div className="absolute top-[-5rem] left-1/2 -translate-x-1/2 h-96 w-96 sm:h-[450px] sm:w-[500px] rounded-full bg-accent-500/20 blur-[120px] pointer-events-none" />
 
-      {/* Luz ambiental difusa inferior derecha */}
-      <div className="absolute right-[-4rem] bottom-[-3rem] sm:right-[-2rem] sm:bottom-[-2rem] h-72 w-72 sm:h-80 sm:w-80 rounded-full bg-amber-500/15 dark:bg-accent-600/15 blur-3xl pointer-events-none" />
+      {/* Resplandor ambiental difuso inferior */}
+      <div className="absolute bottom-[-4rem] right-[-2rem] h-80 w-80 rounded-full bg-amber-600/15 blur-[100px] pointer-events-none" />
+      <div className="absolute bottom-[-3rem] left-[-3rem] h-72 w-72 rounded-full bg-orange-700/10 blur-[100px] pointer-events-none" />
 
       <div className="relative z-10 isolate w-full max-w-md">
-        {/* Luz difusa naranja que orbita detrás del panel de login (idéntico al header con la bolita orbitando) */}
-        <div className="absolute inset-0 pointer-events-none -z-10 overflow-visible">
-          <div className="absolute w-56 h-56 sm:w-64 sm:h-64 rounded-full pointer-events-none flex items-center justify-center animate-login-orbit -translate-x-1/2 -translate-y-1/2 will-change-transform">
-            <div
-              className="w-full h-full rounded-full blur-2xl pointer-events-none opacity-85 dark:opacity-90"
-              style={{
-                background: 'radial-gradient(circle, rgba(245, 158, 11, 0.7) 0%, rgba(217, 119, 6, 0.4) 45%, rgba(180, 83, 9, 0.15) 70%, transparent 100%)',
-              }}
-            />
-          </div>
+        {/* Halo sutil detrás de la tarjeta */}
+        <div className="absolute inset-0 pointer-events-none -z-10 flex items-center justify-center">
+          <div
+            className="w-full h-full rounded-[2.5rem] blur-2xl opacity-60 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(245, 158, 11, 0.2) 0%, rgba(217, 119, 6, 0.08) 60%, transparent 100%)',
+            }}
+          />
         </div>
 
-        <section className="relative z-10 w-full overflow-hidden glass-panel p-8 sm:p-10 shadow-panel">
-          <div className="relative space-y-7">
+        <section className="relative z-10 w-full overflow-hidden rounded-[2rem] border border-accent-500/25 bg-black/60 backdrop-blur-2xl p-7 sm:p-9 shadow-[0_0_50px_rgba(245,158,11,0.12)]">
+          <div className="relative space-y-6 sm:space-y-7">
+            {/* Cabecera de navegación */}
             <div className="flex items-center justify-between">
               <Link
                 to="/"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-dm-400 dark:hover:text-white transition-colors group cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors group cursor-pointer"
                 title="Volver a la página principal y catálogo"
               >
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
                 <span>Volver al catálogo</span>
               </Link>
 
-              <span className="inline-flex rounded-full border border-accent-500/25 bg-accent-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.25em] text-accent-600 dark:text-accent-400">
+              <span className="inline-flex rounded-full border border-accent-500/30 bg-accent-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.25em] text-accent-400">
                 Admin
               </span>
             </div>
 
-            <div className="space-y-3 text-center">
-              <p className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-400 dark:text-dm-400">
-                Centronea Automotores
-              </p>
-              <h1 className="font-['Fraunces'] text-3xl font-bold text-slate-950 dark:text-white">
-                Panel administrativo
+            {/* Identidad y alerta de acceso */}
+            <div className="space-y-3.5 text-center">
+              <h1 className="text-xs sm:text-sm font-bold uppercase tracking-[0.22em] sm:tracking-[0.26em] text-accent-400 drop-shadow-[0_0_12px_rgba(245,158,11,0.4)]">
+                Panel administrativo restringido
               </h1>
-              <div className="pt-1 flex justify-center">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-400 shadow-sm">
-                  <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                  <span>Acceso restringido · Conexión monitoreada</span>
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-gradient-to-r from-transparent via-accent-500/30 to-transparent" />
+                <span className="text-[9px] sm:text-[10px] uppercase font-semibold tracking-[0.22em] text-slate-400">
+                  Acceso exclusivo para administradores
+                </span>
+                <div className="h-px flex-1 bg-gradient-to-r from-transparent via-accent-500/30 to-transparent" />
+              </div>
+            </div>
+
+            {/* Formulario de credenciales */}
+            <form onSubmit={handleSubmit} noValidate className="space-y-4 sm:space-y-5">
+              {/* Campo Usuario */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="username"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                >
+                  Usuario
+                </label>
+                <div className="relative">
+                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-accent-400/80 pointer-events-none" />
+                  <input
+                    id="username"
+                    name="username"
+                    type="text"
+                    value={form.username}
+                    onChange={handleChange('username')}
+                    autoComplete="username"
+                    className="w-full rounded-xl sm:rounded-2xl border border-accent-500/25 bg-slate-950/80 pl-10 pr-4 py-3 text-sm text-white focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/25 transition"
+                  />
                 </div>
               </div>
-            </div>
 
-          <form onSubmit={handleSubmit} noValidate className="space-y-5">
-            <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-semibold text-slate-700 dark:text-dm-200">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                value={form.email}
-                onChange={handleChange('email')}
-                autoComplete="email"
-                className="field-base"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-semibold text-slate-700 dark:text-dm-200">
-                Contraseña
-              </label>
-              <input
-                id="password"
-                type="password"
-                value={form.password}
-                onChange={handleChange('password')}
-                autoComplete="current-password"
-                className="field-base"
-              />
-            </div>
-
-            {error && (
-              <div
-                role="alert"
-                className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400 flex items-start gap-2.5 animate-in fade-in duration-150"
-              >
-                <AlertCircle className="w-5 h-5 shrink-0 text-rose-500 mt-0.5" />
-                <span>{error}</span>
+              {/* Campo Contraseña */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="password"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                >
+                  Contraseña
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-accent-400/80 pointer-events-none" />
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.password}
+                    onChange={handleChange('password')}
+                    autoComplete="current-password"
+                    className="w-full rounded-xl sm:rounded-2xl border border-accent-500/25 bg-slate-950/80 pl-10 pr-11 py-3 text-sm text-white focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/25 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="btn-primary w-full py-3.5 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed transition-all"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  <span>Iniciando sesión...</span>
-                </>
-              ) : (
-                <span>Ingresar al panel</span>
+              {/* Mensaje de error */}
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl sm:rounded-2xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs sm:text-sm text-rose-300 flex items-start gap-2.5 animate-in fade-in duration-150 backdrop-blur-xs"
+                >
+                  <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-rose-400 mt-0.5" />
+                  <span>{error}</span>
+                </div>
               )}
-            </button>
-          </form>
-        </div>
-      </section>
-    </div>
-  </main>
-);
+
+              {/* Botón de ingreso con glow naranja / ámbar */}
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full py-3.5 px-4 rounded-xl sm:rounded-2xl font-bold uppercase tracking-[0.2em] text-xs sm:text-sm text-white bg-gradient-to-r from-accent-500 via-amber-500 to-accent-600 hover:from-accent-400 hover:to-amber-500 active:scale-[0.98] border border-accent-400/40 shadow-[0_0_25px_rgba(245,158,11,0.35)] hover:shadow-[0_0_35px_rgba(245,158,11,0.5)] flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Verificando credenciales...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Iniciar sesión</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Indicador de conexión monitoreada */}
+            <div className="flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-accent-400/85">
+              <ShieldAlert className="w-3.5 h-3.5 text-accent-500 shrink-0" />
+              <span>Conexión monitoreada</span>
+            </div>
+
+            {/* Aviso de seguridad disuasivo */}
+            <div className="rounded-xl border border-accent-500/30 bg-amber-950/20 px-3.5 py-3 sm:px-4 sm:py-3 flex items-center gap-3 sm:gap-3.5 backdrop-blur-sm">
+              <AlertTriangle className="w-8 h-8 sm:w-9 sm:h-9 text-accent-500 shrink-0" />
+              <div className="text-[10.5px] sm:text-[11px] text-slate-300 font-mono leading-tight tracking-tight space-y-0.5 text-left">
+                <p>Actividad monitoreada en todo momento.</p>
+                <p>Intentos no autorizados serán registrados.</p>
+                <p>El acceso indebido será investigado y sancionado.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
 }

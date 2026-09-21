@@ -248,14 +248,14 @@ export default function CarCardSlider({
           />
         )}
 
-        {/* Estado badge */}
-        <div className="absolute left-3 top-3 rounded-full bg-white/95 dark:bg-dm-950/95 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white shadow pointer-events-none z-10">
+        {/* Estado badge (más transparente, sutil y compacto) */}
+        <div className="absolute left-2.5 top-2.5 sm:left-3 sm:top-3 rounded-full bg-black/40 backdrop-blur-md border border-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
           {estado}
         </div>
 
-        {/* Counter badge */}
-        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/85 px-2.5 py-1 text-xs font-semibold text-white shadow-lg pointer-events-none z-10">
-          <ImageIcon className="h-3.5 w-3.5" />
+        {/* Counter badge (más transparente, sutil y compacto) */}
+        <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/40 backdrop-blur-md border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
+          <ImageIcon className="h-3 w-3" />
           {activeIndex + 1}/{effectiveTotal}
         </div>
 
@@ -289,9 +289,9 @@ export default function CarCardSlider({
               onPrev(e, 'arrow');
             }}
             aria-label="Ver foto anterior"
-            className="gallery-control left-2 sm:left-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
+            className="gallery-control left-1.5 sm:left-2.5 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
           >
-            <ChevronLeft className="h-4 w-4 pointer-events-none" />
+            <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
           </button>
           <button
             type="button"
@@ -301,9 +301,9 @@ export default function CarCardSlider({
               onNext(e, 'arrow');
             }}
             aria-label="Ver foto siguiente"
-            className="gallery-control right-2 sm:right-3 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
+            className="gallery-control right-1.5 sm:right-2.5 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
           >
-            <ChevronRight className="h-4 w-4 pointer-events-none" />
+            <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
           </button>
         </>
       )}

@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Login from '../../src/pages/Login.jsx';
 
@@ -15,24 +15,73 @@ vi.mock('../../src/hooks/useAdminAuth.js', () => ({
 }));
 
 describe('Login View UI & Copy Refinements', () => {
-  it('renderiza título "Panel administrativo", sin subtítulo redundante y con advertencia de acceso restringido', () => {
+  it('renderiza título único "Panel administrativo restringido", sin duplicaciones y con acceso exclusivo para administradores', () => {
     render(
       <MemoryRouter>
         <Login />
       </MemoryRouter>
     );
 
-    // Título limpio y directo
-    expect(screen.getByRole('heading', { level: 1, name: 'Panel administrativo' })).toBeDefined();
+    // Título limpio y directo sin duplicados
+    expect(screen.getByRole('heading', { level: 1, name: 'Panel administrativo restringido' })).toBeDefined();
 
-    // El texto largo y abrumador fue eliminado
-    expect(screen.queryByText(/gestioná publicaciones, stock e inventario/i)).toBeNull();
+    // El divisor de acceso exclusivo
+    expect(screen.getByText('Acceso exclusivo para administradores')).toBeDefined();
 
-    // Distintivo de seguridad disuasivo
-    expect(screen.getByText(/acceso restringido · conexión monitoreada/i)).toBeDefined();
+    // Distintivo de conexión monitoreada en la parte inferior
+    expect(screen.getByText('Conexión monitoreada')).toBeDefined();
 
     // Enlace y badge de administración
     expect(screen.getByText('Volver al catálogo')).toBeDefined();
     expect(screen.getByText('Admin')).toBeDefined();
+  });
+
+  it('solicita únicamente Usuario y Contraseña con campos limpios sin placeholders, y NUNCA Email', () => {
+    render(
+      <MemoryRouter>
+        <Login />
+      </MemoryRouter>
+    );
+
+    // Debe contener Usuario y Contraseña
+    const usernameInput = screen.getByLabelText(/^usuario$/i);
+    const passwordInput = screen.getByLabelText(/^contraseña$/i);
+    expect(usernameInput).toBeDefined();
+    expect(passwordInput).toBeDefined();
+
+    // Los campos deben estar vacíos y sin placeholders
+    expect(usernameInput.value).toBe('');
+    expect(usernameInput.getAttribute('placeholder')).toBeNull();
+    expect(passwordInput.value).toBe('');
+    expect(passwordInput.getAttribute('placeholder')).toBeNull();
+
+    // No debe solicitar email
+    expect(screen.queryByLabelText(/email/i)).toBeNull();
+    expect(screen.queryByPlaceholderText(/email/i)).toBeNull();
+  });
+
+  it('muestra el aviso legal de seguridad y monitoreo en todo momento', () => {
+    render(
+      <MemoryRouter>
+        <Login />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/actividad monitoreada en todo momento/i)).toBeDefined();
+    expect(screen.getByText(/intentos no autorizados serán registrados/i)).toBeDefined();
+    expect(screen.getByText(/el acceso indebido será investigado y sancionado/i)).toBeDefined();
+  });
+
+  it('valida campos vacíos con mensaje de usuario y contraseña', () => {
+    render(
+      <MemoryRouter>
+        <Login />
+      </MemoryRouter>
+    );
+
+    const submitBtn = screen.getByRole('button', { name: /iniciar sesión/i });
+    fireEvent.click(submitBtn);
+
+    expect(screen.getByText('Por favor completá tu usuario y contraseña.')).toBeDefined();
   });
 });

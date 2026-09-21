@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import CarDetail from '../../src/pages/CarDetail.jsx';
 import * as autoDetailHook from '../../src/hooks/useAutoDetail.js';
@@ -91,7 +91,7 @@ describe('CarDetail Page Component', () => {
     expect(screen.getByText(/42\.000/)).toBeDefined();
   });
 
-  it('renders photo navigation arrows and thumbnails when vehicle has multiple photos', () => {
+  it('renders photo navigation arrows, counter badge (1/N) and capped thumbnail list with indicator', async () => {
     const multiPhotoCar = {
       id: '00000000-0000-4000-8000-000000000002',
       marca: 'Toyota',
@@ -102,8 +102,15 @@ describe('CarDetail Page Component', () => {
       precio_ars: null,
       estado: 'Usado',
       descripcion: 'Deportivo.',
-      fotos: ['https://r2.centronea.com/foto1.webp', 'https://r2.centronea.com/foto2.webp'],
-      fotos_total: 2,
+      fotos: [
+        'https://r2.centronea.com/foto1.webp',
+        'https://r2.centronea.com/foto2.webp',
+        'https://r2.centronea.com/foto3.webp',
+        'https://r2.centronea.com/foto4.webp',
+        'https://r2.centronea.com/foto5.webp',
+        'https://r2.centronea.com/foto6.webp',
+      ],
+      fotos_total: 6,
     };
 
     vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
@@ -120,7 +127,58 @@ describe('CarDetail Page Component', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('button', { name: /foto siguiente/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /foto anterior/i })).toBeDefined();
+    // Foto counter badge format: 1/6 (catalog style)
+    expect(screen.getByText('1/6')).toBeDefined();
+
+    // Las miniaturas aparecen en una sola fila limitada (grid-cols-4)
+    const thumbnailRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
+    expect(thumbnailRegion).toBeDefined();
+    expect(thumbnailRegion.className).toContain('grid-cols-4');
+
+    // La 4ta miniatura muestra '+3 más' (6 - 3 = 3 fotos restantes)
+    expect(screen.getByText('+3')).toBeDefined();
+    expect(screen.getByText('más')).toBeDefined();
+
+    // Navigation buttons
+    const nextButton = screen.getByRole('button', { name: /foto siguiente/i });
+    const prevButton = screen.getByRole('button', { name: /foto anterior/i });
+    expect(nextButton).toBeDefined();
+    expect(prevButton).toBeDefined();
+
+    // Navigate to next photo and counter updates to 2/6
+    fireEvent.click(nextButton);
+    expect(screen.getByText('2/6')).toBeDefined();
+  });
+
+  it('does NOT render any "Ver en pantalla completa" badges or buttons', () => {
+    const singlePhotoCar = {
+      id: '00000000-0000-4000-8000-000000000003',
+      marca: 'Toyota',
+      modelo: 'Yaris',
+      anio: 2022,
+      kilometros: 30000,
+      precio: 18000,
+      precio_ars: null,
+      estado: 'Usado',
+      descripcion: 'Excelente auto.',
+      fotos: ['https://r2.centronea.com/foto1.webp'],
+      fotos_total: 1,
+    };
+
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: singlePhotoCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000003']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText(/pantalla completa/i)).toBeNull();
   });
 });

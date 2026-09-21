@@ -132,4 +132,58 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     expect(img.className).not.toContain('drop-shadow-2xl');
     expect(img.className).toContain('transform-gpu');
   });
+
+  it('does NOT render any textual zoom hints or buttons (pure gesture UI)', () => {
+    render(
+      <CarLightbox
+        isOpen={true}
+        onClose={vi.fn()}
+        photos={samplePhotos}
+        currentIndex={0}
+        onNavigate={vi.fn()}
+        autoTitle="Toyota Corolla"
+      />
+    );
+
+    // Strict requirement: no visible text saying "zoom", "hacer zoom", "pellizcá" or "Zoom 1x"
+    expect(screen.queryByText(/zoom/i)).toBeNull();
+    expect(screen.queryByText(/pellizc/i)).toBeNull();
+    expect(screen.queryByText(/pantalla completa/i)).toBeNull();
+  });
+
+  it('handles multi-touch pinch touchstart and touchmove without errors', () => {
+    const { baseElement } = render(
+      <CarLightbox
+        isOpen={true}
+        onClose={vi.fn()}
+        photos={samplePhotos}
+        currentIndex={0}
+        onNavigate={vi.fn()}
+        autoTitle="Toyota Corolla"
+      />
+    );
+
+    const gestureArea = baseElement.querySelector('.touch-none');
+    expect(Boolean(gestureArea)).toBe(true);
+
+    // Simulate 2-finger touchstart
+    fireEvent.touchStart(gestureArea, {
+      touches: [
+        { clientX: 100, clientY: 100 },
+        { clientX: 200, clientY: 200 },
+      ],
+    });
+
+    // Simulate 2-finger touchmove (pinch out)
+    fireEvent.touchMove(gestureArea, {
+      touches: [
+        { clientX: 80, clientY: 80 },
+        { clientX: 240, clientY: 240 },
+      ],
+      cancelable: true,
+    });
+
+    // Simulate touchend
+    fireEvent.touchEnd(gestureArea);
+  });
 });

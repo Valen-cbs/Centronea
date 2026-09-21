@@ -1,18 +1,20 @@
 import { ChevronLeft, ChevronRight, ImageIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 /**
  * CarLightbox - Visor de fotos a pantalla completa estilo iOS Photos
  * Incluye:
  * - Arrastrar hacia abajo para cerrar (Swipe-down to dismiss fluido a 120fps en GPU compositor)
+ * - Gesto multitáctil natural de pellizco (Pinch-to-zoom) fluido en móviles sin textos explicativos
+ * - Paneo fluido con 1 dedo cuando está ampliado
+ * - Doble toque para zoom rápido (1x <-> 2.2x)
  * - Escalamiento de foto y desvanecimiento dinámico de fondo reactivo al tirón
  * - Desvanecimiento gradual de controles al arrastrar (focus exclusivo en foto)
  * - Navegación táctil horizontal con bloqueo de eje (evita diagonales accidentales)
  * - Precarga en memoria de fotos adyacentes para transición a 0ms
- * - Doble toque para zoom 2x
  * - Tira inferior de miniaturas auto-centrada
  */
 export default function CarLightbox({
@@ -35,11 +37,30 @@ export default function CarLightbox({
   // Valores de movimiento en tiempo real ejecutados 100% en el compositor de la GPU (0 re-renders)
   const x = useMotionValue(0);
   const y = useMotionValue(0);
+  const scale = useMotionValue(1);
+  const panX = useMotionValue(0);
+  const panY = useMotionValue(0);
+
+  const pinchRef = useRef({
+    initialDist: 0,
+    initialScale: 1,
+    startX: 0,
+    startY: 0,
+    startPanX: 0,
+    startPanY: 0,
+  });
 
   // Transformaciones derivadas en GPU durante el arrastre vertical de cierre
   const backdropOpacity = useTransform(y, [0, 240], [1, 0.35]);
   const dismissScale = useTransform(y, [0, 240], [1, 0.82]);
   const chromeOpacity = useTransform(y, [0, 80], [1, 0]);
+
+  const resetZoom = () => {
+    scale.set(1);
+    panX.set(0);
+    panY.set(0);
+    setIsZoomed(false);
+  };
 
   // Precarga contigua en memoria del navegador de foto anterior y siguiente para 0ms de retardo
   useEffect(() => {
@@ -52,15 +73,16 @@ export default function CarLightbox({
     });
   }, [photos, currentIndex, isOpen]);
 
-  // Reiniciar coordenadas al cambiar foto o abrir/cerrar
+  // Reiniciar coordenadas y zoom al cambiar foto o abrir/cerrar
   useEffect(() => {
     x.set(0);
     y.set(0);
+    resetZoom();
   }, [currentIndex, isOpen, x, y]);
 
   const handlePrev = (method = 'arrow') => {
     if (!photos.length) return;
-    setIsZoomed(false);
+    resetZoom();
     setDirection(-1);
     const nextIndex = currentIndex === 0 ? photos.length - 1 : currentIndex - 1;
     onNavigate(nextIndex);
@@ -75,7 +97,7 @@ export default function CarLightbox({
 
   const handleNext = (method = 'arrow') => {
     if (!photos.length) return;
-    setIsZoomed(false);
+    resetZoom();
     setDirection(1);
     const nextIndex = currentIndex === photos.length - 1 ? 0 : currentIndex + 1;
     onNavigate(nextIndex);
@@ -88,12 +110,76 @@ export default function CarLightbox({
     });
   };
 
-  // Doble toque para zoom
+  // Gestos multitáctiles de pellizco (Pinch-to-zoom) y paneo para móviles
+  const handleTouchStart = (e) => {
+    if (e.touches.length === 2) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      pinchRef.current.initialDist = dist;
+      pinchRef.current.initialScale = scale.get();
+    } else if (e.touches.length === 1 && scale.get() > 1.05) {
+      pinchRef.current.startX = e.touches[0].clientX;
+      pinchRef.current.startY = e.touches[0].clientY;
+      pinchRef.current.startPanX = panX.get();
+      pinchRef.current.startPanY = panY.get();
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    if (e.touches.length === 2 && pinchRef.current.initialDist > 0) {
+      if (e.cancelable) e.preventDefault();
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const factor = dist / pinchRef.current.initialDist;
+      const targetScale = Math.min(Math.max(pinchRef.current.initialScale * factor, 0.9), 4.5);
+      scale.set(targetScale);
+      if (targetScale > 1.08 && !isZoomed) {
+        setIsZoomed(true);
+      } else if (targetScale <= 1.02 && isZoomed) {
+        setIsZoomed(false);
+      }
+    } else if (e.touches.length === 1 && scale.get() > 1.05) {
+      const dx = e.touches[0].clientX - pinchRef.current.startX;
+      const dy = e.touches[0].clientY - pinchRef.current.startY;
+      const maxPan = (scale.get() - 1) * 200;
+      panX.set(Math.min(Math.max(pinchRef.current.startPanX + dx, -maxPan), maxPan));
+      panY.set(Math.min(Math.max(pinchRef.current.startPanY + dy, -maxPan), maxPan));
+    }
+  };
+
+  const handleTouchEnd = (e) => {
+    if (e.touches.length === 0) {
+      const currentScale = scale.get();
+      if (currentScale < 1.05) {
+        animate(scale, 1, { type: 'spring', damping: 26, stiffness: 280 });
+        animate(panX, 0, { type: 'spring', damping: 26, stiffness: 280 });
+        animate(panY, 0, { type: 'spring', damping: 26, stiffness: 280 });
+        setIsZoomed(false);
+      } else if (currentScale > 4) {
+        animate(scale, 4, { type: 'spring', damping: 26, stiffness: 280 });
+      }
+      pinchRef.current.initialDist = 0;
+    }
+  };
+
+  // Doble toque para zoom fluido 1x <-> 2.2x
   const handleDoubleTap = (e) => {
     e.stopPropagation();
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
-      setIsZoomed((prev) => !prev);
+      if (scale.get() > 1.05) {
+        animate(scale, 1, { type: 'spring', damping: 26, stiffness: 280 });
+        animate(panX, 0, { type: 'spring', damping: 26, stiffness: 280 });
+        animate(panY, 0, { type: 'spring', damping: 26, stiffness: 280 });
+        setIsZoomed(false);
+      } else {
+        animate(scale, 2.2, { type: 'spring', damping: 26, stiffness: 280 });
+        setIsZoomed(true);
+      }
     }
     lastTapRef.current = now;
   };
@@ -115,7 +201,7 @@ export default function CarLightbox({
 
   useEffect(() => {
     if (!isOpen) {
-      setIsZoomed(false);
+      resetZoom();
       return undefined;
     }
     const previousOverflow = document.body.style.overflow;
@@ -153,7 +239,7 @@ export default function CarLightbox({
           aria-modal="true"
           aria-label={`Galería de ${autoTitle}`}
           onClick={() => {
-            setIsZoomed(false);
+            resetZoom();
             onClose();
           }}
         >
@@ -183,21 +269,10 @@ export default function CarLightbox({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setIsZoomed(!isZoomed);
-                }}
-                className="hidden sm:inline-flex rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur-sm hover:bg-white/20 transition"
-              >
-                {isZoomed ? 'Zoom 1x' : 'Zoom 2x'}
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
                   onClose();
                 }}
                 aria-label="Cerrar galería"
-                className="rounded-full border border-white/10 bg-white/10 p-2 text-white shadow-lg backdrop-blur-sm transition hover:bg-white/25 hover:scale-105 focus:outline-none"
+                className="rounded-full border border-white/10 bg-white/10 p-2 text-white shadow-lg backdrop-blur-sm transition hover:bg-white/25 hover:scale-105 focus:outline-none active:scale-95"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -235,6 +310,7 @@ export default function CarLightbox({
                 right: hasMultiplePhotos ? 0.45 : 0.05,
               }}
               onDragEnd={(e, { offset, velocity }) => {
+                if (isZoomed) return;
                 // 1. Arrastre hacia abajo para cerrar (iOS swipe-down to dismiss)
                 if (offset.y > 80 || velocity.y > 350) {
                   onClose();
@@ -255,6 +331,9 @@ export default function CarLightbox({
                   }
                 }
               }}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
               onClick={handleDoubleTap}
               className={`cursor-grab active:cursor-grabbing relative flex items-center justify-center max-h-[calc(100vh-13rem)] sm:max-h-[calc(100vh-12rem)] max-w-[min(96vw,1100px)] w-full touch-none select-none ${
                 isZoomed ? 'cursor-zoom-out' : ''
@@ -265,11 +344,10 @@ export default function CarLightbox({
                 style={{ scale: dismissScale }}
                 className="relative flex items-center justify-center w-full h-full transform-gpu will-change-transform"
               >
-                {/* Capa de zoom controlado por doble toque */}
+                {/* Capa de zoom controlado por gestos táctiles de pellizco y doble toque */}
                 <motion.div
-                  animate={{ scale: isZoomed ? 1.85 : 1 }}
-                  transition={{ type: 'spring', damping: 28, stiffness: 260 }}
-                  className="relative flex items-center justify-center w-full h-full"
+                  style={{ scale, x: panX, y: panY }}
+                  className="relative flex items-center justify-center w-full h-full transform-gpu"
                 >
                   <AnimatePresence initial={false} custom={direction} mode="popLayout">
                     <motion.img
@@ -303,7 +381,7 @@ export default function CarLightbox({
                       src={currentPhoto}
                       alt={autoTitle}
                       draggable={false}
-                      className="max-h-[calc(100vh-13rem)] sm:max-h-[calc(100vh-12rem)] w-auto max-w-full select-none rounded-2xl object-contain shadow-2xl pointer-events-auto transform-gpu"
+                      className="max-h-[calc(100vh-13rem)] sm:max-h-[calc(100vh-12rem)] w-auto max-w-full select-none rounded-xl sm:rounded-2xl object-contain shadow-2xl pointer-events-auto transform-gpu"
                     />
                   </AnimatePresence>
                 </motion.div>

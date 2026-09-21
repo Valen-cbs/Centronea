@@ -60,13 +60,6 @@ html.dark {
   @apply dark:border-white/10 dark:bg-dm-900/70 dark:shadow-xl dark:shadow-black/50;
 }
 
-/* Inputs & Selects */
-.field-base {
-  @apply w-full rounded-xl sm:rounded-2xl border border-slate-200 bg-white px-3.5 py-2 sm:px-4 sm:py-2.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition;
-  @apply focus:border-accent-500 focus:ring-4 focus:ring-accent-500/20;
-  @apply dark:border-dm-700 dark:bg-dm-950 dark:text-white dark:placeholder:text-dm-500 dark:focus:border-accent-400 dark:focus:ring-accent-500/20;
-}
-
 /* Primary Button */
 .btn-primary {
   @apply inline-flex items-center justify-center rounded-xl sm:rounded-2xl bg-accent-500 px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition;
@@ -93,12 +86,7 @@ html.dark {
 }
 
 .gallery-control {
-  @apply absolute top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 bg-slate-950/35 text-white opacity-80 shadow-sm backdrop-blur-md transition duration-200 hover:scale-105 hover:bg-slate-950/55 hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950/20;
-}
-
-.gallery-thumb {
-  @apply h-14 w-20 shrink-0 overflow-hidden rounded-xl border bg-slate-100 shadow-sm transition hover:border-accent-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2;
-  @apply dark:bg-dm-800 dark:border-dm-700 dark:hover:border-accent-400;
+  @apply absolute top-1/2 z-10 flex h-7 w-7 sm:h-8 sm:w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white/90 opacity-75 shadow-sm backdrop-blur-md transition duration-200 hover:scale-105 hover:bg-black/60 hover:text-white hover:opacity-100 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950/20;
 }
 
 /* Swiper custom pagination */
@@ -215,17 +203,6 @@ html.dark {
   animation: header-orbit 12s linear infinite;
 }
 
-@keyframes login-orbit {
-  0% { top: 0%; left: 0%; }
-  25% { top: 0%; left: 100%; }
-  50% { top: 100%; left: 100%; }
-  75% { top: 100%; left: 0%; }
-  100% { top: 0%; left: 0%; }
-}
-
-.animate-login-orbit {
-  animation: login-orbit 12s linear infinite;
-}
 
 @keyframes card-fade-in {
   from {

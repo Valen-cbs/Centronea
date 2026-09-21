@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CarLightbox from './CarLightbox.jsx';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
@@ -38,19 +38,6 @@ export default function CarDetailGallery({
       img.src = url;
     });
   }, [displayPhotos, selectedImage]);
-
-  // Desplaza la vista suavemente hacia la foto principal (ideal para móviles)
-  const scrollToMainPhoto = () => {
-    if (!mainImageRef.current) return;
-    const rect = mainImageRef.current.getBoundingClientRect();
-    const navOffset = 90;
-    const targetY = window.scrollY + rect.top - navOffset;
-
-    window.scrollTo({
-      top: Math.max(0, targetY),
-      behavior: 'smooth',
-    });
-  };
 
   const navigateTo = (index, direction, method = 'arrow') => {
     if (index < 0 || index >= displayPhotos.length || index === selectedImage) return;
@@ -122,30 +109,6 @@ export default function CarDetailGallery({
     }
   };
 
-  const handleThumbnailClick = (index, e) => {
-    e?.preventDefault();
-    if (selectedImage === index) {
-      setIsLightboxOpen(true);
-      return;
-    }
-    const dir = index > selectedImage ? 1 : -1;
-    navigateTo(index, dir, 'thumbnail');
-    scrollToMainPhoto();
-  };
-
-  const handleDirectZoom = (index, e) => {
-    e?.stopPropagation();
-    setSelectedImage(index);
-    trackCarPhotoNavigation({
-      carId,
-      carTitle: `${marca} ${modelo}`.trim(),
-      photoIndex: index + 1,
-      totalPhotos: displayPhotos.length,
-      method: 'thumbnail',
-    });
-    setIsLightboxOpen(true);
-  };
-
   const handleMainPhotoClick = () => {
     if (isSwipingRef.current) {
       isSwipingRef.current = false;
@@ -156,10 +119,38 @@ export default function CarDetailGallery({
     }
   };
 
+  const MAX_THUMBNAILS = 4;
+  const showMoreOverlay = displayPhotos.length > MAX_THUMBNAILS;
+  const visibleThumbnails = showMoreOverlay
+    ? displayPhotos.slice(0, MAX_THUMBNAILS)
+    : displayPhotos;
+  const remainingCount = displayPhotos.length - (MAX_THUMBNAILS - 1);
+
+  const handleThumbnailClick = (index, e) => {
+    e?.preventDefault();
+    const isLastWithMore = showMoreOverlay && index === MAX_THUMBNAILS - 1;
+
+    if (isLastWithMore) {
+      if (selectedImage < index) {
+        setSelectedImage(index);
+      }
+      setIsLightboxOpen(true);
+      return;
+    }
+
+    if (selectedImage === index) {
+      setIsLightboxOpen(true);
+      return;
+    }
+
+    const dir = index > selectedImage ? 1 : -1;
+    navigateTo(index, dir, 'thumbnail');
+  };
+
   return (
     <>
       <div className="space-y-4">
-        {/* Imagen principal con swipe táctil y click para abrir pantalla completa */}
+        {/* Imagen principal con swipe táctil y clic directo para abrir pantalla completa */}
         <div
           ref={mainImageRef}
           role="button"
@@ -174,9 +165,8 @@ export default function CarDetailGallery({
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="group relative cursor-zoom-in overflow-hidden rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y"
+          className="group relative cursor-pointer overflow-hidden rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y"
           style={{ touchAction: 'pan-y' }}
-          title="Deslizá o hacé clic para ver en pantalla completa"
         >
           <AnimatePresence initial={false} custom={slideDirection}>
             <motion.img
@@ -192,80 +182,83 @@ export default function CarDetailGallery({
             />
           </AnimatePresence>
 
-          {/* Flechas de navegación en la foto principal */}
+          {/* Badge contador de fotos (reutiliza el formato exacto del catálogo) */}
+          {hasMultiplePhotos && (
+            <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/40 backdrop-blur-md border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
+              <ImageIcon className="h-3 w-3" />
+              {selectedImage + 1}/{displayPhotos.length}
+            </div>
+          )}
+
+          {/* Flechas de navegación en la foto principal (reutiliza la clase .gallery-control del catálogo) */}
           {hasMultiplePhotos && (
             <>
               <button
                 type="button"
                 onClick={(e) => handlePrev(e, 'arrow')}
                 aria-label="Foto anterior"
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 rounded-full bg-slate-950/80 p-2 text-white transition-all hover:bg-slate-950/90 active:scale-95 md:opacity-0 md:group-hover:opacity-100"
+                className="gallery-control left-1.5 sm:left-2.5 !z-20 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
               >
-                <ChevronLeft className="h-5 w-5" />
+                <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
               </button>
               <button
                 type="button"
                 onClick={(e) => handleNext(e, 'arrow')}
                 aria-label="Foto siguiente"
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 rounded-full bg-slate-950/80 p-2 text-white transition-all hover:bg-slate-950/90 active:scale-95 md:opacity-0 md:group-hover:opacity-100"
+                className="gallery-control right-1.5 sm:right-2.5 !z-20 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
               >
-                <ChevronRight className="h-5 w-5" />
+                <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
               </button>
             </>
           )}
-
-          {/* Badge flotante de zoom en la foto principal */}
-          {activePhoto && (
-            <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-white shadow-lg transition-all group-hover:bg-slate-950/95 group-hover:scale-105 pointer-events-none">
-              <Maximize2 className="h-3.5 w-3.5" />
-              <span>Ver en pantalla completa</span>
-            </div>
-          )}
         </div>
 
-        {/* Miniaturas de fotos */}
-        {displayPhotos.length > 1 && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {displayPhotos.map((photo, index) => {
-              const isSelected = index === selectedImage;
-              return (
-                <div
-                  key={`${carId}-detail-photo-${index}`}
-                  className="relative group/thumb"
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => handleThumbnailClick(index, e)}
-                    className={`w-full overflow-hidden rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
-                      isSelected
-                        ? 'border-accent-500 ring-4 ring-accent-500/20 dark:border-accent-400'
-                        : 'border-slate-200 dark:border-dm-800 opacity-70 hover:opacity-100'
-                    }`}
-                    title={
-                      isSelected
-                        ? 'Toca de nuevo para pantalla completa'
-                        : 'Ver esta foto arriba'
-                    }
-                  >
-                    <img
-                      src={photo}
-                      alt={`${marca} ${modelo} foto ${index + 1}`}
-                      className="aspect-[4/3] w-full object-cover"
-                      loading="lazy"
-                    />
-                  </button>
+        {/* Miniaturas de fotos: lista limpia en el mismo lugar que termina en 4 fotos con indicador si hay más */}
+        {hasMultiplePhotos && (
+          <div
+            role="region"
+            aria-label="Miniaturas de fotos"
+            className={`grid gap-2 sm:gap-3 ${
+              visibleThumbnails.length === 2
+                ? 'grid-cols-2'
+                : visibleThumbnails.length === 3
+                ? 'grid-cols-3'
+                : 'grid-cols-4'
+            }`}
+          >
+            {visibleThumbnails.map((photo, index) => {
+              const isLastWithMore = showMoreOverlay && index === MAX_THUMBNAILS - 1;
+              const isSelected = isLastWithMore ? selectedImage >= index : selectedImage === index;
 
-                  {/* Botón de acceso directo a pantalla completa en la miniatura */}
-                  <button
-                    type="button"
-                    onClick={(e) => handleDirectZoom(index, e)}
-                    aria-label={`Ampliar foto ${index + 1}`}
-                    className="absolute top-2 right-2 p-1.5 rounded-xl bg-slate-950/80 text-white opacity-80 sm:opacity-0 sm:group-hover/thumb:opacity-100 transition-opacity hover:bg-slate-950/95 shadow-md"
-                    title="Ampliar a pantalla completa"
-                  >
-                    <Maximize2 className="h-3 w-3" />
-                  </button>
-                </div>
+              return (
+                <button
+                  key={`${carId}-detail-photo-${index}`}
+                  type="button"
+                  onClick={(e) => handleThumbnailClick(index, e)}
+                  aria-label={
+                    isLastWithMore
+                      ? `Ver las ${remainingCount} fotos restantes`
+                      : `Ver foto ${index + 1} de ${displayPhotos.length}`
+                  }
+                  className={`group/thumb relative w-full overflow-hidden rounded-xl sm:rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                    isSelected
+                      ? 'border-accent-500 ring-2 sm:ring-4 ring-accent-500/20 dark:border-accent-400 opacity-100'
+                      : 'border-slate-200 dark:border-dm-800 opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={photo}
+                    alt={`${marca} ${modelo} foto ${index + 1}`}
+                    className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
+                    loading="lazy"
+                  />
+                  {isLastWithMore && (
+                    <div className="absolute inset-0 bg-slate-950/65 flex flex-col items-center justify-center text-white backdrop-blur-[2px] transition group-hover/thumb:bg-slate-950/75 select-none pointer-events-none">
+                      <span className="text-sm sm:text-base font-bold tracking-tight">+{remainingCount}</span>
+                      <span className="text-[10px] sm:text-xs font-semibold text-slate-200">más</span>
+                    </div>
+                  )}
+                </button>
               );
             })}
           </div>

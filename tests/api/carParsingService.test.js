@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const deps = vi.hoisted(() => ({
   generateText: vi.fn(),
@@ -14,6 +14,7 @@ import {
   parseCarInstruction,
   buildCarParsingPrompt,
   sanitizeParsedCarResult,
+  hasDescriptionIntent,
 } from '../../api/_services/carParsingService.js';
 
 beforeEach(() => {
@@ -157,5 +158,117 @@ it('sanitizeParsedCarResult normaliza campos y resuelve inconsistencias de conve
   expect(sanitized.precio_ars).toBe(45000000);
   expect(sanitized.precio).toBe(30000);
   expect(sanitized.descripcion).toBe('Impecable con enlace');
+});
+
+describe('hasDescriptionIntent', () => {
+  it('retorna false para modificaciones de precio, año, km o estado', () => {
+    expect(hasDescriptionIntent('cámbiame el precio a 20.000')).toBe(false);
+    expect(hasDescriptionIntent('aumentame el precio a 25 mil dólares')).toBe(false);
+    expect(hasDescriptionIntent('subile 2 millones al precio')).toBe(false);
+    expect(hasDescriptionIntent('bajale 500 dólares')).toBe(false);
+    expect(hasDescriptionIntent('tiene 45000 km')).toBe(false);
+    expect(hasDescriptionIntent('es año 2022')).toBe(false);
+    expect(hasDescriptionIntent('cambiá el estado a nuevo')).toBe(false);
+    expect(hasDescriptionIntent('ponelo en 18000 usd')).toBe(false);
+  });
+
+  it('retorna true cuando el usuario pide explícitamente modificar la descripción o porque no le gustó', () => {
+    expect(hasDescriptionIntent('no me gustó la descripción')).toBe(true);
+    expect(hasDescriptionIntent('cambiame la descripción')).toBe(true);
+    expect(hasDescriptionIntent('modificá la descripción')).toBe(true);
+    expect(hasDescriptionIntent('reescribí la descripción')).toBe(true);
+    expect(hasDescriptionIntent('rehacé el texto de la ficha')).toBe(true);
+  });
+
+  it('retorna true cuando el usuario dice que es bastante poca o pide agregar más cosas', () => {
+    expect(hasDescriptionIntent('la descripción es bastante poca')).toBe(true);
+    expect(hasDescriptionIntent('es muy poca la descripción, poné más datos')).toBe(true);
+    expect(hasDescriptionIntent('está muy corta, agregale más cosas')).toBe(true);
+    expect(hasDescriptionIntent('agregale que tiene techo solar')).toBe(true);
+    expect(hasDescriptionIntent('sumale también llantas de 18 pulgadas')).toBe(true);
+    expect(hasDescriptionIntent('incorporale además cámara 360')).toBe(true);
+    expect(hasDescriptionIntent('agregale más equipamiento')).toBe(true);
+  });
+});
+
+describe('Preservación de descripción en parseCarInstruction', () => {
+  it('preserva la descripción devolviendo null si currentState ya tenía descripción y solo se modifica el precio', async () => {
+    deps.generateText.mockResolvedValue({
+      text: JSON.stringify({
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2022,
+        kilometros: 35000,
+        precio: 25000,
+        precio_ars: null,
+        estado: 'Usado',
+        descripcion: 'Nueva descripción no solicitada generada por IA',
+        respuestaAsistente: 'Precio actualizado a USD 25.000.',
+      }),
+    });
+
+    const existingDesc = 'Toyota Corolla 2022 XEI.\n🚗 Motor 2.0 Dynamic Force 170 CV';
+    const result = await parseCarInstruction({
+      text: 'cámbiame el precio a 25 mil dólares',
+      currentState: {
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2022,
+        precio: 22000,
+        descripcion: existingDesc,
+      },
+      rate: 1500,
+    });
+
+    // La descripción debe ser null para que no se sobrescriba en el formulario
+    expect(result.descripcion).toBeNull();
+    expect(result.precio).toBe(25000);
+    expect(result.respuestaAsistente).toBe('Precio actualizado a USD 25.000.');
+  });
+
+  it('actualiza la descripción cuando el usuario pide explícitamente modificarla porque no le gustó o quiere agregar cosas', async () => {
+    deps.generateText.mockResolvedValue({
+      text: JSON.stringify({
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2022,
+        kilometros: 35000,
+        precio: 22000,
+        precio_ars: null,
+        estado: 'Usado',
+        descripcion: 'Toyota Corolla XEI 2022.\n🚗 Motor 2.0 Dynamic Force\n⚙️ Techo solar corredizo',
+        respuestaAsistente: 'Descripción actualizada incorporando techo solar.',
+      }),
+    });
+
+    const existingDesc = 'Toyota Corolla 2022 XEI.\n🚗 Motor 2.0 Dynamic Force';
+    const result = await parseCarInstruction({
+      text: 'la descripción es bastante poca, agregale que tiene techo solar',
+      currentState: {
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2022,
+        precio: 22000,
+        descripcion: existingDesc,
+      },
+      rate: 1500,
+    });
+
+    // En este caso sí se debe devolver la nueva descripción enriquecida
+    expect(result.descripcion).toContain('Techo solar corredizo');
+  });
+
+  it('el prompt incluye la prohibición de clichés como "cumple con todos los estándares" y reglas de preservación', () => {
+    const promptConDesc = buildCarParsingPrompt({
+      text: 'aumentame el precio a 25000',
+      currentState: { descripcion: 'Ficha existente' },
+      effectiveRate: 1500,
+    });
+
+    expect(promptConDesc).toContain('cumple con todos los estándares');
+    expect(promptConDesc).toContain('REGLA CRÍTICA DE PRESERVACIÓN DE LA DESCRIPCIÓN');
+    expect(promptConDesc).toContain('DEBES asignar obligatoriamente "descripcion": null');
+    expect(promptConDesc).toContain('SIN HABLAR MUCHO');
+  });
 });
 
