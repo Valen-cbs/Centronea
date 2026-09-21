@@ -2,11 +2,61 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
-
 import { readCatalogSnapshot } from '../lib/catalogCache.js';
+
+const detailMemoryCache = new Map();
+
+export function clearAutoDetailCache() {
+  detailMemoryCache.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      Object.keys(sessionStorage).forEach((key) => {
+        if (key.startsWith('centronea_auto_detail_')) sessionStorage.removeItem(key);
+      });
+    } catch {}
+  }
+}
+
+function getCachedDetail(targetId) {
+  if (!targetId) return null;
+  const strId = String(targetId);
+  if (detailMemoryCache.has(strId)) {
+    return detailMemoryCache.get(strId);
+  }
+  try {
+    const raw = sessionStorage.getItem(`centronea_auto_detail_${strId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && String(parsed.id) === strId) {
+        detailMemoryCache.set(strId, parsed);
+        return parsed;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function saveCachedDetail(targetId, row) {
+  if (!targetId || !row) return;
+  const strId = String(targetId);
+  detailMemoryCache.set(strId, row);
+  try {
+    sessionStorage.setItem(`centronea_auto_detail_${strId}`, JSON.stringify(row));
+  } catch {}
+}
+
 function findAutoInLocalCache(targetId) {
-  const row = readCatalogSnapshot()?.data.find(item => String(item.id) === String(targetId));
-  return row ? normalizeAutoRow(row) : null;
+  const snapshot = readCatalogSnapshot();
+  const row = snapshot?.data?.find(item => String(item.id) === String(targetId));
+  if (row) {
+    saveCachedDetail(targetId, row);
+    return normalizeAutoRow(row);
+  }
+
+  const cached = getCachedDetail(targetId);
+  if (cached) return normalizeAutoRow(cached);
+
+  return null;
 }
 
 export function useAutoDetail(id) {
@@ -15,6 +65,7 @@ export function useAutoDetail(id) {
   const resolveInitialAuto = (targetId) => {
     const stateAuto = location.state?.auto;
     if (stateAuto && String(stateAuto.id) === String(targetId)) {
+      saveCachedDetail(targetId, stateAuto);
       return normalizeAutoRow(stateAuto);
     }
     return findAutoInLocalCache(targetId);
@@ -57,6 +108,7 @@ export function useAutoDetail(id) {
         }
 
         if (row) {
+          saveCachedDetail(currentTargetId, row);
           setAuto(normalizeAutoRow(row));
         } else {
           setAuto(null);

@@ -36,7 +36,7 @@ describe('src/lib/apiClient.js', () => {
       expect(global.fetch).toHaveBeenCalledWith(
         '/api/autos?page=1&query=Hilux',
         expect.objectContaining({
-          cache: 'no-store',
+          cache: 'default',
           headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
         })
       );

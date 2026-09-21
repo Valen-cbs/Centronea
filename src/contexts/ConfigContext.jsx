@@ -18,7 +18,7 @@ const ConfigContext = createContext({
 export function ConfigProvider({ children }) {
   const [usdToArsRate, setUsdToArsRate] = useState(() => {
     try {
-      const stored = sessionStorage.getItem(RATE_STORAGE_KEY);
+      const stored = localStorage.getItem(RATE_STORAGE_KEY) || sessionStorage.getItem(RATE_STORAGE_KEY);
       const parsed = Number(stored);
       if (Number.isFinite(parsed) && parsed > 0) return parsed;
     } catch {}
@@ -46,8 +46,10 @@ export function ConfigProvider({ children }) {
       if (Number.isFinite(rate) && rate > 0) {
         setUsdToArsRate(rate);
         try {
-          sessionStorage.setItem(RATE_STORAGE_KEY, String(rate));
-        } catch {}
+          localStorage.setItem(RATE_STORAGE_KEY, String(rate));
+        } catch {
+          try { sessionStorage.setItem(RATE_STORAGE_KEY, String(rate)); } catch {}
+        }
       }
       if (data?.centronea_carousel_config) {
         try {

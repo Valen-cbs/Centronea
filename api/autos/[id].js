@@ -13,7 +13,7 @@ export default createRouter({
       throw new HttpError(404, 'Vehículo no encontrado');
     }
 
-    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
     return res.status(200).json(auto);
   }),
 

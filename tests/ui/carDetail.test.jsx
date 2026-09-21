@@ -53,7 +53,7 @@ describe('CarDetail Page Component', () => {
     );
 
     expect(screen.getByText('Vehículo no encontrado.')).toBeDefined();
-    expect(screen.getByText('Volver al catálogo')).toBeDefined();
+    expect(screen.getByRole('link', { name: /volver/i })).toBeDefined();
   });
 
   it('renders car detail title, price and mileage when auto is loaded', () => {

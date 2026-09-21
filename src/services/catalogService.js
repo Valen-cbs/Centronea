@@ -1,10 +1,11 @@
 import { api } from '../lib/apiClient.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
+import { saveCatalogSnapshot } from '../lib/catalogCache.js';
 
 const queryCache = new Map();
 const QUERY_CACHE_TTL_MS = 300_000; // 5 minutos (era 90s)
 
-function getCachedCatalogQuery(filters) {
+export function getCachedCatalogQuery(filters = {}) {
   const key = JSON.stringify(filters);
   const entry = queryCache.get(key);
   if (!entry) return null;
@@ -54,6 +55,10 @@ export async function fetchAutosRows(filters = {}) {
   const result = await api.get('/api/autos', cleanParams);
   if (result && Array.isArray(result.data)) {
     setCachedCatalogQuery(cleanParams, result);
+    // Sincronizar el snapshot persistente si es la vista inicial por defecto
+    if (Object.keys(cleanParams).length === 0) {
+      saveCatalogSnapshot(result.data, result.total);
+    }
   }
   return result;
 }

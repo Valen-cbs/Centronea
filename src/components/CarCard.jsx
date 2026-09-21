@@ -47,9 +47,11 @@ export default function CarCard({ auto, priority = false }) {
   const hasMultiplePhotos = auto.fotos_total > 1;
   const activePhoto = photos[activeIndex] ?? auto.primaryPhoto;
 
-  // Precarga bidireccional de fotos contiguas en el buffer del navegador para deslizamiento a 0ms
+  // Precarga bidireccional de fotos contiguas cuando el usuario interactúa o navega entre fotos
   useEffect(() => {
     if (photos.length <= 1) return;
+    // Evitar saturar el ancho de banda descargando fotos secundarias de tarjetas inactivas en frío
+    if (activeIndex === 0 && !priority) return;
     const nextIndex = activeIndex === photos.length - 1 ? 0 : activeIndex + 1;
     const prevIndex = activeIndex === 0 ? photos.length - 1 : activeIndex - 1;
     const targets = [photos[nextIndex], photos[prevIndex]].filter(Boolean);
@@ -57,7 +59,7 @@ export default function CarCard({ auto, priority = false }) {
       const img = new Image();
       img.src = url;
     });
-  }, [photos, activeIndex]);
+  }, [photos, activeIndex, priority]);
 
   // Prefetch silencioso: busca las fotos restantes y las guarda en cache.
   // Se llama al hacer hover o interactuar, antes de que el usuario clickee la flecha.

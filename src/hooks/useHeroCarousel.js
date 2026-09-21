@@ -9,7 +9,7 @@ import {
 
 const STORAGE_KEY = 'centronea_carousel_config';
 const LEGACY_STORAGE_KEY = 'centronea_hero_cars';
-export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
+export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0 } = {}) {
   const { carouselConfig: contextConfig, usdToArsRate, configReady } = useConfig();
   
   const [topCatalogCars, setTopCatalogCars] = useState(() => initialCatalog);
@@ -29,20 +29,28 @@ export function useHeroCarousel({ autos: initialCatalog = [] } = {}) {
     }
   }, [initialCatalog]);
 
-  // Esperar la cotización revalidada evita consultar dos veces al iniciar.
+  // Carga diferida en tiempo ocioso para ciclos secundarios, sin saturar el inicio de la app
   useEffect(() => {
     if (!configReady) return;
+    if (topCatalogCars.length >= 20 || (totalAutos > 0 && topCatalogCars.length >= totalAutos)) return;
+
     let active = true;
     const timer = setTimeout(async () => {
       try {
         const result = await fetchAutosRows({ pageSize: 20, sortBy: 'price_desc' });
-        if (active && result.data && result.data.length > 0) setTopCatalogCars(result.data);
+        if (active && result?.data && result.data.length > 0) {
+          setTopCatalogCars(result.data);
+        }
       } catch (error) {
-        console.warn('[useHeroCarousel] No se pudo actualizar el catálogo:', error);
+        console.warn('[useHeroCarousel] No se pudo actualizar el catálogo secundario:', error);
       }
-    }, 0);
-    return () => { active = false; clearTimeout(timer); };
-  }, [usdToArsRate, configReady]);
+    }, 3500);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [configReady, topCatalogCars.length]);
 
   // Sincronizar con el contexto global o cambios en localStorage
   useEffect(() => {

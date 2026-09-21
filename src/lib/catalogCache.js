@@ -1,15 +1,61 @@
 const KEY = 'centronea_default_catalog_cache_v3';
-const MAX_AGE_MS = 300_000; // 5 minutos (era 60s)
-export function readCatalogSnapshot() {
-  if (typeof window === 'undefined') return null;
+const MAX_AGE_MS = 300_000; // 5 minutos de validez fresca (SWR revalida en fondo)
+
+function getAvailableStorages() {
+  if (typeof window === 'undefined') return [];
+  const storages = [];
   try {
-    const data = JSON.parse(window.sessionStorage.getItem(KEY));
-    return data && Array.isArray(data.data) && Number.isFinite(data.total) && Date.now() - data.timestamp < MAX_AGE_MS ? data : null;
-  } catch { return null; }
+    if (window.localStorage) storages.push(window.localStorage);
+  } catch {}
+  try {
+    if (window.sessionStorage) storages.push(window.sessionStorage);
+  } catch {}
+  return storages;
 }
+
+export function readCatalogSnapshot(maxAge = MAX_AGE_MS) {
+  const storages = getAvailableStorages();
+  for (const storage of storages) {
+    try {
+      const raw = storage.getItem(KEY);
+      if (!raw) continue;
+      const data = JSON.parse(raw);
+      if (
+        data &&
+        Array.isArray(data.data) &&
+        Number.isFinite(data.total) &&
+        (!maxAge || Date.now() - data.timestamp < maxAge)
+      ) {
+        return data;
+      }
+    } catch {
+      // Ignorar entradas corruptas y probar el siguiente almacenamiento
+    }
+  }
+  return null;
+}
+
 export function saveCatalogSnapshot(data, total) {
-  try { window.sessionStorage.setItem(KEY, JSON.stringify({ data, total, timestamp: Date.now() })); } catch { /* Optional snapshot. */ }
+  if (!Array.isArray(data) || !Number.isFinite(total)) return;
+  const payload = JSON.stringify({ data, total, timestamp: Date.now() });
+  const storages = getAvailableStorages();
+  for (const storage of storages) {
+    try {
+      storage.setItem(KEY, payload);
+    } catch {
+      /* Manejo silencioso en caso de quota excedida o storage deshabilitado */
+    }
+  }
 }
+
 export function clearCatalogSnapshot() {
-  try { window.sessionStorage.removeItem(KEY); } catch { /* Optional snapshot. */ }
+  const storages = getAvailableStorages();
+  for (const storage of storages) {
+    try {
+      storage.removeItem(KEY);
+    } catch {
+      /* Optional cleanup */
+    }
+  }
 }
+

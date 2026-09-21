@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
-import { fetchAutosRows } from '../services/catalogService.js';
+import { fetchAutosRows, getCachedCatalogQuery } from '../services/catalogService.js';
 import { readCatalogSnapshot, saveCatalogSnapshot } from '../lib/catalogCache.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 
@@ -19,7 +19,14 @@ export function useAutosCatalog(filters = {}) {
     parseOptionalNumber(filters.maxPrice) === null &&
     !filters.currency;
 
-  const [initialSnapshot] = useState(() => (isDefaultView ? readCatalogSnapshot() : null));
+  const [initialSnapshot] = useState(() => {
+    if (!isDefaultView) return null;
+    const inMemory = getCachedCatalogQuery({});
+    if (inMemory && Array.isArray(inMemory.data) && Number.isFinite(inMemory.total)) {
+      return inMemory;
+    }
+    return readCatalogSnapshot();
+  });
 
   const handleDataFetched = useCallback(
     (result) => {
