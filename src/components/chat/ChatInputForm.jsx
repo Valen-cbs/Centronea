@@ -163,22 +163,22 @@ export default function ChatInputForm({
               transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
               type="button"
               onClick={handleOpenLive}
-              className="h-8 sm:h-9 min-w-[32px] sm:min-w-[36px] px-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 hover:border-red-500/50 text-red-500 dark:text-red-400 shrink-0 cursor-pointer active:scale-95 flex items-center justify-center overflow-hidden"
+              className="h-8 sm:h-9 min-w-[30px] sm:min-w-[36px] px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 hover:border-red-500/50 text-red-500 dark:text-red-400 shrink-0 cursor-pointer active:scale-95 flex items-center justify-center overflow-hidden"
               title="Abrir CentroAI LIVE (Modo conversación por voz)"
               aria-label="Modo conversación en vivo"
             >
-              <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="relative flex h-2 w-2 sm:h-2.5 sm:w-2.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+                <span className="relative inline-flex rounded-full h-2 w-2 sm:h-2.5 sm:w-2.5 bg-red-500" />
               </span>
               <AnimatePresence initial={false}>
                 {isLiveLabelVisible && (
                   <motion.span
                     initial={{ opacity: 0, maxWidth: 0, marginLeft: 0 }}
-                    animate={{ opacity: 1, maxWidth: 50, marginLeft: 6 }}
+                    animate={{ opacity: 1, maxWidth: 36, marginLeft: 4 }}
                     exit={{ opacity: 0, maxWidth: 0, marginLeft: 0 }}
                     transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                    className="text-[11px] sm:text-xs font-bold tracking-wider uppercase overflow-hidden whitespace-nowrap block"
+                    className="hidden sm:block text-[10px] sm:text-xs font-bold tracking-wider uppercase overflow-hidden whitespace-nowrap"
                   >
                     LIVE
                   </motion.span>
