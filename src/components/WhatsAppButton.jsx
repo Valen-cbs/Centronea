@@ -26,9 +26,9 @@ export default function WhatsAppButton({
       href={href}
       target="_blank"
       rel="noreferrer"
-      className={`inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 px-4 py-4 text-base font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-emerald-200 dark:focus:ring-emerald-900 ${className}`.trim()}
+      className={`inline-flex w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-emerald-200 dark:focus:ring-emerald-900 ${className}`.trim()}
     >
-      <MessageCircle className="h-5 w-5" />
+      <MessageCircle className="h-4 w-4" />
       {label}
     </a>
   );

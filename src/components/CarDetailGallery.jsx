@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CarLightbox from './CarLightbox.jsx';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
-export default function CarDetailGallery({
-  photos = [],
-  marca = '',
-  modelo = '',
-  carId = '',
-  primaryPhoto = '',
-}) {
+const CarDetailGallery = forwardRef(function CarDetailGallery(
+  {
+    photos = [],
+    marca = '',
+    modelo = '',
+    carId = '',
+    primaryPhoto = '',
+    hideThumbnailsOnDesktop = false,
+    onIndexChange,
+  },
+  ref,
+) {
   const [selectedImage, setSelectedImage] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [slideDirection, setSlideDirection] = useState(0);
@@ -43,6 +48,7 @@ export default function CarDetailGallery({
     if (index < 0 || index >= displayPhotos.length || index === selectedImage) return;
     setSlideDirection(direction);
     setSelectedImage(index);
+    onIndexChange?.(index);
     trackCarPhotoNavigation({
       carId,
       carTitle: `${marca} ${modelo}`.trim(),
@@ -51,6 +57,16 @@ export default function CarDetailGallery({
       method,
     });
   };
+
+  // Exponer métodos para que el padre (CarDetail) pueda controlar la galería
+  useImperativeHandle(ref, () => ({
+    navigateTo: (index) => {
+      const direction = index > selectedImage ? 1 : -1;
+      navigateTo(index, direction, 'thumbnail');
+    },
+    openLightbox: () => setIsLightboxOpen(true),
+    getSelectedIndex: () => selectedImage,
+  }));
 
   const handlePrev = (e, method = 'arrow') => {
     e?.stopPropagation();
@@ -133,6 +149,7 @@ export default function CarDetailGallery({
     if (isLastWithMore) {
       if (selectedImage < index) {
         setSelectedImage(index);
+        onIndexChange?.(index);
       }
       setIsLightboxOpen(true);
       return;
@@ -182,7 +199,7 @@ export default function CarDetailGallery({
             />
           </AnimatePresence>
 
-          {/* Badge contador de fotos (reutiliza el formato exacto del catálogo) */}
+          {/* Badge contador de fotos */}
           {hasMultiplePhotos && (
             <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/40 backdrop-blur-md border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
               <ImageIcon className="h-3 w-3" />
@@ -190,7 +207,7 @@ export default function CarDetailGallery({
             </div>
           )}
 
-          {/* Flechas de navegación en la foto principal (reutiliza la clase .gallery-control del catálogo) */}
+          {/* Flechas de navegación */}
           {hasMultiplePhotos && (
             <>
               <button
@@ -213,54 +230,56 @@ export default function CarDetailGallery({
           )}
         </div>
 
-        {/* Miniaturas de fotos: lista limpia en el mismo lugar que termina en 4 fotos con indicador si hay más */}
+        {/* Miniaturas: ocultas en desktop si hideThumbnailsOnDesktop, visibles siempre en mobile */}
         {hasMultiplePhotos && (
-          <div
-            role="region"
-            aria-label="Miniaturas de fotos"
-            className={`grid gap-2 sm:gap-3 ${
-              visibleThumbnails.length === 2
-                ? 'grid-cols-2'
-                : visibleThumbnails.length === 3
-                ? 'grid-cols-3'
-                : 'grid-cols-4'
-            }`}
-          >
-            {visibleThumbnails.map((photo, index) => {
-              const isLastWithMore = showMoreOverlay && index === MAX_THUMBNAILS - 1;
-              const isSelected = isLastWithMore ? selectedImage >= index : selectedImage === index;
+          <div className={hideThumbnailsOnDesktop ? 'lg:hidden' : ''}>
+            <div
+              role="region"
+              aria-label="Miniaturas de fotos"
+              className={`grid gap-2 sm:gap-3 ${
+                visibleThumbnails.length === 2
+                  ? 'grid-cols-2'
+                  : visibleThumbnails.length === 3
+                  ? 'grid-cols-3'
+                  : 'grid-cols-4'
+              }`}
+            >
+              {visibleThumbnails.map((photo, index) => {
+                const isLastWithMore = showMoreOverlay && index === MAX_THUMBNAILS - 1;
+                const isSelected = isLastWithMore ? selectedImage >= index : selectedImage === index;
 
-              return (
-                <button
-                  key={`${carId}-detail-photo-${index}`}
-                  type="button"
-                  onClick={(e) => handleThumbnailClick(index, e)}
-                  aria-label={
-                    isLastWithMore
-                      ? `Ver las ${remainingCount} fotos restantes`
-                      : `Ver foto ${index + 1} de ${displayPhotos.length}`
-                  }
-                  className={`group/thumb relative w-full overflow-hidden rounded-xl sm:rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
-                    isSelected
-                      ? 'border-accent-500 ring-2 sm:ring-4 ring-accent-500/20 dark:border-accent-400 opacity-100'
-                      : 'border-slate-200 dark:border-dm-800 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <img
-                    src={photo}
-                    alt={`${marca} ${modelo} foto ${index + 1}`}
-                    className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
-                    loading="lazy"
-                  />
-                  {isLastWithMore && (
-                    <div className="absolute inset-0 bg-slate-950/65 flex flex-col items-center justify-center text-white backdrop-blur-[2px] transition group-hover/thumb:bg-slate-950/75 select-none pointer-events-none">
-                      <span className="text-sm sm:text-base font-bold tracking-tight">+{remainingCount}</span>
-                      <span className="text-[10px] sm:text-xs font-semibold text-slate-200">más</span>
-                    </div>
-                  )}
-                </button>
-              );
-            })}
+                return (
+                  <button
+                    key={`${carId}-detail-photo-${index}`}
+                    type="button"
+                    onClick={(e) => handleThumbnailClick(index, e)}
+                    aria-label={
+                      isLastWithMore
+                        ? `Ver las ${remainingCount} fotos restantes`
+                        : `Ver foto ${index + 1} de ${displayPhotos.length}`
+                    }
+                    className={`group/thumb relative w-full overflow-hidden rounded-xl sm:rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                      isSelected
+                        ? 'border-accent-500 ring-2 sm:ring-4 ring-accent-500/20 dark:border-accent-400 opacity-100'
+                        : 'border-slate-200 dark:border-dm-800 opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={photo}
+                      alt={`${marca} ${modelo} foto ${index + 1}`}
+                      className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
+                      loading="lazy"
+                    />
+                    {isLastWithMore && (
+                      <div className="absolute inset-0 bg-slate-950/65 flex flex-col items-center justify-center text-white backdrop-blur-[2px] transition group-hover/thumb:bg-slate-950/75 select-none pointer-events-none">
+                        <span className="text-sm sm:text-base font-bold tracking-tight">+{remainingCount}</span>
+                        <span className="text-[10px] sm:text-xs font-semibold text-slate-200">más</span>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
@@ -278,4 +297,6 @@ export default function CarDetailGallery({
       />
     </>
   );
-}
+});
+
+export default CarDetailGallery;

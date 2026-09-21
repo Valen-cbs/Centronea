@@ -20,11 +20,21 @@ body {
   overflow-x: hidden;
   min-height: 100vh;
   margin: 0;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+/* Gradiente decorativo como capa fija independiente: no se repinta en cada frame de scroll */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
   background:
     radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.08), transparent 26%),
     radial-gradient(circle at 0% 20%, rgba(245, 158, 11, 0.04), transparent 20%),
     linear-gradient(180deg, #f8fafc 0%, #edf2f7 100%);
-  color: #0f172a;
 }
 
 /* ===== DARK MODE ===== */
@@ -34,11 +44,15 @@ html.dark {
 }
 
 .dark body {
+  background: #09090b;
+  color: #f8fafc;
+}
+
+.dark body::before {
   background:
     radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.06), transparent 28%),
     radial-gradient(circle at 0% 20%, rgba(245, 158, 11, 0.03), transparent 20%),
     #09090b;
-  color: #f8fafc;
 }
 
 #root {
