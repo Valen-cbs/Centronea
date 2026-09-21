@@ -7,7 +7,7 @@ export default function EmptyState({ title, description, action }) {
         </svg>
       </div>
       <h3 className="text-xl font-semibold text-slate-900 dark:text-white">{title}</h3>
-      <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-slate-600 dark:text-dm-300">{description}</p>
+      {description ? <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-slate-600 dark:text-dm-300">{description}</p> : null}
       {action && <div className="mt-6 flex justify-center">{action}</div>}
     </div>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Mic, ChevronDown } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import ImageManager from './ImageManager.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
 import AdminVoiceAssistant from './AdminVoiceAssistant.jsx';
@@ -18,7 +18,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   const [values, setValues] = useState(createCarFormValues);
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
-  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
 
   const {
     existingPhotos,
@@ -136,35 +135,17 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
         </div>
 
-        <div className="relative flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsVoiceOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              isVoiceOpen
-                ? 'border-accent-500 bg-accent-50 text-accent-700 dark:border-accent-500/50 dark:bg-accent-500/10 dark:text-accent-300 shadow-xs'
-                : 'border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800'
-            }`}
-            title="Cargar o modificar datos por voz con IA"
-          >
-            <Mic className="w-4 h-4 text-accent-500" />
-            <span>Cargar con voz</span>
-            <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isVoiceOpen ? 'rotate-180' : ''}`} />
-          </button>
+        <div className="flex items-center gap-2">
+          <AdminVoiceAssistant
+            currentState={values}
+            onApplyDraft={handleApplyAiDraft}
+          />
 
           {currentAuto && (
             <button type="button" onClick={onCancel} className="btn-secondary">
               Cancelar edición
             </button>
           )}
-
-          {/* Asistente de voz desplegable flotante */}
-          <AdminVoiceAssistant
-            currentState={values}
-            onApplyDraft={handleApplyAiDraft}
-            isOpen={isVoiceOpen}
-            onClose={() => setIsVoiceOpen(false)}
-          />
         </div>
       </div>
 
@@ -224,7 +205,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
             }}
             className="btn-secondary"
           >
-            Limpiar formulario
+            {currentAuto ? 'Cancelar edición' : 'Limpiar formulario'}
           </button>
         </div>
       </form>

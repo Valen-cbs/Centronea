@@ -2,10 +2,9 @@ import { waitUntil } from '@vercel/functions';
 import { createResponseStream } from './_lib/responseStream.js';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { chatRequestSchema } from './_schemas/chatSchemas.js';
-import { saveChatLog } from './_repositories/chatLogsRepository.js';
 import { auditResponseIntegrity } from './_lib/agentPrompt.js';
 import { enforceRateLimit, getClientIp } from './_lib/rateLimiter.js';
-import { processChatStream, ChatServiceError } from './_services/chatService.js';
+import { processChatStream, logChatInteraction, ChatServiceError } from './_services/chatService.js';
 
 export const config = { maxDuration: 60 };
 export default createRouter({
@@ -35,7 +34,7 @@ export default createRouter({
       }
       res.end();
       const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, result.availableCars);
-      const log = saveChatLog({ ip: getClientIp(req), sessionId,
+      const log = logChatInteraction({ ip: getClientIp(req), sessionId,
         userMessage: messages.at(-1).content, aiResponse: fullResponseText,
         modelUsed: result.successfulModelName, riskFlag,
         metadata: { reasons: reason, carsCount: result.availableCars.length },

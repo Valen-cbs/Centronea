@@ -1,10 +1,17 @@
 import { HttpError } from '../_lib/httpError.js';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 
+let cachedR2Client = null;
+
 /**
- * Instancia y devuelve el cliente S3 para Cloudflare R2.
+ * Instancia y devuelve el cliente S3 para Cloudflare R2 (Singleton / Connection Pooling).
+ * Reutiliza sockets TCP y sesiones TLS abiertas a Cloudflare R2 entre peticiones.
  */
 function getR2Client() {
+  if (cachedR2Client) {
+    return cachedR2Client;
+  }
+
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
@@ -13,7 +20,7 @@ function getR2Client() {
     throw new Error('Configuración de Cloudflare R2 incompleta en el servidor.');
   }
 
-  return new S3Client({
+  cachedR2Client = new S3Client({
     region: 'auto',
     endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
     credentials: {
@@ -21,6 +28,12 @@ function getR2Client() {
       secretAccessKey,
     },
   });
+
+  return cachedR2Client;
+}
+
+export function resetR2ClientForTests() {
+  cachedR2Client = null;
 }
 
 /**

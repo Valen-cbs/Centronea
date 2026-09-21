@@ -68,11 +68,6 @@ export default function AdminTable({
           <div>
             <div className="flex items-center gap-3">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">Autos publicados</h2>
-              {totalAutos > 0 && (
-                <span className="inline-flex items-center justify-center rounded-full bg-accent-500/10 px-2.5 py-0.5 text-xs font-bold text-accent-700 dark:bg-accent-500/20 dark:text-accent-300">
-                  {totalAutos}
-                </span>
-              )}
             </div>
             <p className="mt-1 text-sm text-slate-500 dark:text-dm-400">
               {hasSearch

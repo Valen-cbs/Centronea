@@ -1,6 +1,5 @@
 import { carIdSchema } from '../shared/carSchemas.js';
-import { getAutoById } from './_repositories/autosRepository.js';
-import { rememberData } from './_lib/dataCache.js';
+import { getAutoDetail } from './_services/autoService.js';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -27,7 +26,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const auto = await rememberData('vehicles', { type: 'detail', id }, () => getAutoById(id), { ttlSeconds: 60 });
+    const auto = await getAutoDetail(id);
 
     if (!auto) {
       // Si el auto no existe, redirigir al catálogo

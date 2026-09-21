@@ -1,12 +1,15 @@
 import { api } from '../lib/apiClient.js';
 
 /** Solicita una propuesta parcial; la vista decide cuándo incorporarla al formulario. */
-export async function requestCarDraft({ text, currentState, rate }) {
-  const data = await api.post('/api/parse-car', {
+export async function requestCarDraft({ text, currentState, rate }, options) {
+  const payload = {
     text: text.trim(),
     currentState,
     ...(rate && Number.isFinite(rate) && rate > 0 ? { rate } : {}),
-  });
+  };
+  const data = options
+    ? await api.post('/api/parse-car', payload, options)
+    : await api.post('/api/parse-car', payload);
   const { respuestaAsistente, ...changes } = data.result;
 
   // Conservar el redondeo y la precedencia de la ficha asistida existente.

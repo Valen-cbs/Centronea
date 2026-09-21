@@ -1,0 +1,82 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import AutoForm from '../../src/components/admin/AutoForm.jsx';
+
+describe('AutoForm - Comportamiento de botones de acción y cancelación', () => {
+  const mockCar = {
+    id: 'car-123',
+    marca: 'Volkswagen',
+    modelo: 'Golf GTI',
+    anio: 2021,
+    kilometros: 35000,
+    precio: 28000,
+    precio_ars: null,
+    estado: 'Usado',
+    descripcion: 'Excelente estado general',
+    fotos: ['https://r2.centronea.com/autos/golf1.webp'],
+  };
+
+  it('muestra "Publicar vehículo" y "Limpiar formulario" en modo de creación (sin currentAuto)', () => {
+    const onCancelMock = vi.fn();
+    const onSubmitMock = vi.fn();
+
+    render(
+      <AutoForm
+        currentAuto={null}
+        onCancel={onCancelMock}
+        onSubmit={onSubmitMock}
+        saving={false}
+      />
+    );
+
+    // Botón principal
+    expect(screen.getByRole('button', { name: 'Publicar vehículo' })).toBeDefined();
+
+    // Botón secundario inferior debe decir "Limpiar formulario"
+    const clearButton = screen.getByRole('button', { name: 'Limpiar formulario' });
+    expect(clearButton).toBeDefined();
+
+    // No debe existir el botón superior de "Cancelar edición"
+    expect(screen.queryByRole('button', { name: 'Cancelar edición' })).toBeNull();
+
+    // Al clickear "Limpiar formulario", se llama a onCancel
+    fireEvent.click(clearButton);
+    expect(onCancelMock).toHaveBeenCalled();
+  });
+
+  it('transforma el botón inferior a "Cancelar edición" y muestra botón superior al editar (con currentAuto)', () => {
+    const onCancelMock = vi.fn();
+    const onSubmitMock = vi.fn();
+
+    render(
+      <AutoForm
+        currentAuto={mockCar}
+        onCancel={onCancelMock}
+        onSubmit={onSubmitMock}
+        saving={false}
+      />
+    );
+
+    // Botón principal
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDefined();
+
+    // Deben existir 2 botones con texto "Cancelar edición" (arriba y abajo)
+    const cancelButtons = screen.getAllByRole('button', { name: 'Cancelar edición' });
+    expect(cancelButtons.length).toBe(2);
+
+    // No debe aparecer "Limpiar formulario" cuando se edita
+    expect(screen.queryByRole('button', { name: 'Limpiar formulario' })).toBeNull();
+
+    // Al hacer click en el botón inferior de cancelar edición, se dispara onCancel
+    fireEvent.click(cancelButtons[1]);
+    expect(onCancelMock).toHaveBeenCalledTimes(1);
+
+    // Al hacer click en el botón superior de cancelar edición, también se dispara onCancel
+    fireEvent.click(cancelButtons[0]);
+    expect(onCancelMock).toHaveBeenCalledTimes(2);
+  });
+});

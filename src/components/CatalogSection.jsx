@@ -8,7 +8,7 @@ import Pagination from './Pagination.jsx';
 
 const CatalogSection = forwardRef(function CatalogSection(
   {
-    filters,
+    filters = { query: '', estado: 'Todos', sortBy: 'price_desc' },
     onEstadoChange,
     onSortChange,
     onResetFilters,
@@ -74,8 +74,7 @@ const CatalogSection = forwardRef(function CatalogSection(
         </div>
       ) : !error ? (
         <EmptyState
-          title="No encontramos vehículos"
-          description="Probá ajustando los filtros o realizando otra búsqueda para obtener resultados."
+          title="No se encontraron vehículos"
           action={
             hasActiveFilters ? (
               <button
@@ -84,7 +83,7 @@ const CatalogSection = forwardRef(function CatalogSection(
                 className="btn-secondary inline-flex items-center gap-2 text-xs sm:text-sm"
               >
                 <RotateCcw className="h-4 w-4" />
-                Limpiar filtros y ver catálogo completo
+                Limpiar filtros
               </button>
             ) : null
           }

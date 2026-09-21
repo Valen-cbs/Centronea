@@ -31,12 +31,10 @@ export default function Footer() {
             Centronea
           </p>
           <h2 className="font-['Fraunces'] text-3xl font-semibold leading-tight text-slate-950 dark:text-white">
-            Compromiso con la Calidad y el Respaldo Institucional.
+            Calidad y confianza
           </h2>
           <p className="max-w-xl text-sm leading-7 text-slate-700 dark:text-dm-300">
-            Nuestra gestión se basa en rigurosos estándares de inspección y una política 
-            de transparencia absoluta. Proveemos soluciones automotrices confiables 
-            mediante un asesoramiento integral.
+            Seleccionamos cada vehículo con cuidado para ofrecerte opciones confiables y en buenas condiciones. Queremos que tengas toda la información que necesitás para elegir con tranquilidad y seguridad.
           </p>
         </div>
 

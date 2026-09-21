@@ -10,23 +10,100 @@ const ORDER_BY = {
   year_desc: 'anio DESC NULLS LAST, id DESC',
 };
 
+const SPANISH_STOP_WORDS = new Set([
+  'de', 'del', 'la', 'las', 'el', 'los', 'en', 'con', 'y', 'o', 'un', 'una', 'unos', 'unas',
+  'por', 'para', 'caja', 'auto', 'autos', 'vehiculo', 'vehiculos',
+]);
+
+export function parseSearchTokens(rawQuery) {
+  const clean = (rawQuery || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/(\d+),(\d+)/g, '$1.$2')
+    .replace(/[^\w\s.]/g, ' ')
+    .replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
+
+  const rawTokens = clean.split(/\s+/).filter(Boolean);
+  const filtered = rawTokens.filter((t) => !SPANISH_STOP_WORDS.has(t));
+  return filtered.length > 0 ? filtered : rawTokens;
+}
+
+function extractSearchCriteria(rawQuery) {
+  const tokens = parseSearchTokens(rawQuery);
+  let isAuto = false;
+  let isManual = false;
+  const textTokens = [];
+
+  for (const t of tokens) {
+    if (['automatica', 'automatico', 'automaticas', 'automaticos', 'automat'].includes(t)) {
+      isAuto = true;
+    } else if (['manual', 'mecanica', 'mecanico'].includes(t)) {
+      isManual = true;
+    } else {
+      textTokens.push(t);
+    }
+  }
+
+  return {
+    tokens,
+    patterns: textTokens.map((t) => `%${t}%`),
+    isAuto,
+    isManual,
+  };
+}
+
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy = 'price_desc', page = 1,
   pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD' }, isAdmin = false, rate = null) {
   const sql = getSql();
-  const pattern = query.trim() ? `%${query.trim()}%` : null;
+  const { patterns, isAuto, isManual } = extractSearchCriteria(query);
+  const noPatterns = patterns.length === 0;
   const state = estado === 'Todos' ? null : estado;
   const projection = isAdmin ? 'fotos' : `fotos[1:3] AS fotos`;
+
   const rows = await sql`
-    WITH filtered AS (
+    WITH with_corpus AS (
       SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
         ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at,
-        COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price
+        COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price,
+        translate(
+          lower(
+            marca || ' ' || modelo || ' ' || COALESCE(anio::text, '') || ' ' || COALESCE(descripcion, '') ||
+            CASE WHEN ${isAdmin}::boolean THEN
+              ' ' || COALESCE(estado, '') || ' ' || COALESCE(kilometros::text, '') || ' ' ||
+              COALESCE(precio::text, '') || ' ' || COALESCE(precio_ars::text, '')
+            ELSE '' END
+          ),
+          'áéíóúüñÁÉÍÓÚÜÑ',
+          'aeiouunAEIOUUN'
+        ) AS clean_corpus
       FROM autos
-      WHERE (${pattern}::text IS NULL
-        OR (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) ILIKE ${pattern}
-        OR (${isAdmin}::boolean AND (descripcion ILIKE ${pattern} OR estado ILIKE ${pattern}
-          OR kilometros::text ILIKE ${pattern} OR precio::text ILIKE ${pattern} OR precio_ars::text ILIKE ${pattern})))
+    ), filtered AS (
+      SELECT * FROM with_corpus
+      WHERE (${noPatterns}::boolean OR clean_corpus ILIKE ALL(${patterns}::text[]))
+        AND (${!isAuto}::boolean OR (
+          clean_corpus ILIKE '%caja automatica%' OR
+          clean_corpus ILIKE '%transmision automatica%' OR
+          clean_corpus ILIKE '%transmision: automatica%' OR
+          clean_corpus ILIKE '%transmision cvt%' OR
+          clean_corpus ILIKE '%transmision: cvt%' OR
+          clean_corpus ILIKE '%caja cvt%' OR
+          clean_corpus ILIKE '%continuamente variable%' OR
+          clean_corpus ILIKE '%tiptronic%' OR
+          clean_corpus ILIKE '%dsg%' OR
+          clean_corpus ILIKE '%powershift%' OR
+          clean_corpus ILIKE '%cvt%' OR
+          modelo ~* '\\y(at|6at|aut|tiptronic|cvt|dsg)\\y'
+        ))
+        AND (${!isManual}::boolean OR (
+          clean_corpus ILIKE '%caja manual%' OR
+          clean_corpus ILIKE '%transmision manual%' OR
+          clean_corpus ILIKE '%transmision: manual%' OR
+          clean_corpus ILIKE '%caja mecanica%' OR
+          clean_corpus ILIKE '%manual de%' OR
+          modelo ~* '\\y(mt|manual)\\y'
+        ))
         AND (${state}::text IS NULL OR estado = ${state})
         AND (${minPrice}::numeric IS NULL OR
           CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * ${rate}::numeric)
@@ -39,7 +116,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     )
     SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
-      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'updated_at' ORDER BY ${sql.unsafe(ORDER_BY[sortBy] || ORDER_BY.price_desc)}) FROM paged), '[]'::jsonb) AS data
+      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'updated_at' - 'clean_corpus' ORDER BY ${sql.unsafe(ORDER_BY[sortBy] || ORDER_BY.price_desc)}) FROM paged), '[]'::jsonb) AS data
   `;
   return rows[0] || { data: [], total: 0 };
 }

@@ -21,6 +21,10 @@ export async function getAutoPhotos(id) {
   return rememberData('vehicles', { type: 'photos', id }, () => repository.getFotosByAutoId(id));
 }
 
+export async function getSitemapCars() {
+  return repository.getSitemapCars();
+}
+
 export async function removeUnusedImages(urls) {
   const referenced = new Set(await repository.getReferencedPhotos(urls));
   await deleteImagesFromR2(urls.filter(url => !referenced.has(url)));

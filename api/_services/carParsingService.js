@@ -54,19 +54,27 @@ Actualizá los campos de la ficha aplicando la instrucción de Miguel sobre el e
 Si Miguel da datos nuevos, agregalos o sobreescribí los viejos.
 Si Miguel pide corregir algo, cambialo.
 Reglas para el campo "descripcion":
-- Generá una descripción comercial completa, profesional, atractiva e interesante para publicar en el catálogo de Centronea.
-- Aunque Miguel dé datos mínimos o escuetos, redactá una excelente descripción de venta destacando las virtudes, confort, confiabilidad, diseño y prestaciones típicas del modelo y versión.
-- Usá viñetas con emojis atractivos (ej: ✨, 🚗, 🛡️, ⚙️, 💎, 🔑) para resaltar los puntos fuertes y el equipamiento.
-- NO uses asteriscos de markdown (** ni __) para que el texto se lea limpio e impecable en la pantalla sin caracteres residuales.
-- NUNCA incluyas el precio ni la cotización dentro de la descripción (los precios se registran exclusivamente en sus campos numéricos "precio" o "precio_ars").
+- Generá una descripción comercial profesional, atractiva, concisa y equilibrada para el catálogo de Centronea.
+- NO debe ser excesivamente larga ni abrumadora (evitá parrafadas interminables o relleno genérico innecesario).
+- Estructura ideal:
+  1. Un breve párrafo de apertura (1 o 2 oraciones atractivas) presentando el vehículo, su segmento y estado general.
+  2. Entre 3 y 5 viñetas concisas con emojis para destacar especificaciones clave, equipamiento y confort.
+- ENRIQUECIMIENTO CON DATOS TÉCNICOS VERÍDICOS:
+  * Si Miguel es escueto o no da muchos detalles técnicos (ej: sólo indica "Toyota Corolla 2022" o "Ford Ranger XLT 2023"), enriquecé la descripción con características mecánicas y equipamiento de serie REALES y VERÍDICAS que conozcas con certeza sobre ese modelo, versión y año en el mercado argentino.
+  * Por ejemplo: cilindrada o potencia del motor (ej: motor 2.0 Dynamic Force de 170 CV), tipo de transmisión si es conocida, pantalla táctil con conectividad (Apple CarPlay / Android Auto), cámara de estacionamiento, control de estabilidad (ESP) o airbags.
+  * REGLA DE ORO DE CONFIABILIDAD: Solo incluí datos verídicos y comprobables del modelo/versión. NUNCA inventes accesorios opcionales no confirmados ni datos dudosos. La información debe ser 100% confiable y profesional.
+- Formato y estilo:
+  * Usá viñetas con emojis atractivos y limpios (ej: 🚗, ⚙️, 📱, 🛡️, ✨, 🔑).
+  * NO uses asteriscos de markdown (** ni __) para que el texto se lea limpio e impecable en la pantalla sin caracteres residuales.
+  * NUNCA incluyas el precio ni la cotización dentro de la descripción (los precios se registran exclusivamente en sus campos numéricos "precio" o "precio_ars").
 
 Ejemplo de formato ideal:
-Impecable Toyota Corolla 2022, un referente absoluto en confort, confiabilidad y bajo costo de mantenimiento. Unidad en estado sobresaliente, lista para transferir y disfrutar.
+Impecable Toyota Corolla XEI 2022, un referente absoluto en confort, confiabilidad y bajo costo de mantenimiento. Unidad seleccionada en estado sobresaliente, lista para transferir y disfrutar.
 
-✨ Estado impecable, seleccionado y revisado
-🚗 Excelente andar urbano y en ruta
-⚙️ Motorización eficiente y confiable
-🛡️ Máximo estándar en seguridad y confort
+🚗 Motor 2.0 Dynamic Force de 170 CV con caja automática Direct Shift CVT
+📱 Central multimedia táctil con conectividad Apple CarPlay y Android Auto
+🛡️ 7 airbags, control de estabilidad (ESP) y frenos ABS con EBD
+✨ Climatizador automático digital y tapizados en excelente estado
 🔑 Documentación al día, listo para transferir
 En "respuestaAsistente": redactá una respuesta amigable y corta (máximo 2 oraciones) confirmando lo que hiciste y, si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo amablemente a Miguel para completar la ficha.
 

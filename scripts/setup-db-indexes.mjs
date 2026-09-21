@@ -34,6 +34,10 @@ async function main() {
       (marca || ' ' || modelo || ' ' || COALESCE(anio::text, '')) gin_trgm_ops
     );
   `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_autos_available_agent ON autos (updated_at DESC, id DESC)
+    WHERE estado IS NULL OR estado != 'Vendido';
+  `;
 
   console.log('3. Creando índices en tabla chat_logs...');
   await sql`CREATE INDEX IF NOT EXISTS idx_chat_logs_creado_en ON chat_logs (creado_en DESC);`;

@@ -2,10 +2,11 @@ import { EventEmitter } from 'node:events';
 import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ chat: vi.fn(), speech: vi.fn(), log: vi.fn(), limit: vi.fn() }));
 vi.mock('../../api/_services/chatService.js', () => ({
-  processChatStream: mocks.chat, ChatServiceError: class extends Error {},
+  processChatStream: mocks.chat,
+  logChatInteraction: mocks.log,
+  ChatServiceError: class extends Error {},
 }));
 vi.mock('../../api/_services/speechService.js', () => ({ synthesizeSpeech: mocks.speech }));
-vi.mock('../../api/_repositories/chatLogsRepository.js', () => ({ saveChatLog: mocks.log }));
 vi.mock('../../api/_lib/rateLimiter.js', () => ({ enforceRateLimit: mocks.limit, getClientIp: () => '127.0.0.1' }));
 vi.mock('../../api/_lib/agentPrompt.js', () => ({ auditResponseIntegrity: () => ({ riskFlag: false, reason: [] }) }));
 vi.mock('@vercel/functions', () => ({ waitUntil: vi.fn() }));

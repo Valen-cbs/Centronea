@@ -4,7 +4,7 @@ import { normalizeCarPhotos } from '../lib/carNormalizer.js';
 const queryCache = new Map();
 const QUERY_CACHE_TTL_MS = 90_000;
 
-export function getCachedCatalogQuery(filters) {
+function getCachedCatalogQuery(filters) {
   const key = JSON.stringify(filters);
   const entry = queryCache.get(key);
   if (!entry) return null;
@@ -15,7 +15,7 @@ export function getCachedCatalogQuery(filters) {
   return entry.data;
 }
 
-export function setCachedCatalogQuery(filters, data) {
+function setCachedCatalogQuery(filters, data) {
   const key = JSON.stringify(filters);
   queryCache.set(key, { data, timestamp: Date.now() });
   if (queryCache.size > 60) {

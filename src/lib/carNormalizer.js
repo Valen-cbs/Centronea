@@ -1,5 +1,3 @@
-export const FALLBACK_PHOTO = '';
-
 /**
  * Normaliza cualquier entrada de foto a una URL string limpia.
  */

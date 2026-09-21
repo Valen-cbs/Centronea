@@ -55,6 +55,7 @@ function SortablePhotoCard({
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
@@ -69,12 +70,10 @@ function SortablePhotoCard({
     <figure
       ref={setNodeRef}
       style={style}
-      {...attributes}
-      {...listeners}
-      className={`relative overflow-hidden rounded-2xl border bg-white dark:bg-dm-900 select-none touch-none ${
+      className={`relative overflow-hidden rounded-2xl border bg-white dark:bg-dm-900 select-none ${
         isDragging
           ? 'opacity-30 border-dashed border-2 border-accent-400 dark:border-accent-500'
-          : 'border-slate-200 dark:border-dm-700 shadow-sm hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing'
+          : 'border-slate-200 dark:border-dm-700 shadow-sm hover:shadow-md transition-shadow'
       }`}
     >
       <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800 pointer-events-none">
@@ -102,11 +101,14 @@ function SortablePhotoCard({
 
       <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
         <div
-          aria-hidden="true"
-          className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-600 dark:text-dm-300 pointer-events-none select-none"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Mover foto ${badgeText || ''}`}
+          className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-600 dark:text-dm-300 select-none touch-none cursor-grab active:cursor-grabbing hover:bg-slate-100 dark:hover:bg-dm-700/80 active:bg-slate-200 dark:active:bg-dm-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
-          <GripVertical className="h-4 w-4 shrink-0" />
-          <span>Mover</span>
+          <GripVertical className="h-4 w-4 shrink-0 pointer-events-none" />
+          <span className="pointer-events-none">Mover</span>
         </div>
 
         <button
@@ -294,7 +296,7 @@ export default function ImageManager({
           <Upload className="h-7 w-7" />
         </div>
         <p className="text-base font-semibold text-slate-900 dark:text-white">
-          Arrastra imágenes aquí o haz clic para seleccionarlas
+          Subir imágenes
         </p>
 
         <input

@@ -13,9 +13,9 @@ Reglas compartidas: shared/carSchemas.js y shared/speechCleaner.js
 - `shared/carSchemas.js`: reglas de vehículo, estados admitidos, precios, año, kilometraje y fotos. El formulario y la API usan la misma política (Information Expert).
 - `src/lib/carNormalizer.js`: transforma lecturas para presentación. `carForm.js` valida escrituras; su dependencia Zod se carga con la administración.
 - `autoService`: coordina persistencia y limpieza de fotos (Controller). El repositorio de autos sólo ejecuta SQL (SRP).
-- `storageService`, `speechService` y los proveedores de IA aíslan las APIs externas. Los tests sustituyen esos límites para reproducir fallos (Protected Variations).
+- `storageService` (con pool singleton de conexión a Cloudflare R2), `speechService` y los proveedores de IA aíslan las APIs externas. Los tests sustituyen esos límites para reproducir fallos (Protected Variations).
 - `readTextStream`: decodifica UTF-8 y cancela/libera lectores para chat y Live. `LiveAudioCapture` posee el hardware y descarta permisos concedidos después de cerrar la sesión.
-- Los hooks conservan los estados y eventos de la interfaz. La antigua selección condicional de hooks `useAutos` fue retirada; su archivo sólo reexporta los hooks explícitos.
+- Los hooks conservan los estados y eventos de la interfaz mediante hooks explícitos y desacoplados: `useVehiclesQuery` para consultas públicas/admin con AbortController, `useAutosCatalog` para filtros y paginación de catálogo, y `useAutosMutations` para mutaciones de inventario.
 
 Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agregaron interfaces o clases vacías ni una librería global de estado.
 
@@ -23,12 +23,15 @@ Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agrega
 
 | Ruta | Contrato |
 | --- | --- |
-| `GET /api/autos` | Catálogo público, portada y cantidad de fotos; `{data,total}`. |
+| `GET /api/autos` | Catálogo público, portada y cantidad de fotos; búsqueda inteligente multi-token por marca, modelo, versión, año, transmisión (automática/CVT/manual) y descripción; `{data,total}`. |
 | `GET /api/autos?photos=all` | JWT requerido; búsqueda administrativa y fotos completas. |
 | `POST /api/autos` | JWT, vehículo validado; 201 con `{ok,id}`. |
-| `GET /api/autos/:id` y `/fotos` | UUID válido; 404 si no existe. |
+| `GET /api/autos/:id` | Detalle de vehículo; caché Edge CDN (`s-maxage=60`); 404 si no existe. |
+| `GET /api/autos/:id/fotos` | Galería completa de fotos; caché Edge CDN (`s-maxage=120`); 404 si no existe. |
 | `PUT /api/autos/:id` | Reemplazo completo validado y JWT; 404 si no existe. |
-| `DELETE /api/autos/:id` | JWT; 404 si no existe. El servidor coordina la limpieza R2. |
+| `DELETE /api/autos/:id` | JWT; 404 si no existe. El servidor coordina la limpieza R2 y registra pendientes en outbox. |
+| `GET /api/sitemap` | Generación dinámica de sitemap XML con publicaciones activas y URLs canónicas indexables. |
+| `GET /api/og-preview?id=:id` | Metadatos dinámicos OpenGraph (HTML con tags para WhatsApp y redes) y caché CDN. |
 | `GET /api/config` | Sólo cotización y configuración del carrusel. Las selecciones se resuelven desde vehículos actuales. |
 | `GET /api/config?scope=admin` | JWT; configuración completa, incluida la guía del agente. |
 | `PUT /api/config` | JWT; sólo cotización, carrusel o guía, con validación específica. |
@@ -54,7 +57,7 @@ La escritura SQL se confirma antes de retirar fotos antiguas. El borrado espera 
 
 Los uploads se hacen en grupos de tres. Si alguno falla, se espera el grupo y se limpian las cargas exitosas. Ante un error de red que deje incierta la confirmación de una escritura, el cliente conserva las fotos para evitar borrar un archivo que pudo quedar referenciado.
 
-No existe una transacción distribuida Neon–R2 ni una cola durable de reintentos. Las limpiezas fallidas y las cargas con confirmación incierta requieren reconciliación. La comprobación de referencias reduce el riesgo de borrar fotos compartidas, pero no bloquea futuras escrituras concurrentes. Un outbox requiere una migración y un worker definidos para ese propósito.
+Las limpiezas diferidas de R2 se registran de forma durable en la tabla outbox `media_cleanup_jobs` en Neon para su procesamiento y reconciliación resiliente. La comprobación de referencias en base de datos reduce el riesgo de borrar fotos compartidas, evitando inconsistencias entre Neon y R2.
 
 ## IA y voz
 

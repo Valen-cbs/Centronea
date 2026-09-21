@@ -1,31 +1,44 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, ArrowRight, Loader2, AlertCircle, X, RotateCcw, Volume2 } from 'lucide-react';
+import { Mic, Loader2, AlertCircle, Volume2, ArrowRight, X, Square } from 'lucide-react';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { requestCarDraft } from '../../services/carDraftService.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 
 /**
- * AdminVoiceAssistant - Asistente de voz desplegable compacto para carga de vehículos.
- * Desplegable flotante, ultra-compacto, sin texto, profesional.
+ * AdminVoiceAssistant - Botón Inteligente de Carga de Vehículos por Voz.
+ * Permite transcripción y feedback en tiempo real mientras el admin habla,
+ * cancelación real de la consulta a la IA (AbortController, patrón CentroAI),
+ * y carga directa de datos en la ficha sin desplegables ni notificaciones invasivas.
  */
-export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen, onClose }) {
+export default function AdminVoiceAssistant({ currentState, onApplyDraft, className = '' }) {
   const { usdToArsRate } = useConfig();
   const [transcript, setTranscript] = useState('');
   const [isDrafting, setIsDrafting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [feedbackStatus, setFeedbackStatus] = useState(null);
   const transcriptRef = useRef('');
-  const popoverRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
+  const abortControllerRef = useRef(null);
 
-  // Cerrar al presionar Escape
+  const showFeedback = (message) => {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    setFeedbackStatus(message);
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedbackStatus(null);
+    }, 2500);
+  };
+
+  // Limpieza al desmontar (aborta peticiones de red activas y timers)
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, []);
 
   const {
     isListening,
@@ -48,81 +61,90 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
     onStop: () => {},
   });
 
-  // Limpiar estado al cerrar
-  useEffect(() => {
-    if (!isOpen) {
-      cancelListening();
-      setTranscript('');
-      transcriptRef.current = '';
-      setErrorMessage('');
-    }
-  }, [isOpen, cancelListening]);
-
-  // Capturar errores del hook de voz
   useEffect(() => {
     if (voiceError) {
-      setErrorMessage(voiceError);
+      showFeedback('Error de micrófono');
     }
   }, [voiceError]);
 
+  /**
+   * Procesa la voz con Gemini.
+   * Asigna un AbortController para permitir la detención real de la petición HTTP.
+   */
   const processVoice = async (textToProcess) => {
     const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
     if (!cleanText) {
-      setErrorMessage('No se detectó audio con datos del vehículo.');
+      showFeedback('No se detectó voz');
       return;
     }
 
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setIsDrafting(true);
-    setErrorMessage('');
+    setFeedbackStatus(null);
 
     try {
-      const { changes } = await requestCarDraft({
-        text: cleanText,
-        currentState,
-        rate: usdToArsRate,
-      });
+      const { changes } = await requestCarDraft(
+        {
+          text: cleanText,
+          currentState,
+          rate: usdToArsRate,
+        },
+        { signal: controller.signal }
+      );
+
+      if (controller.signal.aborted) return;
 
       if (changes && Object.keys(changes).length > 0) {
         onApplyDraft(changes);
-        onClose();
-        setTranscript('');
-        transcriptRef.current = '';
-        setErrorMessage('');
+        // Sin notificaciones post-carga: los datos se muestran cargados directamente en el formulario
       } else {
-        setErrorMessage('No se pudieron extraer datos del auto en lo dictado.');
+        showFeedback('No se detectaron datos');
       }
     } catch (err) {
+      if (controller.signal.aborted || err?.name === 'AbortError' || err?.message?.includes('aborted')) {
+        // Cancelado voluntariamente por el usuario al presionar el botón de Detener
+        return;
+      }
       console.error('[AdminVoiceAssistant Error]:', err);
-      setErrorMessage(err?.message || 'Ocurrió un error al procesar los datos con la IA.');
+      showFeedback('Error al procesar');
     } finally {
-      setIsDrafting(false);
+      if (!controller.signal.aborted) {
+        setIsDrafting(false);
+        setTranscript('');
+        transcriptRef.current = '';
+        abortControllerRef.current = null;
+      }
     }
   };
 
-  // Estado calculado determinísticamente para evitar bloqueos
-  const status = isDrafting
-    ? 'processing'
-    : isVoiceProcessing
-    ? 'transcribing'
-    : isListening
-    ? 'listening'
-    : errorMessage
-    ? 'error'
-    : 'idle';
+  const isBusy = isDrafting || isVoiceProcessing;
 
-  const handleStartRecording = () => {
+  /**
+   * Cancela de forma real la consulta a la IA a nivel de red y resetea el estado.
+   */
+  const handleAbortQuery = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    cancelListening();
+    setIsDrafting(false);
     setTranscript('');
     transcriptRef.current = '';
-    setErrorMessage('');
-    startListening('');
   };
 
+  /**
+   * Finaliza la escucha y envía la transcripción acumulada a Gemini.
+   */
   const handleSend = () => {
     const current = (transcriptRef.current || transcript).trim();
     if (current) {
-      if (isListening) {
-        stopListening(false);
-      }
+      stopListening(false);
       processVoice(current);
       return;
     }
@@ -132,155 +154,137 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, isOpen
       return;
     }
 
-    setErrorMessage('Por favor dictá los datos del auto.');
+    showFeedback('No se detectó voz');
   };
 
+  /**
+   * Cancela la escucha sin procesar audio.
+   */
   const handleCancel = () => {
     cancelListening();
     setTranscript('');
     transcriptRef.current = '';
-    setErrorMessage('');
+    setFeedbackStatus(null);
   };
 
-  if (!isOpen) return null;
+  const handleClickStart = () => {
+    if (isBusy) return;
 
-  return (
-    <div
-      ref={popoverRef}
-      className="absolute right-0 top-full mt-2 w-[calc(100vw-2.5rem)] sm:w-96 z-40 rounded-2xl border border-slate-200 dark:border-dm-700 bg-white/95 dark:bg-dm-900/95 backdrop-blur-xl p-3.5 sm:p-4 shadow-2xl ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-150"
-    >
-      {/* Header del desplegable */}
-      <div className="flex items-center justify-between border-b border-slate-100 dark:border-dm-800 pb-2">
-        <div className="flex items-center gap-1.5">
-          <div className="flex h-5 w-5 items-center justify-center rounded-md bg-accent-500/10 text-accent-600 dark:text-accent-400">
-            <Mic className="h-3 w-3" />
-          </div>
-          <span className="text-xs font-bold text-slate-900 dark:text-white">
-            Carga de vehículo por voz
-          </span>
+    if (!isVoiceSupported) {
+      showFeedback('Navegador no compatible');
+      return;
+    }
+
+    setTranscript('');
+    transcriptRef.current = '';
+    setFeedbackStatus(null);
+    startListening('');
+  };
+
+  // 1. Estado: Procesando con IA (con botón lateral para Detener real - Patrón CentroAI)
+  if (isBusy) {
+    return (
+      <div className={`flex items-center gap-1.5 sm:gap-2 ${className}`}>
+        <div
+          className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold border-accent-300 bg-accent-50 text-accent-700 dark:border-accent-500/40 dark:bg-accent-500/10 dark:text-accent-300 shadow-xs cursor-wait"
+          title="Procesando datos del vehículo con IA..."
+        >
+          <Loader2 className="w-4 h-4 animate-spin text-accent-500" />
+          <span>Procesando datos con IA...</span>
         </div>
 
         <button
           type="button"
-          onClick={() => {
-            cancelListening();
-            onClose();
-          }}
-          className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-dm-800 dark:hover:text-dm-200 transition cursor-pointer"
-          title="Cerrar"
+          onClick={handleAbortQuery}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-300 transition-all shadow-xs cursor-pointer active:scale-95 ring-1 ring-rose-500/20"
+          title="Detener consulta a la IA"
+          aria-label="Detener consulta a la IA"
         >
-          <X className="h-3.5 w-3.5" />
+          <Square className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
+          <span>Detener</span>
         </button>
       </div>
+    );
+  }
 
-      {/* Contenido según estado */}
-      <div className="pt-2.5">
-        {/* 1. IDLE: Botón para empezar */}
-        {status === 'idle' && (
-          <div className="flex flex-col items-center py-2 text-center space-y-2">
-            <button
-              type="button"
-              onClick={handleStartRecording}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-500 hover:bg-accent-600 text-white shadow-md shadow-accent-500/20 transition-transform active:scale-95 cursor-pointer"
-              title="Comenzar a hablar"
-            >
-              <Mic className="h-5 w-5" />
-            </button>
-            <div>
-              <p className="text-xs font-semibold text-slate-800 dark:text-dm-100">
-                Tocá el micrófono y dictá los datos
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-dm-400 mt-0.5">
-                Marca, modelo, año, km, precio en pesos o USD y estado.
-              </p>
-            </div>
-            {!isVoiceSupported && (
-              <p className="text-[11px] text-rose-500 font-medium">
-                Tu navegador no soporta micrófono directo.
-              </p>
+  // 2. Estado: Escuchando (Grabación en curso + transcripción y feedback en tiempo real)
+  if (isListening) {
+    return (
+      <div className={`flex flex-wrap items-center gap-1.5 sm:gap-2 ${className}`}>
+        <button
+          type="button"
+          onClick={handleSend}
+          className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-rose-400 dark:border-rose-500/60 bg-rose-50/90 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 shadow-xs animate-pulse"
+          title="Tocá para finalizar dictado y cargar datos en la ficha"
+        >
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
+          </span>
+          <Mic className="w-4 h-4 text-rose-500" />
+          <span>Escuchando...</span>
+        </button>
+
+        {/* Barra de transcripción de voz en tiempo real */}
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 py-1.5 sm:py-2 shadow-xs max-w-xs sm:max-w-md">
+          <Volume2 className="w-3.5 h-3.5 text-accent-500 animate-pulse shrink-0" />
+          <p className="text-xs text-slate-800 dark:text-dm-100 truncate min-w-0 flex-1">
+            {transcript ? (
+              <span className="font-medium">“{transcript}”</span>
+            ) : (
+              <span className="text-slate-400 dark:text-dm-400 italic">Hablá ahora... dictá marca, modelo, año</span>
             )}
-          </div>
-        )}
+          </p>
 
-        {/* 2. LISTENING: Grabando con animación y flecha */}
-        {status === 'listening' && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
-                </span>
-                <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                  Escuchando... hablá ahora
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleCancel}
-                className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-dm-300 cursor-pointer"
-              >
-                Cancelar
-              </button>
-            </div>
+          <button
+            type="button"
+            onClick={handleSend}
+            className="inline-flex items-center gap-1 rounded-lg bg-accent-500 hover:bg-accent-600 text-white px-2 py-1 text-xs font-semibold shadow-xs cursor-pointer transition active:scale-95 shrink-0"
+            title="Enviar a la ficha"
+          >
+            <ArrowRight className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Cargar</span>
+          </button>
 
-            <div className="rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-950 p-2.5 flex items-center justify-between gap-2">
-              <div className="flex items-start gap-1.5 flex-1 min-w-0">
-                <Volume2 className="h-3.5 w-3.5 text-accent-500 shrink-0 mt-0.5 animate-pulse" />
-                <p className="text-xs text-slate-800 dark:text-dm-100 leading-snug break-words">
-                  {transcript ? (
-                    <span>&ldquo;{transcript}&rdquo;</span>
-                  ) : (
-                    <span className="text-slate-400 dark:text-dm-500 italic">Dictá los datos del auto...</span>
-                  )}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSend}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-500 text-white shadow-sm hover:bg-accent-600 transition cursor-pointer"
-                title="Enviar a la ficha"
-              >
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 3. PROCESSING / TRANSCRIBING */}
-        {(status === 'processing' || status === 'transcribing') && (
-          <div className="flex flex-col items-center py-3 text-center space-y-1.5">
-            <Loader2 className="h-5 w-5 animate-spin text-accent-500" />
-            <p className="text-xs font-semibold text-slate-800 dark:text-dm-100">
-              {status === 'transcribing' ? 'Transcribiendo audio...' : 'Procesando datos con IA...'}
-            </p>
-          </div>
-        )}
-
-        {/* 4. ERROR */}
-        {status === 'error' && (
-          <div className="space-y-2">
-            <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-2.5 flex items-start gap-2">
-              <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-              <p className="text-xs text-rose-700 dark:text-rose-300">
-                {errorMessage || 'Error al procesar el dictado.'}
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end">
-              <button
-                type="button"
-                onClick={handleStartRecording}
-                className="inline-flex items-center gap-1 rounded-lg bg-accent-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-accent-600 transition cursor-pointer"
-              >
-                <RotateCcw className="h-3 w-3" />
-                <span>Reintentar</span>
-              </button>
-            </div>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-dm-200 transition cursor-pointer shrink-0"
+            title="Cancelar dictado"
+            aria-label="Cancelar dictado"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
-    </div>
+    );
+  }
+
+  // 3. Estado: Feedback transitorio (Error o sin datos detectados)
+  if (feedbackStatus) {
+    return (
+      <button
+        type="button"
+        onClick={handleClickStart}
+        className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 shadow-xs ${className}`}
+        title={feedbackStatus}
+      >
+        <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+        <span>{feedbackStatus}</span>
+      </button>
+    );
+  }
+
+  // 4. Estado: Inactivo (Idle)
+  return (
+    <button
+      type="button"
+      onClick={handleClickStart}
+      className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs ${className}`}
+      title="Cargar o modificar datos por voz con IA"
+    >
+      <Mic className="w-4 h-4 text-accent-500" />
+      <span>Cargar con voz</span>
+    </button>
   );
 }

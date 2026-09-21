@@ -30,6 +30,16 @@ CREATE TABLE chat_logs (
   metadata jsonb,
   creado_en timestamptz DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE media_cleanup_jobs (
+  id bigserial PRIMARY KEY,
+  urls text[] NOT NULL CHECK (cardinality(urls) > 0),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  processed_at timestamptz
+);
 -- Índices adicionales verificados: idx_autos_estado, idx_autos_precio,
 -- idx_autos_precio_ars, idx_autos_anio, idx_autos_search_trgm,
--- idx_autos_estado_id e idx_chat_logs_creado_en.
+-- idx_autos_estado_id, idx_autos_available_agent, idx_chat_logs_creado_en
+-- y media_cleanup_jobs_pending_idx.

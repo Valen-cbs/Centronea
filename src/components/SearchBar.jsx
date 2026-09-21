@@ -79,7 +79,7 @@ export default function SearchBar({
   const currentPlaceholder = isListening
     ? 'Escuchando voz...'
     : isVoiceProcessing
-    ? 'Procesando con IA...'
+    ? 'Buscando...'
     : isMobile
     ? placeholderMobile
     : placeholder;
@@ -151,8 +151,8 @@ export default function SearchBar({
           type="button"
           onClick={() => (isListening ? stopListening(false) : startListening(draftValue))}
           disabled={isVoiceProcessing}
-          aria-label={isListening ? 'Detener dictado por voz' : 'Buscar por voz con IA'}
-          title={isListening ? 'Detener dictado por voz' : 'Buscar por voz con IA'}
+          aria-label={isListening ? 'Detener dictado por voz' : 'Buscar por voz'}
+          title={isListening ? 'Detener dictado por voz' : 'Buscar por voz'}
           className={`absolute ${
             variant === 'catalog'
               ? hasDraftValue ? 'right-24 sm:right-28' : 'right-14 sm:right-16'

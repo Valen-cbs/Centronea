@@ -54,7 +54,7 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     );
 
     expect(
-      screen.getByText(/Arrastra imágenes aquí o haz clic para seleccionarlas/i)
+      screen.getByText(/Subir imágenes/i)
     ).toBeDefined();
   });
 
@@ -94,5 +94,29 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     fireEvent.click(deleteBtn);
     expect(onRemoveNewMock).toHaveBeenCalledWith('blob:http://localhost/front.jpg');
   });
+
+  it('preserves mobile touch scroll on photo cards while isolating touch-none to the drag handle', () => {
+    const { container } = render(
+      <ImageManager
+        newFiles={[]}
+        onFilesSelected={vi.fn()}
+        onRemoveNewFile={vi.fn()}
+        existingPhotos={existingPhotos}
+        onRemoveExistingPhoto={vi.fn()}
+        onReorderExistingPhotos={vi.fn()}
+      />
+    );
+
+    const firstFigure = container.querySelector('figure');
+    expect(firstFigure).toBeTruthy();
+    // La tarjeta no debe bloquear el scroll táctil general
+    expect(firstFigure.classList.contains('touch-none')).toBe(false);
+
+    // El control 'Mover' es el único que debe tener touch-none y actuar como activator
+    const moveHandle = screen.getAllByLabelText(/Mover foto/i)[0];
+    expect(moveHandle).toBeTruthy();
+    expect(moveHandle.classList.contains('touch-none')).toBe(true);
+  });
 });
+
 

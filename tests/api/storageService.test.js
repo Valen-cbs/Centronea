@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@aws-sdk/client-s3', () => ({ S3Client: class { send = send; }, PutObjectCommand: class { constructor(input){this.input=input;} }, DeleteObjectsCommand: class { constructor(input){this.input=input;} } }));
-import { deleteImagesFromR2, uploadImage } from '../../api/_services/storageService.js';
-beforeEach(() => { send.mockReset().mockResolvedValue({}); for(const key of ['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY']) vi.stubEnv(key,'test'); vi.stubEnv('R2_PUBLIC_URL','https://photos.example'); });
-afterEach(() => vi.unstubAllEnvs());
+import { deleteImagesFromR2, uploadImage, resetR2ClientForTests } from '../../api/_services/storageService.js';
+beforeEach(() => { resetR2ClientForTests(); send.mockReset().mockResolvedValue({}); for(const key of ['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY']) vi.stubEnv(key,'test'); vi.stubEnv('R2_PUBLIC_URL','https://photos.example'); });
+afterEach(() => { resetR2ClientForTests(); vi.unstubAllEnvs(); });
 it('rejects foreign domains and lookalike URL prefixes', async () => {
   for(const url of ['https://foreign.example/autos/a.webp','https://photos.example.evil/autos/a.webp','https://photos.example/private/key']) {
     await expect(deleteImagesFromR2([url])).rejects.toMatchObject({status:400});

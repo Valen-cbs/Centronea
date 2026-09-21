@@ -71,24 +71,27 @@ export const api = {
     return request(url, { method: 'GET' });
   },
 
-  post(path, body) {
+  post(path, body, options = {}) {
     return request(path, {
       method: 'POST',
       body: JSON.stringify(body),
+      ...options,
     });
   },
 
-  put(path, body) {
+  put(path, body, options = {}) {
     return request(path, {
       method: 'PUT',
       body: JSON.stringify(body),
+      ...options,
     });
   },
 
-  delete(path, body) {
+  delete(path, body, options = {}) {
     return request(path, {
       method: 'DELETE',
       ...(body ? { body: JSON.stringify(body) } : {}),
+      ...options,
     });
   },
 };

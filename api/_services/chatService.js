@@ -5,6 +5,7 @@ import { streamText } from 'ai';
 import { buildAgentSystemPrompt } from '../_lib/agentPrompt.js';
 import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.js';
 import { getConfigValue } from '../_repositories/configRepository.js';
+import { saveChatLog } from '../_repositories/chatLogsRepository.js';
 import { getCandidateModels } from './aiModelRegistry.js';
 
 export class ChatServiceError extends Error {
@@ -141,4 +142,8 @@ export async function processChatStream(messages, options = {}) {
     successfulModelName,
     availableCars
   };
+}
+
+export async function logChatInteraction(params) {
+  return saveChatLog(params);
 }

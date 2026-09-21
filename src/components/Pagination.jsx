@@ -48,7 +48,7 @@ export default function Pagination({
 
   const btnNextClass = isTable
     ? 'btn-secondary h-9 px-3 text-xs'
-    : 'btn-primary h-10 px-4 text-sm';
+    : 'btn-secondary h-10 px-4 text-sm';
 
   const numberBtnBaseClass = isTable
     ? 'inline-flex h-9 min-w-9 items-center justify-center rounded-xl px-2.5 text-xs font-semibold transition focus:outline-none focus:ring-4'

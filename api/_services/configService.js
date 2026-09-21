@@ -1,8 +1,8 @@
 import { getCarSummariesByIds } from '../_repositories/autosRepository.js';
 import { carIdSchema } from '../../shared/carSchemas.js';
-import { getAllConfig, getConfigValue } from '../_repositories/configRepository.js';
+import { getAllConfig, getConfigValue, updateConfig } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
-import { rememberData } from '../_lib/dataCache.js';
+import { rememberData, invalidateData } from '../_lib/dataCache.js';
 
 const PUBLIC_KEYS = ['usd_to_ars_rate', 'centronea_carousel_config', 'whatsapp_phone'];
 export async function getPublicConfig() {
@@ -32,4 +32,13 @@ export async function getExchangeRate() {
     throw new HttpError(503, 'La cotización no está disponible. Reintentá en unos instantes.');
   }
   return rate;
+}
+
+export async function getAllAdminConfig() {
+  return getAllConfig();
+}
+
+export async function updateConfigValue(clave, valor) {
+  await updateConfig(clave, valor);
+  invalidateData('config');
 }
