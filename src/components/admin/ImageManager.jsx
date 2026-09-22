@@ -105,9 +105,9 @@ function SortablePhotoCard({
           {...attributes}
           {...listeners}
           aria-label={`Mover foto ${badgeText || ''}`}
-          className="inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 text-sm font-semibold text-slate-600 dark:text-dm-300 select-none touch-none cursor-grab active:cursor-grabbing hover:bg-slate-100 dark:hover:bg-dm-700/80 active:bg-slate-200 dark:active:bg-dm-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+          className="inline-flex h-8 sm:h-10 min-w-0 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-slate-600 dark:text-dm-300 select-none touch-none cursor-grab active:cursor-grabbing hover:bg-slate-100 dark:hover:bg-dm-700/80 active:bg-slate-200 dark:active:bg-dm-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
-          <GripVertical className="h-4 w-4 shrink-0 pointer-events-none" />
+          <GripVertical className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 pointer-events-none" />
           <span className="pointer-events-none">Mover</span>
         </div>
 
@@ -118,9 +118,9 @@ function SortablePhotoCard({
             e.stopPropagation();
             onRemove();
           }}
-          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 text-sm font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20 cursor-pointer touch-auto"
+          className="inline-flex h-8 sm:h-10 min-w-8 sm:min-w-10 shrink-0 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-2 sm:px-3 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20 cursor-pointer touch-auto"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           <span className="hidden sm:inline">{removeLabel}</span>
         </button>
       </figcaption>
@@ -273,7 +273,7 @@ export default function ImageManager({
     : null;
 
   return (
-    <section className="space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-4 shadow-inner sm:p-5">
+    <section className="space-y-4 sm:space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-3 sm:p-5 shadow-inner">
       {/* Dropzone de selección y carga de imágenes */}
       <div
         role="button"
@@ -290,12 +290,12 @@ export default function ImageManager({
             inputRef.current?.click();
           }
         }}
-        className="rounded-2xl border border-dashed border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 p-5 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-8 cursor-pointer"
+        className="rounded-2xl border border-dashed border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 p-4 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-8 cursor-pointer"
       >
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 shadow-sm">
-          <Upload className="h-7 w-7" />
+        <div className="mx-auto mb-2.5 sm:mb-4 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-2xl sm:rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 shadow-sm">
+          <Upload className="h-5 w-5 sm:h-7 sm:w-7" />
         </div>
-        <p className="text-base font-semibold text-slate-900 dark:text-white">
+        <p className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
           Subir imágenes
         </p>
 
@@ -336,7 +336,7 @@ export default function ImageManager({
               items={orderedNewFiles.map(getFileId)}
               strategy={rectSortingStrategy}
             >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {orderedNewFiles.map((file, index) => {
                   const id = getFileId(file);
                   const isCover = orderedExistingPhotos.length === 0 && index === 0;
@@ -399,7 +399,7 @@ export default function ImageManager({
               items={orderedExistingPhotos.map((photo) => photo.id)}
               strategy={rectSortingStrategy}
             >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {orderedExistingPhotos.map((photo, index) => {
                   const isCover = index === 0;
                   return (

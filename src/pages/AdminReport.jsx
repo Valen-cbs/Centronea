@@ -1,29 +1,72 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAdminAuth } from '../hooks/useAdminAuth.js';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 
 const DEFAULT_REPORT_URL = 'https://datastudio.google.com/embed/reporting/c6ccd471-cd01-4732-91d7-9d3dad3a9624/page/YagxF';
 
 export default function AdminReport() {
   const navigate = useNavigate();
-  const { logout } = useAdminAuth();
   const reportUrl = import.meta.env?.VITE_ADMIN_REPORT_URL || DEFAULT_REPORT_URL;
+  const externalReportUrl = reportUrl.includes('/embed/reporting/')
+    ? reportUrl.replace('/embed/reporting/', '/reporting/')
+    : reportUrl.replace('/embed/', '/');
+
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (isLoading) {
+      const timer = setTimeout(() => setIsLoading(false), 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading]);
 
   return (
-    <main className="section-shell space-y-8 py-10">
-      <section className="glass-panel flex flex-col gap-5 px-6 py-7 lg:flex-row lg:items-center lg:justify-between">
+    <main className="mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2.5 sm:py-10 space-y-2.5 sm:space-y-8">
+      {/* 
+        ============================================================
+        CABECERA PARA MÓVIL (sm:hidden)
+        Directa y clara: 'Volver al panel' y 'Ver completo'.
+        ============================================================
+      */}
+      <header className="sm:hidden flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/95 dark:bg-dm-900/90 border border-slate-200/80 dark:border-white/10 shadow-sm backdrop-blur">
+        <button
+          type="button"
+          onClick={() => navigate('/admin')}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-dm-200 shadow-sm hover:bg-slate-100 dark:hover:bg-dm-700 active:scale-95 transition"
+        >
+          <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-dm-400" />
+          <span>Volver al panel</span>
+        </button>
+
+        <a
+          href={externalReportUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-accent-500/10 text-accent-600 dark:text-accent-400 hover:bg-accent-500/20 active:scale-95 transition"
+          title="Abrir en pantalla completa"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span>Ver completo</span>
+        </a>
+      </header>
+
+      {/* 
+        ============================================================
+        CABECERA DESKTOP (PC)
+        Limpia, directa y sin exceso de badges o contexto innecesario.
+        ============================================================
+      */}
+      <section className="hidden sm:flex glass-panel flex-col gap-4 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <span className="inline-flex rounded-full bg-slate-100 dark:bg-dm-800 px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] text-slate-800 dark:text-dm-300">
-            Gestión privada
-          </span>
-          <h1 className="mt-4 font-['Fraunces'] text-3xl sm:text-4xl font-bold text-slate-950 dark:text-white">
+          <h1 className="font-['Fraunces'] text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
             Informe Administrativo
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600 dark:text-dm-400">
-            Panel de análisis y estadísticas del catálogo de vehículos.
+          <p className="mt-1 text-sm text-slate-600 dark:text-dm-400">
+            Estadísticas del catálogo de vehículos.
           </p>
         </div>
 
-        <div className="flex gap-3">
+        <div>
           <button
             type="button"
             onClick={() => navigate('/admin')}
@@ -31,28 +74,26 @@ export default function AdminReport() {
           >
             Volver al panel
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              logout('/');
-            }}
-            className="btn-secondary"
-          >
-            Cerrar sesión
-          </button>
         </div>
       </section>
 
+      {/* 
+        ============================================================
+        CONTENEDOR DEL REPORTE
+        Sin cabeceras duplicadas intermedias; directo al contenido.
+        ============================================================
+      */}
       <section className="glass-panel overflow-hidden">
-        <div className="border-b border-slate-100 dark:border-dm-800 px-6 py-5">
-          <span className="text-xs font-semibold uppercase tracking-[0.24em] text-accent-600 dark:text-accent-400">
-            Reporte
-          </span>
-          <h2 className="mt-2 font-['Fraunces'] text-2xl font-semibold text-slate-950 dark:text-white">
-            Informe en tiempo real
-          </h2>
-        </div>
-        <div className="aspect-[4/3] min-h-[420px] w-full bg-slate-100 dark:bg-dm-900 sm:aspect-[16/10] lg:aspect-[16/9]">
+        <div className="relative w-full bg-slate-100 dark:bg-dm-900 h-[calc(100dvh-5rem)] min-h-[540px] sm:h-auto sm:min-h-[420px] sm:aspect-[16/10] lg:aspect-[16/9]">
+          {isLoading && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/80 dark:bg-dm-900/80 backdrop-blur-sm transition-opacity duration-300">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent-500 border-t-transparent" />
+              <p className="text-xs font-medium text-slate-600 dark:text-dm-300">
+                Cargando informe...
+              </p>
+            </div>
+          )}
+
           <iframe
             title="Informe administrativo de Centronea"
             src={reportUrl}
@@ -61,6 +102,7 @@ export default function AdminReport() {
             allowFullScreen
             loading="lazy"
             sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+            onLoad={() => setIsLoading(false)}
           />
         </div>
       </section>

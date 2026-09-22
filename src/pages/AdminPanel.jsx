@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import AdminHeader from '../components/admin/AdminHeader.jsx';
 import AdminTable from '../components/admin/AdminTable.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
-import CarouselConfigModal from '../components/admin/CarouselConfigModal.jsx';
 import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import RateConfigModal from '../components/admin/RateConfigModal.jsx';
 import AgentPromptModal from '../components/admin/AgentPromptModal.jsx';
@@ -38,7 +37,6 @@ export default function AdminPanel() {
   const [toast, setToast] = useState(null);
 
   const [configModalOpen, setConfigModalOpen] = useState(false);
-  const [carouselModalOpen, setCarouselModalOpen] = useState(false);
   const [agentModalOpen, setAgentModalOpen] = useState(false);
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
@@ -122,13 +120,13 @@ export default function AdminPanel() {
   };
 
   return (
-    <main className="section-shell space-y-4 sm:space-y-6 lg:space-y-8 py-4 sm:py-7 lg:py-10">
+    <main className="section-shell space-y-3.5 sm:space-y-6 lg:space-y-8 py-3.5 sm:py-7 lg:py-10">
       <AdminHeader
         welcomeName={welcomeName}
         onOpenReport={() => navigate('/admin/report')}
         onOpenRateConfig={() => setConfigModalOpen(true)}
         onOpenAgentConfig={() => setAgentModalOpen(true)}
-        onOpenCarouselConfig={() => setCarouselModalOpen(true)}
+        onOpenCarouselConfig={() => navigate('/admin/carrusel')}
         onLogout={() => {
           logout('/');
         }}
@@ -176,11 +174,6 @@ export default function AdminPanel() {
       {/* ===== MODAL: Cotización del Dólar ===== */}
       {configModalOpen && (
         <RateConfigModal onClose={() => setConfigModalOpen(false)} />
-      )}
-
-      {/* ===== MODAL: Carrusel ===== */}
-      {carouselModalOpen && (
-        <CarouselConfigModal onClose={() => setCarouselModalOpen(false)} />
       )}
 
       {/* ===== MODAL: Asesor Virtual (IA) ===== */}

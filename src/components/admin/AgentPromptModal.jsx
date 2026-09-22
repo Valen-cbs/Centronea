@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { api } from '../../lib/apiClient.js';
-import { Bot, Sparkles, RotateCcw, Save, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Bot, Save, X, CheckCircle2, AlertCircle } from 'lucide-react';
 
 const DEFAULT_GUIDE = `# ==============================================================================
 # GUÍA DE NEGOCIO, FINANCIACIÓN Y ATENCIÓN - CENTRONEA AUTOMOTORES
@@ -88,22 +88,15 @@ export default function AgentPromptModal({ onClose, onSaved }) {
         valor: guideText.trim(),
       });
       setNotice('success');
-      onSaved?.('Guía del Asesor Virtual guardada exitosamente en Neon DB.');
+      onSaved?.('Guía del Asesor Virtual guardada exitosamente.');
       setTimeout(() => {
         onClose?.();
       }, 1200);
     } catch (err) {
-      console.error('Error guardando guía en Neon DB:', err);
+      console.error('Error guardando guía:', err);
       setNotice('error');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleResetDefault = () => {
-    if (window.confirm('¿Seguro que querés restablecer el texto con la plantilla por defecto?')) {
-      setGuideText(DEFAULT_GUIDE);
-      setNotice(null);
     }
   };
 
@@ -129,14 +122,11 @@ export default function AgentPromptModal({ onClose, onSaved }) {
               <Bot className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="agent-prompt-modal-title" className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                Configurar Asesor Virtual (IA)
-                <span className="text-xs bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 font-normal px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-amber-500" /> Neon DB
-                </span>
+              <h3 id="agent-prompt-modal-title" className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+                Configurar Asesor Virtual (CentroAI)
               </h3>
               <p className="text-xs text-slate-500 dark:text-dm-400">
-                Editá las reglas de venta, financiación y el tono. Se guarda directamente en la base de datos.
+                Editá las reglas de venta, financiación y el tono.
               </p>
             </div>
           </div>
@@ -154,25 +144,16 @@ export default function AgentPromptModal({ onClose, onSaved }) {
 
         {/* Cuerpo del Modal con Textarea */}
         <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-hidden p-6 gap-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-dm-400">
+          <div className="text-xs text-slate-500 dark:text-dm-400">
             <span>
               💡 Podés agregar secciones entre corchetes como <code className="bg-slate-100 dark:bg-dm-800 px-1 py-0.5 rounded">[SECCIÓN]</code> y listas con guiones.
             </span>
-            <button
-              type="button"
-              onClick={handleResetDefault}
-              disabled={saving || loading}
-              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-dm-300 hover:text-sky-600 dark:hover:text-sky-400 font-medium transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Restablecer plantilla
-            </button>
           </div>
 
           <div className="flex-1 min-h-[320px] sm:min-h-[380px] relative">
             {loading ? (
               <div className="w-full h-full flex items-center justify-center bg-slate-50 dark:bg-dm-900 rounded-xl border border-slate-200 dark:border-dm-800">
-                <span className="text-sm text-slate-500">Cargando guía desde Neon DB...</span>
+                <span className="text-sm text-slate-500">Cargando guía...</span>
               </div>
             ) : (
               <textarea
@@ -190,14 +171,14 @@ export default function AgentPromptModal({ onClose, onSaved }) {
           {notice === 'success' && (
             <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>¡La guía se actualizó en Neon DB! La IA ya responderá con estos nuevos parámetros.</span>
+              <span>¡La guía se actualizó correctamente! La IA ya responderá con estos nuevos parámetros.</span>
             </div>
           )}
 
           {notice === 'error' && (
             <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>Hubo un error al guardar en la base de datos. Verificá tu conexión e intentá de nuevo.</span>
+              <span>Hubo un error al guardar. Verificá tu conexión e intentá de nuevo.</span>
             </div>
           )}
 
@@ -222,7 +203,7 @@ export default function AgentPromptModal({ onClose, onSaved }) {
                 className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-sky-600/20 transition disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
-                {saving ? 'Guardando en Neon...' : 'Guardar en Base de Datos'}
+                {saving ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
           </div>

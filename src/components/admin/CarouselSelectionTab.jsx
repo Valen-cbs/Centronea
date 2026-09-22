@@ -1,54 +1,161 @@
 import React from 'react';
-import { Search, CheckCircle2 } from 'lucide-react';
+import { Search, CheckCircle2, RotateCcw } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
 
 export default function CarouselSelectionTab({
   searchQuery,
   onSearchChange,
+  estadoFilter,
+  onEstadoChange,
+  marcaFilter,
+  onMarcaChange,
+  availableBrands = [],
+  sortBy,
+  onSortChange,
+  onlySelected,
+  onOnlySelectedChange,
+  onResetFilters,
+  hasActiveFilters,
   loading,
-  filteredAutos,
-  selectedCars,
+  filteredAutos = [],
+  selectedCars = [],
   onToggleCar,
 }) {
   return (
-    <>
-      {/* Buscador */}
-      <div className="px-6 pt-3 pb-2">
+    <div className="space-y-3 p-3 sm:p-6">
+      {/* Controles y Barra de Filtros */}
+      <div className="flex flex-col gap-2.5 rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-2.5 sm:p-4 border border-slate-200/80 dark:border-dm-800">
+        {/* Fila 1: Buscador de Texto (Sin ejemplos en el placeholder según Regla 1) */}
         <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-500 pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 dark:text-dm-500 pointer-events-none" />
           <input
             type="text"
             placeholder="Buscar por marca, modelo o año..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 pl-10 pr-4 py-2 text-sm text-slate-800 dark:text-dm-100 placeholder:text-slate-400 dark:placeholder:text-dm-500 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+            className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-9 sm:pl-10 pr-4 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-800 dark:text-dm-100 placeholder:text-slate-400 dark:placeholder:text-dm-500 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
           />
+        </div>
+
+        {/* Fila 2: Filtros de Estado, Marca, Orden y Filtro Rápido */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Selector de Estado */}
+          <div className="flex items-center rounded-xl bg-white dark:bg-dm-950 p-0.5 border border-slate-200 dark:border-dm-700 text-[11px] sm:text-xs font-medium">
+            {['Todos', 'Nuevo', 'Usado'].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => onEstadoChange(opt)}
+                className={`px-2 sm:px-2.5 py-1 rounded-lg transition ${
+                  estadoFilter === opt
+                    ? 'bg-accent-500 text-white font-semibold shadow-xs'
+                    : 'text-slate-600 dark:text-dm-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {opt === 'Todos' ? 'Todos' : opt === 'Nuevo' ? '0km / Nuevos' : 'Usados'}
+              </button>
+            ))}
+          </div>
+
+          {/* Selector de Marca */}
+          {availableBrands.length > 0 && (
+            <select
+              value={marcaFilter}
+              onChange={(e) => onMarcaChange(e.target.value)}
+              className="rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-700 dark:text-dm-200 outline-none focus:border-accent-500 cursor-pointer"
+            >
+              <option value="">Todas las marcas</option>
+              {availableBrands.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+          )}
+
+          {/* Selector de Orden */}
+          <select
+            value={sortBy}
+            onChange={(e) => onSortChange(e.target.value)}
+            className="rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-700 dark:text-dm-200 outline-none focus:border-accent-500 cursor-pointer"
+          >
+            <option value="price_desc">Mayor precio</option>
+            <option value="price_asc">Menor precio</option>
+            <option value="year_desc">Más recientes</option>
+            <option value="year_asc">Más antiguos</option>
+          </select>
+
+          {/* Toggle Solo Seleccionados */}
+          <button
+            type="button"
+            onClick={() => onOnlySelectedChange(!onlySelected)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+              onlySelected
+                ? 'bg-accent-500/10 border-accent-500/40 text-accent-700 dark:text-accent-300 shadow-xs'
+                : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-600 dark:text-dm-300 hover:border-slate-300'
+            }`}
+          >
+            <CheckCircle2 className="w-3 h-3 text-accent-500" />
+            <span>Solo seleccionados ({selectedCars.length})</span>
+          </button>
+
+          {/* Limpiar filtros */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              title="Restablecer filtros de búsqueda"
+              className="inline-flex items-center gap-1 px-2.5 py-1 sm:py-1.5 rounded-xl border border-rose-200/80 bg-rose-50/60 dark:border-rose-900/40 dark:bg-rose-900/20 text-[11px] sm:text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Limpiar filtros</span>
+            </button>
+          )}
+        </div>
+
+        {/* Resumen de conteo */}
+        <div className="flex items-center justify-between text-[10px] sm:text-xs text-slate-500 dark:text-dm-400 px-1 pt-1 border-t border-slate-200/60 dark:border-dm-800">
+          <span>
+            {filteredAutos.length} {filteredAutos.length === 1 ? 'vehículo encontrado' : 'vehículos encontrados'}
+          </span>
+          <span className="font-semibold text-slate-700 dark:text-dm-200">
+            {selectedCars.length} de 5 seleccionados (mínimo 3)
+          </span>
         </div>
       </div>
 
       {/* Lista de Autos */}
-      <div className="flex-1 overflow-y-auto px-6 pb-4 space-y-2">
+      <div className="space-y-2 max-h-[60vh] sm:max-h-[520px] overflow-y-auto pr-1">
         {loading ? (
-          <p className="text-center text-sm py-8 text-slate-500 dark:text-dm-400">
+          <p className="text-center text-xs sm:text-sm py-8 text-slate-500 dark:text-dm-400">
             Cargando catálogo ordenado por precio...
           </p>
         ) : filteredAutos.length === 0 ? (
-          <p className="text-center text-sm py-8 text-slate-500 dark:text-dm-400">
-            No se encontraron vehículos.
-          </p>
+          <div className="text-center py-8 text-slate-500 dark:text-dm-400 space-y-1">
+            <p className="text-xs sm:text-sm font-medium">No se encontraron vehículos con los filtros aplicados.</p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="text-xs text-accent-600 dark:text-accent-400 underline font-medium cursor-pointer"
+              >
+                Limpiar filtros de búsqueda
+              </button>
+            )}
+          </div>
         ) : (
           filteredAutos.map((car, index) => {
             const isSelected = selectedCars.some((p) => p.id === car.id);
             const isDisabled = !isSelected && selectedCars.length >= 5;
+            const photoUrl = Array.isArray(car.fotos) && car.fotos.length > 0 ? car.fotos[0] : null;
+
             return (
               <label
                 key={car.id}
-                className={`flex items-center gap-3 p-3 rounded-2xl border cursor-pointer transition-all ${
+                className={`flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl border cursor-pointer transition-all ${
                   isSelected
-                    ? 'bg-accent-50 border-accent-400 dark:bg-accent-500/10 dark:border-accent-500/50 shadow-xs'
+                    ? 'bg-accent-50/80 border-accent-400 dark:bg-accent-500/10 dark:border-accent-500/50 shadow-xs ring-1 ring-accent-400/20'
                     : isDisabled
                     ? 'opacity-40 cursor-not-allowed bg-slate-50/50 border-slate-200 dark:bg-dm-900/40 dark:border-dm-800'
-                    : 'bg-white border-slate-200 dark:bg-dm-900 dark:border-dm-800 hover:bg-slate-50 dark:hover:bg-dm-800'
+                    : 'bg-white border-slate-200 dark:bg-dm-900 dark:border-dm-800 hover:bg-slate-50/80 dark:hover:bg-dm-800/80'
                 }`}
               >
                 <input
@@ -56,24 +163,47 @@ export default function CarouselSelectionTab({
                   checked={isSelected}
                   disabled={isDisabled}
                   onChange={() => !isDisabled && onToggleCar(car)}
-                  className="w-4 h-4 rounded accent-accent-500 dark:bg-dm-800"
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded accent-accent-500 dark:bg-dm-800 shrink-0 cursor-pointer"
                 />
-                <span className="text-[11px] font-mono text-slate-400 dark:text-dm-500 w-6">
+
+                <span className="text-[10px] sm:text-xs font-mono text-slate-400 dark:text-dm-500 w-5 sm:w-6 shrink-0">
                   #{index + 1}
                 </span>
+
+                {photoUrl && (
+                  <div className="h-9 w-12 sm:h-11 sm:w-14 shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-dm-800 border border-slate-200/60 dark:border-dm-700/60">
+                    <img
+                      src={photoUrl}
+                      alt={`${car.marca} ${car.modelo}`}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                )}
+
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                  <p className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white truncate leading-tight">
                     {car.marca} {car.modelo}{' '}
-                    <span className="font-normal text-slate-500 dark:text-dm-400">({car.anio})</span>
+                    <span className="font-normal text-slate-500 dark:text-dm-400 text-[11px] sm:text-xs">
+                      ({car.anio})
+                    </span>
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-dm-400 mt-0.5">
-                    {car.precio_ars
-                      ? `$ ${formatPrice(car.precio_ars)} ARS`
-                      : car.precio
-                      ? `US$ ${formatPrice(car.precio)}`
-                      : 'Sin precio'}
-                  </p>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-dm-300">
+                      {car.precio_ars
+                        ? `$ ${formatPrice(car.precio_ars)} ARS`
+                        : car.precio
+                        ? `US$ ${formatPrice(car.precio)}`
+                        : 'Sin precio'}
+                    </span>
+                    {car.estado && (
+                      <span className="text-[9px] sm:text-[10px] uppercase font-semibold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-dm-800 text-slate-500 dark:text-dm-400 border border-slate-200 dark:border-dm-700">
+                        {car.estado}
+                      </span>
+                    )}
+                  </div>
                 </div>
+
                 {isSelected && (
                   <CheckCircle2 className="w-4 h-4 text-accent-500 shrink-0" />
                 )}
@@ -82,6 +212,6 @@ export default function CarouselSelectionTab({
           })
         )}
       </div>
-    </>
+    </div>
   );
 }

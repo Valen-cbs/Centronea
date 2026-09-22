@@ -55,18 +55,16 @@ export default function RateConfigModal({ onClose }) {
       />
       <div className="relative w-full max-w-sm rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-6 shadow-xl">
         <h3 id="rate-config-title" className="text-lg font-semibold text-slate-900 dark:text-white mb-1">
-          Actualizar Cotización
+          Cotización del Dólar
         </h3>
         <p className="text-sm text-slate-600 dark:text-dm-400 mb-4">
-          La cotización actual es de{' '}
-          <strong className="text-slate-900 dark:text-white">${usdToArsRate} ARS</strong>.{' '}
-          Se usa para ordenar el catálogo por precio.
+          Actual: <strong className="text-slate-900 dark:text-white">${usdToArsRate} ARS</strong>
         </p>
 
         <form onSubmit={handleUpdateRate}>
           <div className="mb-4">
             <label className="block text-sm font-medium text-slate-700 dark:text-dm-300 mb-1">
-              Nueva Cotización (1 USD = X ARS)
+              Nueva cotización
             </label>
             <input
               type="number"
@@ -83,12 +81,12 @@ export default function RateConfigModal({ onClose }) {
 
           {rateNotice === 'success' && (
             <p className="mb-3 text-sm font-medium text-emerald-600 dark:text-emerald-400">
-              ¡Cotización actualizada correctamente!
+              ¡Cotización actualizada!
             </p>
           )}
           {rateNotice === 'error' && (
             <p className="mb-3 text-sm font-medium text-rose-600 dark:text-rose-400">
-              Hubo un error al actualizar. Intentá de nuevo.
+              Error al actualizar. Intentá de nuevo.
             </p>
           )}
 
@@ -106,7 +104,7 @@ export default function RateConfigModal({ onClose }) {
               className="rounded-xl bg-slate-900 dark:bg-accent-500 px-4 py-2 text-sm font-semibold text-white dark:text-dm-950 hover:bg-slate-800 dark:hover:bg-accent-400 transition disabled:opacity-50"
               disabled={updatingRate}
             >
-              {updatingRate ? 'Guardando...' : 'Guardar Cambios'}
+              {updatingRate ? 'Guardando...' : 'Guardar'}
             </button>
           </div>
         </form>

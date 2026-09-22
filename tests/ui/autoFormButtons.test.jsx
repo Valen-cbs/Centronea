@@ -79,4 +79,26 @@ describe('AutoForm - Comportamiento de botones de acción y cancelación', () =>
     fireEvent.click(cancelButtons[0]);
     expect(onCancelMock).toHaveBeenCalledTimes(2);
   });
+
+  it('el contenedor de acciones superior posee clases responsivas para evitar desbordes en móvil', () => {
+    render(
+      <AutoForm
+        currentAuto={mockCar}
+        onCancel={vi.fn()}
+        onSubmit={vi.fn()}
+        saving={false}
+      />
+    );
+
+    const cancelTopBtn = screen.getAllByRole('button', { name: 'Cancelar edición' })[0];
+    const actionsContainer = cancelTopBtn.parentElement;
+
+    // Debe ser flex-col en mobile para apilarse limpiamente y sm:flex-row en desktop
+    expect(actionsContainer.className).toContain('flex-col');
+    expect(actionsContainer.className).toContain('sm:flex-row');
+    expect(actionsContainer.className).toContain('w-full');
+    expect(actionsContainer.className).toContain('min-w-0');
+    expect(cancelTopBtn.className).toContain('w-full');
+    expect(cancelTopBtn.className).toContain('sm:w-auto');
+  });
 });

@@ -109,7 +109,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
     // Muestra indicador de procesamiento
-    expect(screen.getByText(/procesando datos con ia/i)).toBeDefined();
+    expect(screen.getByText(/procesando datos/i)).toBeDefined();
 
     // Muestra el botón de Detener real
     const stopBtn = screen.getByRole('button', { name: /detener/i });

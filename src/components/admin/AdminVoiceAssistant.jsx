@@ -184,19 +184,19 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   // 1. Estado: Procesando con IA (con botón lateral para Detener real - Patrón CentroAI)
   if (isBusy) {
     return (
-      <div className={`flex items-center gap-1.5 sm:gap-2 ${className}`}>
+      <div className={`flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto max-w-full min-w-0 ${className}`}>
         <div
-          className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold border-accent-300 bg-accent-50 text-accent-700 dark:border-accent-500/40 dark:bg-accent-500/10 dark:text-accent-300 shadow-xs cursor-wait"
+          className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold border-accent-300 bg-accent-50 text-accent-700 dark:border-accent-500/40 dark:bg-accent-500/10 dark:text-accent-300 shadow-xs cursor-wait min-w-0 flex-1 sm:flex-initial"
           title="Procesando datos del vehículo con IA..."
         >
-          <Loader2 className="w-4 h-4 animate-spin text-accent-500" />
-          <span>Procesando datos con IA...</span>
+          <Loader2 className="w-4 h-4 animate-spin text-accent-500 shrink-0" />
+          <span className="truncate">Procesando datos con IA...</span>
         </div>
 
         <button
           type="button"
           onClick={handleAbortQuery}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-300 transition-all shadow-xs cursor-pointer active:scale-95 ring-1 ring-rose-500/20"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-300 transition-all shadow-xs cursor-pointer active:scale-95 ring-1 ring-rose-500/20 shrink-0"
           title="Detener consulta a la IA"
           aria-label="Detener consulta a la IA"
         >
@@ -210,23 +210,23 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   // 2. Estado: Escuchando (Grabación en curso + transcripción y feedback en tiempo real)
   if (isListening) {
     return (
-      <div className={`flex flex-wrap items-center gap-1.5 sm:gap-2 ${className}`}>
+      <div className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto max-w-full min-w-0 ${className}`}>
         <button
           type="button"
           onClick={handleSend}
-          className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-rose-400 dark:border-rose-500/60 bg-rose-50/90 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 shadow-xs animate-pulse"
+          className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-rose-400 dark:border-rose-500/60 bg-rose-50/90 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 shadow-xs animate-pulse shrink-0 w-full sm:w-auto"
           title="Tocá para finalizar dictado y cargar datos en la ficha"
         >
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
           </span>
-          <Mic className="w-4 h-4 text-rose-500" />
+          <Mic className="w-4 h-4 text-rose-500 shrink-0" />
           <span>Escuchando...</span>
         </button>
 
         {/* Barra de transcripción de voz en tiempo real */}
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 py-1.5 sm:py-2 shadow-xs max-w-xs sm:max-w-md">
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 py-1.5 sm:py-2 shadow-xs w-full sm:w-auto sm:max-w-md min-w-0 max-w-full">
           <Volume2 className="w-3.5 h-3.5 text-accent-500 animate-pulse shrink-0" />
           <p className="text-xs text-slate-800 dark:text-dm-100 truncate min-w-0 flex-1">
             {transcript ? (
@@ -241,9 +241,10 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
             onClick={handleSend}
             className="inline-flex items-center gap-1 rounded-lg bg-accent-500 hover:bg-accent-600 text-white px-2 py-1 text-xs font-semibold shadow-xs cursor-pointer transition active:scale-95 shrink-0"
             title="Enviar a la ficha"
+            aria-label="Cargar"
           >
             <ArrowRight className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Cargar</span>
+            <span className="inline">Cargar</span>
           </button>
 
           <button
@@ -266,11 +267,11 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
       <button
         type="button"
         onClick={handleClickStart}
-        className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 shadow-xs ${className}`}
+        className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 shadow-xs min-w-0 max-w-full ${className}`}
         title={feedbackStatus}
       >
         <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-        <span>{feedbackStatus}</span>
+        <span className="truncate">{feedbackStatus}</span>
       </button>
     );
   }
@@ -280,10 +281,10 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     <button
       type="button"
       onClick={handleClickStart}
-      className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs ${className}`}
+      className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs shrink-0 ${className}`}
       title="Cargar o modificar datos por voz con IA"
     >
-      <Mic className="w-4 h-4 text-accent-500" />
+      <Mic className="w-4 h-4 text-accent-500 shrink-0" />
       <span>Cargar con voz</span>
     </button>
   );

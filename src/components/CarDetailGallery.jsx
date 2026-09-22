@@ -135,31 +135,29 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     }
   };
 
-  const MAX_THUMBNAILS = 4;
-  const showMoreOverlay = displayPhotos.length > MAX_THUMBNAILS;
-  const visibleThumbnails = showMoreOverlay
-    ? displayPhotos.slice(0, MAX_THUMBNAILS)
-    : displayPhotos;
-  const remainingCount = displayPhotos.length - (MAX_THUMBNAILS - 1);
+  const mobileContainerRef = useRef(null);
+  const thumbnailRefs = useRef([]);
+
+  useEffect(() => {
+    const container = mobileContainerRef.current;
+    const targetThumb = thumbnailRefs.current[selectedImage];
+    if (container && targetThumb) {
+      const targetLeft =
+        targetThumb.offsetLeft -
+        (container.clientWidth - targetThumb.clientWidth) / 2;
+      container.scrollTo({
+        left: Math.max(0, targetLeft),
+        behavior: 'smooth',
+      });
+    }
+  }, [selectedImage]);
 
   const handleThumbnailClick = (index, e) => {
     e?.preventDefault();
-    const isLastWithMore = showMoreOverlay && index === MAX_THUMBNAILS - 1;
-
-    if (isLastWithMore) {
-      if (selectedImage < index) {
-        setSelectedImage(index);
-        onIndexChange?.(index);
-      }
-      setIsLightboxOpen(true);
-      return;
-    }
-
     if (selectedImage === index) {
       setIsLightboxOpen(true);
       return;
     }
-
     const dir = index > selectedImage ? 1 : -1;
     navigateTo(index, dir, 'thumbnail');
   };
@@ -234,31 +232,37 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
         {hasMultiplePhotos && (
           <div className={hideThumbnailsOnDesktop ? 'lg:hidden' : ''}>
             <div
+              ref={mobileContainerRef}
               role="region"
               aria-label="Miniaturas de fotos"
-              className={`grid gap-2 sm:gap-3 ${
-                visibleThumbnails.length === 2
-                  ? 'grid-cols-2'
-                  : visibleThumbnails.length === 3
-                  ? 'grid-cols-3'
-                  : 'grid-cols-4'
-              }`}
+              className={
+                displayPhotos.length <= 4
+                  ? `grid gap-2 sm:gap-3 ${
+                      displayPhotos.length === 2
+                        ? 'grid-cols-2'
+                        : displayPhotos.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-4'
+                    }`
+                  : 'relative flex gap-2 sm:gap-3 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
+              }
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
-              {visibleThumbnails.map((photo, index) => {
-                const isLastWithMore = showMoreOverlay && index === MAX_THUMBNAILS - 1;
-                const isSelected = isLastWithMore ? selectedImage >= index : selectedImage === index;
+              {displayPhotos.map((photo, index) => {
+                const isSelected = selectedImage === index;
 
                 return (
                   <button
                     key={`${carId}-detail-photo-${index}`}
+                    ref={(el) => (thumbnailRefs.current[index] = el)}
                     type="button"
                     onClick={(e) => handleThumbnailClick(index, e)}
-                    aria-label={
-                      isLastWithMore
-                        ? `Ver las ${remainingCount} fotos restantes`
-                        : `Ver foto ${index + 1} de ${displayPhotos.length}`
-                    }
-                    className={`group/thumb relative w-full overflow-hidden rounded-xl sm:rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                    aria-label={`Ver foto ${index + 1} de ${displayPhotos.length}`}
+                    className={`group/thumb relative overflow-hidden rounded-xl sm:rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
+                      displayPhotos.length > 4
+                        ? 'shrink-0 w-[calc((100%-1.5rem)/4)] sm:w-[calc((100%-2.25rem)/4)]'
+                        : 'w-full'
+                    } ${
                       isSelected
                         ? 'border-accent-500 ring-2 sm:ring-4 ring-accent-500/20 dark:border-accent-400 opacity-100'
                         : 'border-slate-200 dark:border-dm-800 opacity-70 hover:opacity-100'
@@ -270,12 +274,6 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
                       className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
                       loading="lazy"
                     />
-                    {isLastWithMore && (
-                      <div className="absolute inset-0 bg-slate-950/65 flex flex-col items-center justify-center text-white backdrop-blur-[2px] transition group-hover/thumb:bg-slate-950/75 select-none pointer-events-none">
-                        <span className="text-sm sm:text-base font-bold tracking-tight">+{remainingCount}</span>
-                        <span className="text-[10px] sm:text-xs font-semibold text-slate-200">más</span>
-                      </div>
-                    )}
                   </button>
                 );
               })}

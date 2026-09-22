@@ -13,7 +13,7 @@ export default function CarFieldsGrid({
   refs = {},
 }) {
   const getFieldClass = (field) => {
-    const base = 'w-full rounded-xl border bg-white dark:bg-dm-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white transition shadow-sm outline-none';
+    const base = 'w-full rounded-xl border bg-white dark:bg-dm-950 px-3 py-2 sm:px-3.5 sm:py-2.5 text-sm text-slate-900 dark:text-white transition shadow-sm outline-none';
     const isError = Boolean(errors[field]);
     if (isError) {
       return `${base} border-rose-500 focus:border-rose-600 focus:ring-2 focus:ring-rose-500/20 dark:border-rose-500 dark:focus:border-rose-400`;
@@ -22,11 +22,11 @@ export default function CarFieldsGrid({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
         {/* Marca */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Marca <span className="text-rose-500">*</span>
           </label>
           <input
@@ -47,7 +47,7 @@ export default function CarFieldsGrid({
 
         {/* Modelo */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Modelo y Versión <span className="text-rose-500">*</span>
           </label>
           <input
@@ -68,7 +68,7 @@ export default function CarFieldsGrid({
 
         {/* Año */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Año <span className="text-rose-500">*</span>
           </label>
           <input
@@ -89,7 +89,7 @@ export default function CarFieldsGrid({
 
         {/* Kilómetros */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Kilómetros <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
           </label>
           <input
@@ -110,7 +110,7 @@ export default function CarFieldsGrid({
 
         {/* Precio USD */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas ARS</span>
           </label>
           <div className="relative">
@@ -128,7 +128,7 @@ export default function CarFieldsGrid({
 
         {/* Precio ARS */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas USD</span>
           </label>
           <div className="relative">
@@ -155,7 +155,7 @@ export default function CarFieldsGrid({
 
         {/* Estado */}
         <div className="sm:col-span-2 md:col-span-1">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Estado <span className="text-rose-500">*</span>
           </label>
           <select
@@ -171,7 +171,7 @@ export default function CarFieldsGrid({
 
         {/* Descripción */}
         <div className="sm:col-span-2 md:col-span-2">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Descripción
           </label>
           <textarea

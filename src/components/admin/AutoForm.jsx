@@ -129,27 +129,32 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
   };
 
   return (
-    <section ref={formTopRef} className="glass-panel p-4 sm:p-6 lg:p-7">
-      <div className="mb-4 sm:mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <section ref={formTopRef} className="glass-panel p-3.5 sm:p-6 lg:p-7">
+      <div className="mb-4 sm:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
           <AdminVoiceAssistant
             currentState={values}
             onApplyDraft={handleApplyAiDraft}
+            className="w-full sm:w-auto"
           />
 
           {currentAuto && (
-            <button type="button" onClick={onCancel} className="btn-secondary">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="btn-secondary w-full sm:w-auto shrink-0"
+            >
               Cancelar edición
             </button>
           )}
         </div>
       </div>
 
-      <form noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
+      <form noValidate onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-6">
         <CarFieldsGrid
           values={values}
           errors={fieldErrors}
@@ -193,8 +198,8 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </div>
         )}
 
-        <div className="flex flex-col gap-2.5 sm:flex-row pt-1">
-          <button type="submit" disabled={saving} className="btn-primary">
+        <div className="flex flex-col gap-2 sm:flex-row pt-1">
+          <button type="submit" disabled={saving} className="btn-primary py-2 sm:py-2.5 text-xs sm:text-sm">
             {saving ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
           </button>
           <button
@@ -203,7 +208,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               onCancel();
               resetForm();
             }}
-            className="btn-secondary"
+            className="btn-secondary py-2 sm:py-2.5 text-xs sm:text-sm"
           >
             {currentAuto ? 'Cancelar edición' : 'Limpiar formulario'}
           </button>

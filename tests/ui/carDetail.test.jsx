@@ -91,7 +91,7 @@ describe('CarDetail Page Component', () => {
     expect(screen.getByText(/42\.000/)).toBeDefined();
   });
 
-  it('renders photo navigation arrows, counter badge (1/N) and capped thumbnail list with indicator', async () => {
+  it('renders photo navigation arrows, counter badge (1/N) and scrollable thumbnail list', async () => {
     const multiPhotoCar = {
       id: '00000000-0000-4000-8000-000000000002',
       marca: 'Toyota',
@@ -130,14 +130,10 @@ describe('CarDetail Page Component', () => {
     // Foto counter badge format: 1/6 (catalog style)
     expect(screen.getByText('1/6')).toBeDefined();
 
-    // Las miniaturas aparecen en una sola fila limitada (grid-cols-4)
+    // Las miniaturas aparecen en la tira deslizable
     const thumbnailRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
     expect(thumbnailRegion).toBeDefined();
-    expect(thumbnailRegion.className).toContain('grid-cols-4');
-
-    // La 4ta miniatura muestra '+3 más' (6 - 3 = 3 fotos restantes)
-    expect(screen.getByText('+3')).toBeDefined();
-    expect(screen.getByText('más')).toBeDefined();
+    expect(thumbnailRegion.className).toContain('overflow-x-auto');
 
     // Navigation buttons
     const nextButton = screen.getByRole('button', { name: /foto siguiente/i });
