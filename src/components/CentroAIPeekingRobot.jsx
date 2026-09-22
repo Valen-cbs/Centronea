@@ -4,6 +4,7 @@ import { Sparkles } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import RobotSvgDefs from './robot/RobotSvgDefs.jsx';
 import RobotEyes from './robot/RobotEyes.jsx';
+import RobotHead from './robot/RobotHead.jsx';
 
 const CATALOG_PHRASES = [
   '¡Hola! 👋 ¿Buscás tu próximo auto?',
@@ -396,95 +397,51 @@ export default function CentroAIPeekingRobot({
             }}
             style={{ transformOrigin: '55px 52px' }}
           >
-            {/* Antena superior */}
-            <line x1="55" y1="17" x2="55" y2="7" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
-            <circle cx="55" cy="6" r="4.5" fill="url(#peekCyanGrad)" filter="url(#peekGlowFilter)" />
-            <circle cx="55" cy="6" r="2" fill="#FFFFFF" />
+            <RobotHead defIds={PEEK_DEF_IDS} showPing={isGreeting} centerX={55}>
+              {/* ================= OJOS Y EXPRESIÓN ================= */}
+              {/* Los ojos se mueven adentro del visor hacia donde está espiando */}
+              <motion.g
+                animate={{
+                  x: phase === 'look_left' ? -6 : phase === 'look_right' ? 6 : 0,
+                }}
+                transition={{
+                  type: 'spring',
+                  damping: 14,
+                  stiffness: 160,
+                }}
+              >
+                <RobotEyes
+                  variant={isGreeting ? 'happy' : 'neutral'}
+                  cxLeft={41}
+                  cxRight={69}
+                  cy={38}
+                  radius={5}
+                  lookDirection={phase === 'look_left' ? 'left' : phase === 'look_right' ? 'right' : 'center'}
+                  cyanGradId={PEEK_DEF_IDS.cyanGrad}
+                  glowFilterId={PEEK_DEF_IDS.glowFilter}
+                />
+              </motion.g>
 
-            {/* Onda de radio al saludar */}
-            {isGreeting && (
-              <circle cx="55" cy="6" r="9" stroke="#38BDF8" strokeWidth="1.2" opacity="0.6" className="animate-ping" />
-            )}
-
-            {/* Orejas / Sensores laterales */}
-            <rect x="18" y="29" width="6" height="14" rx="3" fill="#64748B" />
-            <circle cx="21" cy="36" r="1.8" fill="#38BDF8" filter="url(#peekGlowFilter)" />
-
-            <rect x="86" y="29" width="6" height="14" rx="3" fill="#64748B" />
-            <circle cx="89" cy="36" r="1.8" fill="#38BDF8" filter="url(#peekGlowFilter)" />
-
-            {/* Casco del Robot */}
-            <rect
-              x="23"
-              y="16"
-              width="64"
-              height="42"
-              rx="18"
-              fill="url(#peekBodyGrad)"
-              stroke="#94A3B8"
-              strokeWidth="1.8"
-              filter="url(#peekSoftShadow)"
-            />
-            {/* Brillo curvo superior */}
-            <path d="M33 20C41 18 69 18 77 20" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
-
-            {/* Visor digital OLED */}
-            <rect
-              x="29"
-              y="24"
-              width="52"
-              height="28"
-              rx="12"
-              fill="url(#peekVisorGrad)"
-              stroke="#1E293B"
-              strokeWidth="1.5"
-            />
-            {/* Reflejo diagonal curvo */}
-            <path d="M33 26L45 26L37 49L33 49C31 49 30 47 31 46L33 26Z" fill="#FFFFFF" opacity="0.08" />
-
-            {/* ================= OJOS Y EXPRESIÓN ================= */}
-            {/* Los ojos se mueven adentro del visor hacia donde está espiando */}
-            <motion.g
-              animate={{
-                x: phase === 'look_left' ? -6 : phase === 'look_right' ? 6 : 0,
-              }}
-              transition={{
-                type: 'spring',
-                damping: 14,
-                stiffness: 160,
-              }}
-            >
-              <RobotEyes
-                variant={isGreeting ? 'happy' : 'neutral'}
-                cxLeft={41}
-                cxRight={69}
-                cy={38}
-                radius={5}
-                lookDirection={phase === 'look_left' ? 'left' : phase === 'look_right' ? 'right' : 'center'}
-                cyanGradId={PEEK_DEF_IDS.cyanGrad}
-                glowFilterId={PEEK_DEF_IDS.glowFilter}
-              />
-            </motion.g>
-
-            {/* Sonrisa LED digital */}
-            {isGreeting ? (
-              <path
-                d="M49 46C52 49 58 49 61 46"
-                stroke="#38BDF8"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                filter="url(#peekGlowFilter)"
-              />
-            ) : (
-              <path
-                d="M51 46C53 47.5 57 47.5 59 46"
-                stroke="#38BDF8"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                opacity="0.85"
-                filter="url(#peekGlowFilter)"
-              />
-            )}
+              {/* Sonrisa LED digital */}
+              {isGreeting ? (
+                <path
+                  d="M49 46C52 49 58 49 61 46"
+                  stroke="#38BDF8"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  filter="url(#peekGlowFilter)"
+                />
+              ) : (
+                <path
+                  d="M51 46C53 47.5 57 47.5 59 46"
+                  stroke="#38BDF8"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  opacity="0.85"
+                  filter="url(#peekGlowFilter)"
+                />
+              )}
+            </RobotHead>
           </motion.g>
         </svg>
       </motion.div>

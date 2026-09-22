@@ -30,6 +30,7 @@ export default function CarLightbox({
   const hasMultiplePhotos = (totalCount || photos.length) > 1;
   const currentPhoto = photos[currentIndex] ?? photos[0];
   const activeThumbnailRef = useRef(null);
+  const thumbnailsContainerRef = useRef(null);
   const [isZoomed, setIsZoomed] = useState(false);
   const [direction, setDirection] = useState(0);
   const lastTapRef = useRef(0);
@@ -184,14 +185,21 @@ export default function CarLightbox({
     lastTapRef.current = now;
   };
 
-  // Auto-scroll de la miniatura activa para mantenerla siempre a la vista
+  // Auto-scroll centrado de la miniatura activa sin alterar el viewport vertical de la página
   useEffect(() => {
-    if (activeThumbnailRef.current) {
-      activeThumbnailRef.current.scrollIntoView({
-        behavior: 'smooth',
-        inline: 'center',
-        block: 'nearest',
-      });
+    const container = thumbnailsContainerRef.current;
+    const thumb = activeThumbnailRef.current;
+    if (container && thumb) {
+      const targetLeft =
+        thumb.offsetLeft - (container.clientWidth - thumb.clientWidth) / 2;
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({
+          left: Math.max(0, targetLeft),
+          behavior: 'smooth',
+        });
+      } else {
+        container.scrollLeft = Math.max(0, targetLeft);
+      }
     }
   }, [currentIndex]);
 
@@ -438,6 +446,7 @@ export default function CarLightbox({
           {/* Tira inferior de miniaturas con auto-centrado */}
           {hasMultiplePhotos && photos.length > 1 && (
             <motion.div
+              ref={thumbnailsContainerRef}
               style={{ opacity: chromeOpacity }}
               className="relative z-20 flex w-full max-w-4xl gap-2.5 overflow-x-auto rounded-2xl border border-white/10 bg-slate-900/80 p-2 shadow-xl backdrop-blur-sm overscroll-contain scroll-smooth"
               onClick={(e) => e.stopPropagation()}

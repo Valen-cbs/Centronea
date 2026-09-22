@@ -60,8 +60,6 @@ export function ConfigProvider({ children }) {
           localStorage.setItem(CAROUSEL_STORAGE_KEY, JSON.stringify(parsed));
         } catch {}
       }
-    } catch (err) {
-      throw err;
     } finally {
       setConfigReady(true);
     }

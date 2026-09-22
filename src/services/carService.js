@@ -3,6 +3,8 @@ import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { clearCatalogSnapshot } from '../lib/catalogCache.js';
+import { clearCatalogQueryCache } from './catalogService.js';
+import { clearAutoDetailCache } from '../hooks/useAutoDetail.js';
 
 export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {
   carFieldsSchema.parse(values);
@@ -16,6 +18,8 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
     submitted = true;
     const result = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
     clearCatalogSnapshot();
+    clearCatalogQueryCache();
+    clearAutoDetailCache();
     return result;
   } catch (error) {
     // Una interrupción de red puede ocurrir después de confirmar la escritura.
@@ -29,5 +33,7 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
 export async function deleteCar(auto) {
   const result = await api.delete(`/api/autos/${auto.id}`);
   clearCatalogSnapshot();
+  clearCatalogQueryCache();
+  clearAutoDetailCache();
   return result;
 }

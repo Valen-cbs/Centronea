@@ -1,4 +1,4 @@
-import { formatKilometers, hasNumericValue } from '../lib/priceUtils.js';
+import { formatKilometers, hasNumericValue } from '../lib/carNormalizer.js';
 
 /**
  * Componente para visualización limpia del kilometraje.

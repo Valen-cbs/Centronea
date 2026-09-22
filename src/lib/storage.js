@@ -112,7 +112,7 @@ async function compressImageToDataUrl(file) {
   }
 }
 
-export function isBlobUrl(url) {
+function isBlobUrl(url) {
   return typeof url === 'string' && /^blob:/i.test(url.trim());
 }
 

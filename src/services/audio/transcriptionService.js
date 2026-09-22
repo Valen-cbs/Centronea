@@ -12,7 +12,7 @@
  * @param {Blob} blob
  * @returns {Promise<string>}
  */
-export async function blobToBase64(blob) {
+async function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -28,7 +28,7 @@ export async function blobToBase64(blob) {
 /**
  * Estrategia de Transcripción Remota con IA (Gemini Flash vía API Serverless).
  */
-export class RemoteAITranscriptionStrategy {
+class RemoteAITranscriptionStrategy {
   constructor(options = {}) {
     this.endpoint = options.endpoint || '/api/transcribe';
     this.provider = options.provider || 'gemini';
@@ -223,7 +223,7 @@ export class WebSpeechTranscriptionStrategy {
  * Combina dictado instantáneo en vivo (cuando el navegador lo soporta) con
  * el respaldo infalible de la IA de Gemini en el backend para precisión total.
  */
-export class HybridTranscriptionStrategy {
+class HybridTranscriptionStrategy {
   constructor(options = {}) {
     this.remoteStrategy = new RemoteAITranscriptionStrategy(options.remote);
     this.webSpeechStrategy = new WebSpeechTranscriptionStrategy(options.speech);
@@ -261,4 +261,3 @@ export class HybridTranscriptionStrategy {
 
 // Instancia singleton predeterminada
 export const defaultTranscriptionService = new HybridTranscriptionStrategy();
-export const remoteAITranscriptionService = new RemoteAITranscriptionStrategy();

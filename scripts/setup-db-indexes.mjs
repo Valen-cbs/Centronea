@@ -1,18 +1,13 @@
 import { neon } from '@neondatabase/serverless';
-import fs from 'fs';
+import { config } from 'dotenv';
+
+config({ quiet: true });
 
 function readDatabaseUrl() {
-  if (!fs.existsSync('.env')) {
-    throw new Error('Archivo .env no encontrado.');
-  }
-  const env = fs.readFileSync('.env', 'utf8');
-  const match = env.match(/^(?:DATABASE_URL|VITE_NEON_DATABASE_URL)=(.*)$/m);
-  const databaseUrl = match?.[1]?.trim().replace(/^"|"$/g, '');
-
+  const databaseUrl = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;
   if (!databaseUrl) {
-    throw new Error('Falta DATABASE_URL o VITE_NEON_DATABASE_URL en .env.');
+    throw new Error('Falta DATABASE_URL o VITE_NEON_DATABASE_URL en el entorno.');
   }
-
   return databaseUrl;
 }
 

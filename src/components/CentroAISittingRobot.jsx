@@ -3,8 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { getThinkingText } from '../lib/robotIntents.js';
 import RobotSvgDefs from './robot/RobotSvgDefs.jsx';
 
-export { getThinkingText };
-
 const SITTING_DEF_IDS = {
   bodyGrad: 'robotBodyGrad',
   torsoGrad: 'robotTorsoGrad',

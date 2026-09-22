@@ -1,4 +1,4 @@
-import { formatPrice, hasNumericValue } from '../lib/priceUtils.js';
+import { formatPrice, hasNumericValue } from '../lib/carNormalizer.js';
 
 /**
  * Componente para mostrar precios en USD y ARS.
