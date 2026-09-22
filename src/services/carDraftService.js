@@ -12,7 +12,7 @@ export async function requestCarDraft({ text, currentState, rate }, options) {
     : await api.post('/api/parse-car', payload);
   const { respuestaAsistente, ...changes } = data.result;
 
-  // Conservar el redondeo y la precedencia de la ficha asistida existente.
+  // Resolver duplicación accidental entre USD y ARS si el modelo repite la misma cifra
   if (rate && Number.isFinite(rate) && rate > 0) {
     const hasUSD = changes.precio != null && changes.precio > 0;
     const hasARS = changes.precio_ars != null && changes.precio_ars > 0;
@@ -22,10 +22,6 @@ export async function requestCarDraft({ text, currentState, rate }, options) {
       } else {
         changes.precio_ars = Math.round(changes.precio * rate);
       }
-    } else if (hasARS && !hasUSD) {
-      changes.precio = Math.round(changes.precio_ars / rate);
-    } else if (hasUSD && !hasARS) {
-      changes.precio_ars = Math.round(changes.precio * rate);
     }
   }
 

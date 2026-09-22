@@ -15,6 +15,7 @@ import {
   buildCarParsingPrompt,
   sanitizeParsedCarResult,
   hasDescriptionIntent,
+  hasPriceIntent,
 } from '../../api/_services/carParsingService.js';
 
 beforeEach(() => {
@@ -354,3 +355,110 @@ describe('Resiliencia, fallbacks y manejo de errores en parseCarInstruction', ()
     expect(deps.generateText).not.toHaveBeenCalled();
   });
 });
+
+describe('hasPriceIntent', () => {
+  it('retorna false si la orden no menciona precios, dinero ni divisas', () => {
+    expect(hasPriceIntent('cambie el año a 2021 y no a 2020')).toBe(false);
+    expect(hasPriceIntent('cambio el modelo a Corolla')).toBe(false);
+    expect(hasPriceIntent('es año 2021')).toBe(false);
+    expect(hasPriceIntent('tiene 35000 km')).toBe(false);
+    expect(hasPriceIntent('cambiá el estado a nuevo')).toBe(false);
+    expect(hasPriceIntent('toyota corolla 2022 con 35 mil km')).toBe(false);
+  });
+
+  it('retorna true cuando se mencionan palabras de precio, dinero o divisas', () => {
+    expect(hasPriceIntent('vale 30 millones de pesos')).toBe(true);
+    expect(hasPriceIntent('cuesta 25 mil dólares')).toBe(true);
+    expect(hasPriceIntent('cámbiame el precio a 20.000')).toBe(true);
+    expect(hasPriceIntent('aumentale 2 mil dólares al precio')).toBe(true);
+    expect(hasPriceIntent('subile 1 millón')).toBe(true);
+    expect(hasPriceIntent('bajale 500 dólares')).toBe(true);
+    expect(hasPriceIntent('ponelo en 18000 usd')).toBe(true);
+    expect(hasPriceIntent('cotizalo al cambio actual')).toBe(true);
+  });
+});
+
+describe('Preservación estricta de precios y descarte de valores negados', () => {
+  it('NO agrega ni convierte precio en USD si la instrucción no pide precio (ej: "cambie el año a 2021 y no a 2020")', async () => {
+    deps.generateText.mockResolvedValue({
+      text: JSON.stringify({
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2021,
+        kilometros: 35000,
+        precio: null,
+        precio_ars: 30000000,
+        estado: 'Usado',
+        descripcion: null,
+        respuestaAsistente: 'Listo Miguel, cambié el año a 2021.',
+      }),
+    });
+
+    const result = await parseCarInstruction({
+      text: 'cambie el año a 2021 y no a 2020',
+      currentState: {
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2020,
+        precio: null,
+        precio_ars: 30000000,
+      },
+      rate: 1500,
+    });
+
+    // El año debe ser 2021 (descartando el 2020) y el precio en USD DEBE permanecer en null (NO inventar USD)
+    expect(result.anio).toBe(2021);
+    expect(result.precio).toBeNull();
+    expect(result.precio_ars).toBe(30000000);
+    expect(result.respuestaAsistente).toBe('Listo Miguel, cambié el año a 2021.');
+  });
+
+  it('NO agrega precio en USD si el usuario solo indicó el valor en pesos sin pedir conversión', async () => {
+    deps.generateText.mockResolvedValue({
+      text: JSON.stringify({
+        marca: 'Toyota',
+        modelo: 'Corolla',
+        anio: 2021,
+        kilometros: 35000,
+        precio: null,
+        precio_ars: 30000000,
+        estado: 'Usado',
+        descripcion: null,
+        respuestaAsistente: 'Listo Miguel.',
+      }),
+    });
+
+    const result = await parseCarInstruction({
+      text: 'toyota corolla 2021 con 35 mil km, vale 30 millones de pesos',
+      currentState: {},
+      rate: 1500,
+    });
+
+    expect(result.precio_ars).toBe(30000000);
+    expect(result.precio).toBeNull();
+  });
+
+  it('no confunde la palabra "cambio" en contexto de año o modelo con orden de cotización cambiaria', () => {
+    const rawJson = {
+      marca: 'Toyota',
+      modelo: 'Corolla',
+      anio: 2021,
+      kilometros: 35000,
+      precio: null,
+      precio_ars: 30000000,
+      estado: 'Usado',
+      descripcion: null,
+      respuestaAsistente: 'Listo',
+    };
+
+    const sanitized = sanitizeParsedCarResult(rawJson, 1500, 'hacer el cambio de año a 2021', {
+      precio: null,
+      precio_ars: 30000000,
+    });
+
+    // precio DEBE ser null, NO debe calcular 30000000 / 1500 = 20000
+    expect(sanitized.precio).toBeNull();
+    expect(sanitized.precio_ars).toBe(30000000);
+  });
+});
+

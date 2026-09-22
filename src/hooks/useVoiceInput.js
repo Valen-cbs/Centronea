@@ -223,8 +223,20 @@ export function useVoiceInput({
               stopListening(false);
             }, 60000);
           },
-          onError: (speechError) => {
+          onError: async (speechError) => {
             console.warn('[useVoiceInput] Web Speech info:', speechError?.error || speechError);
+            const errType = speechError?.error;
+            if (errType === 'not-allowed') {
+              setErrorMessage('El micrófono está bloqueado en tu navegador.');
+              setIsListening(false);
+              return;
+            }
+            // Si WebSpeech falla por red u otra causa, activar grabador como fallback
+            if (!liveTextRef.current && !recorderRef.current.isRecording()) {
+              try {
+                await recorderRef.current.start();
+              } catch (_) {}
+            }
           },
         });
         webSpeechActive = true;
@@ -235,14 +247,13 @@ export function useVoiceInput({
 
     setIsListening(true);
 
-    // 2. Iniciar hardware de grabación de respaldo
-    const recorder = recorderRef.current;
-    try {
-      await recorder.start();
-    } catch (err) {
-      console.warn('[useVoiceInput] Grabador de audio no iniciado:', err?.message);
-      // Si ni WebSpeech ni el grabador pudieron iniciar, informamos error
-      if (!webSpeechActive) {
+    // 2. Iniciar hardware de grabación de respaldo exclusivamente si WebSpeech no está activo
+    if (!webSpeechActive) {
+      const recorder = recorderRef.current;
+      try {
+        await recorder.start();
+      } catch (err) {
+        console.warn('[useVoiceInput] Grabador de audio no iniciado:', err?.message);
         setErrorMessage(err.message || 'Error al iniciar el micrófono.');
         setIsListening(false);
       }

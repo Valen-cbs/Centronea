@@ -123,9 +123,6 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
       }
       return next;
     });
-
-    // Desplazar suavemente al inicio del formulario para ver inmediatamente los datos cargados sin notificación
-    formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (

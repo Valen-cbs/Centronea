@@ -92,6 +92,8 @@ export class WebSpeechTranscriptionStrategy {
   constructor(options = {}) {
     this.lang = options.lang || 'es-AR';
     this.recognition = null;
+    this.isListeningActive = false;
+    this.accumulatedTranscript = '';
   }
 
   static isSupported() {
@@ -110,6 +112,15 @@ export class WebSpeechTranscriptionStrategy {
 
     // Asegurar que cualquier sesión previa quede cancelada y sin listeners residuales
     this.stopListening();
+    this.isListeningActive = true;
+    this.accumulatedTranscript = '';
+
+    return this._initSession({ onTranscript, onError });
+  }
+
+  _initSession({ onTranscript, onError }) {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition || !this.isListeningActive) return null;
 
     try {
       const recognition = new SpeechRecognition();
@@ -120,22 +131,27 @@ export class WebSpeechTranscriptionStrategy {
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
+      let sessionFinal = '';
+
       recognition.onresult = (event) => {
         let interimTranscript = '';
-        let currentFinal = '';
+        sessionFinal = '';
         for (let i = 0; i < event.results.length; ++i) {
           const res = event.results[i];
           if (res.isFinal) {
-            currentFinal += (currentFinal ? ' ' : '') + res[0].transcript.trim();
+            sessionFinal += (sessionFinal ? ' ' : '') + res[0].transcript.trim();
           } else {
             interimTranscript += (interimTranscript ? ' ' : '') + res[0].transcript.trim();
           }
         }
-        const speech = (currentFinal + (interimTranscript ? ' ' + interimTranscript : '')).trim();
-        if (speech) {
-          onTranscript?.(speech, {
-            isFinal: Boolean(currentFinal && !interimTranscript),
-            finalTranscript: currentFinal,
+
+        const totalFinal = [this.accumulatedTranscript, sessionFinal].filter(Boolean).join(' ').trim();
+        const fullSpeech = [totalFinal, interimTranscript].filter(Boolean).join(' ').trim();
+
+        if (fullSpeech) {
+          onTranscript?.(fullSpeech, {
+            isFinal: Boolean(totalFinal && !interimTranscript),
+            finalTranscript: totalFinal,
             interimTranscript,
           });
         }
@@ -150,15 +166,15 @@ export class WebSpeechTranscriptionStrategy {
       };
 
       recognition.onend = () => {
-        // Si sigue activo el puntero a esta misma instancia, reiniciar para mantener la escucha continua
-        if (this.recognition === recognition) {
-          try {
-            recognition.start();
-          } catch (_) {
-            if (this.recognition === recognition) {
-              this.startListening({ onTranscript, onError });
-            }
+        // Si sigue activo el puntero a esta misma instancia, guardar sesión y reiniciar para mantener escucha continua
+        if (this.isListeningActive && this.recognition === recognition) {
+          if (sessionFinal) {
+            this.accumulatedTranscript = [this.accumulatedTranscript, sessionFinal].filter(Boolean).join(' ').trim();
+            sessionFinal = '';
           }
+          try {
+            this._initSession({ onTranscript, onError });
+          } catch (_) {}
         }
       };
 
@@ -171,6 +187,8 @@ export class WebSpeechTranscriptionStrategy {
   }
 
   stopListening() {
+    this.isListeningActive = false;
+    this.accumulatedTranscript = '';
     if (this.recognition) {
       const rec = this.recognition;
       this.recognition = null;
@@ -185,6 +203,8 @@ export class WebSpeechTranscriptionStrategy {
   }
 
   abortListening() {
+    this.isListeningActive = false;
+    this.accumulatedTranscript = '';
     if (this.recognition) {
       const rec = this.recognition;
       this.recognition = null;

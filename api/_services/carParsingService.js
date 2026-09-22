@@ -42,6 +42,25 @@ export function hasDescriptionIntent(text) {
   return false;
 }
 
+export function hasPriceIntent(text) {
+  if (!text || typeof text !== 'string') return false;
+  const lower = text.toLowerCase().trim();
+
+  // Palabras o términos monetarios explícitos
+  const monetaryTerms = /\b(?:precio|valor|cuesta|vale|pesos|ars|d[oó]lar(?:es)?|usd|u\$s|lucas|palos|millones?|cotizaci[oó]n|cotiz[aá]|tipo de cambio|al cambio|tasa de cambio)\b/i;
+  if (monetaryTerms.test(lower)) return true;
+
+  // Signo $ seguido de números (ej: $30000, $25.000)
+  if (/\$\s*\d+/.test(lower)) return true;
+
+  // Cifras numéricas acompañadas de unidades monetarias (ej: 25k, 30m, 20 mil) descartando km o año
+  if (/\b\d+\s*(?:mil(?:es)?|mill[oó]n(?:es)?|k|m)\b/i.test(lower) && !/\b(?:km|kil[oó]metros?|a[nñ]os?)\b/i.test(lower)) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * @param {{ text: string, currentState?: Record<string, any>, effectiveRate?: number }} params
  */
@@ -67,23 +86,32 @@ Cotización actual del dólar (USD/ARS):
 Campos obligatorios y prioritarios de la ficha:
 1. Marca (ej: Toyota, Ford, Chevrolet)
 2. Modelo y versión (ej: Corolla XEI, Ranger XLT)
-3. Año de fabricación (ej: 2022)
+3. Año de fabricación (ej: 2021)
 4. Estado ("Nuevo" para 0km / a estrenar, o "Usado")
+
+REGLAS ESTRICTAS PARA INTERPRETAR CORRECCIONES, NEGACIONES Y EL AÑO:
+- Prestá MÁXIMA ATENCIÓN a correcciones, negaciones y aclaraciones de Miguel:
+  * "cambie el año a 2021 y no a 2020" -> anio DEBE ser 2021 (el 2020 está EXPLÍCITAMENTE DESCARTADO/NEGADO).
+  * "es 2021 no 2020", "2021 en vez de 2020", "corregí el año a 2021" -> anio DEBE ser 2021.
+  * Si Miguel dice "X y no Y", o "X en vez de Y", el valor elegido SIEMPRE es X, y descartás rotundamente el valor negado Y.
+- Campo "anio": debe ser un número entero de 4 dígitos entre 1900 y 2099 (ej: 2021). NUNCA asignes el año que Miguel explícitamente negó o descartó.
 
 Reglas estrictas para PRECIOS Y MONEDAS:
 - "precio" almacena EXCLUSIVAMENTE el valor en DÓLARES ESTADOUNIDENSES (USD).
 - "precio_ars" almacena EXCLUSIVAMENTE el valor en PESOS ARGENTINOS (ARS).
+- REGLA FUNDAMENTAL DE CONSISTENCIA: Si Miguel NO menciona el precio o valor en <admin_instruction>:
+  * PROHIBIDO inventar, calcular, suponer o agregar precios (en USD o ARS).
+  * Conservá estrictamente los valores de "precio" y "precio_ars" que ya figuraban en currentState (si eran null o no estaban, dejalos en null).
+  * NUNCA agregues un precio en dólares si Miguel no lo pidió de forma explícita.
 - Si Miguel indica el precio en PESOS (ej: "30 millones de pesos", "30.000.000", "$28M", "en pesos"):
   * Asigná "precio_ars": valor en pesos como número entero (ej: 30000000).
-  * Si Miguel pide ponerlo en USD, calcular en dólares, o con la cotización actual:
-    calculá precio = Math.round(precio_ars / ${effectiveRate}) (ej: 30000000 / ${effectiveRate} = ${Math.round(30000000 / effectiveRate)}).
-  * Si NO pidió convertir a dólares, dejá "precio" en null (o conservá el de currentState si ya existía).
+  * Dejá "precio" en null (o conservá el de currentState si ya existía).
+  * ÚNICAMENTE calculá y asigná "precio" en USD si Miguel pide EXPLÍCITAMENTE ponerlo en dólares, calcular la cotización o convertirlo (ej: "ponelo en dólares", "en usd con la cotización", "pasalo a dólares"). Si NO lo pidió de forma expresa, "precio" DEBE ser null.
   * NUNCA pongas el valor en pesos dentro del campo "precio".
 - Si Miguel indica el precio en DÓLARES (ej: "25 mil dólares", "25.000 USD", "u$s 25000", "en dólares"):
   * Asigná "precio": valor en dólares como número entero (ej: 25000).
-  * Si Miguel pide calcularlo en pesos o con la cotización:
-    precio_ars = Math.round(precio * ${effectiveRate}) (ej: 25000 * ${effectiveRate} = ${Math.round(25000 * effectiveRate)}).
-  * Si NO pidió convertir a pesos, dejá "precio_ars" en null (o conservá el de currentState si ya existía).
+  * Dejá "precio_ars" en null (o conservá el de currentState si ya existía).
+  * ÚNICAMENTE calculá y asigná "precio_ars" en pesos si Miguel pide EXPLÍCITAMENTE calcularlo en pesos o con la cotización. Si NO lo pidió, "precio_ars" DEBE ser null.
   * NUNCA pongas el valor en dólares dentro del campo "precio_ars".
 - Si Miguel pide convertir el precio que ya estaba cargado en currentState a la otra moneda (ej: "ponelo en USD con la cotización"):
   * Usá la cotización 1 USD = ${effectiveRate} ARS para calcular la conversión aritmética exacta.
@@ -202,22 +230,31 @@ export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', curre
     }
   }
 
-  // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
-  if (extractedData.precio != null && extractedData.precio_ars != null && extractedData.precio === extractedData.precio_ars) {
-    if (extractedData.precio >= 100_000) {
-      extractedData.precio_ars = extractedData.precio;
-      extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
-    } else {
-      extractedData.precio_ars = Math.round(extractedData.precio * effectiveRate);
+  // Salvaguarda defensiva de preservación estricta de precio:
+  // Si la instrucción de Miguel NO contiene intención sobre precios ni dinero,
+  // preservar estrictamente los valores que ya tenía currentState (o null si no existían).
+  // PROHIBIDO inventar o agregar precio en USD ni en ARS si no fue pedido.
+  if (!hasPriceIntent(text)) {
+    extractedData.precio = currentState?.precio != null && currentState.precio !== '' ? Number(currentState.precio) : null;
+    extractedData.precio_ars = currentState?.precio_ars != null && currentState.precio_ars !== '' ? Number(currentState.precio_ars) : null;
+  } else {
+    // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
+    if (extractedData.precio != null && extractedData.precio_ars != null && extractedData.precio === extractedData.precio_ars) {
+      if (extractedData.precio >= 100_000) {
+        extractedData.precio_ars = extractedData.precio;
+        extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
+      } else {
+        extractedData.precio_ars = Math.round(extractedData.precio * effectiveRate);
+      }
     }
-  }
 
-  // Si la instrucción solicitaba cotización o conversión a USD y sólo se tiene precio en pesos
-  const lowerText = text.toLowerCase();
-  const asksUsd = lowerText.includes('usd') || lowerText.includes('dolar') || lowerText.includes('dólar');
-  const asksRate = lowerText.includes('cotiz') || lowerText.includes('cambio');
-  if ((asksUsd || asksRate) && extractedData.precio_ars != null && extractedData.precio_ars > 0 && (!extractedData.precio || extractedData.precio === extractedData.precio_ars)) {
-    extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
+    // Si la instrucción solicitaba cotización o conversión a USD y sólo se tiene precio en pesos
+    const lowerText = text.toLowerCase();
+    const asksUsd = /\b(?:usd|d[oó]lar(?:es)?|u\$s)\b/i.test(lowerText);
+    const asksRate = /\b(?:tipo de cambio|tasa de cambio|al cambio|cotizaci[oó]n|cotiz[aá]|en d[oó]lares|a d[oó]lares|en usd|a usd|pasalo a d[oó]lares|convert[ií] a d[oó]lares)\b/i.test(lowerText);
+    if ((asksUsd || asksRate) && extractedData.precio_ars != null && extractedData.precio_ars > 0 && (!extractedData.precio || extractedData.precio === extractedData.precio_ars)) {
+      extractedData.precio = Math.round(extractedData.precio_ars / effectiveRate);
+    }
   }
 
   return extractedData;
@@ -250,7 +287,7 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
         model: candidate.model,
         prompt: systemPrompt,
         maxOutputTokens: 650,
-        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6500)]),
         temperature: 0.1,
         maxRetries: 0,
       });
