@@ -81,8 +81,11 @@ export function apiHandler(optionsOrFn, maybeFn) {
  */
 export function createRouter(routes) {
   return async function (req, res) {
-    const handler = routes[req.method];
-    if (!Object.hasOwn(routes, req.method) || typeof handler !== 'function') {
+    let handler = routes[req.method];
+    if (!handler && req.method === 'HEAD' && typeof routes.GET === 'function') {
+      handler = routes.GET;
+    }
+    if (typeof handler !== 'function') {
       res.setHeader('Allow', Object.keys(routes).join(', '));
       res.setHeader('Cache-Control', 'no-store');
       return res.status(405).json({ error: `Método ${req.method} no permitido` });

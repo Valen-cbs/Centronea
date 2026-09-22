@@ -10,7 +10,7 @@ export default createRouter({
 
     const fotos = await getAutoPhotos(id);
     if (fotos === null) throw new HttpError(404, 'Vehículo no encontrado');
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=180, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800');
     return res.status(200).json({ fotos });
   }),
 });

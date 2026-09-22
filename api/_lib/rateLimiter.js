@@ -26,8 +26,14 @@ export async function checkLimit(scope, ip = 'anonymous') {
 }
 
 export function getClientIp(req) {
+  const realIp = req.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
   const forwarded = req.headers?.['x-forwarded-for'];
-  return (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req.socket?.remoteAddress) || 'anonymous';
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length) return parts.pop();
+  }
+  return req.socket?.remoteAddress || 'anonymous';
 }
 
 export async function enforceRateLimit(req, res, scope) {

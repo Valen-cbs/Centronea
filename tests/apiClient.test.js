@@ -128,6 +128,49 @@ describe('src/lib/apiClient.js', () => {
       expect(res2).toEqual({ total: 10 });
     });
 
+    it('does not attach Authorization and preserves cache default on public GET requests even if admin session is active', async () => {
+      vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'active-admin-token' });
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [] }),
+      });
+
+      await api.get('/api/autos');
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/autos',
+        expect.objectContaining({
+          cache: 'default',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        })
+      );
+      expect(global.fetch.mock.calls[0][1].headers.Authorization).toBeUndefined();
+    });
+
+    it('attaches Authorization on admin GET requests when admin session is active', async () => {
+      vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'active-admin-token' });
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [] }),
+      });
+
+      await api.get('/api/autos', { photos: 'all' });
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/autos?photos=all',
+        expect.objectContaining({
+          cache: 'no-store',
+          headers: expect.objectContaining({
+            Authorization: 'Bearer active-admin-token',
+          }),
+        })
+      );
+    });
+
     it('calls logoutAdmin if status is 401 and an admin session was active', async () => {
       const logoutSpy = vi.spyOn(adminAuth, 'logoutAdmin').mockImplementation(() => {});
       vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin-token-123' });

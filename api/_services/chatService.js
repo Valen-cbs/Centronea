@@ -2,7 +2,7 @@ import { getExchangeRate } from './configService.js';
 import { withAbort } from '../_lib/abort.js';
 import { rememberData } from '../_lib/dataCache.js';
 import { streamText } from 'ai';
-import { buildAgentSystemPrompt } from '../_lib/agentPrompt.js';
+import { buildAgentSystemPrompt, sanitizePromptText } from '../_lib/agentPrompt.js';
 import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.js';
 import { getConfigValue } from '../_repositories/configRepository.js';
 import { saveChatLog } from '../_repositories/chatLogsRepository.js';
@@ -34,10 +34,7 @@ async function getAgentContext() {
 }
 
 export function sanitizeUserMessage(content) {
-  if (typeof content !== 'string') return '';
-  return content
-    .replace(/<\/?(?:role|security_guardrails|business_rules|inventory|live_voice_mode|system|instruction|admin_instruction)[^>]*>/gi, '')
-    .trim();
+  return sanitizePromptText(content).trim();
 }
 
 export async function processChatStream(messages, options = {}) {

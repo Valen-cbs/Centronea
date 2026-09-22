@@ -60,19 +60,21 @@ export const renderMessageContent = (content, setIsOpen) => {
             <ArrowRight className="w-3.5 h-3.5 text-accent-500 inline" />
           </Link>
         );
-      } else {
+      } else if (/^https?:\/\//i.test(linkUrl.trim())) {
         parts.push(
           <a
             key={`${lineIdx}-${matchStart}`}
             href={linkUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-accent-600 dark:text-accent-400 underline font-semibold hover:text-accent-700"
           >
             {linkText}
             <ExternalLink className="w-3 h-3 inline" />
           </a>
         );
+      } else {
+        parts.push(linkText);
       }
 
       lastIdx = matchStart + fullMatch.length;

@@ -12,22 +12,30 @@ export function getDefaultBusinessGuide() {
   `.trim();
 }
 
+export function sanitizePromptText(text) {
+  if (typeof text !== 'string') return '';
+  return text.replace(/<\/?(?:role|security_guardrails|business_rules|inventory|live_voice_mode|system|instruction|admin_instruction)[^>]*>/gi, '');
+}
+
 export function formatInventoryForPrompt(availableCars = [], isLive = false) {
   if (!Array.isArray(availableCars) || availableCars.length === 0) {
     return 'No hay vehículos disponibles en este momento.';
   }
 
   return availableCars.map((c) => {
+    const marca = sanitizePromptText(c.marca || '');
+    const modelo = sanitizePromptText(c.modelo || '');
+    const estado = sanitizePromptText(c.estado || '');
     const usd = c.precio_usd ? `USD ${c.precio_usd}` : '';
     const ars = c.precio_ars ? `ARS $${Number(c.precio_ars).toLocaleString('es-AR')}` : '';
     const precio = [usd, ars].filter(Boolean).join(' / ') || 'Consultar';
     const km = c.kilometros !== null && c.kilometros !== undefined
       ? `${Number(c.kilometros).toLocaleString('es-AR')} km`
-      : (c.estado === 'Nuevo' ? '0 km' : 'No especificado');
+      : (estado === 'Nuevo' ? '0 km' : 'No especificado');
     if (isLive) {
-      return `- ${c.marca} ${c.modelo} año ${c.anio}: ${precio}, ${km}, estado ${c.estado}.`;
+      return `- ${marca} ${modelo} año ${c.anio}: ${precio}, ${km}, estado ${estado}.`;
     }
-    return `- [${c.marca} ${c.modelo} ${c.anio}](/auto/${c.id}) | ${precio} | ${km} | ${c.estado}`;
+    return `- [${marca} ${modelo} ${c.anio}](/auto/${c.id}) | ${precio} | ${km} | ${estado}`;
   }).join('\n');
 }
 
@@ -37,7 +45,8 @@ export function formatInventoryForPrompt(availableCars = [], isLive = false) {
  */
 export function buildAgentSystemPrompt(availableCars = [], businessGuide = null, options = {}) {
   const isLive = Boolean(options.isLive);
-  const effectiveGuide = (businessGuide && businessGuide.trim()) ? businessGuide.trim() : getDefaultBusinessGuide();
+  const rawGuide = (businessGuide && businessGuide.trim()) ? businessGuide.trim() : getDefaultBusinessGuide();
+  const effectiveGuide = sanitizePromptText(rawGuide);
   const inventoryFormatted = formatInventoryForPrompt(availableCars, isLive);
 
   return `

@@ -10,16 +10,30 @@ async function request(endpoint, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const token = getAdminSession()?.token;
 
+  // Determinar si la petición requiere autenticación administrativa:
+  // Métodos mutantes o endpoints explícitos de administración.
+  const isExplicitAdminRequest =
+    Boolean(options.auth) ||
+    Boolean(options.admin) ||
+    method !== 'GET' ||
+    endpoint.includes('photos=all') ||
+    endpoint.includes('scope=admin') ||
+    endpoint.includes('/api/admin') ||
+    endpoint.startsWith('/api/login') ||
+    endpoint.startsWith('/api/upload');
+
+  const attachToken = Boolean(token && isExplicitAdminRequest);
+
   // Deduplicación en vuelo: si dos componentes solicitan el mismo GET público al mismo tiempo,
   // reutilizan la misma promesa de red en lugar de abrir peticiones duplicadas a Vercel
-  const isDeduplicable = method === 'GET' && !token;
+  const isDeduplicable = method === 'GET' && !attachToken;
   if (isDeduplicable && inFlightRequests.has(endpoint)) {
     return inFlightRequests.get(endpoint);
   }
 
   const headers = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(attachToken ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 

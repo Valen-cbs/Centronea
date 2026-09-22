@@ -34,7 +34,7 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
     expect(readCatalogSnapshot()).toBeNull();
   });
 
-  it('guarda y recupera un snapshot válido dentro de la ventana de 5 minutos', () => {
+  it('guarda y recupera un snapshot válido dentro de la ventana de 24 horas', () => {
     const cars = [{ id: '1', marca: 'Toyota', modelo: 'Corolla' }];
     saveCatalogSnapshot(cars, 1);
 
@@ -45,9 +45,23 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
     expect(typeof snapshot.timestamp).toBe('number');
   });
 
-  it('expira y retorna null si el snapshot tiene más de 5 minutos', () => {
+  it('recupera un snapshot válido guardado hace varias horas dentro de las 24 horas', () => {
     const cars = [{ id: '1', marca: 'Toyota', modelo: 'Corolla' }];
-    const expiredTime = Date.now() - 360000; // 360 segundos atrás (> 5 min)
+    const pastTime = Date.now() - 3600000; // 1 hora atrás (< 24h)
+    mockStorage['centronea_default_catalog_cache_v3'] = JSON.stringify({
+      data: cars,
+      total: 1,
+      timestamp: pastTime,
+    });
+
+    const snapshot = readCatalogSnapshot();
+    expect(snapshot).not.toBeNull();
+    expect(snapshot.data).toEqual(cars);
+  });
+
+  it('expira y retorna null si el snapshot tiene más de 24 horas', () => {
+    const cars = [{ id: '1', marca: 'Toyota', modelo: 'Corolla' }];
+    const expiredTime = Date.now() - 90000000; // > 24 horas (90_000_000 ms)
     mockStorage['centronea_default_catalog_cache_v3'] = JSON.stringify({
       data: cars,
       total: 1,

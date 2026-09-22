@@ -48,13 +48,25 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
       expect(screen.getByText('Titular')).toBeDefined();
     });
 
-    it('renders external link with target _blank and rel noreferrer', () => {
+    it('renders external link with target _blank and rel noopener noreferrer', () => {
       render(<div>{renderMessageContent('[Google Maps](https://maps.google.com)')}</div>);
       const link = screen.getByText('Google Maps');
       const anchor = link.closest('a');
       expect(anchor.getAttribute('href')).toBe('https://maps.google.com');
       expect(anchor.getAttribute('target')).toBe('_blank');
-      expect(anchor.getAttribute('rel')).toBe('noreferrer');
+      expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
+    it('neutralizes malicious protocols like javascript: or data: and does not render <a> tags', () => {
+      const { container } = render(
+        <div>
+          {renderMessageContent('[Ataque XSS](javascript:alert(1)) y [Data URI](data:text/html,<script>alert(2)</script>)')}
+        </div>
+      );
+      expect(screen.getByText(/Ataque XSS/)).toBeDefined();
+      expect(screen.getByText(/Data URI/)).toBeDefined();
+      const anchors = container.querySelectorAll('a');
+      expect(anchors.length).toBe(0);
     });
   });
 

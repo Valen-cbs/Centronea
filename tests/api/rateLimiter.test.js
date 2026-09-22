@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   checkRateLimit,
   checkLoginRateLimit,
+  getClientIp,
 } from '../../api/_lib/rateLimiter.js';
 
 describe('Rate Limiter (In-Memory Fallback)', () => {
@@ -50,5 +51,41 @@ describe('Rate Limiter (In-Memory Fallback)', () => {
     expect(resB.success).toBe(true);
     expect(resA.remaining).toBe(4);
     expect(resB.remaining).toBe(4);
+  });
+
+  describe('getClientIp (Anti-Spoofing & Resolution)', () => {
+    it('prioriza x-real-ip sobre x-forwarded-for y remoteAddress', () => {
+      const req = {
+        headers: {
+          'x-real-ip': '203.0.113.195',
+          'x-forwarded-for': '198.51.100.1, 198.51.100.2',
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+      };
+      expect(getClientIp(req)).toBe('203.0.113.195');
+    });
+
+    it('extrae la última IP confiable de x-forwarded-for cuando x-real-ip no está presente (anti-spoofing)', () => {
+      const req = {
+        headers: {
+          'x-forwarded-for': '1.1.1.1, 10.0.0.1, 198.51.100.50',
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+      };
+      expect(getClientIp(req)).toBe('198.51.100.50');
+    });
+
+    it('recurre a socket.remoteAddress si no hay cabeceras de proxy', () => {
+      const req = {
+        headers: {},
+        socket: { remoteAddress: '192.168.1.100' },
+      };
+      expect(getClientIp(req)).toBe('192.168.1.100');
+    });
+
+    it('retorna anonymous si no hay cabeceras ni socket disponible', () => {
+      expect(getClientIp({})).toBe('anonymous');
+      expect(getClientIp({ headers: null, socket: null })).toBe('anonymous');
+    });
   });
 });

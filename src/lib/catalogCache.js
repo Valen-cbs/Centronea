@@ -1,5 +1,5 @@
 const KEY = 'centronea_default_catalog_cache_v3';
-const MAX_AGE_MS = 300_000; // 5 minutos de validez fresca (SWR revalida en fondo)
+const MAX_AGE_MS = 86_400_000; // 24 horas de retención para render instantáneo SWR
 
 function getAvailableStorages() {
   if (typeof window === 'undefined') return [];
