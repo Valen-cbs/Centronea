@@ -44,6 +44,16 @@ export default function AgentPromptModal({ onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null); // 'success' | 'error' | null
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !saving) {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, saving]);
+
   // Cargar la guía actual guardada en Neon DB
   useEffect(() => {
     async function loadConfig() {
@@ -98,7 +108,12 @@ export default function AgentPromptModal({ onClose, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="agent-prompt-modal-title"
+    >
       {/* Fondo oscuro con blur */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
@@ -114,7 +129,7 @@ export default function AgentPromptModal({ onClose, onSaved }) {
               <Bot className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <h3 id="agent-prompt-modal-title" className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                 Configurar Asesor Virtual (IA)
                 <span className="text-xs bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 font-normal px-2 py-0.5 rounded-full flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-amber-500" /> Neon DB
@@ -130,6 +145,7 @@ export default function AgentPromptModal({ onClose, onSaved }) {
             type="button"
             onClick={onClose}
             disabled={saving}
+            aria-label="Cerrar ventana"
             className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dm-800 transition"
           >
             <X className="w-5 h-5" />

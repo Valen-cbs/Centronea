@@ -20,6 +20,16 @@ export default function CarouselConfigModal({ onClose }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [saveStatus, setSaveStatus] = useState(null); // null | 'success' | 'error' | 'default'
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   // Inicializar estado desde la configuración en la nube o localStorage
   useEffect(() => {
     try {
@@ -143,7 +153,12 @@ export default function CarouselConfigModal({ onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="carousel-config-title"
+    >
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full max-w-2xl flex flex-col rounded-3xl bg-white dark:bg-dm-950 shadow-2xl border border-slate-200 dark:border-dm-800 max-h-[90vh] overflow-hidden">
         
@@ -152,7 +167,9 @@ export default function CarouselConfigModal({ onClose }) {
           <div>
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-accent-500" />
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Carrusel Dinámico de Inicio</h3>
+              <h3 id="carousel-config-title" className="text-lg font-bold text-slate-900 dark:text-white">
+                Carrusel Dinámico de Inicio
+              </h3>
               <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent-500/10 text-accent-600 dark:text-accent-400 border border-accent-500/30">
                 Rotación 6h / 24h
               </span>
@@ -161,7 +178,12 @@ export default function CarouselConfigModal({ onClose }) {
               Elegí entre 3 y 5 autos base. El sistema rotará automáticamente cada 6 horas con los próximos más caros y reiniciará cada 24 horas.
             </p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-dm-800 dark:text-dm-400 dark:hover:text-white transition">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar ventana"
+            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-dm-800 dark:text-dm-400 dark:hover:text-white transition"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>

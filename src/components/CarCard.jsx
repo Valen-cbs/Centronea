@@ -1,5 +1,5 @@
 import { Gauge } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, memo } from 'react';
 import { Link } from 'react-router-dom';
 import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
 
@@ -20,7 +20,7 @@ const preloadCarDetail = () => {
  * Principio DIP & SRP: Depende de la abstracción normalizada de auto
  * y delega el slider y lightbox a componentes especializados.
  */
-export default function CarCard({ auto, priority = false }) {
+function CarCard({ auto, priority = false }) {
   const detailPath = `/auto/${auto.id}`;
   const [photos, setPhotos] = useState(auto.fotos);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -299,3 +299,18 @@ export default function CarCard({ auto, priority = false }) {
     </>
   );
 }
+
+export default memo(CarCard, (prevProps, nextProps) => {
+  return (
+    prevProps.priority === nextProps.priority &&
+    prevProps.auto?.id === nextProps.auto?.id &&
+    prevProps.auto?.precio === nextProps.auto?.precio &&
+    prevProps.auto?.precio_ars === nextProps.auto?.precio_ars &&
+    prevProps.auto?.fotos_total === nextProps.auto?.fotos_total &&
+    prevProps.auto?.fotos === nextProps.auto?.fotos &&
+    prevProps.auto?.descripcion === nextProps.auto?.descripcion &&
+    prevProps.auto?.estado === nextProps.auto?.estado &&
+    prevProps.auto?.kilometros === nextProps.auto?.kilometros &&
+    prevProps.auto?.primaryPhoto === nextProps.auto?.primaryPhoto
+  );
+});

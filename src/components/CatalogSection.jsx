@@ -57,13 +57,11 @@ const CatalogSection = forwardRef(function CatalogSection(
       {loading ? (
         <LoadingGrid />
       ) : autos.length ? (
-        <div style={{ perspective: '1000px' }} className={`grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 transition-opacity duration-200 ${isNavigating ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
+        <div className={`grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 transition-opacity duration-200 ${isNavigating ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
           {autos.map((auto, index) => (
             <div
               key={auto.id}
               style={{
-                contentVisibility: 'auto',
-                containIntrinsicSize: '0 450px',
                 animationDelay: `${Math.min(index * 40, 280)}ms`,
               }}
               className="h-full animate-card-fade-in"

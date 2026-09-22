@@ -11,26 +11,26 @@
 html {
   /* Scroll nativo de alto rendimiento: elimina el input lag y los tirones en mouse y trackpad */
   scroll-behavior: auto;
-  /* Previene el overflow horizontal / deslizamiento lateral en mobile */
-  overflow-x: hidden;
 }
 
 body {
-  /* Previene el overflow horizontal / deslizamiento lateral en mobile */
+  /* Previene el overflow horizontal en mobile garantizando scroll inercial por hardware */
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   min-height: 100vh;
   margin: 0;
   background: #f8fafc;
   color: #0f172a;
 }
 
-/* Gradiente decorativo como capa fija independiente: no se repinta en cada frame de scroll */
+/* Gradiente decorativo como capa fija independiente: aislado en capa GPU compositor */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: -1;
+  transform: translateZ(0);
   background:
     radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.08), transparent 26%),
     radial-gradient(circle at 0% 20%, rgba(245, 158, 11, 0.04), transparent 20%),
@@ -49,6 +49,7 @@ html.dark {
 }
 
 .dark body::before {
+  transform: translateZ(0);
   background:
     radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.06), transparent 28%),
     radial-gradient(circle at 0% 20%, rgba(245, 158, 11, 0.03), transparent 20%),

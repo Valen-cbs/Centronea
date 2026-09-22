@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { api } from '../../lib/apiClient.js';
 
@@ -7,6 +7,23 @@ export default function RateConfigModal({ onClose }) {
   const [newRate, setNewRate] = useState(String(usdToArsRate));
   const [updatingRate, setUpdatingRate] = useState(false);
   const [rateNotice, setRateNotice] = useState(null); // null | 'success' | 'error'
+  const closeTimerRef = useRef(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !updatingRate) {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, updatingRate]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const handleUpdateRate = async (e) => {
     e.preventDefault();
@@ -17,7 +34,7 @@ export default function RateConfigModal({ onClose }) {
       await api.put('/api/config', { clave: 'usd_to_ars_rate', valor: newRate });
       await refreshConfig();
       setRateNotice('success');
-      setTimeout(() => onClose?.(), 1200);
+      closeTimerRef.current = setTimeout(() => onClose?.(), 1200);
     } catch {
       setRateNotice('error');
     } finally {
@@ -26,13 +43,18 @@ export default function RateConfigModal({ onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rate-config-title"
+    >
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-sm"
         onClick={() => !updatingRate && onClose?.()}
       />
       <div className="relative w-full max-w-sm rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-6 shadow-xl">
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-1">
+        <h3 id="rate-config-title" className="text-lg font-semibold text-slate-900 dark:text-white mb-1">
           Actualizar Cotización
         </h3>
         <p className="text-sm text-slate-600 dark:text-dm-400 mb-4">

@@ -4,7 +4,7 @@ import { useRef, useEffect } from 'react';
 let isWindowScrolling = false;
 let scrollTimeout = null;
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
   window.addEventListener(
     'scroll',
     () => {

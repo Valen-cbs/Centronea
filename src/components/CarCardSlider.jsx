@@ -58,15 +58,19 @@ export default function CarCardSlider({
     if (!hasMultiplePhotos || startXRef.current === null) return;
     const deltaX = clientX - startXRef.current;
     const deltaY = clientY - startYRef.current;
+    const absX = Math.abs(deltaX);
+    const absY = Math.abs(deltaY);
 
     // Discriminar entre scroll vertical y arrastre horizontal
     if (!hasMovedRef.current) {
-      if (Math.abs(deltaY) > 8 && Math.abs(deltaY) > Math.abs(deltaX)) {
-        // Es un scroll vertical nativo: soltar control para no trabar la página
+      // Si el gesto tiene componente vertical, liberar de inmediato el control para scroll nativo fluido
+      if (absY > 6 && absY >= absX * 0.75) {
         startXRef.current = null;
+        startYRef.current = null;
         return;
       }
-      if (Math.abs(deltaX) > 6 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      // Solo iniciar arrastre horizontal si la intención en X es clara y decidida (umbral de 14px)
+      if (absX >= 14 && absX > absY * 1.4) {
         hasMovedRef.current = true;
         didDragRef.current = true;
         setIsDragging(true);
@@ -93,7 +97,7 @@ export default function CarCardSlider({
     const duration = Math.max(1, Date.now() - startTimeRef.current);
     const velocity = Math.abs(deltaX) / duration;
 
-    const movedEnough = Math.abs(deltaX) >= 28 || (Math.abs(deltaX) >= 12 && velocity > 0.22);
+    const movedEnough = Math.abs(deltaX) >= 32 || (Math.abs(deltaX) >= 16 && velocity > 0.25);
     startXRef.current = null;
     startYRef.current = null;
     setIsDragging(false);
@@ -218,7 +222,7 @@ export default function CarCardSlider({
                   draggable={false}
                   onDragStart={(e) => e.preventDefault()}
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-                  className="h-full w-full object-cover aspect-[16/10] transition duration-500 md:group-hover:scale-105 pointer-events-none"
+                  className="h-full w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
                   loading={priority && idx === 0 ? 'eager' : 'lazy'}
                   fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
                   decoding={priority && idx === 0 ? 'sync' : 'async'}
@@ -241,7 +245,7 @@ export default function CarCardSlider({
             width={640}
             height={400}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition duration-500 md:group-hover:scale-105 pointer-events-none"
+            className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding={priority ? 'sync' : 'async'}

@@ -16,6 +16,19 @@ export default function Header() {
 
   useEffect(() => {
     let ticking = false;
+    let cachedDocHeight = 0;
+    let cachedTrackWidth = 0;
+
+    const updateMeasurements = () => {
+      cachedDocHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      if (laserRef.current) {
+        cachedTrackWidth = laserRef.current.clientWidth;
+      }
+    };
+
+    updateMeasurements();
+    window.addEventListener('resize', updateMeasurements, { passive: true });
+
     const handleScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
@@ -23,15 +36,15 @@ export default function Header() {
           const next = scrollY > 20;
           setIsScrolled((prev) => (prev !== next ? next : prev));
 
-          // Barra láser y fotón guía sin re-renders de React (100% en GPU)
-          const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-          const progress = docHeight > 0 ? Math.min(1, Math.max(0, scrollY / docHeight)) : 0;
+          if (cachedDocHeight <= 1) updateMeasurements();
+          const progress = Math.min(1, Math.max(0, scrollY / cachedDocHeight));
 
           if (progressBarRef.current) {
             progressBarRef.current.style.transform = `scaleX(${progress})`;
           }
           if (photonRef.current) {
-            photonRef.current.style.left = `${progress * 100}%`;
+            const width = cachedTrackWidth || (laserRef.current?.clientWidth ?? window.innerWidth);
+            photonRef.current.style.transform = `translate3d(${progress * width}px, 0, 0) translateX(-50%)`;
           }
           if (laserRef.current) {
             laserRef.current.style.opacity = progress > 0.012 ? '1' : '0';
@@ -44,7 +57,10 @@ export default function Header() {
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', updateMeasurements);
+    };
   }, []);
 
   const handleLogoClick = (event) => {
@@ -160,8 +176,8 @@ export default function Header() {
               {/* Fotón Guía luminoso en la punta del rayo */}
               <div
                 ref={photonRef}
-                style={{ left: '0%', transform: 'translateX(-50%)' }}
-                className="absolute -top-[2.5px] w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#f59e0b,0_0_18px_#fbbf24] ring-1 ring-amber-300 z-10 flex items-center justify-center pointer-events-none will-change-[left]"
+                style={{ left: 0, transform: 'translate3d(0, 0, 0) translateX(-50%)' }}
+                className="absolute -top-[2.5px] w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#f59e0b,0_0_18px_#fbbf24] ring-1 ring-amber-300 z-10 flex items-center justify-center pointer-events-none will-change-transform"
               >
                 <span className="w-1 h-1 rounded-full bg-accent-400" />
               </div>
