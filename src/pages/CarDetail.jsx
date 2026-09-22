@@ -147,7 +147,9 @@ export default function CarDetail() {
 
   // Fotos para la tira de miniaturas del aside (desktop)
   const displayPhotos = auto.fotos?.length > 0 ? auto.fotos : auto.primaryPhoto ? [auto.primaryPhoto] : [];
-  const hasMultiplePhotos = displayPhotos.length > 1;
+  const effectiveTotalPhotos = auto.fotos_total || displayPhotos.length;
+  const hasMultiplePhotos = effectiveTotalPhotos > 1;
+  const isAsideScrollable = effectiveTotalPhotos > 4;
 
   const handleAsideThumbnailClick = (index) => {
     galleryRef.current?.navigateTo(index);
@@ -173,6 +175,7 @@ export default function CarDetail() {
           <CarDetailGallery
             ref={galleryRef}
             photos={auto.fotos}
+            totalPhotos={effectiveTotalPhotos}
             marca={auto.marca}
             modelo={auto.modelo}
             carId={auto.id}
@@ -239,7 +242,7 @@ export default function CarDetail() {
                       Galería
                     </p>
                     <span className="text-[11px] font-medium text-slate-400 dark:text-dm-400">
-                      {galleryIndex + 1} de {displayPhotos.length}
+                      {galleryIndex + 1} de {effectiveTotalPhotos}
                     </span>
                   </div>
                   <div
@@ -247,15 +250,15 @@ export default function CarDetail() {
                     role="region"
                     aria-label="Fotos del vehículo"
                     className={
-                      displayPhotos.length <= 4
-                        ? `grid gap-2 ${
-                            displayPhotos.length === 2
+                      isAsideScrollable
+                        ? 'relative flex gap-2 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
+                        : `grid gap-2 ${
+                            effectiveTotalPhotos === 2
                               ? 'grid-cols-2'
-                              : displayPhotos.length === 3
+                              : effectiveTotalPhotos === 3
                               ? 'grid-cols-3'
                               : 'grid-cols-4'
                           }`
-                        : 'relative flex gap-2 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
                     }
                     style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                   >
@@ -268,9 +271,9 @@ export default function CarDetail() {
                           ref={(el) => (asideThumbRefs.current[index] = el)}
                           type="button"
                           onClick={() => handleAsideThumbnailClick(index)}
-                          aria-label={`Ver foto ${index + 1} de ${displayPhotos.length}`}
+                          aria-label={`Ver foto ${index + 1} de ${effectiveTotalPhotos}`}
                           className={`group/thumb relative overflow-hidden rounded-xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
-                            displayPhotos.length > 4 ? 'shrink-0 w-[calc((100%-1.5rem)/4)]' : 'w-full'
+                            isAsideScrollable ? 'shrink-0 w-[calc((100%-1.5rem)/4)]' : 'w-full'
                           } ${
                             isSelected
                               ? 'border-accent-500 ring-2 ring-accent-500/20 dark:border-accent-400 opacity-100'

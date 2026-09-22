@@ -272,3 +272,85 @@ describe('Preservación de descripción en parseCarInstruction', () => {
   });
 });
 
+describe('Resiliencia, fallbacks y manejo de errores en parseCarInstruction', () => {
+  it('conmuta exitosamente al modelo candidato secundario cuando el primario falla o entra en timeout', async () => {
+    deps.models.mockReturnValue([
+      { name: 'groq-primary', model: { id: 'groq' } },
+      { name: 'gemini-fallback', model: { id: 'gemini' } },
+    ]);
+
+    // El primer modelo lanza error de timeout / conexión
+    deps.generateText
+      .mockRejectedValueOnce(new Error('Groq upstream timeout (4500ms)'))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          marca: 'Chevrolet',
+          modelo: 'Tracker',
+          anio: 2023,
+          kilometros: 20000,
+          precio: 21000,
+          precio_ars: null,
+          estado: 'Usado',
+          descripcion: 'Tracker Premier',
+          respuestaAsistente: 'Listo Miguel, cargué Chevrolet Tracker 2023.',
+        }),
+      });
+
+    const result = await parseCarInstruction({
+      text: 'chevrolet tracker 2023 20000 km 21000 usd',
+      currentState: {},
+      rate: 1500,
+    });
+
+    expect(deps.generateText).toHaveBeenCalledTimes(2);
+    expect(result.marca).toBe('Chevrolet');
+    expect(result.modelo).toBe('Tracker');
+    expect(result.precio).toBe(21000);
+  });
+
+  it('lanza HttpError(503) cuando todos los modelos candidatos fallan', async () => {
+    deps.models.mockReturnValue([
+      { name: 'groq', model: {} },
+      { name: 'gemini', model: {} },
+    ]);
+
+    deps.generateText
+      .mockRejectedValueOnce(new Error('Groq network error'))
+      .mockRejectedValueOnce(new Error('Gemini quota exceeded'));
+
+    await expect(
+      parseCarInstruction({
+        text: 'toyota corolla 2022',
+        currentState: {},
+      })
+    ).rejects.toThrow('No se pudo procesar la instrucción en este momento.');
+  });
+
+  it('lanza HttpError(503) si no hay ningún modelo configurado en el registro', async () => {
+    deps.models.mockReturnValue([]);
+
+    await expect(
+      parseCarInstruction({
+        text: 'toyota corolla 2022',
+        currentState: {},
+      })
+    ).rejects.toThrow('Servicio de IA no configurado.');
+  });
+
+  it('aborta inmediatamente sin llamar al LLM si la señal ya fue cancelada', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      parseCarInstruction(
+        {
+          text: 'toyota corolla 2022',
+          currentState: {},
+        },
+        controller.signal
+      )
+    ).rejects.toThrow();
+
+    expect(deps.generateText).not.toHaveBeenCalled();
+  });
+});

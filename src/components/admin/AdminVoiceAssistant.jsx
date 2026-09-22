@@ -18,6 +18,33 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const transcriptRef = useRef('');
   const feedbackTimerRef = useRef(null);
   const abortControllerRef = useRef(null);
+  const tickerContainerRef = useRef(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  // Auto-scroll horizontal suave del ticker de voz (de derecha a izquierda, mostrando las últimas palabras habladas)
+  // Cumple estrictamente con la Regla 3: mueve exclusiva y únicamente el contenedor interno sin tocar window.scrollY
+  useEffect(() => {
+    const el = tickerContainerRef.current;
+    if (!el) return;
+
+    if (!transcript) {
+      el.scrollLeft = 0;
+      setIsOverflowing(false);
+      return;
+    }
+
+    const hasOverflow = el.scrollWidth > el.clientWidth;
+    setIsOverflowing(hasOverflow);
+
+    if (hasOverflow) {
+      el.scrollTo({
+        left: el.scrollWidth,
+        behavior: 'smooth',
+      });
+    } else {
+      el.scrollLeft = 0;
+    }
+  }, [transcript]);
 
   const showFeedback = (message) => {
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
@@ -92,7 +119,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         {
           text: cleanText,
           currentState,
-          rate: usdToArsRate,
+          rate: usdToArsRate || 1500,
         },
         { signal: controller.signal }
       );
@@ -225,16 +252,26 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
           <span>Escuchando...</span>
         </button>
 
-        {/* Barra de transcripción de voz en tiempo real */}
+        {/* Barra de transcripción de voz en tiempo real con ticker deslizable (último renglón activo) */}
         <div className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 py-1.5 sm:py-2 shadow-xs w-full sm:w-auto sm:max-w-md min-w-0 max-w-full">
           <Volume2 className="w-3.5 h-3.5 text-accent-500 animate-pulse shrink-0" />
-          <p className="text-xs text-slate-800 dark:text-dm-100 truncate min-w-0 flex-1">
-            {transcript ? (
-              <span className="font-medium">“{transcript}”</span>
-            ) : (
-              <span className="text-slate-400 dark:text-dm-400 italic">Hablá ahora... dictá marca, modelo, año</span>
-            )}
-          </p>
+          
+          <div
+            ref={tickerContainerRef}
+            className={`min-w-0 flex-1 overflow-hidden whitespace-nowrap scroll-smooth select-none ${
+              isOverflowing
+                ? '[mask-image:linear-gradient(to_right,transparent_0%,black_16px,black_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_16px,black_100%)]'
+                : ''
+            }`}
+          >
+            <span className="inline-block whitespace-nowrap text-xs text-slate-800 dark:text-dm-100">
+              {transcript ? (
+                <span className="font-medium">“{transcript}”</span>
+              ) : (
+                <span className="text-slate-400 dark:text-dm-400 italic">Hablá ahora... dictá marca, modelo, año</span>
+              )}
+            </span>
+          </div>
 
           <button
             type="button"

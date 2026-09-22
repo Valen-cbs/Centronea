@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CarCard from '../../src/components/CarCard.jsx';
+import CarCardSlider from '../../src/components/CarCardSlider.jsx';
 
 describe('CarCard Component (Real DOM & UX Interactions)', () => {
   const sampleCar = {
@@ -26,8 +27,8 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     primaryPhoto: 'https://r2.centronea.com/autos/foto1.webp',
   };
 
-  it('renders car brand, model, year and badge', () => {
-    render(
+  it('renders car brand, model, year and badge in details section, NOT on the photo slider', () => {
+    const { container } = render(
       <MemoryRouter>
         <CarCard auto={sampleCar} />
       </MemoryRouter>
@@ -36,7 +37,22 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     expect(screen.getByText('Volkswagen')).toBeDefined();
     expect(screen.getByText('Amarok V6')).toBeDefined();
     expect(screen.getByText('2022')).toBeDefined();
-    expect(screen.getByText('Usado')).toBeDefined();
+
+    // El badge de estado debe existir
+    const estadoBadge = screen.getByText('Usado');
+    expect(estadoBadge).toBeDefined();
+
+    // Verificación no genérica: El badge NO debe estar dentro del contenedor del slider/foto
+    const sliderContainer = container.querySelector('.group\\/slider') || container.querySelector('[aria-label="Fotos de Volkswagen Amarok V6"]')?.closest('.relative');
+    if (sliderContainer) {
+      expect(sliderContainer.textContent).not.toContain('Usado');
+    }
+
+    // El badge DEBE estar dentro del bloque de especificaciones/detalles de la card (junto a kilometraje)
+    const detailsContainer = estadoBadge.closest('.flex.flex-wrap.items-center.gap-2');
+    expect(detailsContainer).not.toBeNull();
+    expect(detailsContainer.textContent).toContain('Usado');
+    expect(detailsContainer.textContent).toContain('35.000 km');
   });
 
   it('renders formatted price and mileage', () => {
@@ -50,7 +66,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     expect(screen.getByText(/35\.000\s*km/)).toBeDefined();
   });
 
-  it('renders "Nuevo" badge and 0 km when vehicle is new', () => {
+  it('renders "Nuevo" badge in details section and 0 km when vehicle is new', () => {
     const newCar = {
       ...sampleCar,
       id: '00000000-0000-4000-8000-000000000002',
@@ -58,14 +74,25 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       kilometros: null,
     };
 
-    render(
+    const { container } = render(
       <MemoryRouter>
         <CarCard auto={newCar} />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Nuevo')).toBeDefined();
+    const nuevoBadge = screen.getByText('Nuevo');
+    expect(nuevoBadge).toBeDefined();
     expect(screen.getByText('0 km')).toBeDefined();
+
+    // El badge "Nuevo" debe estar en el contenedor de detalles, no en el slider
+    const detailsContainer = nuevoBadge.closest('.flex.flex-wrap.items-center.gap-2');
+    expect(detailsContainer).not.toBeNull();
+    expect(detailsContainer.textContent).toContain('Nuevo');
+
+    const sliderContainer = container.querySelector('[aria-label="Fotos de Volkswagen Amarok V6"]')?.closest('.relative');
+    if (sliderContainer) {
+      expect(sliderContainer.textContent).not.toContain('Nuevo');
+    }
   });
 
   it('links to car detail page with car state passed', () => {
@@ -94,4 +121,38 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     const nextBtn = screen.getByRole('button', { name: /ver foto siguiente/i });
     expect(nextBtn).toBeDefined();
   });
+
+  it('CarCardSlider de forma aislada nunca renderiza overlay de estado ("Usado" o "Nuevo")', () => {
+    const { container: containerUsado } = render(
+      <CarCardSlider
+        photos={['/foto1.webp', '/foto2.webp']}
+        photo="/foto1.webp"
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        totalPhotos={2}
+      />
+    );
+
+    // Debe mostrar contador de fotos
+    expect(containerUsado.textContent).toContain('1/2');
+    // NO debe contener la palabra Usado
+    expect(containerUsado.textContent).not.toContain('Usado');
+
+    const { container: containerNuevo } = render(
+      <CarCardSlider
+        photos={['/foto1.webp']}
+        photo="/foto1.webp"
+        marca="Toyota"
+        modelo="Yaris"
+        estado="Nuevo"
+        totalPhotos={1}
+      />
+    );
+
+    // NO debe contener la palabra Nuevo
+    expect(containerNuevo.textContent).not.toContain('Nuevo');
+  });
 });
+
+

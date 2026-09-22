@@ -149,7 +149,7 @@ Toyota Corolla XEI 2022 Automático. Unidad seleccionada en óptimo estado, list
 ⚙️ Equipamiento: Control de velocidad crucero, llantas de aleación de 16", encendido automático de luces y faros antiniebla LED
 🔑 Estado: VTV vigente, grabado de autopartes y documentación al día
 
-En "respuestaAsistente": redactá una respuesta amigable, directa y corta (máximo 2 oraciones) confirmando exactamente qué datos cargaste o modificaste (ej: "Listo Miguel, aumenté el precio a USD 25.000 manteniendo la descripción actual"). Si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo directamente.
+En "respuestaAsistente": redactá una confirmación directa, amigable y ultra-corta de 1 sola oración (ej: "Listo Miguel, cargué Toyota Corolla 2022"). Si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo brevemente.
 
 Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdown extra fuera del JSON):
 {
@@ -249,9 +249,9 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
       const response = await generateText({
         model: candidate.model,
         prompt: systemPrompt,
-        maxOutputTokens: 700,
-        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-        temperature: 0.2,
+        maxOutputTokens: 650,
+        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+        temperature: 0.1,
         maxRetries: 0,
       });
 

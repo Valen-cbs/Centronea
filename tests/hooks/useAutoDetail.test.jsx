@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { useAutoDetail } from '../../src/hooks/useAutoDetail.js';
 import { api } from '../../src/lib/apiClient.js';
 import * as catalogCache from '../../src/lib/catalogCache.js';
+import * as catalogService from '../../src/services/catalogService.js';
 
 vi.mock('../../src/lib/apiClient.js', () => ({
   api: {
@@ -15,10 +16,16 @@ vi.mock('../../src/lib/apiClient.js', () => ({
   },
 }));
 
+vi.mock('../../src/services/catalogService.js', () => ({
+  getCachedPhotos: vi.fn(),
+  fetchAndCachePhotos: vi.fn(),
+}));
+
 describe('useAutoDetail Hook', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue(null);
+    catalogService.getCachedPhotos.mockReturnValue(null);
   });
 
   const wrapper = ({ children }) => (
@@ -96,4 +103,76 @@ describe('useAutoDetail Hook', () => {
       expect(result.current.loading).toBe(false);
     });
   });
+
+  it('sincroniza fotos completas precacheadas (getCachedPhotos) a 0ms cuando stateAuto sólo tiene fotos parciales', async () => {
+    const partialStateCar = {
+      id: '123',
+      marca: 'Toyota',
+      modelo: 'Hilux',
+      anio: 2024,
+      precio: 45000,
+      fotos: ['https://r2.centronea.com/foto1.webp', 'https://r2.centronea.com/foto2.webp'],
+      fotos_total: 6,
+    };
+
+    const fullCachedPhotos = [
+      'https://r2.centronea.com/foto1.webp',
+      'https://r2.centronea.com/foto2.webp',
+      'https://r2.centronea.com/foto3.webp',
+      'https://r2.centronea.com/foto4.webp',
+      'https://r2.centronea.com/foto5.webp',
+      'https://r2.centronea.com/foto6.webp',
+    ];
+
+    catalogService.getCachedPhotos.mockReturnValue(fullCachedPhotos);
+    api.get.mockResolvedValue({ ...partialStateCar, fotos: fullCachedPhotos });
+
+    const stateWrapper = ({ children }) => (
+      <MemoryRouter initialEntries={[{ pathname: '/auto/123', state: { auto: partialStateCar } }]}>
+        {children}
+      </MemoryRouter>
+    );
+
+    const { result } = renderHook(() => useAutoDetail('123'), { wrapper: stateWrapper });
+
+    // Desde frame 0, fotos debe tener las 6 fotos precacheadas y no solo las 2 parciales
+    expect(result.current.auto).not.toBeNull();
+    expect(result.current.auto.fotos.length).toBe(6);
+    expect(result.current.auto.fotos).toEqual(fullCachedPhotos);
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+  });
+
+  it('preserva las fotos de stateAuto de forma defensiva si getCachedPhotos devuelve null o array menor', async () => {
+    const stateCar = {
+      id: '123',
+      marca: 'Peugeot',
+      modelo: '208',
+      anio: 2022,
+      precio: 19000,
+      fotos: ['https://r2.centronea.com/p1.webp', 'https://r2.centronea.com/p2.webp', 'https://r2.centronea.com/p3.webp'],
+      fotos_total: 3,
+    };
+
+    catalogService.getCachedPhotos.mockReturnValue(null);
+    api.get.mockResolvedValue(stateCar);
+
+    const stateWrapper = ({ children }) => (
+      <MemoryRouter initialEntries={[{ pathname: '/auto/123', state: { auto: stateCar } }]}>
+        {children}
+      </MemoryRouter>
+    );
+
+    const { result } = renderHook(() => useAutoDetail('123'), { wrapper: stateWrapper });
+
+    expect(result.current.auto).not.toBeNull();
+    expect(result.current.auto.fotos.length).toBe(3);
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+  });
 });
+

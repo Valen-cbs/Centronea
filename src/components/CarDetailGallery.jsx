@@ -7,6 +7,7 @@ import { trackCarPhotoNavigation } from '../lib/analytics.js';
 const CarDetailGallery = forwardRef(function CarDetailGallery(
   {
     photos = [],
+    totalPhotos = null,
     marca = '',
     modelo = '',
     carId = '',
@@ -31,7 +32,11 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
 
   const displayPhotos = photos.length > 0 ? photos : [primaryPhoto].filter(Boolean);
   const activePhoto = displayPhotos[selectedImage] || primaryPhoto || '';
-  const hasMultiplePhotos = displayPhotos.length > 1;
+  const effectiveTotalPhotos = (typeof totalPhotos === 'number' && totalPhotos > 0)
+    ? totalPhotos
+    : displayPhotos.length;
+  const hasMultiplePhotos = effectiveTotalPhotos > 1;
+  const isScrollable = effectiveTotalPhotos > 4;
 
   // Precarga contigua de fotos adyacentes en la caché del navegador para transiciones a 0ms
   useEffect(() => {
@@ -201,7 +206,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
           {hasMultiplePhotos && (
             <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/40 backdrop-blur-md border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
               <ImageIcon className="h-3 w-3" />
-              {selectedImage + 1}/{displayPhotos.length}
+              {selectedImage + 1}/{effectiveTotalPhotos}
             </div>
           )}
 
@@ -236,15 +241,15 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
               role="region"
               aria-label="Miniaturas de fotos"
               className={
-                displayPhotos.length <= 4
-                  ? `grid gap-2 sm:gap-3 ${
-                      displayPhotos.length === 2
+                isScrollable
+                  ? 'relative flex gap-2 sm:gap-3 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
+                  : `grid gap-2 sm:gap-3 ${
+                      effectiveTotalPhotos === 2
                         ? 'grid-cols-2'
-                        : displayPhotos.length === 3
+                        : effectiveTotalPhotos === 3
                         ? 'grid-cols-3'
                         : 'grid-cols-4'
                     }`
-                  : 'relative flex gap-2 sm:gap-3 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
               }
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
@@ -257,9 +262,9 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
                     ref={(el) => (thumbnailRefs.current[index] = el)}
                     type="button"
                     onClick={(e) => handleThumbnailClick(index, e)}
-                    aria-label={`Ver foto ${index + 1} de ${displayPhotos.length}`}
+                    aria-label={`Ver foto ${index + 1} de ${effectiveTotalPhotos}`}
                     className={`group/thumb relative overflow-hidden rounded-xl sm:rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
-                      displayPhotos.length > 4
+                      isScrollable
                         ? 'shrink-0 w-[calc((100%-1.5rem)/4)] sm:w-[calc((100%-2.25rem)/4)]'
                         : 'w-full'
                     } ${

@@ -11,8 +11,11 @@ import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 
-const preloadCarDetail = () => {
+const preloadCarDetail = (id) => {
   import('../pages/CarDetail.jsx');
+  if (id) {
+    fetchAndCachePhotos(id).catch(() => {});
+  }
 };
 
 /**
@@ -220,9 +223,9 @@ function CarCard({ auto, priority = false }) {
               </p>
               <Link
                 to={detailPath}
-                state={{ auto }}
-                onMouseEnter={preloadCarDetail}
-                onTouchStart={preloadCarDetail}
+                state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
+                onMouseEnter={() => preloadCarDetail(auto.id)}
+                onTouchStart={() => preloadCarDetail(auto.id)}
                 className="mt-1 inline-flex text-xl sm:text-2xl font-bold text-slate-900 dark:text-white transition hover:text-accent-600 dark:hover:text-accent-400"
               >
                 {auto.modelo}
@@ -234,9 +237,14 @@ function CarCard({ auto, priority = false }) {
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800/60 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-dm-300 w-fit">
-            <Gauge className="h-3.5 w-3.5 text-slate-500 dark:text-dm-400" />
-            <MileageDisplay value={auto.kilometros} estado={auto.estado} />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full border border-slate-200/80 dark:border-dm-700 bg-slate-100 dark:bg-dm-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-dm-200">
+              {auto.estado}
+            </span>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800/60 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300">
+              <Gauge className="h-3.5 w-3.5 text-slate-500 dark:text-dm-400" />
+              <MileageDisplay value={auto.kilometros} estado={auto.estado} />
+            </div>
           </div>
 
           <div className="space-y-1">
@@ -270,9 +278,9 @@ function CarCard({ auto, priority = false }) {
 
               <Link
                 to={detailPath}
-                state={{ auto }}
-                onMouseEnter={preloadCarDetail}
-                onTouchStart={preloadCarDetail}
+                state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
+                onMouseEnter={() => preloadCarDetail(auto.id)}
+                onTouchStart={() => preloadCarDetail(auto.id)}
                 className="btn-secondary w-full text-center text-sm py-2.5"
               >
                 Ver detalle

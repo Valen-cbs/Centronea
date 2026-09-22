@@ -3,12 +3,13 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
-const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceState } = vi.hoisted(() => ({
+const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceState, mockRequestCarDraft } = vi.hoisted(() => ({
   mockStartListening: vi.fn(),
   mockStopListening: vi.fn(),
   mockCancelListening: vi.fn(),
+  mockRequestCarDraft: vi.fn(),
   mockVoiceState: {
     isListening: false,
     isProcessing: false,
@@ -20,6 +21,11 @@ const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceSta
 // Mock del ConfigContext para usdToArsRate
 vi.mock('../../src/contexts/ConfigContext.jsx', () => ({
   useConfig: () => ({ usdToArsRate: 1200 }),
+}));
+
+// Mock del servicio de borrador de autos
+vi.mock('../../src/services/carDraftService.js', () => ({
+  requestCarDraft: (...args) => mockRequestCarDraft(...args),
 }));
 
 // Mock del hook useVoiceInput para simular interacción directa
@@ -44,6 +50,13 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     mockVoiceState.isProcessing = false;
     mockVoiceState.isSupported = true;
     mockVoiceState.errorMessage = '';
+    mockStopListening.mockImplementation(() => {
+      mockVoiceState.isListening = false;
+    });
+    mockCancelListening.mockImplementation(() => {
+      mockVoiceState.isListening = false;
+      mockVoiceState.isProcessing = false;
+    });
   });
 
   it('renderiza directamente el botón sin desplegables ni popovers', () => {
@@ -119,4 +132,136 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     fireEvent.click(stopBtn);
     expect(mockCancelListening).toHaveBeenCalled();
   });
+
+  it('actualiza el ticker en tiempo real al recibir transcripción manteniendo renglón único sin auto-scroll vertical', () => {
+    mockVoiceState.isListening = true;
+    const onApplyDraft = vi.fn();
+
+    const { container } = render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    // Simular transcripción progresiva en tiempo real
+    const spokenText = 'Toyota Corolla año 2022 automático 35000 km 25000 dólares';
+    act(() => {
+      AdminVoiceAssistant._lastVoiceOptions.onTranscript(spokenText);
+    });
+
+    // Debe mostrar la transcripción actualizada
+    expect(screen.getByText(/Toyota Corolla año 2022/i)).toBeDefined();
+
+    // El contenedor debe ser un ticker de una sola línea (whitespace-nowrap y overflow-hidden)
+    const ticker = container.querySelector('.overflow-hidden.whitespace-nowrap');
+    expect(ticker).not.toBeNull();
+
+    // Comprobar que window.scrollY sigue inalterado en 0
+    expect(window.scrollY).toBe(0);
+  });
+
+  it('muestra feedback "Navegador no compatible" si isSupported es falso y no inicia la escucha', () => {
+    mockVoiceState.isSupported = false;
+    const onApplyDraft = vi.fn();
+
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    const voiceButton = screen.getByRole('button', { name: /cargar con voz/i });
+    fireEvent.click(voiceButton);
+
+    expect(mockStartListening).not.toHaveBeenCalled();
+    expect(screen.getByText(/Navegador no compatible/i)).toBeDefined();
+  });
+
+  it('muestra feedback "Error de micrófono" si se produce un error en useVoiceInput', () => {
+    mockVoiceState.errorMessage = 'Permission denied';
+    const onApplyDraft = vi.fn();
+
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    expect(screen.getByText(/Error de micrófono/i)).toBeDefined();
+  });
+
+  it('al pulsar Cargar con transcripción vacía mientras escucha, solicita detener escucha para procesar audio nativo', () => {
+    mockVoiceState.isListening = true;
+    const onApplyDraft = vi.fn();
+
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    const loadBtn = screen.getByRole('button', { name: /cargar/i });
+    fireEvent.click(loadBtn);
+
+    expect(mockStopListening).toHaveBeenCalledWith(true);
+  });
+
+  it('procesa el borrador con IA al hacer click en Cargar con texto transcripto y llama a onApplyDraft', async () => {
+    mockVoiceState.isListening = true;
+    mockRequestCarDraft.mockResolvedValueOnce({
+      changes: { marca: 'Ford', modelo: 'Ranger', anio: 2023 },
+    });
+    const onApplyDraft = vi.fn();
+
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    act(() => {
+      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Ford Ranger 2023');
+    });
+
+    const loadBtn = screen.getByRole('button', { name: /cargar/i });
+    fireEvent.click(loadBtn);
+
+    expect(mockRequestCarDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: 'Ford Ranger 2023',
+        rate: 1200,
+      }),
+      expect.any(Object)
+    );
+
+    await waitFor(() => {
+      expect(onApplyDraft).toHaveBeenCalledWith({
+        marca: 'Ford',
+        modelo: 'Ranger',
+        anio: 2023,
+      });
+    });
+  });
+
+  it('maneja errores de la IA mostrando "Error al procesar" sin romper la interfaz ni bloquear', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockVoiceState.isListening = true;
+    mockRequestCarDraft.mockRejectedValueOnce(new Error('API Timeout'));
+    const onApplyDraft = vi.fn();
+
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    act(() => {
+      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Toyota Hilux 2022');
+    });
+
+    const loadBtn = screen.getByRole('button', { name: /cargar/i });
+    fireEvent.click(loadBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Error al procesar/i)).toBeDefined();
+    });
+    expect(onApplyDraft).not.toHaveBeenCalled();
+  });
+
+  it('activa la máscara de degradado en el ticker cuando el texto desborda el ancho del contenedor', () => {
+    mockVoiceState.isListening = true;
+    const onApplyDraft = vi.fn();
+
+    const { container } = render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    const ticker = container.querySelector('.overflow-hidden.whitespace-nowrap');
+    expect(ticker).not.toBeNull();
+
+    // Simular que el ancho del contenido (scrollWidth) supera el ancho visible (clientWidth)
+    Object.defineProperty(ticker, 'scrollWidth', { value: 500, configurable: true });
+    Object.defineProperty(ticker, 'clientWidth', { value: 200, configurable: true });
+
+    act(() => {
+      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Una frase muy larga con muchos detalles técnicos del auto');
+    });
+
+    expect(ticker.className).toContain('mask-image');
+  });
 });
+

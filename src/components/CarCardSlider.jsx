@@ -11,7 +11,7 @@ export default function CarCardSlider({
   photo,
   marca,
   modelo,
-  estado,
+  estado: _estado,
   activeIndex = 0,
   totalPhotos = 1,
   onOpenModal,
@@ -251,11 +251,6 @@ export default function CarCardSlider({
             decoding={priority ? 'sync' : 'async'}
           />
         )}
-
-        {/* Estado badge (más transparente, sutil y compacto) */}
-        <div className="absolute left-2.5 top-2.5 sm:left-3 sm:top-3 rounded-full bg-black/55 border border-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
-          {estado}
-        </div>
 
         {/* Counter badge (más transparente, sutil y compacto) */}
         <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/55 border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">

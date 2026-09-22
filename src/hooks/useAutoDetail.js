@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
 import { readCatalogSnapshot } from '../lib/catalogCache.js';
+import { getCachedPhotos } from '../services/catalogService.js';
 
 const detailMemoryCache = new Map();
 
@@ -63,12 +64,24 @@ export function useAutoDetail(id) {
   const location = useLocation();
 
   const resolveInitialAuto = (targetId) => {
+    const cachedPhotos = getCachedPhotos(targetId);
     const stateAuto = location.state?.auto;
     if (stateAuto && String(stateAuto.id) === String(targetId)) {
-      saveCachedDetail(targetId, stateAuto);
-      return normalizeAutoRow(stateAuto);
+      const normalized = normalizeAutoRow(stateAuto);
+      if (cachedPhotos && Array.isArray(cachedPhotos) && cachedPhotos.length > (normalized.fotos?.length || 0)) {
+        normalized.fotos = cachedPhotos;
+      }
+      saveCachedDetail(targetId, normalized);
+      return normalized;
     }
-    return findAutoInLocalCache(targetId);
+    const found = findAutoInLocalCache(targetId);
+    if (found) {
+      if (cachedPhotos && Array.isArray(cachedPhotos) && cachedPhotos.length > (found.fotos?.length || 0)) {
+        found.fotos = cachedPhotos;
+      }
+      return found;
+    }
+    return null;
   };
 
   // 1. Sincronización instantánea (0ms) ante montajes y cambios de id en navegación interna

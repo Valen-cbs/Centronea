@@ -156,6 +156,79 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(screen.getByText(/¡Configuración de carrusel guardada con éxito!/i)).toBeDefined();
   });
 
+  it('permite guardar desde la cabecera móvil (botón sticky visible en mobile)', async () => {
+    mockUpdateCarouselConfig.mockResolvedValueOnce({ ok: true });
+
+    const { container } = render(<AdminCarousel />);
+
+    // Localizar la cabecera móvil con clase sm:hidden sticky
+    const mobileHeader = container.querySelector('header.sm\\:hidden');
+    expect(mobileHeader).not.toBeNull();
+    expect(mobileHeader.className).toContain('sticky');
+
+    // Botón Guardar en mobile
+    const mobileSaveBtn = mobileHeader.querySelector('button:last-of-type');
+    expect(mobileSaveBtn).not.toBeNull();
+    expect(mobileSaveBtn.textContent).toContain('Guardar');
+
+    fireEvent.click(mobileSaveBtn);
+
+    await waitFor(() => {
+      expect(mockUpdateCarouselConfig).toHaveBeenCalled();
+    });
+
+    expect(screen.getByText(/¡Configuración de carrusel guardada con éxito!/i)).toBeDefined();
+  });
+
+  it('la barra inferior es visible en mobile (sin clase hidden) y muestra Guardar Configuración', () => {
+    const { container } = render(<AdminCarousel />);
+
+    // La barra inferior no debe tener "hidden"
+    const bottomBar = container.querySelector('.flex.flex-col.sm\\:flex-row');
+    expect(bottomBar).not.toBeNull();
+    expect(bottomBar.className).not.toContain('hidden');
+
+    expect(screen.getByRole('button', { name: /guardar configuración/i })).toBeDefined();
+  });
+
+  it('rechaza guardar si hay menos de 3 vehículos seleccionados y muestra advertencia', async () => {
+    render(<AdminCarousel />);
+
+    // Deseleccionar un vehículo haciendo click en su checkbox (pasa de 3 a 2 seleccionados)
+    const checkboxes = screen.getAllByRole('checkbox');
+    const checkedBoxes = checkboxes.filter((cb) => cb.checked);
+    if (checkedBoxes.length > 0) {
+      fireEvent.click(checkedBoxes[0]);
+    }
+
+    // Intentar guardar
+    const saveButtons = screen.getAllByRole('button', { name: /guardar/i });
+    fireEvent.click(saveButtons[0]);
+
+    // No debe llamar a updateCarouselConfig
+    expect(mockUpdateCarouselConfig).not.toHaveBeenCalled();
+
+    // Debe mostrar mensaje de error / advertencia
+    expect(screen.getByText(/Debes seleccionar al menos 3 vehículos/i)).toBeDefined();
+  });
+
+  it('maneja errores de red de forma resiliente si updateCarouselConfig falla sin dejar la UI bloqueada', async () => {
+    mockUpdateCarouselConfig.mockRejectedValueOnce(new Error('Fallo de red'));
+
+    render(<AdminCarousel />);
+
+    const saveButtons = screen.getAllByRole('button', { name: /guardar/i });
+    fireEvent.click(saveButtons[saveButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Ocurrió un error al guardar la configuración del carrusel/i)).toBeDefined();
+    });
+
+    // La UI no debe quedar en estado de loading infinito (los botones no deben estar bloqueados)
+    const activeSaveBtn = screen.getByRole('button', { name: /guardar configuración/i });
+    expect(activeSaveBtn.getAttribute('disabled')).toBeNull();
+  });
+
   it('no contiene placeholders con ejemplos (Regla 1 estricta)', () => {
     render(<AdminCarousel />);
 
@@ -167,3 +240,4 @@ describe('AdminCarousel View & Filter Features', () => {
     }
   });
 });
+

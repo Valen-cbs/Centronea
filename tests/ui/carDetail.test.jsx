@@ -177,4 +177,168 @@ describe('CarDetail Page Component', () => {
 
     expect(screen.queryByText(/pantalla completa/i)).toBeNull();
   });
+
+  it('elimina recálculos y layout shift: cuando fotos_total > 4 pero fotos iniciales <= 4, monta contenedor scrollable desde frame 0', () => {
+    // Escenario crítico del catálogo: el payload ligero solo tiene 3 fotos, pero fotos_total es 8
+    const partialCar = {
+      id: '00000000-0000-4000-8000-000000000004',
+      marca: 'Toyota',
+      modelo: 'Hilux',
+      anio: 2024,
+      kilometros: 10000,
+      precio: 50000,
+      precio_ars: null,
+      estado: 'Usado',
+      descripcion: '4x4 automática',
+      fotos: [
+        'https://r2.centronea.com/foto1.webp',
+        'https://r2.centronea.com/foto2.webp',
+        'https://r2.centronea.com/foto3.webp',
+      ],
+      fotos_total: 8,
+    };
+
+    const mockDetail = vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: partialCar,
+      loading: false,
+      error: '',
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000004']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // 1. Contador calculado por adelantado desde frame 0: debe decir 1/8 y no 1/3
+    expect(screen.getByText('1/8')).toBeDefined();
+    expect(screen.getByText('1 de 8')).toBeDefined();
+
+    // 2. Miniaturas del Aside (desktop): debe ser flex overflow-x-auto, NUNCA grid-cols-3
+    const asideRegion = screen.getByRole('region', { name: /fotos del vehículo/i });
+    expect(asideRegion.className).toContain('overflow-x-auto');
+    expect(asideRegion.className).not.toContain('grid-cols-3');
+
+    // 3. Miniaturas de la Galería principal: debe ser flex overflow-x-auto, NUNCA grid-cols-3
+    const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
+    expect(galleryRegion.className).toContain('overflow-x-auto');
+    expect(galleryRegion.className).not.toContain('grid-cols-3');
+
+    // 4. Simulación: ~200ms después, el endpoint completo devuelve las 8 fotos
+    const fullCar = {
+      ...partialCar,
+      fotos: [
+        'https://r2.centronea.com/foto1.webp',
+        'https://r2.centronea.com/foto2.webp',
+        'https://r2.centronea.com/foto3.webp',
+        'https://r2.centronea.com/foto4.webp',
+        'https://r2.centronea.com/foto5.webp',
+        'https://r2.centronea.com/foto6.webp',
+        'https://r2.centronea.com/foto7.webp',
+        'https://r2.centronea.com/foto8.webp',
+      ],
+    };
+    mockDetail.mockReturnValue({
+      auto: fullCar,
+      loading: false,
+      error: '',
+    });
+
+    rerender(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000004']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // El layout NO mutó: sigue teniendo exactamente la misma clase scrollable sin saltos de grid a flex
+    expect(asideRegion.className).toContain('overflow-x-auto');
+    expect(galleryRegion.className).toContain('overflow-x-auto');
+  });
+
+  it('renderiza estructura de grid estático sin scroll cuando fotos_total <= 4', () => {
+    const threePhotoCar = {
+      id: '00000000-0000-4000-8000-000000000005',
+      marca: 'Fiat',
+      modelo: 'Cronos',
+      anio: 2023,
+      kilometros: 25000,
+      precio: 14000,
+      precio_ars: null,
+      estado: 'Usado',
+      descripcion: 'Sedán',
+      fotos: [
+        'https://r2.centronea.com/f1.webp',
+        'https://r2.centronea.com/f2.webp',
+        'https://r2.centronea.com/f3.webp',
+      ],
+      fotos_total: 3,
+    };
+
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: threePhotoCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000005']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Debe decir 1/3
+    expect(screen.getByText('1/3')).toBeDefined();
+
+    // Debe renderizarse en grid de 3 columnas y NO tener scroll horizontal
+    const asideRegion = screen.getByRole('region', { name: /fotos del vehículo/i });
+    expect(asideRegion.className).toContain('grid-cols-3');
+    expect(asideRegion.className).not.toContain('overflow-x-auto');
+
+    const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
+    expect(galleryRegion.className).toContain('grid-cols-3');
+    expect(galleryRegion.className).not.toContain('overflow-x-auto');
+  });
+
+  it('soporta de forma defensiva vehículos con fotos_total null o indefinido usando displayPhotos.length', () => {
+    const legacyCar = {
+      id: '00000000-0000-4000-8000-000000000006',
+      marca: 'Chevrolet',
+      modelo: 'Cruze',
+      anio: 2021,
+      kilometros: 40000,
+      precio: 16000,
+      precio_ars: null,
+      estado: 'Usado',
+      fotos: [
+        'https://r2.centronea.com/c1.webp',
+        'https://r2.centronea.com/c2.webp',
+      ],
+      fotos_total: null,
+    };
+
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: legacyCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000006']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('1/2')).toBeDefined();
+    const asideRegion = screen.getByRole('region', { name: /fotos del vehículo/i });
+    expect(asideRegion.className).toContain('grid-cols-2');
+  });
 });
+
