@@ -29,13 +29,11 @@ const SEARCH_BAR_STYLES = {
   },
   admin: {
     form: 'group relative w-full',
-    icon: 'pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-900 dark:text-white stroke-[2.2] transition-colors group-focus-within:text-accent-500 sm:left-4',
+    icon: 'pointer-events-none absolute left-3 sm:left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-dm-400 stroke-[2.2] transition-colors group-focus-within:text-accent-500',
     input:
-      'h-10 w-full rounded-xl border border-slate-300 bg-white py-2 pl-10 pr-12 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition focus:border-accent-500 focus:ring-4 focus:ring-accent-500/20 dark:border-dm-700 dark:bg-dm-950 dark:text-white dark:placeholder:text-dm-400 dark:focus:border-accent-400 dark:focus:ring-accent-500/20 sm:h-12 sm:rounded-2xl sm:pl-12 sm:pr-14',
-    searchButton:
-      'absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-900 dark:text-white transition-colors hover:bg-slate-100 hover:text-black dark:hover:bg-dm-800 dark:hover:text-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-400 active:bg-slate-200 sm:right-2 sm:h-8 sm:w-8',
+      'admin-input admin-search-input w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-9 sm:pl-10 pr-8 sm:pr-10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-dm-400 shadow-xs outline-none transition focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:focus:border-accent-400',
     clearButton:
-      'absolute right-9 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-900 dark:text-white transition hover:bg-slate-100 hover:text-black dark:hover:bg-dm-800 dark:hover:text-white focus:outline-none focus:ring-2 focus:ring-accent-400 sm:right-11 sm:h-8 sm:w-8',
+      'absolute right-2.5 sm:right-3.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:text-dm-400 dark:hover:text-white transition focus:outline-none',
   },
 };
 
@@ -133,18 +131,20 @@ export default function SearchBar({
           styles.input,
           variant === 'catalog'
             ? (enableVoice && isVoiceSupported && hasDraftValue ? 'pr-36 sm:pr-40' : hasDraftValue || (enableVoice && isVoiceSupported) ? 'pr-28 sm:pr-32' : '')
-            : (enableVoice && isVoiceSupported && hasDraftValue ? 'pr-28 sm:pr-32' : hasDraftValue || (enableVoice && isVoiceSupported) ? 'pr-20 sm:pr-24' : ''),
+            : (enableVoice && isVoiceSupported && hasDraftValue ? 'pr-20 sm:pr-24' : hasDraftValue ? 'pr-8 sm:pr-10' : 'pr-3 sm:pr-4'),
           inputClassName
         )}
       />
 
-      <button
-        type="submit"
-        aria-label="Buscar"
-        className={mergeClasses(styles.searchButton)}
-      >
-        <Search className={variant === 'catalog' ? 'h-5 w-5 stroke-[2.2]' : 'h-4 w-4 stroke-[2.2]'} />
-      </button>
+      {variant === 'catalog' && (
+        <button
+          type="submit"
+          aria-label="Buscar"
+          className={mergeClasses(styles.searchButton)}
+        >
+          <Search className="h-5 w-5 stroke-[2.2]" />
+        </button>
+      )}
 
       {enableVoice && isVoiceSupported && (
         <button

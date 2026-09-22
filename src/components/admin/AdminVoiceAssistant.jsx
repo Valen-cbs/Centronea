@@ -268,7 +268,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
               {transcript ? (
                 <span className="font-medium">“{transcript}”</span>
               ) : (
-                <span className="text-slate-400 dark:text-dm-400 italic">Hablá ahora... dictá marca, modelo, año</span>
+                <span className="text-slate-400 dark:text-dm-400 italic">Hablá ahora...</span>
               )}
             </span>
           </div>

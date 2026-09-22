@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { api } from '../../lib/apiClient.js';
-import { Bot, Save, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Bot, Save, X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
 const DEFAULT_GUIDE = `# ==============================================================================
 # GUÍA DE NEGOCIO, FINANCIACIÓN Y ATENCIÓN - CENTRONEA AUTOMOTORES
@@ -114,55 +114,77 @@ export default function AgentPromptModal({ onClose, onSaved }) {
       />
 
       {/* Ventana Modal */}
-      <div className="relative w-full max-w-3xl max-h-[90vh] rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 shadow-2xl flex flex-col overflow-hidden">
-        {/* Encabezado */}
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-dm-800 flex items-center justify-between bg-slate-50 dark:bg-dm-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400">
-              <Bot className="w-5 h-5" />
+      <div className="relative w-full max-w-3xl max-h-[92vh] rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 shadow-2xl flex flex-col overflow-hidden">
+        {/* Encabezado con Guardar Arriba */}
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-dm-800 flex items-center justify-between gap-2 bg-slate-50 dark:bg-dm-900/50">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center text-accent-600 dark:text-accent-400 shrink-0">
+              <Bot className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h3 id="agent-prompt-modal-title" className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h3 id="agent-prompt-modal-title" className="text-sm sm:text-lg font-semibold text-slate-900 dark:text-white truncate">
                 Configurar Asesor Virtual (CentroAI)
               </h3>
-              <p className="text-xs text-slate-500 dark:text-dm-400">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-dm-400 truncate hidden sm:block">
                 Editá las reglas de venta, financiación y el tono.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            aria-label="Cerrar ventana"
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dm-800 transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving || loading || !guideText.trim()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent-500 hover:bg-accent-600 px-3 sm:px-4 py-1.5 text-xs font-semibold text-white dark:text-dm-950 shadow-sm active:scale-95 transition disabled:opacity-50 cursor-pointer"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span className="hidden sm:inline">Guardando...</span>
+                  <span className="sm:hidden">Guardando</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Guardar</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              aria-label="Cerrar ventana"
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dm-800 transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Cuerpo del Modal con Textarea */}
-        <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-hidden p-6 gap-4">
+        <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-y-auto p-4 sm:p-6 gap-3 sm:gap-4">
           <div className="text-xs text-slate-500 dark:text-dm-400">
             <span>
-              💡 Podés agregar secciones entre corchetes como <code className="bg-slate-100 dark:bg-dm-800 px-1 py-0.5 rounded">[SECCIÓN]</code> y listas con guiones.
+              💡 Podés agregar secciones entre corchetes como <code className="bg-slate-100 dark:bg-dm-800 px-1 py-0.5 rounded font-mono text-accent-700 dark:text-accent-300 font-medium">[SECCIÓN]</code> y listas con guiones.
             </span>
           </div>
 
-          <div className="flex-1 min-h-[320px] sm:min-h-[380px] relative">
+          <div className="flex-1 min-h-[260px] sm:min-h-[380px] relative">
             {loading ? (
-              <div className="w-full h-full flex items-center justify-center bg-slate-50 dark:bg-dm-900 rounded-xl border border-slate-200 dark:border-dm-800">
-                <span className="text-sm text-slate-500">Cargando guía...</span>
+              <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-slate-50 dark:bg-dm-900 rounded-xl border border-slate-200 dark:border-dm-800">
+                <Loader2 className="w-6 h-6 animate-spin text-accent-500" />
+                <span className="text-xs text-slate-500">Cargando guía...</span>
               </div>
             ) : (
               <textarea
                 value={guideText}
                 onChange={(e) => setGuideText(e.target.value)}
                 disabled={saving}
-                rows={16}
+                rows={14}
                 placeholder="Escribí aquí las reglas del negocio..."
-                className="w-full h-full font-mono text-xs sm:text-sm bg-slate-50 dark:bg-dm-900 border border-slate-300 dark:border-dm-800 rounded-xl p-4 text-slate-800 dark:text-dm-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-transparent resize-none leading-relaxed"
+                className="editor-textarea w-full h-full font-mono text-xs sm:text-sm bg-slate-50 dark:bg-dm-900 border border-slate-300 dark:border-dm-800 rounded-xl p-3 sm:p-4 text-slate-800 dark:text-dm-100 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-accent-500 resize-none leading-relaxed"
               />
             )}
           </div>
@@ -184,26 +206,26 @@ export default function AgentPromptModal({ onClose, onSaved }) {
 
           {/* Barra inferior de acciones */}
           <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-dm-800">
-            <span className="text-xs text-slate-400 dark:text-dm-500">
+            <span className="text-xs text-slate-400 dark:text-dm-500 font-mono">
               {guideText.length.toLocaleString('es-AR')} caracteres
             </span>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={saving}
-                className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-dm-300 hover:bg-slate-100 dark:hover:bg-dm-800 transition disabled:opacity-50"
+                className="rounded-xl px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-dm-300 hover:bg-slate-100 dark:hover:bg-dm-800 transition disabled:opacity-50 cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={saving || loading || !guideText.trim()}
-                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-sky-600/20 transition disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent-500 hover:bg-accent-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white dark:text-dm-950 shadow-md shadow-accent-500/20 transition disabled:opacity-50 cursor-pointer"
               >
-                <Save className="w-4 h-4" />
-                {saving ? 'Guardando...' : 'Guardar'}
+                <Save className="w-3.5 h-3.5" />
+                <span>Guardar</span>
               </button>
             </div>
           </div>

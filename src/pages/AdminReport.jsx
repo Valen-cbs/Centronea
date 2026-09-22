@@ -28,7 +28,7 @@ export default function AdminReport() {
         Directa y clara: 'Volver al panel' y 'Ver completo'.
         ============================================================
       */}
-      <header className="sm:hidden flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/95 dark:bg-dm-900/90 border border-slate-200/80 dark:border-white/10 shadow-sm backdrop-blur">
+      <header className="sm:hidden sticky top-2 z-20 flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/95 dark:bg-dm-900/90 border border-slate-200/80 dark:border-white/10 shadow-sm backdrop-blur">
         <button
           type="button"
           onClick={() => navigate('/admin')}

@@ -199,7 +199,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
         )}
 
         <div className="flex flex-col gap-2 sm:flex-row pt-1">
-          <button type="submit" disabled={saving} className="btn-primary py-2 sm:py-2.5 text-xs sm:text-sm">
+          <button type="submit" disabled={saving} className="btn-primary">
             {saving ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
           </button>
           <button
@@ -208,7 +208,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
               onCancel();
               resetForm();
             }}
-            className="btn-secondary py-2 sm:py-2.5 text-xs sm:text-sm"
+            className="btn-secondary"
           >
             {currentAuto ? 'Cancelar edición' : 'Limpiar formulario'}
           </button>

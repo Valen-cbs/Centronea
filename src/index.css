@@ -69,18 +69,69 @@ html.dark {
   Previene el auto-zoom de iOS Safari cuando el usuario toca un <input> o <textarea>
   con font-size < 16px. iOS Safari hace zoom automático en esos casos.
   Forzamos font-size a 16px en viewport mobile; en sm: (640px+) Tailwind maneja el tamaño.
+  Los editores de documentos / código (.editor-textarea) se excluyen para mantener una
+  tipografía legible, nítida y proporcionada en pantallas móviles.
+*/
+/*
+  Previene el zoom automático de iOS en inputs del catálogo público
+  con font-size < 16px.
+  En el panel de administración (.admin-input), mantenemos dimensiones unificadas,
+  nítidas y proporcionales tanto en móvil como en escritorio.
 */
 @media screen and (max-width: 639px) {
-  input[type='text'],
-  input[type='search'],
-  input[type='email'],
-  input[type='password'],
-  input[type='number'],
-  input[type='tel'],
-  input[type='url'],
-  textarea,
-  select {
+  input[type='text']:not(.admin-input):not(.admin-search-input),
+  input[type='search']:not(.admin-input):not(.admin-search-input),
+  input[type='email']:not(.admin-input),
+  input[type='password']:not(.admin-input),
+  input[type='number']:not(.admin-input),
+  input[type='tel']:not(.admin-input),
+  input[type='url']:not(.admin-input),
+  textarea:not(.editor-textarea):not(.admin-input),
+  select:not(.admin-input):not(.filter-select) {
     font-size: 16px !important;
+  }
+}
+
+/* ==========================================================================
+   ADMINISTRATOR DESIGN SYSTEM: Unified Controls & Inputs
+   Unifica la altura, tipografía, tamaño de fuente y alineación de TODOS
+   los inputs de formulario, selects (Estado, Marcas), buscadores y filtros.
+   ========================================================================== */
+.admin-input,
+.admin-search-input,
+.filter-select {
+  font-size: 13.5px !important;
+  height: 38px !important;
+  line-height: normal !important;
+  border-radius: 0.75rem !important; /* rounded-xl (12px) */
+}
+
+@media (min-width: 640px) {
+  .admin-input,
+  .admin-search-input,
+  .filter-select {
+    font-size: 14px !important;
+    height: 40px !important;
+    line-height: inherit !important;
+  }
+}
+
+/* Textarea multilínea dentro del admin: respeta tipografía uniforme pero permite altura flexible */
+textarea.admin-input {
+  height: auto !important;
+  min-height: 80px !important;
+}
+
+/* Editor de documentos / código (Centro AI) adaptativo */
+.editor-textarea {
+  font-size: 13px !important;
+  line-height: 1.55 !important;
+}
+
+@media (min-width: 640px) {
+  .editor-textarea {
+    font-size: 14px !important;
+    line-height: 1.625 !important;
   }
 }
 
@@ -101,14 +152,14 @@ html.dark {
 
 /* Primary Button */
 .btn-primary {
-  @apply inline-flex items-center justify-center rounded-xl sm:rounded-2xl bg-accent-500 px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition;
+  @apply inline-flex items-center justify-center rounded-xl bg-accent-500 px-4 h-[38px] sm:h-10 text-xs sm:text-sm font-semibold text-white shadow-md shadow-accent-500/20 transition;
   @apply hover:-translate-y-0.5 hover:bg-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-500/20 disabled:cursor-not-allowed disabled:opacity-60;
   @apply dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 dark:focus:ring-accent-400/30;
 }
 
 /* Secondary Button */
 .btn-secondary {
-  @apply inline-flex items-center justify-center rounded-xl sm:rounded-2xl border border-slate-200 bg-white px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-slate-700 shadow-sm transition;
+  @apply inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 h-[38px] sm:h-10 text-xs sm:text-sm font-semibold text-slate-700 shadow-sm transition;
   @apply hover:-translate-y-0.5 hover:border-slate-300 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-100 disabled:cursor-not-allowed disabled:opacity-60;
   @apply dark:border-dm-700 dark:bg-dm-900 dark:text-dm-200 dark:hover:border-dm-600 dark:hover:text-white dark:focus:ring-dm-700/30;
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, CheckCircle2, RotateCcw } from 'lucide-react';
+import { Search, CheckCircle2, RotateCcw, ChevronDown } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
 
 export default function CarouselSelectionTab({
@@ -27,26 +27,26 @@ export default function CarouselSelectionTab({
       <div className="flex flex-col gap-2.5 rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-2.5 sm:p-4 border border-slate-200/80 dark:border-dm-800">
         {/* Fila 1: Buscador de Texto (Sin ejemplos en el placeholder según Regla 1) */}
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 dark:text-dm-500 pointer-events-none" />
+          <Search className="absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-500 pointer-events-none" />
           <input
             type="text"
             placeholder="Buscar por marca, modelo o año..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-9 sm:pl-10 pr-4 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-800 dark:text-dm-100 placeholder:text-slate-400 dark:placeholder:text-dm-500 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+            className="admin-input w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-9 sm:pl-10 pr-4 text-slate-800 dark:text-dm-100 placeholder:text-slate-400 dark:placeholder:text-dm-500 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
           />
         </div>
 
-        {/* Fila 2: Filtros de Estado, Marca, Orden y Filtro Rápido */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Selector de Estado */}
-          <div className="flex items-center rounded-xl bg-white dark:bg-dm-950 p-0.5 border border-slate-200 dark:border-dm-700 text-[11px] sm:text-xs font-medium">
+        {/* Fila 2: Filtros de Estado, Marca, Orden y Acciones Rápidas */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+          {/* Selector de Estado Segmentado (ancho completo balanceado en móvil) */}
+          <div className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex rounded-xl bg-white dark:bg-dm-950 p-0.5 border border-slate-200 dark:border-dm-700 text-xs font-medium shadow-xs">
             {['Todos', 'Nuevo', 'Usado'].map((opt) => (
               <button
                 key={opt}
                 type="button"
                 onClick={() => onEstadoChange(opt)}
-                className={`px-2 sm:px-2.5 py-1 rounded-lg transition ${
+                className={`py-1.5 px-2 rounded-lg text-xs transition flex items-center justify-center text-center cursor-pointer ${
                   estadoFilter === opt
                     ? 'bg-accent-500 text-white font-semibold shadow-xs'
                     : 'text-slate-600 dark:text-dm-300 hover:text-slate-900 dark:hover:text-white'
@@ -57,58 +57,67 @@ export default function CarouselSelectionTab({
             ))}
           </div>
 
-          {/* Selector de Marca */}
-          {availableBrands.length > 0 && (
-            <select
-              value={marcaFilter}
-              onChange={(e) => onMarcaChange(e.target.value)}
-              className="rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-700 dark:text-dm-200 outline-none focus:border-accent-500 cursor-pointer"
-            >
-              <option value="">Todas las marcas</option>
-              {availableBrands.map((b) => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-          )}
+          {/* Cuadrícula de Selects en Móvil (Marca y Orden alineados a 2 columnas iguales) */}
+          <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:items-center sm:w-auto">
+            {availableBrands.length > 0 && (
+              <div className="relative w-full sm:w-auto">
+                <select
+                  value={marcaFilter}
+                  onChange={(e) => onMarcaChange(e.target.value)}
+                  className="admin-input filter-select w-full sm:w-auto appearance-none rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-3 pr-8 font-medium text-slate-700 dark:text-dm-200 outline-none focus:border-accent-500 cursor-pointer shadow-xs truncate"
+                >
+                  <option value="">Todas las marcas</option>
+                  {availableBrands.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
+              </div>
+            )}
 
-          {/* Selector de Orden */}
-          <select
-            value={sortBy}
-            onChange={(e) => onSortChange(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-700 dark:text-dm-200 outline-none focus:border-accent-500 cursor-pointer"
-          >
-            <option value="price_desc">Mayor precio</option>
-            <option value="price_asc">Menor precio</option>
-            <option value="year_desc">Más recientes</option>
-            <option value="year_asc">Más antiguos</option>
-          </select>
+            <div className="relative w-full sm:w-auto">
+              <select
+                value={sortBy}
+                onChange={(e) => onSortChange(e.target.value)}
+                className="admin-input filter-select w-full sm:w-auto appearance-none rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-3 pr-8 font-medium text-slate-700 dark:text-dm-200 outline-none focus:border-accent-500 cursor-pointer shadow-xs truncate"
+              >
+                <option value="price_desc">Mayor precio</option>
+                <option value="price_asc">Menor precio</option>
+                <option value="year_desc">Más recientes</option>
+                <option value="year_asc">Más antiguos</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
+            </div>
+          </div>
 
-          {/* Toggle Solo Seleccionados */}
-          <button
-            type="button"
-            onClick={() => onOnlySelectedChange(!onlySelected)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
-              onlySelected
-                ? 'bg-accent-500/10 border-accent-500/40 text-accent-700 dark:text-accent-300 shadow-xs'
-                : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-600 dark:text-dm-300 hover:border-slate-300'
-            }`}
-          >
-            <CheckCircle2 className="w-3 h-3 text-accent-500" />
-            <span>Solo seleccionados ({selectedCars.length})</span>
-          </button>
-
-          {/* Limpiar filtros */}
-          {hasActiveFilters && (
+          {/* Acciones Rápidas (Toggle Solo Seleccionados y Limpiar Filtros) */}
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={onResetFilters}
-              title="Restablecer filtros de búsqueda"
-              className="inline-flex items-center gap-1 px-2.5 py-1 sm:py-1.5 rounded-xl border border-rose-200/80 bg-rose-50/60 dark:border-rose-900/40 dark:bg-rose-900/20 text-[11px] sm:text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition shrink-0 cursor-pointer"
+              onClick={() => onOnlySelectedChange(!onlySelected)}
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shadow-xs ${
+                onlySelected
+                  ? 'bg-accent-500/10 border-accent-500/40 text-accent-700 dark:text-accent-300'
+                  : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-600 dark:text-dm-300 hover:border-slate-300'
+              }`}
             >
-              <RotateCcw className="h-3 w-3" />
-              <span>Limpiar filtros</span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-accent-500 shrink-0" />
+              <span>Solo seleccionados ({selectedCars.length})</span>
             </button>
-          )}
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                title="Restablecer filtros de búsqueda"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-200/80 bg-rose-50/70 dark:border-rose-900/40 dark:bg-rose-900/20 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition shrink-0 cursor-pointer shadow-xs"
+              >
+                <RotateCcw className="h-3 w-3 shrink-0" />
+                <span className="hidden xs:inline">Limpiar filtros</span>
+                <span className="xs:hidden">Limpiar</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Resumen de conteo */}

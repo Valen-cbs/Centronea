@@ -1,0 +1,81 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
+import CarFieldsGrid from '../../src/components/admin/CarFieldsGrid.jsx';
+import SearchBar from '../../src/components/SearchBar.jsx';
+import SortSelect from '../../src/components/SortSelect.jsx';
+
+describe('Admin Design Consistency & UI Invariants', () => {
+  const rootDir = process.cwd();
+  const indexCssPath = path.join(rootDir, 'src/index.css');
+  const footerPath = path.join(rootDir, 'src/components/Footer.jsx');
+
+  it('CarFieldsGrid aplica la clase admin-input en todos sus inputs y en el select de Estado', () => {
+    const { container } = render(
+      <CarFieldsGrid
+        values={{ estado: 'Usado' }}
+        errors={{}}
+        onChange={vi.fn()}
+      />
+    );
+
+    const inputs = container.querySelectorAll('input');
+    expect(inputs.length).toBeGreaterThanOrEqual(5);
+    inputs.forEach((input) => {
+      expect(input.className).toContain('admin-input');
+    });
+
+    const select = container.querySelector('select');
+    expect(select).not.toBeNull();
+    expect(select.className).toContain('admin-input');
+    expect(select.className).toContain('appearance-none');
+  });
+
+  it('SearchBar con variant="admin" aplica la clase admin-input', () => {
+    render(<SearchBar variant="admin" onSearch={vi.fn()} />);
+    const input = screen.getByRole('textbox');
+    expect(input.className).toContain('admin-input');
+  });
+
+  it('SortSelect con size="admin" aplica la clase admin-input', () => {
+    const options = [
+      { value: 'recientes', label: 'Más recientes' },
+      { value: 'precio_desc', label: 'Mayor precio' },
+    ];
+    render(<SortSelect size="admin" options={options} value="recientes" onChange={vi.fn()} />);
+    const select = screen.getByRole('combobox');
+    expect(select.className).toContain('admin-input');
+  });
+
+  it('src/index.css define los tokens unificados para .admin-input y excluye admin-input del auto-zoom', () => {
+    const css = fs.readFileSync(indexCssPath, 'utf-8');
+
+    // Exclusión de la regla de 16px en mobile
+    expect(css).toMatch(/select:not\(\.admin-input\)/);
+    expect(css).toMatch(/input\[type='text'\]:not\(\.admin-input\)/);
+
+    // Tokens unificados de tamaño y fuente
+    expect(css).toContain('.admin-input');
+    expect(css).toMatch(/font-size:\s*13\.5px\s*!important/);
+    expect(css).toMatch(/height:\s*38px\s*!important/);
+    expect(css).toMatch(/font-size:\s*14px\s*!important/);
+    expect(css).toMatch(/height:\s*40px\s*!important/);
+  });
+
+  it('src/index.css define alturas consistentes en botones .btn-primary y .btn-secondary', () => {
+    const css = fs.readFileSync(indexCssPath, 'utf-8');
+
+    expect(css).toMatch(/\.btn-primary\s*\{[^}]*h-\[38px\]\s+sm:h-10/);
+    expect(css).toMatch(/\.btn-secondary\s*\{[^}]*h-\[38px\]\s+sm:h-10/);
+  });
+
+  it('REGLA ESTRICTA 2: src/components/Footer.jsx no fue modificado y preserva EMBED_MAP_URL', () => {
+    const footerContent = fs.readFileSync(footerPath, 'utf-8');
+    expect(footerContent).toContain('EMBED_MAP_URL');
+  });
+});

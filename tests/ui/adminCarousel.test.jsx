@@ -61,8 +61,9 @@ describe('AdminCarousel View & Filter Features', () => {
     // Título principal en la cabecera
     expect(screen.getAllByText('Configurar Carrusel').length).toBeGreaterThanOrEqual(1);
 
-    // NO debe existir el botón "Restablecer por defecto"
+    // NO debe existir el botón "Restablecer por defecto" ni el badge "Rotación 6h / 24h"
     expect(screen.queryByText(/restablecer por defecto/i)).toBeNull();
+    expect(screen.queryByText(/rotación 6h \/ 24h/i)).toBeNull();
   });
 
   it('permite alternar entre la pestaña de selección y la de cronograma', () => {
@@ -239,5 +240,83 @@ describe('AdminCarousel View & Filter Features', () => {
       expect(placeholder).not.toMatch(/ejemplo/i);
     }
   });
+
+  it('los controles de filtros poseen la estructura modular y la clase filter-select para móviles', () => {
+    const { container } = render(<AdminCarousel />);
+
+    // Selectores con clase filter-select
+    const filterSelects = container.querySelectorAll('select.filter-select');
+    expect(filterSelects.length).toBeGreaterThanOrEqual(1);
+
+    // Barra de estado con 3 columnas en móvil
+    const estadoBar = container.querySelector('.grid.grid-cols-3');
+    expect(estadoBar).not.toBeNull();
+
+    // Las pestañas superiores poseen flex-1 para equilibrarse en móviles
+    const tabButtons = container.querySelectorAll('div.border-b button');
+    for (const btn of tabButtons) {
+      expect(btn.className).toContain('flex-1');
+    }
+  });
+
+  it('detecta cambios sin guardar y abre el modal de confirmación al intentar volver', async () => {
+    mockUpdateCarouselConfig.mockResolvedValue({ ok: true });
+    render(<AdminCarousel />);
+
+    // Al inicio, sin cambios, hacer click en volver debe navegar directamente
+    const volverButtons = screen.getAllByRole('button', { name: /volver/i });
+    fireEvent.click(volverButtons[0]);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+
+    // Modificar la selección agregando un cuarto auto
+    const checkboxes = screen.getAllByRole('checkbox');
+    const uncheckedBox = checkboxes.find((cb) => !cb.checked);
+    expect(uncheckedBox).toBeDefined();
+    fireEvent.click(uncheckedBox);
+
+    // Debe mostrar la advertencia visual de cambios sin guardar
+    expect(screen.getByText(/cambios sin guardar/i)).toBeDefined();
+
+    // Intentar volver ahora debe abrir el modal compacto
+    fireEvent.click(volverButtons[0]);
+    expect(screen.getByRole('button', { name: /salir sin guardar/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /continuar editando/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /guardar y salir/i })).toBeDefined();
+
+    // Botón Continuar editando cierra el modal
+    const continueBtn = screen.getByRole('button', { name: /continuar editando/i });
+    fireEvent.click(continueBtn);
+    expect(screen.queryByRole('button', { name: /salir sin guardar/i })).toBeNull();
+
+    // Reabrir modal y hacer click en Salir sin guardar
+    fireEvent.click(volverButtons[0]);
+    const discardBtn = screen.getByRole('button', { name: /salir sin guardar/i });
+    fireEvent.click(discardBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+  });
+
+  it('permite guardar y salir directamente desde el modal de cambios sin guardar', async () => {
+    mockUpdateCarouselConfig.mockResolvedValueOnce({ ok: true });
+    render(<AdminCarousel />);
+
+    // Modificar selección
+    const checkboxes = screen.getAllByRole('checkbox');
+    const uncheckedBox = checkboxes.find((cb) => !cb.checked);
+    fireEvent.click(uncheckedBox);
+
+    // Click en volver abre modal
+    const volverButtons = screen.getAllByRole('button', { name: /volver/i });
+    fireEvent.click(volverButtons[0]);
+
+    // Click en Guardar y salir
+    const saveAndExitBtn = screen.getByRole('button', { name: /guardar y salir/i });
+    fireEvent.click(saveAndExitBtn);
+
+    await waitFor(() => {
+      expect(mockUpdateCarouselConfig).toHaveBeenCalled();
+      expect(mockNavigate).toHaveBeenCalledWith('/admin');
+    });
+  });
 });
+
 

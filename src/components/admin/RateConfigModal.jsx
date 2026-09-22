@@ -73,7 +73,7 @@ export default function RateConfigModal({ onClose }) {
               step="1"
               value={newRate}
               onChange={(e) => setNewRate(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 py-2 text-sm text-slate-800 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 disabled:opacity-60"
+              className="admin-input w-full rounded-xl border border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 text-slate-800 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 disabled:opacity-60"
               disabled={updatingRate}
               autoFocus
             />
@@ -94,14 +94,14 @@ export default function RateConfigModal({ onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2 text-sm font-medium text-slate-700 dark:text-dm-300 hover:bg-slate-100 dark:hover:bg-dm-800 transition disabled:opacity-60"
+              className="btn-secondary"
               disabled={updatingRate}
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-slate-900 dark:bg-accent-500 px-4 py-2 text-sm font-semibold text-white dark:text-dm-950 hover:bg-slate-800 dark:hover:bg-accent-400 transition disabled:opacity-50"
+              className="btn-primary"
               disabled={updatingRate}
             >
               {updatingRate ? 'Guardando...' : 'Guardar'}

@@ -62,14 +62,14 @@ export default function AdminTable({
   return (
     <div className="glass-panel overflow-hidden">
       {/* Top Header / Search & Sort */}
-      <div className="flex flex-col gap-5 border-b border-slate-100 dark:border-dm-800 p-5 sm:p-6">
+      <div className="flex flex-col gap-3 sm:gap-5 border-b border-slate-100 dark:border-dm-800 p-3.5 sm:p-6">
         {/* Fila Superior: Título + Segmented Tabs de Estado */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
             <div className="flex items-center gap-3">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Autos publicados</h2>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Autos publicados</h2>
             </div>
-            <p className="mt-1 text-sm text-slate-500 dark:text-dm-400">
+            <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-slate-500 dark:text-dm-400">
               {hasSearch
                 ? `${totalAutos} resultado${totalAutos === 1 ? '' : 's'} encontrado${totalAutos === 1 ? '' : 's'}.`
                 : totalAutos && hasPageItems
@@ -93,7 +93,7 @@ export default function AdminTable({
 
         {/* Fila Inferior: Búsqueda y Ordenamiento */}
         <div className="flex flex-col gap-1.5 w-full">
-          <div className="grid w-full gap-2.5 sm:grid-cols-[minmax(0,1fr)_18.5rem]">
+          <div className="grid w-full gap-2 sm:gap-2.5 sm:grid-cols-[minmax(0,1fr)_18.5rem]">
             <SearchBar
               id="admin-auto-search"
               value={searchValue}
@@ -119,7 +119,7 @@ export default function AdminTable({
       <div className="divide-y divide-slate-100 dark:divide-dm-800 md:hidden">
         {autos.length > 0 ? (
           autos.map((auto) => (
-            <div key={auto.id} className="p-4 space-y-3">
+            <div key={auto.id} className="p-3 sm:p-4">
               <div className="flex gap-3 items-center">
                 <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
                   <img
@@ -130,8 +130,8 @@ export default function AdminTable({
                   />
                 </div>
 
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="font-bold text-slate-900 dark:text-white truncate text-base">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="font-bold text-slate-900 dark:text-white truncate text-[15px] sm:text-base leading-tight">
                     {auto.marca} {auto.modelo}
                   </p>
 
@@ -156,14 +156,8 @@ export default function AdminTable({
                 </div>
               </div>
 
-              {auto.descripcion?.trim() && (
-                <p className="text-xs text-slate-500 dark:text-dm-400 line-clamp-1 italic">
-                  {auto.descripcion.trim()}
-                </p>
-              )}
-
-              <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-dm-800/60">
-                <span className="text-xs text-slate-400 dark:text-dm-500">
+              <div className="flex items-center justify-between mt-2.5">
+                <span className="text-xs text-slate-400 dark:text-dm-500 font-medium">
                   {auto.fotos?.length ?? 0} foto{auto.fotos?.length === 1 ? '' : 's'}
                 </span>
 
@@ -171,7 +165,7 @@ export default function AdminTable({
                   <button
                     type="button"
                     onClick={() => onEdit(auto)}
-                    className="rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-dm-200 transition hover:border-slate-300 dark:hover:border-dm-500 hover:text-slate-900 dark:hover:text-white"
+                    className="rounded-lg border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-dm-200 transition hover:border-slate-300 dark:hover:border-dm-500 hover:text-slate-900 dark:hover:text-white"
                   >
                     Editar
                   </button>
@@ -179,7 +173,7 @@ export default function AdminTable({
                     type="button"
                     disabled={saving}
                     onClick={() => onDelete(auto)}
-                    className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/50 dark:bg-rose-500/10 px-3.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20 disabled:opacity-50"
+                    className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/50 dark:bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/20 disabled:opacity-50"
                   >
                     Eliminar
                   </button>

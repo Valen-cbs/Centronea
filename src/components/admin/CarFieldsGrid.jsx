@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ChevronDown } from 'lucide-react';
 
 /**
  * CarFieldsGrid - Componente reutilizable para los campos del vehículo.
@@ -13,7 +13,7 @@ export default function CarFieldsGrid({
   refs = {},
 }) {
   const getFieldClass = (field) => {
-    const base = 'w-full rounded-xl border bg-white dark:bg-dm-950 px-3 py-2 sm:px-3.5 sm:py-2.5 text-sm text-slate-900 dark:text-white transition shadow-sm outline-none';
+    const base = 'admin-input w-full rounded-xl border bg-white dark:bg-dm-950 px-3 py-1.5 sm:px-3.5 sm:py-2 text-slate-900 dark:text-white transition shadow-sm outline-none';
     const isError = Boolean(errors[field]);
     if (isError) {
       return `${base} border-rose-500 focus:border-rose-600 focus:ring-2 focus:ring-rose-500/20 dark:border-rose-500 dark:focus:border-rose-400`;
@@ -114,7 +114,7 @@ export default function CarFieldsGrid({
             Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas ARS</span>
           </label>
           <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold">$</span>
             <input
               ref={refs.precio}
               type="number"
@@ -132,7 +132,7 @@ export default function CarFieldsGrid({
             Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas USD</span>
           </label>
           <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold">$</span>
             <input
               type="number"
               value={values.precio_ars !== undefined && values.precio_ars !== null ? values.precio_ars : ''}
@@ -158,15 +158,18 @@ export default function CarFieldsGrid({
           <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Estado <span className="text-rose-500">*</span>
           </label>
-          <select
-            value={values.estado || 'Usado'}
-            onChange={(e) => onChange('estado', e.target.value)}
-            className={getFieldClass('estado')}
-          >
-            <option value="Usado">Usado</option>
-            <option value="Nuevo">Nuevo (0km)</option>
-            <option value="Reservado">Reservado</option>
-          </select>
+          <div className="relative">
+            <select
+              value={values.estado || 'Usado'}
+              onChange={(e) => onChange('estado', e.target.value)}
+              className={`${getFieldClass('estado')} appearance-none pr-8 cursor-pointer font-medium`}
+            >
+              <option value="Usado">Usado</option>
+              <option value="Nuevo">Nuevo (0km)</option>
+              <option value="Reservado">Reservado</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
+          </div>
         </div>
 
         {/* Descripción */}

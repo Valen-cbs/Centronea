@@ -64,7 +64,8 @@ export default function AdminHeader({
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      onOpenAgentConfig?.();
+                      if (onOpenAgentConfig) onOpenAgentConfig();
+                      else navigate('/admin/asesor');
                     }}
                     className="flex items-center gap-2.5 w-full text-left px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-dm-300 hover:bg-slate-50 dark:hover:bg-dm-900 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                   >

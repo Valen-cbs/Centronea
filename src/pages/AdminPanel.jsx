@@ -125,7 +125,7 @@ export default function AdminPanel() {
         welcomeName={welcomeName}
         onOpenReport={() => navigate('/admin/report')}
         onOpenRateConfig={() => setConfigModalOpen(true)}
-        onOpenAgentConfig={() => setAgentModalOpen(true)}
+        onOpenAgentConfig={() => navigate('/admin/asesor')}
         onOpenCarouselConfig={() => navigate('/admin/carrusel')}
         onLogout={() => {
           logout('/');
