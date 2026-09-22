@@ -61,23 +61,27 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
   const noPatterns = patterns.length === 0;
   const state = estado === 'Todos' ? null : estado;
   const projection = isAdmin ? 'fotos' : `fotos[1:3] AS fotos`;
+  const needCorpus = !noPatterns || isAuto || isManual;
+  const corpusSql = needCorpus
+    ? `translate(
+        lower(
+          marca || ' ' || modelo || ' ' || COALESCE(anio::text, '') || ' ' || COALESCE(descripcion, '') ||
+          CASE WHEN ${Boolean(isAdmin)} THEN
+            ' ' || COALESCE(estado, '') || ' ' || COALESCE(kilometros::text, '') || ' ' ||
+            COALESCE(precio::text, '') || ' ' || COALESCE(precio_ars::text, '')
+          ELSE '' END
+        ),
+        'áéíóúüñÁÉÍÓÚÜÑ',
+        'aeiouunAEIOUUN'
+      ) AS clean_corpus`
+    : `''::text AS clean_corpus`;
 
   const rows = await sql`
     WITH with_corpus AS (
       SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
         ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at,
         COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price,
-        translate(
-          lower(
-            marca || ' ' || modelo || ' ' || COALESCE(anio::text, '') || ' ' || COALESCE(descripcion, '') ||
-            CASE WHEN ${isAdmin}::boolean THEN
-              ' ' || COALESCE(estado, '') || ' ' || COALESCE(kilometros::text, '') || ' ' ||
-              COALESCE(precio::text, '') || ' ' || COALESCE(precio_ars::text, '')
-            ELSE '' END
-          ),
-          'áéíóúüñÁÉÍÓÚÜÑ',
-          'aeiouunAEIOUUN'
-        ) AS clean_corpus
+        ${sql.unsafe(corpusSql)}
       FROM autos
     ), filtered AS (
       SELECT * FROM with_corpus

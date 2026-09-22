@@ -10,7 +10,9 @@ import { fetchAutosRows } from './services/catalogService.js';
 // y llena el queryCache para que el catálogo aparezca instantáneo.
 fetchAutosRows({}).catch(() => {});
 
-const Home = lazy(() => import('./pages/Home.jsx'));
+// Pre-carga inmediata del bundle de la portada para eliminar la cascada
+const homePromise = import('./pages/Home.jsx');
+const Home = lazy(() => homePromise);
 const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
 const AdminPanel = lazy(() => import('./pages/AdminPanel.jsx'));

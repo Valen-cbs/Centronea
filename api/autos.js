@@ -17,8 +17,8 @@ export default createRouter({
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
         (!q.pageSize || q.pageSize === 12) && q.minPrice == null && q.maxPrice == null;
       const maxAge = isDefault ? 60 : 30;
-      const sMaxAge = isDefault ? 300 : 60;
-      const swr = isDefault ? 600 : 180;
+      const sMaxAge = isDefault ? 180 : 60;
+      const swr = isDefault ? 86400 : 3600;
       res.setHeader('Cache-Control', `public, max-age=${maxAge}, s-maxage=${sMaxAge}, stale-while-revalidate=${swr}`);
     }
     return res.json(result);

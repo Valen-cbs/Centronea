@@ -26,8 +26,8 @@ Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agrega
 | `GET /api/autos` | Catálogo público, portada y cantidad de fotos; búsqueda inteligente multi-token por marca, modelo, versión, año, transmisión (automática/CVT/manual) y descripción; `{data,total}`. |
 | `GET /api/autos?photos=all` | JWT requerido; búsqueda administrativa y fotos completas. |
 | `POST /api/autos` | JWT, vehículo validado; 201 con `{ok,id}`. |
-| `GET /api/autos/:id` | Detalle de vehículo; caché Edge CDN (`s-maxage=60`); 404 si no existe. |
-| `GET /api/autos/:id/fotos` | Galería completa de fotos; caché Edge CDN (`s-maxage=120`); 404 si no existe. |
+| `GET /api/autos/:id` | Detalle de vehículo; caché Edge CDN (`s-maxage=180, swr=86400`); 404 si no existe. |
+| `GET /api/autos/:id/fotos` | Galería completa de fotos; caché Edge CDN (`s-maxage=180, swr=86400`); 404 si no existe. |
 | `PUT /api/autos/:id` | Reemplazo completo validado y JWT; 404 si no existe. |
 | `DELETE /api/autos/:id` | JWT; 404 si no existe. El servidor coordina la limpieza R2 y registra pendientes en outbox. |
 | `GET /api/sitemap` | Generación dinámica de sitemap XML con publicaciones activas y URLs canónicas indexables. |

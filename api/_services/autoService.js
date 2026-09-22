@@ -1,5 +1,4 @@
 import * as repository from '../_repositories/autosRepository.js';
-import { deleteImagesFromR2 } from './storageService.js';
 import { getExchangeRate } from './configService.js';
 import { HttpError } from '../_lib/httpError.js';
 import { invalidateData, rememberData } from '../_lib/dataCache.js';
@@ -27,6 +26,7 @@ export async function getSitemapCars() {
 
 export async function removeUnusedImages(urls) {
   const referenced = new Set(await repository.getReferencedPhotos(urls));
+  const { deleteImagesFromR2 } = await import('./storageService.js');
   await deleteImagesFromR2(urls.filter(url => !referenced.has(url)));
 }
 

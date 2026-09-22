@@ -41,7 +41,7 @@ describe('HTTP contracts through services and repository', () => {
     sql.mockResolvedValue([{ clave: 'usd_to_ars_rate', valor: '1500' }, { clave: 'agent_business_guide', valor: 'private' }]);
     const publicResult = await call(config);
     expect(publicResult.body).toEqual({ usd_to_ars_rate: '1500' });
-    expect(publicResult.headers['Cache-Control']).toBe('public, max-age=60, s-maxage=30, stale-while-revalidate=60');
+    expect(publicResult.headers['Cache-Control']).toBe('public, max-age=300, s-maxage=3600, stale-while-revalidate=604800');
     expect((await call(config, { query: { scope: 'admin' } })).statusCode).toBe(401);
     expect((await call(config, { query: { scope: 'admin' }, auth: true })).body.agent_business_guide).toBe('private');
   });
@@ -97,7 +97,7 @@ describe('HTTP contracts through services and repository', () => {
       .mockResolvedValueOnce([{ total: 0, data: [] }]);
     const first = await call(autos, { query: { rate: '1' } });
     expect(first.body.total).toBe(1);
-    expect(first.headers['Cache-Control']).toBe('public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+    expect(first.headers['Cache-Control']).toBe('public, max-age=60, s-maxage=180, stale-while-revalidate=86400');
     expect((await call(config, { method: 'PUT', auth: true,
       body: { clave: 'usd_to_ars_rate', valor: '1600' } })).body).toEqual({ ok: true });
     const second = await call(autos);
