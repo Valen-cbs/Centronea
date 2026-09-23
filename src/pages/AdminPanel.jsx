@@ -8,7 +8,7 @@ import RateConfigModal from '../components/admin/RateConfigModal.jsx';
 import AgentPromptModal from '../components/admin/AgentPromptModal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
-import Toast from '../components/Toast.jsx';
+import { useToast } from '../contexts/ToastContext.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 import { useAdminAutos } from '../hooks/useAdminAutos.js';
 
@@ -34,16 +34,12 @@ export default function AdminPanel() {
   const [editingAuto, setEditingAuto] = useState(null);
   const [carToDelete, setCarToDelete] = useState(null);
   const [deletingAutoState, setDeletingAutoState] = useState(false);
-  const [toast, setToast] = useState(null);
+  const { showToast } = useToast();
 
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [agentModalOpen, setAgentModalOpen] = useState(false);
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
-
-  const showToast = useCallback((message, type = 'success') => {
-    setToast({ message, type });
-  }, []);
 
   useEffect(() => {
     if (!loading && pagination.total > 0 && adminPage > pagination.totalPages) {
@@ -64,12 +60,12 @@ export default function AdminPanel() {
       if (id) {
         await updateAuto({ id, values, existingPhotos, removedPhotos, newFiles });
         setEditingAuto(null);
-        showToast(`Vehículo "${values.marca} ${values.modelo}" actualizado correctamente.`);
+        showToast('Cambios guardados correctamente', 'success');
         return;
       }
       await createAuto({ values, newFiles });
       setAdminPage(1);
-      showToast(`Vehículo "${values.marca} ${values.modelo}" publicado con éxito.`);
+      showToast('Auto cargado correctamente', 'success');
     } catch (err) {
       showToast(err.message || 'Error al guardar el vehículo.', 'error');
       throw err;
@@ -103,14 +99,13 @@ export default function AdminPanel() {
 
   const handleConfirmDelete = async () => {
     if (!carToDelete) return;
-    const deletedName = `${carToDelete.marca} ${carToDelete.modelo}`;
     setDeletingAutoState(true);
     try {
       await deleteAuto(carToDelete);
       if (autos.length === 1 && adminPage > 1) setAdminPage((p) => Math.max(1, p - 1));
       if (editingAuto?.id === carToDelete.id) setEditingAuto(null);
       setCarToDelete(null);
-      showToast(`Vehículo "${deletedName}" eliminado correctamente.`);
+      showToast('Vehículo eliminado correctamente', 'success');
     } catch (err) {
       console.error('Error al eliminar vehículo:', err);
       showToast('Error al eliminar el vehículo.', 'error');
@@ -180,7 +175,6 @@ export default function AdminPanel() {
       {agentModalOpen && (
         <AgentPromptModal
           onClose={() => setAgentModalOpen(false)}
-          onSaved={(msg) => showToast(msg, 'success')}
         />
       )}
 
@@ -191,15 +185,6 @@ export default function AdminPanel() {
           isDeleting={deletingAutoState}
           onClose={() => !deletingAutoState && setCarToDelete(null)}
           onConfirm={handleConfirmDelete}
-        />
-      )}
-
-      {/* ===== TOAST: Notificaciones flotantes ===== */}
-      {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
         />
       )}
     </main>

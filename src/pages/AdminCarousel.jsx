@@ -13,6 +13,7 @@ import AdminCarouselHeader from '../components/admin/AdminCarouselHeader.jsx';
 import CarouselSelectionTab from '../components/admin/CarouselSelectionTab.jsx';
 import CarouselScheduleTab from '../components/admin/CarouselScheduleTab.jsx';
 import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
+import { useToast } from '../contexts/ToastContext.jsx';
 
 export default function AdminCarousel() {
   const navigate = useNavigate();
@@ -31,9 +32,8 @@ export default function AdminCarousel() {
   const [onlySelected, setOnlySelected] = useState(false);
 
   // Estado de Guardado y Detección de Cambios
+  const { success, error } = useToast();
   const [isSaving, setIsSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState(null); // null | 'success' | 'error'
-  const [statusMessage, setStatusMessage] = useState('');
   const [savedSnapshot, setSavedSnapshot] = useState(null);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
 
@@ -220,20 +220,16 @@ export default function AdminCarousel() {
 
   const handleSave = async () => {
     if (selectedCars.length < 3) {
-      setSaveStatus('error');
-      setStatusMessage('Debes seleccionar al menos 3 vehículos (entre 3 y 5) para el carrusel de inicio.');
+      error('Debes seleccionar al menos 3 vehículos (entre 3 y 5) para el carrusel.');
       return false;
     }
 
     if (selectedCars.length > 5) {
-      setSaveStatus('error');
-      setStatusMessage('El carrusel admite un máximo de 5 vehículos base.');
+      error('El carrusel admite un máximo de 5 vehículos base.');
       return false;
     }
 
     setIsSaving(true);
-    setSaveStatus(null);
-    setStatusMessage('');
 
     const newConfig = {
       ...DEFAULT_CAROUSEL_CONFIG,
@@ -264,15 +260,10 @@ export default function AdminCarousel() {
         override: testOverride === null ? null : Number(testOverride),
       });
 
-      setSaveStatus('success');
-      setStatusMessage('¡Configuración de carrusel guardada con éxito!');
-      setTimeout(() => {
-        setSaveStatus(null);
-      }, 4000);
+      success('Carrusel actualizado correctamente');
       return true;
     } catch {
-      setSaveStatus('error');
-      setStatusMessage('Ocurrió un error al guardar la configuración del carrusel.');
+      error('Ocurrió un error al guardar la configuración del carrusel.');
       return false;
     } finally {
       setIsSaving(false);
@@ -280,8 +271,8 @@ export default function AdminCarousel() {
   };
 
   const handleSaveAndExit = async () => {
-    const success = await handleSave();
-    if (success) {
+    const isSuccess = await handleSave();
+    if (isSuccess) {
       setShowUnsavedModal(false);
       navigate('/admin');
     }
@@ -294,8 +285,6 @@ export default function AdminCarousel() {
         handleSave={handleSave}
         isSaving={isSaving}
         isDirty={isDirty}
-        saveStatus={saveStatus}
-        statusMessage={statusMessage}
       />
 
       {/* Panel Principal */}

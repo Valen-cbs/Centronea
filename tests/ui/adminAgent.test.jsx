@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import AdminAgent from '../../src/pages/AdminAgent.jsx';
+import { ToastProvider } from '../../src/contexts/ToastContext.jsx';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -28,6 +29,15 @@ vi.mock('../../src/lib/apiClient.js', () => ({
   },
 }));
 
+const renderAdminAgent = () =>
+  render(
+    <ToastProvider>
+      <MemoryRouter>
+        <AdminAgent />
+      </MemoryRouter>
+    </ToastProvider>
+  );
+
 describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -38,11 +48,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
   });
 
   it('renderiza la cabecera móvil sticky con botón Guardar arriba y la cabecera desktop modular', async () => {
-    const { container } = render(
-      <MemoryRouter>
-        <AdminAgent />
-      </MemoryRouter>
-    );
+    const { container } = renderAdminAgent();
 
     // 1. Cabecera móvil (sm:hidden) con clase sticky
     const mobileHeader = container.querySelector('header.sm\\:hidden');
@@ -78,11 +84,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
   });
 
   it('permite guardar las directivas desde la cabecera móvil superior', async () => {
-    const { container } = render(
-      <MemoryRouter>
-        <AdminAgent />
-      </MemoryRouter>
-    );
+    const { container } = renderAdminAgent();
 
     await waitFor(() => {
       expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
@@ -100,15 +102,11 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
       });
     });
 
-    expect(screen.getByText(/¡Guía del Asesor Virtual guardada exitosamente!/i)).toBeDefined();
+    expect(screen.getByText(/Directivas guardadas correctamente/i)).toBeDefined();
   });
 
   it('permite guardar las directivas desde la cabecera desktop superior', async () => {
-    const { container } = render(
-      <MemoryRouter>
-        <AdminAgent />
-      </MemoryRouter>
-    );
+    const { container } = renderAdminAgent();
 
     await waitFor(() => {
       expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
@@ -122,7 +120,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
       expect(mockApiPut).toHaveBeenCalled();
     });
 
-    expect(screen.getByText(/¡Guía del Asesor Virtual guardada exitosamente!/i)).toBeDefined();
+    expect(screen.getByText(/Directivas guardadas correctamente/i)).toBeDefined();
   });
 
   it('no contiene botones duplicados redundantes ni textos superfluos como Directivas en Vivo o Markdown plano', async () => {
@@ -187,11 +185,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockApiPut.mockRejectedValueOnce(new Error('Network error'));
 
-    const { container } = render(
-      <MemoryRouter>
-        <AdminAgent />
-      </MemoryRouter>
-    );
+    const { container } = renderAdminAgent();
 
     await waitFor(() => {
       expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
@@ -202,7 +196,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     fireEvent.click(desktopSaveBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/Ocurrió un error al guardar la guía del asesor/i)).toBeDefined();
+      expect(screen.getByText(/Ocurrió un error al guardar las directivas del asesor/i)).toBeDefined();
     });
 
     // El botón no debe quedar bloqueado

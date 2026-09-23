@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '../../lib/apiClient.js';
-import { Bot, Save, X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Bot, Save, X, AlertCircle, Loader2 } from 'lucide-react';
+import { useToast } from '../../contexts/ToastContext.jsx';
 
 const DEFAULT_GUIDE = `# ==============================================================================
 # GUÍA DE NEGOCIO, FINANCIACIÓN Y ATENCIÓN - CENTRONEA AUTOMOTORES
@@ -38,11 +39,12 @@ const DEFAULT_GUIDE = `# =======================================================
    - Solo sugerí hablar con Miguel usando el enlace [Hablar con Miguel por WhatsApp](whatsapp:miguel) si el cliente pide expresamente coordinar una visita presencial, cerrar una compra o requiere una tasación definitiva presencial de su auto.
    - Miguel es el titular y asesor comercial de Centronea.`;
 
-export default function AgentPromptModal({ onClose, onSaved }) {
+export default function AgentPromptModal({ onClose }) {
+  const { success, error } = useToast();
   const [guideText, setGuideText] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState(null); // 'success' | 'error' | null
+  const [notice, setNotice] = useState(null); // 'error' | null
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -87,13 +89,11 @@ export default function AgentPromptModal({ onClose, onSaved }) {
         clave: 'agent_business_guide',
         valor: guideText.trim(),
       });
-      setNotice('success');
-      onSaved?.('Guía del Asesor Virtual guardada exitosamente.');
-      setTimeout(() => {
-        onClose?.();
-      }, 1200);
+      success('Directivas guardadas correctamente');
+      onClose?.();
     } catch (err) {
       console.error('Error guardando guía:', err);
+      error('Ocurrió un error al guardar las directivas.');
       setNotice('error');
     } finally {
       setSaving(false);
@@ -188,14 +188,6 @@ export default function AgentPromptModal({ onClose, onSaved }) {
               />
             )}
           </div>
-
-          {/* Avisos de estado */}
-          {notice === 'success' && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>¡La guía se actualizó correctamente! La IA ya responderá con estos nuevos parámetros.</span>
-            </div>
-          )}
 
           {notice === 'error' && (
             <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs font-medium">

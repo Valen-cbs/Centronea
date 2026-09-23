@@ -67,4 +67,59 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
 
     expect(onChange).toHaveBeenCalledWith('modelo', 'Ranger Raptor');
   });
+
+  it('aplica padding izquierdo adecuado en los campos de precio (USD y ARS) para evitar solapamiento con el signo $ en PC y mobile', () => {
+    render(<CarFieldsGrid values={{ ...defaultValues, precio_ars: '45000000' }} errors={{}} onChange={vi.fn()} />);
+
+    const precioUsd = screen.getByDisplayValue('35000');
+    expect(precioUsd.className).toContain('pl-8');
+    expect(precioUsd.className).toContain('sm:pl-9');
+    expect(precioUsd.className).not.toMatch(/\bsm:px-3\.5\b/);
+
+    const precioArs = screen.getByDisplayValue('45000000');
+    expect(precioArs.className).toContain('pl-8');
+    expect(precioArs.className).toContain('sm:pl-9');
+    expect(precioArs.className).not.toMatch(/\bsm:px-3\.5\b/);
+  });
+
+  it('bloquea el ingreso de las teclas "e", "E", "+" y "-" en los campos de precio (USD y ARS)', () => {
+    render(<CarFieldsGrid values={{ ...defaultValues, precio_ars: '25000000' }} errors={{}} onChange={vi.fn()} />);
+
+    const precioUsd = screen.getByDisplayValue('35000');
+    const precioArs = screen.getByDisplayValue('25000000');
+
+    // Tecla 'e' en USD
+    const eventE = fireEvent.keyDown(precioUsd, { key: 'e', code: 'KeyE' });
+    expect(eventE).toBe(false); // fireEvent devuelve false si se llamó preventDefault()
+
+    // Tecla 'E' en USD
+    const eventUpperE = fireEvent.keyDown(precioUsd, { key: 'E', code: 'KeyE' });
+    expect(eventUpperE).toBe(false);
+
+    // Tecla '+' y '-' en USD
+    expect(fireEvent.keyDown(precioUsd, { key: '+', code: 'NumpadAdd' })).toBe(false);
+    expect(fireEvent.keyDown(precioUsd, { key: '-', code: 'Minus' })).toBe(false);
+
+    // Tecla 'e' en ARS
+    const eventEArs = fireEvent.keyDown(precioArs, { key: 'e', code: 'KeyE' });
+    expect(eventEArs).toBe(false);
+
+    // Tecla normal (ej: '5') NO debe llamar a preventDefault()
+    const event5 = fireEvent.keyDown(precioUsd, { key: '5', code: 'Digit5' });
+    expect(event5).toBe(true);
+  });
+
+  it('limpia y sanitiza caracteres exponenciales al pegar contenido en los campos de precio', () => {
+    const onChange = vi.fn();
+    render(<CarFieldsGrid values={defaultValues} errors={{}} onChange={onChange} />);
+
+    const precioUsd = screen.getByDisplayValue('35000');
+    fireEvent.paste(precioUsd, {
+      clipboardData: {
+        getData: () => '25000e',
+      },
+    });
+
+    expect(onChange).toHaveBeenCalledWith('precio', '25000');
+  });
 });

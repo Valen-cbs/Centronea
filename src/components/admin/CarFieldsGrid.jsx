@@ -13,12 +13,36 @@ export default function CarFieldsGrid({
   refs = {},
 }) {
   const getFieldClass = (field) => {
-    const base = 'admin-input w-full rounded-xl border bg-white dark:bg-dm-950 px-3 py-1.5 sm:px-3.5 sm:py-2 text-slate-900 dark:text-white transition shadow-sm outline-none';
+    const isPrice = field === 'precio' || field === 'precio_ars';
+    const isSelect = field === 'estado';
+    const paddingX = isPrice
+      ? 'pl-8 sm:pl-9 pr-3 sm:pr-3.5'
+      : isSelect
+      ? 'pl-3 sm:pl-3.5 pr-8 sm:pr-9'
+      : 'px-3 sm:px-3.5';
+
+    const base = `admin-input w-full rounded-xl border bg-white dark:bg-dm-950 ${paddingX} py-1.5 sm:py-2 text-slate-900 dark:text-white transition shadow-sm outline-none`;
     const isError = Boolean(errors[field]);
     if (isError) {
       return `${base} border-rose-500 focus:border-rose-600 focus:ring-2 focus:ring-rose-500/20 dark:border-rose-500 dark:focus:border-rose-400`;
     }
     return `${base} border-slate-200 dark:border-dm-700 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:focus:border-accent-400`;
+  };
+
+  const handleNumberKeyDown = (e) => {
+    // Bloquear caracteres de notación científica ('e', 'E') y signos ('+', '-')
+    if (['e', 'E', '+', '-'].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleNumberPaste = (field) => (e) => {
+    const text = e.clipboardData?.getData('text') || '';
+    if (/[eE+-]/.test(text)) {
+      e.preventDefault();
+      const sanitized = text.replace(/[^0-9]/g, '');
+      onChange(field, sanitized);
+    }
   };
 
   return (
@@ -74,8 +98,14 @@ export default function CarFieldsGrid({
           <input
             ref={refs.anio}
             type="number"
+            min="1900"
+            max="2100"
+            step="1"
+            inputMode="numeric"
+            onKeyDown={handleNumberKeyDown}
+            onPaste={handleNumberPaste('anio')}
             value={values.anio !== undefined && values.anio !== null ? values.anio : ''}
-            onChange={(e) => onChange('anio', e.target.value)}
+            onChange={(e) => onChange('anio', e.target.value.replace(/[eE+-]/g, ''))}
             className={getFieldClass('anio')}
             aria-invalid={Boolean(errors.anio)}
           />
@@ -95,8 +125,13 @@ export default function CarFieldsGrid({
           <input
             ref={refs.kilometros}
             type="number"
+            min="0"
+            step="1"
+            inputMode="numeric"
+            onKeyDown={handleNumberKeyDown}
+            onPaste={handleNumberPaste('kilometros')}
             value={values.kilometros !== undefined && values.kilometros !== null ? values.kilometros : ''}
-            onChange={(e) => onChange('kilometros', e.target.value)}
+            onChange={(e) => onChange('kilometros', e.target.value.replace(/[eE+-]/g, ''))}
             className={getFieldClass('kilometros')}
             aria-invalid={Boolean(errors.kilometros)}
           />
@@ -114,13 +149,18 @@ export default function CarFieldsGrid({
             Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas ARS</span>
           </label>
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold">$</span>
+            <span className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold select-none">$</span>
             <input
               ref={refs.precio}
               type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              onKeyDown={handleNumberKeyDown}
+              onPaste={handleNumberPaste('precio')}
               value={values.precio !== undefined && values.precio !== null ? values.precio : ''}
-              onChange={(e) => onChange('precio', e.target.value)}
-              className={`${getFieldClass('precio')} pl-7 font-semibold text-emerald-600 dark:text-emerald-400`}
+              onChange={(e) => onChange('precio', e.target.value.replace(/[eE+-]/g, ''))}
+              className={`${getFieldClass('precio')} font-semibold text-emerald-600 dark:text-emerald-400`}
               aria-invalid={Boolean(errors.precio)}
             />
           </div>
@@ -132,12 +172,17 @@ export default function CarFieldsGrid({
             Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas USD</span>
           </label>
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold">$</span>
+            <span className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold select-none">$</span>
             <input
               type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              onKeyDown={handleNumberKeyDown}
+              onPaste={handleNumberPaste('precio_ars')}
               value={values.precio_ars !== undefined && values.precio_ars !== null ? values.precio_ars : ''}
-              onChange={(e) => onChange('precio_ars', e.target.value)}
-              className={`${getFieldClass('precio')} pl-7 font-semibold text-slate-900 dark:text-white`}
+              onChange={(e) => onChange('precio_ars', e.target.value.replace(/[eE+-]/g, ''))}
+              className={`${getFieldClass('precio_ars')} font-semibold text-slate-900 dark:text-white`}
               aria-invalid={Boolean(errors.precio)}
             />
           </div>

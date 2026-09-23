@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/react';
 import MainLayout from './layouts/MainLayout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import PageLoader from './components/PageLoader.jsx';
+import { ToastProvider } from './contexts/ToastContext.jsx';
 import { fetchAutosRows } from './services/catalogService.js';
 
 // Prefetch silencioso al cargar el bundle: calienta la instancia serverless
@@ -23,7 +24,8 @@ const AdminAgent = lazy(() => import('./pages/AdminAgent.jsx'));
 export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
-      <Routes>
+      <ToastProvider>
+        <Routes>
         <Route element={<MainLayout />}>
           <Route index element={<Home />} />
           <Route path="auto/:id" element={<CarDetail />} />
@@ -90,6 +92,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Analytics />
-    </Suspense>
+    </ToastProvider>
+  </Suspense>
   );
 }

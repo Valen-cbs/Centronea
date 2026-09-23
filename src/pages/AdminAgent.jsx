@@ -5,11 +5,10 @@ import {
   Bot,
   Save,
   Loader2,
-  CheckCircle2,
-  AlertCircle,
   Sparkles,
 } from 'lucide-react';
 import { api } from '../lib/apiClient.js';
+import { useToast } from '../contexts/ToastContext.jsx';
 
 const DEFAULT_GUIDE = `# ==============================================================================
 # GUÍA DE NEGOCIO, FINANCIACIÓN Y ATENCIÓN - CENTRONEA AUTOMOTORES
@@ -49,11 +48,10 @@ const DEFAULT_GUIDE = `# =======================================================
 
 export default function AdminAgent() {
   const navigate = useNavigate();
+  const { success, error } = useToast();
   const [guideText, setGuideText] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState(null); // 'success' | 'error' | null
-  const [statusMessage, setStatusMessage] = useState('');
 
   // Cargar la guía actual guardada en Neon DB
   useEffect(() => {
@@ -81,23 +79,16 @@ export default function AdminAgent() {
     if (!guideText.trim() || saving) return;
 
     setSaving(true);
-    setSaveStatus(null);
-    setStatusMessage('');
 
     try {
       await api.put('/api/config', {
         clave: 'agent_business_guide',
         valor: guideText.trim(),
       });
-      setSaveStatus('success');
-      setStatusMessage('¡Guía del Asesor Virtual guardada exitosamente! CentroAI ya responde con estos parámetros.');
-      setTimeout(() => {
-        setSaveStatus(null);
-      }, 4000);
+      success('Directivas guardadas correctamente');
     } catch (err) {
       console.error('Error guardando guía del agente:', err);
-      setSaveStatus('error');
-      setStatusMessage('Ocurrió un error al guardar la guía del asesor. Verificá tu conexión e intentá de nuevo.');
+      error('Ocurrió un error al guardar las directivas del asesor.');
     } finally {
       setSaving(false);
     }
@@ -208,21 +199,6 @@ export default function AdminAgent() {
             </p>
           </div>
         </div>
-
-        {/* Notificaciones de estado de guardado */}
-        {saveStatus === 'success' && (
-          <div className="flex items-center gap-2.5 mx-3 sm:mx-5 my-2.5 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm font-medium animate-in fade-in duration-200">
-            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{statusMessage}</span>
-          </div>
-        )}
-
-        {saveStatus === 'error' && (
-          <div className="flex items-center gap-2.5 mx-3 sm:mx-5 my-2.5 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs sm:text-sm font-medium animate-in fade-in duration-200">
-            <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-rose-600 dark:text-rose-400" />
-            <span>{statusMessage}</span>
-          </div>
-        )}
 
         {/* Editor de Texto Integrado a Pantalla Completa (Sin caja anidada) */}
         <div className="flex-1 w-full flex flex-col relative">

@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
 import { api } from '../../lib/apiClient.js';
 
 export default function RateConfigModal({ onClose }) {
   const { usdToArsRate, refreshConfig } = useConfig();
+  const { success, error } = useToast();
   const [newRate, setNewRate] = useState(String(usdToArsRate));
   const [updatingRate, setUpdatingRate] = useState(false);
-  const [rateNotice, setRateNotice] = useState(null); // null | 'success' | 'error'
-  const closeTimerRef = useRef(null);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -19,24 +19,17 @@ export default function RateConfigModal({ onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose, updatingRate]);
 
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    };
-  }, []);
-
   const handleUpdateRate = async (e) => {
     e.preventDefault();
     if (!newRate) return;
     setUpdatingRate(true);
-    setRateNotice(null);
     try {
       await api.put('/api/config', { clave: 'usd_to_ars_rate', valor: newRate });
       await refreshConfig();
-      setRateNotice('success');
-      closeTimerRef.current = setTimeout(() => onClose?.(), 1200);
+      success('Cotización actualizada correctamente');
+      onClose?.();
     } catch {
-      setRateNotice('error');
+      error('Error al actualizar la cotización.');
     } finally {
       setUpdatingRate(false);
     }
@@ -71,24 +64,26 @@ export default function RateConfigModal({ onClose }) {
               required
               min="1"
               step="1"
+              inputMode="numeric"
+              onKeyDown={(e) => {
+                if (['e', 'E', '+', '-'].includes(e.key)) {
+                  e.preventDefault();
+                }
+              }}
+              onPaste={(e) => {
+                const text = e.clipboardData?.getData('text') || '';
+                if (/[eE+-]/.test(text)) {
+                  e.preventDefault();
+                  setNewRate(text.replace(/[^0-9]/g, ''));
+                }
+              }}
               value={newRate}
-              onChange={(e) => setNewRate(e.target.value)}
+              onChange={(e) => setNewRate(e.target.value.replace(/[eE+-]/g, ''))}
               className="admin-input w-full rounded-xl border border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 text-slate-800 dark:text-white focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 disabled:opacity-60"
               disabled={updatingRate}
               autoFocus
             />
           </div>
-
-          {rateNotice === 'success' && (
-            <p className="mb-3 text-sm font-medium text-emerald-600 dark:text-emerald-400">
-              ¡Cotización actualizada!
-            </p>
-          )}
-          {rateNotice === 'error' && (
-            <p className="mb-3 text-sm font-medium text-rose-600 dark:text-rose-400">
-              Error al actualizar. Intentá de nuevo.
-            </p>
-          )}
 
           <div className="flex justify-end gap-3">
             <button

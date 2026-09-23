@@ -1,13 +1,11 @@
 import React from 'react';
-import { ArrowLeft, Sparkles, Save, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { ArrowLeft, Sparkles, Save, Loader2 } from 'lucide-react';
 
 export default function AdminCarouselHeader({
   handleBack,
   handleSave,
   isSaving,
   isDirty,
-  saveStatus,
-  statusMessage,
 }) {
   return (
     <>
@@ -104,21 +102,6 @@ export default function AdminCarouselHeader({
           </button>
         </div>
       </section>
-
-      {/* Avisos de Estado / Feedback */}
-      {saveStatus === 'error' && (
-        <div className="flex items-center gap-2 p-3 sm:p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-300">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
-          <span>{statusMessage}</span>
-        </div>
-      )}
-
-      {saveStatus === 'success' && (
-        <div className="flex items-center gap-2 p-3 sm:p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/40 text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-300">
-          <CheckCircle className="w-4 h-4 shrink-0 text-emerald-500" />
-          <span>{statusMessage}</span>
-        </div>
-      )}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Share2, Check } from 'lucide-react';
+import { useToast } from '../contexts/ToastContext.jsx';
 
 /**
  * Botón para compartir un vehículo.
@@ -7,6 +8,7 @@ import { Share2, Check } from 'lucide-react';
  */
 export default function ShareCarButton({ auto, className = '' }) {
   const [copied, setCopied] = useState(false);
+  const { success } = useToast();
 
   const handleShare = async () => {
     if (!auto) return;
@@ -46,6 +48,7 @@ export default function ShareCarButton({ auto, className = '' }) {
       }
 
       setCopied(true);
+      success('Enlace copiado al portapapeles');
       setTimeout(() => setCopied(false), 2500);
     } catch {
       // Si falla todo, se ignora silenciosamente

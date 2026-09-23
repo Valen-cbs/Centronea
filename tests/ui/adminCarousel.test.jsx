@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AdminCarousel from '../../src/pages/AdminCarousel.jsx';
 import CarouselSelectionTab from '../../src/components/admin/CarouselSelectionTab.jsx';
+import { ToastProvider } from '../../src/contexts/ToastContext.jsx';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
@@ -42,6 +43,13 @@ vi.mock('../../src/contexts/ConfigContext.jsx', () => ({
   useConfig: () => mockConfigValue,
 }));
 
+const renderAdminCarousel = (ui = <AdminCarousel />) =>
+  render(
+    <ToastProvider>
+      {ui}
+    </ToastProvider>
+  );
+
 describe('AdminCarousel View & Filter Features', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -49,7 +57,7 @@ describe('AdminCarousel View & Filter Features', () => {
   });
 
   it('renderiza la vista dedicada del carrusel con botón de volver al panel', () => {
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     // Botones para volver al panel (móvil y desktop)
     const volverButtons = screen.getAllByRole('button', { name: /volver/i });
@@ -67,7 +75,7 @@ describe('AdminCarousel View & Filter Features', () => {
   });
 
   it('permite alternar entre la pestaña de selección y la de cronograma', () => {
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     const scheduleTabBtn = screen.getByRole('button', { name: /cronograma/i });
     fireEvent.click(scheduleTabBtn);
@@ -144,7 +152,7 @@ describe('AdminCarousel View & Filter Features', () => {
   it('permite guardar la configuración cuando se tienen al menos 3 vehículos seleccionados', async () => {
     mockUpdateCarouselConfig.mockResolvedValueOnce({ ok: true });
 
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     // Click en Guardar (desktop)
     const saveButtons = screen.getAllByRole('button', { name: /guardar/i });
@@ -154,13 +162,13 @@ describe('AdminCarousel View & Filter Features', () => {
       expect(mockUpdateCarouselConfig).toHaveBeenCalled();
     });
 
-    expect(screen.getByText(/¡Configuración de carrusel guardada con éxito!/i)).toBeDefined();
+    expect(screen.getByText(/Carrusel actualizado correctamente/i)).toBeDefined();
   });
 
   it('permite guardar desde la cabecera móvil (botón sticky visible en mobile)', async () => {
     mockUpdateCarouselConfig.mockResolvedValueOnce({ ok: true });
 
-    const { container } = render(<AdminCarousel />);
+    const { container } = renderAdminCarousel();
 
     // Localizar la cabecera móvil con clase sm:hidden sticky
     const mobileHeader = container.querySelector('header.sm\\:hidden');
@@ -178,11 +186,11 @@ describe('AdminCarousel View & Filter Features', () => {
       expect(mockUpdateCarouselConfig).toHaveBeenCalled();
     });
 
-    expect(screen.getByText(/¡Configuración de carrusel guardada con éxito!/i)).toBeDefined();
+    expect(screen.getByText(/Carrusel actualizado correctamente/i)).toBeDefined();
   });
 
   it('la barra inferior es visible en mobile (sin clase hidden) y muestra Guardar Configuración', () => {
-    const { container } = render(<AdminCarousel />);
+    const { container } = renderAdminCarousel();
 
     // La barra inferior no debe tener "hidden"
     const bottomBar = container.querySelector('.flex.flex-col.sm\\:flex-row');
@@ -193,7 +201,7 @@ describe('AdminCarousel View & Filter Features', () => {
   });
 
   it('rechaza guardar si hay menos de 3 vehículos seleccionados y muestra advertencia', async () => {
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     // Deseleccionar un vehículo haciendo click en su checkbox (pasa de 3 a 2 seleccionados)
     const checkboxes = screen.getAllByRole('checkbox');
@@ -216,7 +224,7 @@ describe('AdminCarousel View & Filter Features', () => {
   it('maneja errores de red de forma resiliente si updateCarouselConfig falla sin dejar la UI bloqueada', async () => {
     mockUpdateCarouselConfig.mockRejectedValueOnce(new Error('Fallo de red'));
 
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     const saveButtons = screen.getAllByRole('button', { name: /guardar/i });
     fireEvent.click(saveButtons[saveButtons.length - 1]);
@@ -231,7 +239,7 @@ describe('AdminCarousel View & Filter Features', () => {
   });
 
   it('no contiene placeholders con ejemplos (Regla 1 estricta)', () => {
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     const inputs = screen.getAllByRole('textbox');
     for (const input of inputs) {
@@ -242,7 +250,7 @@ describe('AdminCarousel View & Filter Features', () => {
   });
 
   it('los controles de filtros poseen la estructura modular y la clase filter-select para móviles', () => {
-    const { container } = render(<AdminCarousel />);
+    const { container } = renderAdminCarousel();
 
     // Selectores con clase filter-select
     const filterSelects = container.querySelectorAll('select.filter-select');
@@ -261,7 +269,7 @@ describe('AdminCarousel View & Filter Features', () => {
 
   it('detecta cambios sin guardar y abre el modal de confirmación al intentar volver', async () => {
     mockUpdateCarouselConfig.mockResolvedValue({ ok: true });
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     // Al inicio, sin cambios, hacer click en volver debe navegar directamente
     const volverButtons = screen.getAllByRole('button', { name: /volver/i });
@@ -297,7 +305,7 @@ describe('AdminCarousel View & Filter Features', () => {
 
   it('permite guardar y salir directamente desde el modal de cambios sin guardar', async () => {
     mockUpdateCarouselConfig.mockResolvedValueOnce({ ok: true });
-    render(<AdminCarousel />);
+    renderAdminCarousel();
 
     // Modificar selección
     const checkboxes = screen.getAllByRole('checkbox');
