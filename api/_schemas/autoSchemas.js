@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { CAR_STATES, carIdSchema, carWriteSchema } from '../../shared/carSchemas.js';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 
-export const autoIdQuerySchema = z.object({ id: carIdSchema });
+export const autoIdQuerySchema = z.object({
+  id: carIdSchema,
+  fotosOnly: z.union([z.string(), z.boolean()]).optional(),
+  action: z.string().optional(),
+});
 export const autoQuerySchema = z.object({
   query: z.string().trim().max(200).optional().default(''),
   estado: z.enum(['Todos', ...CAR_STATES]).optional().default('Todos'),

@@ -14,7 +14,11 @@ export function createDevApiMiddleware(loadModule) {
     let file = STATIC_ROUTES[url.pathname];
     if (url.pathname === '/sitemap.xml') file = STATIC_ROUTES['/api/sitemap'];
     const match = url.pathname.match(/^\/api\/autos\/([^/]+)(\/fotos)?$/);
-    if (match) { req.query.id = match[1]; file = match[2] ? './api/autos/[id]/fotos.js' : './api/autos/[id].js'; }
+    if (match) {
+      req.query.id = match[1];
+      if (match[2]) req.query.fotosOnly = '1';
+      file = './api/autos/[id].js';
+    }
     if (!file) return res.status(404).json({ error: 'Ruta no encontrada.' });
     try {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {

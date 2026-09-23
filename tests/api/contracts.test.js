@@ -5,7 +5,6 @@ vi.mock('../../api/_lib/db.js', () => ({ getSql: () => sql }));
 vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: storage, uploadImage: vi.fn() }));
 import autos from '../../api/autos.js';
 import detail from '../../api/autos/[id].js';
-import photos from '../../api/autos/[id]/fotos.js';
 import config from '../../api/config.js';
 import { apiHandler } from '../../api/_lib/apiHandler.js';
 import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
@@ -49,7 +48,8 @@ describe('HTTP contracts through services and repository', () => {
     expect((await call(detail, { query: { id: 'invalid' } })).statusCode).toBe(400);
     expect(sql).not.toHaveBeenCalled();
     sql.mockResolvedValue([]);
-    for (const handler of [detail, photos]) expect((await call(handler, { query: { id } })).statusCode).toBe(404);
+    expect((await call(detail, { query: { id } })).statusCode).toBe(404);
+    expect((await call(detail, { query: { id, fotosOnly: '1' } })).statusCode).toBe(404);
     expect((await call(detail, { method: 'PUT', query: { id }, body: car, auth: true })).statusCode).toBe(404);
     expect((await call(detail, { method: 'DELETE', query: { id }, auth: true })).statusCode).toBe(404);
     expect(storage).not.toHaveBeenCalled();
@@ -105,6 +105,13 @@ describe('HTTP contracts through services and repository', () => {
     expect(second.body.total).toBe(0);
     expect(sql.mock.calls[1].slice(1)).toContain(1500);
     expect(sql.mock.calls[4].slice(1)).toContain(1600);
+  });
+  it('serves vehicle photos with Edge CDN cache headers when fotosOnly is requested', async () => {
+    sql.mockResolvedValueOnce([{ fotos: car.fotos }]);
+    const result = await call(detail, { query: { id, fotosOnly: '1' } });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toEqual({ fotos: car.fotos });
+    expect(result.headers['Cache-Control']).toBe('public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800');
   });
 });
 

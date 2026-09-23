@@ -3,7 +3,7 @@
   "regions": ["gru1"],
   "crons": [
     {
-      "path": "/api/cron/warmup",
+      "path": "/api/autos",
       "schedule": "0 10 * * *"
     }
   ],
@@ -41,6 +41,10 @@
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
+    },
+    {
+      "source": "/api/autos/:id/fotos",
+      "destination": "/api/autos/:id?fotosOnly=1"
     },
     {
       "source": "/auto/:id",

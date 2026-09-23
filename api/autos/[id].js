@@ -1,12 +1,19 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { getAutoDetail, updateAuto, deleteAuto } from '../_services/autoService.js';
+import { getAutoDetail, getAutoPhotos, updateAuto, deleteAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 
 export default createRouter({
-  // GET: Obtener detalle del auto
+  // GET: Obtener detalle del auto o solo fotos
   GET: apiHandler({ query: autoIdQuerySchema }, async (req, res) => {
-    const { id } = req.query;
+    const { id, fotosOnly, action } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
+
+    if (fotosOnly || action === 'fotos') {
+      const fotos = await getAutoPhotos(id);
+      if (fotos === null) throw new HttpError(404, 'Vehículo no encontrado');
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800');
+      return res.status(200).json({ fotos });
+    }
 
     const auto = await getAutoDetail(id);
     if (!auto) {
