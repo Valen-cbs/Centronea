@@ -59,3 +59,48 @@ export function clearCatalogSnapshot() {
   }
 }
 
+// -------------------------------------------------------------
+// Caché de detalle de vehículo individual (memoria + sessionStorage)
+// -------------------------------------------------------------
+const detailMemoryCache = new Map();
+
+export function clearAutoDetailCache() {
+  detailMemoryCache.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      Object.keys(sessionStorage).forEach((key) => {
+        if (key.startsWith('centronea_auto_detail_')) sessionStorage.removeItem(key);
+      });
+    } catch {}
+  }
+}
+
+export function getCachedDetail(targetId) {
+  if (!targetId) return null;
+  const strId = String(targetId);
+  if (detailMemoryCache.has(strId)) {
+    return detailMemoryCache.get(strId);
+  }
+  try {
+    const raw = sessionStorage.getItem(`centronea_auto_detail_${strId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && String(parsed.id) === strId) {
+        detailMemoryCache.set(strId, parsed);
+        return parsed;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+export function saveCachedDetail(targetId, row) {
+  if (!targetId || !row) return;
+  const strId = String(targetId);
+  detailMemoryCache.set(strId, row);
+  try {
+    sessionStorage.setItem(`centronea_auto_detail_${strId}`, JSON.stringify(row));
+  } catch {}
+}
+
+

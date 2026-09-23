@@ -2,49 +2,15 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
-import { readCatalogSnapshot } from '../lib/catalogCache.js';
+import {
+  readCatalogSnapshot,
+  getCachedDetail,
+  saveCachedDetail,
+  clearAutoDetailCache,
+} from '../lib/catalogCache.js';
 import { getCachedPhotos } from '../services/catalogService.js';
 
-const detailMemoryCache = new Map();
-
-export function clearAutoDetailCache() {
-  detailMemoryCache.clear();
-  if (typeof window !== 'undefined') {
-    try {
-      Object.keys(sessionStorage).forEach((key) => {
-        if (key.startsWith('centronea_auto_detail_')) sessionStorage.removeItem(key);
-      });
-    } catch {}
-  }
-}
-
-function getCachedDetail(targetId) {
-  if (!targetId) return null;
-  const strId = String(targetId);
-  if (detailMemoryCache.has(strId)) {
-    return detailMemoryCache.get(strId);
-  }
-  try {
-    const raw = sessionStorage.getItem(`centronea_auto_detail_${strId}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && String(parsed.id) === strId) {
-        detailMemoryCache.set(strId, parsed);
-        return parsed;
-      }
-    }
-  } catch {}
-  return null;
-}
-
-function saveCachedDetail(targetId, row) {
-  if (!targetId || !row) return;
-  const strId = String(targetId);
-  detailMemoryCache.set(strId, row);
-  try {
-    sessionStorage.setItem(`centronea_auto_detail_${strId}`, JSON.stringify(row));
-  } catch {}
-}
+export { clearAutoDetailCache };
 
 function findAutoInLocalCache(targetId) {
   const snapshot = readCatalogSnapshot();

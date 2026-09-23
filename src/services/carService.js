@@ -2,9 +2,8 @@ import { api } from '../lib/apiClient.js';
 import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
-import { clearCatalogSnapshot } from '../lib/catalogCache.js';
+import { clearCatalogSnapshot, clearAutoDetailCache } from '../lib/catalogCache.js';
 import { clearCatalogQueryCache } from './catalogService.js';
-import { clearAutoDetailCache } from '../hooks/useAutoDetail.js';
 
 export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {
   carFieldsSchema.parse(values);
