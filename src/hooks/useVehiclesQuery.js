@@ -42,6 +42,22 @@ export function useVehiclesQuery({
   const [isNavigating, setIsNavigating] = useState(false);
   const [error, setError] = useState('');
 
+  const prevTrashRef = useRef(filters.trash);
+  useEffect(() => {
+    if (prevTrashRef.current !== filters.trash) {
+      prevTrashRef.current = filters.trash;
+      setAutos([]);
+      setPagination({
+        page: 1,
+        pageSize: 12,
+        total: 0,
+        totalPages: 1,
+        hasMore: false,
+      });
+      setLoading(true);
+    }
+  }, [filters.trash]);
+
   const queryFilters = useMemo(
     () => ({
       query: filters.query?.trim() ?? '',
@@ -53,6 +69,7 @@ export function useVehiclesQuery({
       maxPrice: parseOptionalNumber(filters.maxPrice),
       currency: filters.currency,
       ...(filters.photos ? { photos: filters.photos } : {}),
+      ...(filters.trash ? { trash: filters.trash } : {}),
     }),
     [
       filters.currency,
@@ -61,9 +78,10 @@ export function useVehiclesQuery({
       filters.minPrice,
       filters.page,
       filters.pageSize,
+      filters.photos,
+      filters.trash,
       filters.query,
       filters.sortBy,
-      filters.photos,
       defaultSortBy,
     ],
   );

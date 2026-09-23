@@ -101,7 +101,7 @@ export async function fetchAndCachePhotos(id) {
 
 
 export async function fetchAdminAutosRows(filters) {
-  return api.get('/api/autos', {
+  const params = {
     query: filters.query,
     estado: filters.estado,
     sortBy: filters.sortBy,
@@ -110,6 +110,8 @@ export async function fetchAdminAutosRows(filters) {
     minPrice: filters.minPrice,
     maxPrice: filters.maxPrice,
     photos: 'all',
-  });
+  };
+  if (filters.trash) params.trash = filters.trash;
+  return api.get('/api/autos', params);
 }
 

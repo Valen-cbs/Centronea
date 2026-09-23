@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react';
 import MileageDisplay from '../MileageDisplay.jsx';
 import Pagination from '../Pagination.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
@@ -49,6 +50,7 @@ export default function AdminTable({
   onSortChange,
   pagination,
   onPageChange,
+  onOpenTrash,
 }) {
   const hasSearch = searchValue.trim().length > 0;
   const currentPage = pagination?.page ?? 1;
@@ -66,8 +68,19 @@ export default function AdminTable({
         {/* Fila Superior: Título + Segmented Tabs de Estado */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Autos publicados</h2>
+              {onOpenTrash && (
+                <button
+                  type="button"
+                  onClick={onOpenTrash}
+                  className="inline-flex items-center justify-center h-8 w-8 sm:h-8.5 sm:w-8.5 rounded-xl text-slate-500 hover:text-rose-600 dark:text-dm-400 dark:hover:text-rose-400 bg-slate-100/80 hover:bg-rose-50 dark:bg-dm-800/80 dark:hover:bg-rose-500/10 border border-slate-200/80 dark:border-dm-700/80 hover:border-rose-200 dark:hover:border-rose-500/30 transition-all cursor-pointer touch-manipulation shrink-0"
+                  title="Papelera de reciclaje"
+                  aria-label="Papelera de reciclaje"
+                >
+                  <Trash2 className="h-4 w-4 stroke-[1.8]" />
+                </button>
+              )}
             </div>
             <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-slate-500 dark:text-dm-400">
               {hasSearch

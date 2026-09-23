@@ -36,3 +36,19 @@ export async function deleteCar(auto) {
   clearAutoDetailCache();
   return result;
 }
+
+export async function restoreCar(auto) {
+  const result = await api.post(`/api/autos/${auto.id}?action=restore`);
+  clearCatalogSnapshot();
+  clearCatalogQueryCache();
+  clearAutoDetailCache();
+  return result;
+}
+
+export async function emptyTrashCars() {
+  const result = await api.post('/api/autos?action=empty-trash');
+  clearCatalogSnapshot();
+  clearCatalogQueryCache();
+  clearAutoDetailCache();
+  return result;
+}

@@ -70,6 +70,27 @@ export async function deleteAuto(id) {
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
   const cleanupPending = await cleanupPhotos(deleted);
-  return { ok: true, cleanupPending };
+  const response = { ok: true, cleanupPending };
+  if (deleted.soft_deleted) response.softDeleted = true;
+  return response;
+}
+
+export async function restoreAuto(id) {
+  const restored = await repository.restoreAuto(id);
+  if (!restored) throw new HttpError(404, 'Vehículo no encontrado en la papelera');
+  invalidateData('vehicles');
+  return { ok: true, id: restored.id };
+}
+
+export async function emptyTrash() {
+  const result = await repository.emptyTrash();
+  invalidateData('vehicles');
+  return { ok: true, count: result.count };
+}
+
+export async function purgeExpiredTrash(retentionDays = 30) {
+  const count = await repository.purgeExpiredTrash(retentionDays);
+  if (count > 0) invalidateData('vehicles');
+  return { ok: true, purged: count };
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { saveCar, deleteCar } from '../services/carService.js';
+import { saveCar, deleteCar, restoreCar, emptyTrashCars } from '../services/carService.js';
 
 export function useAutosMutations(onSuccess) {
   const [saving, setSaving] = useState(false);
@@ -20,5 +20,7 @@ export function useAutosMutations(onSuccess) {
   const createAuto = useCallback(input => mutate(saveCar, input), [mutate]);
   const updateAuto = useCallback(input => mutate(saveCar, input), [mutate]);
   const deleteAuto = useCallback(input => mutate(deleteCar, input), [mutate]);
-  return { saving, mutationError, createAuto, updateAuto, deleteAuto };
+  const restoreAuto = useCallback(input => mutate(restoreCar, input), [mutate]);
+  const emptyTrash = useCallback(() => mutate(emptyTrashCars), [mutate]);
+  return { saving, mutationError, createAuto, updateAuto, deleteAuto, restoreAuto, emptyTrash };
 }

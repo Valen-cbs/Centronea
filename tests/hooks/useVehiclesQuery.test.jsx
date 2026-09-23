@@ -117,4 +117,39 @@ describe('useVehiclesQuery Hook', () => {
       expect(result.current.error).toBe('Network error');
     });
   });
+
+  it('forwards trash filter to fetcher and resets autos when trash mode changes', async () => {
+    const mockFetcher = vi.fn().mockImplementation((filters) => {
+      if (filters.trash === 'only') {
+        return Promise.resolve({ data: [], total: 0 });
+      }
+      return Promise.resolve({
+        data: [{ id: '1', marca: 'Toyota', modelo: 'Corolla', anio: 2020, precio: 15000, fotos: [] }],
+        total: 1,
+      });
+    });
+
+    const { result, rerender } = renderHook(
+      ({ filters }) =>
+        useVehiclesQuery({
+          filters,
+          fetcher: mockFetcher,
+        }),
+      { initialProps: { filters: { trash: 'exclude' } } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.autos).toHaveLength(1);
+    });
+
+    // Switch to trash view
+    rerender({ filters: { trash: 'only' } });
+
+    await waitFor(() => {
+      expect(mockFetcher).toHaveBeenLastCalledWith(expect.objectContaining({ trash: 'only' }));
+      expect(result.current.autos).toHaveLength(0);
+      expect(result.current.pagination.total).toBe(0);
+    });
+  });
 });

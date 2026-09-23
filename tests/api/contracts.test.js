@@ -113,6 +113,39 @@ describe('HTTP contracts through services and repository', () => {
     expect(result.body).toEqual({ fotos: car.fotos });
     expect(result.headers['Cache-Control']).toBe('public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800');
   });
+
+  it('allows restoring a vehicle from trash with authentication', async () => {
+    sql.mockResolvedValueOnce([{ id }]);
+    const unauth = await call(detail, { method: 'POST', query: { id, action: 'restore' } });
+    expect(unauth.statusCode).toBe(401);
+
+    const result = await call(detail, { method: 'POST', query: { id, action: 'restore' }, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toEqual({ ok: true, id });
+  });
+
+  it('allows emptying the trash with authentication', async () => {
+    sql.mockResolvedValueOnce([{ count: 3 }]);
+    const unauth = await call(autos, { method: 'POST', query: { action: 'empty-trash' } });
+    expect(unauth.statusCode).toBe(401);
+
+    const result = await call(autos, { method: 'POST', query: { action: 'empty-trash' }, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toEqual({ ok: true, count: 3 });
+  });
+
+  it('allows purging expired vehicles with authentication', async () => {
+    sql.mockResolvedValueOnce([{ count: 2 }]);
+    const result = await call(autos, { method: 'POST', query: { action: 'purge-expired' }, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toEqual({ ok: true, purged: 2 });
+  });
+
+  it('returns 404 on vehicle detail if vehicle has been soft-deleted', async () => {
+    sql.mockResolvedValueOnce([{ ...car, id, deleted_at: '2026-09-01T00:00:00Z' }]);
+    const result = await call(detail, { query: { id } });
+    expect(result.statusCode).toBe(404);
+  });
 });
 
 it('resolves carousel selections from current rows and drops deleted selections', async () => {

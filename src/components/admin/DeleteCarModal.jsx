@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Loader2, Trash2, X } from 'lucide-react';
 
-export default function DeleteCarModal({ car, isDeleting, onClose, onConfirm }) {
+export default function DeleteCarModal({ car, isDeleting, isPermanent = false, onClose, onConfirm }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && !isDeleting) {
@@ -52,10 +52,12 @@ export default function DeleteCarModal({ car, isDeleting, onClose, onConfirm }) 
         {/* Text Content */}
         <div className="mt-4">
           <h3 id="delete-dialog-title" className="text-xl font-bold text-slate-950 dark:text-white">
-            ¿Eliminar vehículo?
+            {isPermanent ? '¿Eliminar vehículo definitivamente?' : '¿Mover vehículo a la papelera?'}
           </h3>
           <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-dm-300">
-            Esta acción no se puede deshacer. La unidad será removida de forma permanente del catálogo y de la base de datos.
+            {isPermanent
+              ? 'Esta acción es irreversible. La unidad y todas sus fotografías serán eliminadas definitivamente de la base de datos y del almacenamiento.'
+              : 'El vehículo se trasladará a la papelera de reciclaje durante 30 días, tras los cuales se eliminará automáticamente. Podrás restaurarlo en cualquier momento durante ese plazo.'}
           </p>
         </div>
 

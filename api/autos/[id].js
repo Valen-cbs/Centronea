@@ -1,5 +1,5 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { getAutoDetail, getAutoPhotos, updateAuto, deleteAuto } from '../_services/autoService.js';
+import { getAutoDetail, getAutoPhotos, updateAuto, deleteAuto, restoreAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 
 export default createRouter({
@@ -16,12 +16,24 @@ export default createRouter({
     }
 
     const auto = await getAutoDetail(id);
-    if (!auto) {
+    if (!auto || auto.deleted_at) {
       throw new HttpError(404, 'Vehículo no encontrado');
     }
 
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
     return res.status(200).json(auto);
+  }),
+
+  // POST: Restaurar vehículo desde la papelera (Protegido)
+  POST: apiHandler({ auth: true, query: autoIdQuerySchema }, async (req, res) => {
+    const { id, action } = req.query;
+    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
+
+    if (action === 'restore') {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.json(await restoreAuto(id));
+    }
+    throw new HttpError(400, 'Acción no válida');
   }),
 
   // PUT: Actualizar vehículo (Protegido y validado)

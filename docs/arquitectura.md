@@ -23,13 +23,15 @@ Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agrega
 
 | Ruta | Contrato |
 | --- | --- |
-| `GET /api/autos` | Catálogo público, portada y cantidad de fotos; búsqueda inteligente multi-token por marca, modelo, versión, año, transmisión (automática/CVT/manual) y descripción; `{data,total}`. |
+| `GET /api/autos` | Catálogo público, portada y cantidad de fotos; búsqueda inteligente multi-token por marca, modelo, versión, año, transmisión (automática/CVT/manual) y descripción; excluye registros en papelera (`deleted_at IS NULL`); `{data,total}`. |
 | `GET /api/autos?photos=all` | JWT requerido; búsqueda administrativa y fotos completas. |
-| `POST /api/autos` | JWT, vehículo validado; 201 con `{ok,id}`. |
-| `GET /api/autos/:id` | Detalle de vehículo; caché Edge CDN (`s-maxage=86400, swr=86400`); 404 si no existe. |
+| `GET /api/autos?trash=only` | JWT requerido; listado de vehículos en papelera de reciclaje (`deleted_at IS NOT NULL`). |
+| `POST /api/autos` | JWT, vehículo validado; 201 con `{ok,id}`. Si incluye `?action=empty-trash` vacía la papelera; si incluye `?action=purge-expired` depura vehículos > 30 días. |
+| `POST /api/autos/:id?action=restore` | JWT; restaura un vehículo de la papelera al catálogo activo (`deleted_at = NULL`). |
+| `GET /api/autos/:id` | Detalle de vehículo activo; caché Edge CDN (`s-maxage=86400, swr=86400`); 404 si no existe o está en papelera. |
 | `GET /api/autos/:id/fotos` | Galería completa de fotos; caché Edge CDN (`s-maxage=604800, swr=604800`); 404 si no existe. |
 | `PUT /api/autos/:id` | Reemplazo completo validado y JWT; 404 si no existe. |
-| `DELETE /api/autos/:id` | JWT; 404 si no existe. El servidor coordina la limpieza R2 y registra pendientes en outbox. |
+| `DELETE /api/autos/:id` | JWT; 404 si no existe. Mediante trigger en Neon: si está activo, pasa a papelera (`deleted_at = NOW()`); si ya estaba en papelera, ejecuta borrado físico definitivo y encola limpieza R2 en outbox. |
 | `GET /api/sitemap` | Generación dinámica de sitemap XML con publicaciones activas y URLs canónicas indexables. |
 | `GET /api/og-preview?id=:id` | Metadatos dinámicos OpenGraph (HTML con tags para WhatsApp y redes) y caché CDN. |
 | `GET /api/config` | Sólo cotización y configuración del carrusel. Las selecciones se resuelven desde vehículos actuales. |
@@ -66,3 +68,23 @@ El SDK instalado utiliza `maxOutputTokens`. Chat espera hasta 8 segundos por el 
 El inventario y la guía se leen en cada petición. Si no se puede verificar el inventario, se responde 503. Las listas de modelos disponibles se comprobaron mediante los catálogos de Google/Groq el 18/09/2026; eso no verifica cuotas, latencia o calidad de inferencia.
 
 El fallback TTS conserva el texto completo segmentándolo. Su respuesta no se guarda en cachés compartidas, ya que puede incluir contenido de una conversación.
+
+## Papelera de Reciclaje y Ciclo de Retención (Soft-Delete a 30 días)
+
+El sistema de papelera implementa un esquema de dos fases mediante triggers en PostgreSQL (Neon):
+
+1. **Trigger `BEFORE DELETE` (`trg_autos_before_delete`):**
+   - Cuando un auto activo (`deleted_at IS NULL`) recibe una sentencia `DELETE FROM autos WHERE id = ...`:
+     - El trigger actualiza `deleted_at = NOW()` y `updated_at = NOW()`.
+     - Retorna `NULL`, lo que cancela la eliminación física en la tabla `autos`. La fila permanece en la base de datos pero queda aislada en la papelera y excluida de consultas públicas, catálogo, sitemap y agente CentroAI.
+   - Si el auto ya se encuentra en la papelera (`deleted_at IS NOT NULL`):
+     - El trigger retorna `OLD`, permitiendo la eliminación física definitiva (**hard delete**).
+
+2. **Trigger `AFTER DELETE` (`trg_autos_after_delete_cleanup`):**
+   - Se dispara únicamente al concretarse un `DELETE` físico definitivo (vaciado manual de papelera, eliminación individual forzada o purga periódica a 30 días).
+   - Inserta automáticamente las URLs de las fotos del auto en `media_cleanup_jobs` para su depuración en Cloudflare R2 sin dejar objetos huérfanos. Durante el período de papelera activa (30 días), las imágenes se preservan intactas en R2 para permitir su restauración completa.
+
+3. **Purga Periódica vs Cuota de Cómputo de Neon:**
+   - La purga de autos con más de 30 días (`DELETE FROM autos WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL '30 days'` o la función `purge_expired_trash_autos(30)`) se orquesta de forma programada una vez al día a través del cron matutino de Vercel (`0 10 * * *` = 07:00 AM ART).
+   - **Diseño deliberado:** Se evita deliberadamente el uso de extensiones de background worker continuo en base de datos como `pg_cron` en Neon Serverless, ya que impedirían la suspensión de la base de datos agotando en días las 100 horas mensuales del plan gratuito.
+

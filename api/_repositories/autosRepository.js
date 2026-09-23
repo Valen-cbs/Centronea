@@ -55,13 +55,14 @@ function extractSearchCriteria(rawQuery) {
 
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy = 'price_desc', page = 1,
-  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD' }, isAdmin = false, rate = null) {
+  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude' }, isAdmin = false, rate = null) {
   const sql = getSql();
   const { patterns, isAuto, isManual } = extractSearchCriteria(query);
   const noPatterns = patterns.length === 0;
   const state = estado === 'Todos' ? null : estado;
   const projection = isAdmin ? 'fotos' : `fotos[1:3] AS fotos`;
   const needCorpus = !noPatterns || isAuto || isManual;
+  const trashCondition = (isAdmin && trash === 'only') ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL';
   const corpusSql = needCorpus
     ? `translate(
         lower(
@@ -79,10 +80,11 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
   const rows = await sql`
     WITH with_corpus AS (
       SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
-        ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at,
+        ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at, deleted_at,
         COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price,
         ${sql.unsafe(corpusSql)}
       FROM autos
+      WHERE ${sql.unsafe(trashCondition)}
     ), filtered AS (
       SELECT * FROM with_corpus
       WHERE (${noPatterns}::boolean OR clean_corpus ILIKE ALL(${patterns}::text[]))
@@ -125,10 +127,12 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
   return rows[0] || { data: [], total: 0 };
 }
 
-export async function getAutoById(id) {
-  const rows = await getSql()`
-    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos
-    FROM autos WHERE id = ${id} LIMIT 1
+export async function getAutoById(id, includeDeleted = false) {
+  const sql = getSql();
+  const deletedCondition = includeDeleted ? '' : 'AND deleted_at IS NULL';
+  const rows = await sql`
+    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, deleted_at
+    FROM autos WHERE id = ${id} ${sql.unsafe(deletedCondition)} LIMIT 1
   `;
   return rows[0] || null;
 }
@@ -176,10 +180,57 @@ export async function deleteAuto(id) {
       SELECT fotos FROM deleted WHERE cardinality(fotos) > 0 RETURNING id
     )
     SELECT deleted.id, deleted.fotos AS cleanup_urls,
-      (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
+      (SELECT id FROM queued LIMIT 1) AS cleanup_job_id,
+      false AS soft_deleted
     FROM deleted
   `;
+  if (rows[0]) return rows[0];
+
+  const soft = await getSql()`
+    SELECT id, deleted_at FROM autos WHERE id = ${id} AND deleted_at IS NOT NULL LIMIT 1
+  `;
+  if (soft[0]) {
+    return { id: soft[0].id, cleanup_urls: [], cleanup_job_id: null, soft_deleted: true };
+  }
+
+  return null;
+}
+
+export async function restoreAuto(id) {
+  const rows = await getSql()`
+    UPDATE autos
+    SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ${id} AND deleted_at IS NOT NULL
+    RETURNING id
+  `;
   return rows[0] || null;
+}
+
+export async function emptyTrash() {
+  const sql = getSql();
+  const rows = await sql`
+    WITH deleted AS (
+      DELETE FROM autos WHERE deleted_at IS NOT NULL RETURNING id, fotos
+    )
+    SELECT count(*)::int AS count
+    FROM deleted
+  `;
+  return rows[0] || { count: 0 };
+}
+
+export async function purgeExpiredTrash(retentionDays = 30) {
+  const sql = getSql();
+  const rows = await sql`
+    WITH deleted AS (
+      DELETE FROM autos
+      WHERE deleted_at IS NOT NULL
+        AND deleted_at < NOW() - (${retentionDays} || ' days')::interval
+      RETURNING id, fotos
+    )
+    SELECT count(*)::int AS count
+    FROM deleted
+  `;
+  return rows[0]?.count || 0;
 }
 
 export async function getFotosByAutoId(id) {
@@ -195,12 +246,12 @@ export async function getReferencedPhotos(urls) {
 export async function getAllAvailableCarsForAgent() {
   return getSql()`
     SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos[1] AS foto_principal
-    FROM autos WHERE estado IS NULL OR estado != 'Vendido' ORDER BY updated_at DESC, id DESC LIMIT 200
+    FROM autos WHERE deleted_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY updated_at DESC, id DESC LIMIT 200
   `;
 }
 
 export async function getSitemapCars() {
-  return getSql()`SELECT id, updated_at FROM autos WHERE estado IS NULL OR estado != 'Vendido' ORDER BY id DESC LIMIT 500`;
+  return getSql()`SELECT id, updated_at FROM autos WHERE deleted_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY id DESC LIMIT 500`;
 }
 
 export async function getCarSummariesByIds(ids) {
@@ -209,6 +260,6 @@ export async function getCarSummariesByIds(ids) {
     SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
       CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos,
       COALESCE(cardinality(fotos), 0) AS fotos_total
-    FROM autos WHERE id = ANY(${ids}::uuid[]) AND (estado IS NULL OR estado != 'Vendido')
+    FROM autos WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL AND (estado IS NULL OR estado != 'Vendido')
   `;
 }
