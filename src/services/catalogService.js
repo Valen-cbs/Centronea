@@ -56,7 +56,8 @@ export async function fetchAutosRows(filters = {}) {
   if (result && Array.isArray(result.data)) {
     setCachedCatalogQuery(cleanParams, result);
     // Sincronizar el snapshot persistente si es la vista inicial por defecto
-    if (Object.keys(cleanParams).length === 0) {
+    const isDefaultCatalog = Object.keys(cleanParams).length === 0;
+    if (isDefaultCatalog) {
       saveCatalogSnapshot(result.data, result.total);
     }
   }

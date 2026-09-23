@@ -10,6 +10,16 @@ export default function Header() {
   const { theme, toggleTheme } = useTheme();
   const [isScrolled, setIsScrolled] = useState(false);
 
+  const [isTabHidden, setIsTabHidden] = useState(false);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      setIsTabHidden(document.hidden);
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange, { passive: true });
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
   const laserRef = useRef(null);
   const progressBarRef = useRef(null);
   const photonRef = useRef(null);
@@ -90,15 +100,22 @@ export default function Header() {
     <header className="fixed inset-x-0 top-0 z-50">
       <div className="section-shell pt-2 sm:pt-3.5">
         <div className="relative">
-          {/* Sombra de luz difusa que orbita detrás del header (SOLO cuando está arriba del todo; se apaga al scrollear para liberar 100% de CPU/GPU) */}
-          {!isScrolled && (
-            <div className="absolute inset-0 pointer-events-none -z-10 overflow-visible transition-opacity duration-300">
-              <div className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full pointer-events-none flex items-center justify-center animate-header-orbit -translate-x-1/2 -translate-y-1/2 will-change-transform">
+          {/* Sombra de luz difusa que orbita detrás del header (SOLO cuando está visible y arriba del todo; se apaga al scrollear o cambiar de pestaña para liberar 100% de CPU/GPU) */}
+          {!isScrolled && !isTabHidden && (
+            <div
+              className="absolute inset-0 pointer-events-none -z-10 overflow-visible transition-opacity duration-300"
+              style={{ isolation: 'isolate', contain: 'paint' }}
+            >
+              <div
+                className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full pointer-events-none flex items-center justify-center animate-header-orbit -translate-x-1/2 -translate-y-1/2"
+                style={{ transform: 'translateZ(0)' }}
+              >
                 {/* Halo de luz pura difusa con blur-2xl: suave, sutil y 100% homogéneo */}
                 <div
                   className="w-full h-full rounded-full blur-2xl pointer-events-none opacity-80 dark:opacity-90"
                   style={{
                     background: 'radial-gradient(circle, rgba(245,158,11,0.45) 0%, rgba(217,119,6,0.2) 45%, transparent 70%)',
+                    transform: 'translateZ(0)',
                   }}
                 />
               </div>

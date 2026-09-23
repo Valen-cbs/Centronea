@@ -62,11 +62,14 @@ export async function updateAuto(id, data) {
   const updated = await repository.updateAuto(id, data);
   if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
-  return { ok: true, cleanupPending: await cleanupPhotos(updated) };
+  const cleanupPending = await cleanupPhotos(updated);
+  return { ok: true, cleanupPending };
 }
 export async function deleteAuto(id) {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
-  return { ok: true, cleanupPending: await cleanupPhotos(deleted) };
+  const cleanupPending = await cleanupPhotos(deleted);
+  return { ok: true, cleanupPending };
 }
+

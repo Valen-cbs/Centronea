@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useEffect } from 'react';
 
 /**
  * Componente para manejar la presentación visual, swipe táctil interactivo a 120fps
@@ -20,14 +20,21 @@ export default function CarCardSlider({
   onPrefetch,
   priority = false,
 }) {
-  const [dragOffset, setDragOffset] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
+  const trackRef = useRef(null);
+  const rafIdRef = useRef(null);
+  const isDraggingRef = useRef(false);
 
   const startXRef = useRef(null);
   const startYRef = useRef(null);
   const startTimeRef = useRef(0);
   const hasMovedRef = useRef(false);
   const didDragRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+    };
+  }, []);
 
   const availablePhotos = Array.isArray(photos) && photos.length > 0
     ? photos
@@ -52,6 +59,7 @@ export default function CarCardSlider({
     startTimeRef.current = Date.now();
     hasMovedRef.current = false;
     didDragRef.current = false;
+    isDraggingRef.current = false;
   };
 
   const handleDragMove = (clientX, clientY) => {
@@ -73,7 +81,7 @@ export default function CarCardSlider({
       if (absX >= 14 && absX > absY * 1.4) {
         hasMovedRef.current = true;
         didDragRef.current = true;
-        setIsDragging(true);
+        isDraggingRef.current = true;
       }
     }
 
@@ -82,14 +90,34 @@ export default function CarCardSlider({
       const isAtRealStart = safeActiveIndex === 0 && deltaX > 0;
       const isAtRealEnd = safeActiveIndex === effectiveTotal - 1 && deltaX < 0;
       const appliedOffset = isAtRealStart || isAtRealEnd ? deltaX * 0.35 : deltaX;
-      setDragOffset(appliedOffset);
+
+      // Actualización directa del carril en el compositor GPU (0 re-renders de React)
+      if (trackRef.current) {
+        if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = requestAnimationFrame(() => {
+          if (trackRef.current) {
+            trackRef.current.style.transition = 'none';
+            trackRef.current.style.willChange = 'transform';
+            trackRef.current.style.transform = `translate3d(calc(-${safeActiveIndex * 100}% + ${appliedOffset}px), 0, 0)`;
+          }
+        });
+      }
+    }
+  };
+
+  const resetTrackPosition = () => {
+    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+    if (trackRef.current) {
+      trackRef.current.style.transition = 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)';
+      trackRef.current.style.willChange = 'auto';
+      trackRef.current.style.transform = `translate3d(-${safeActiveIndex * 100}%, 0, 0)`;
     }
   };
 
   const handleDragEnd = (clientX, event) => {
     if (!hasMultiplePhotos || startXRef.current === null) {
-      setIsDragging(false);
-      setDragOffset(0);
+      isDraggingRef.current = false;
+      resetTrackPosition();
       return;
     }
 
@@ -100,8 +128,8 @@ export default function CarCardSlider({
     const movedEnough = Math.abs(deltaX) >= 32 || (Math.abs(deltaX) >= 16 && velocity > 0.25);
     startXRef.current = null;
     startYRef.current = null;
-    setIsDragging(false);
-    setDragOffset(0);
+    isDraggingRef.current = false;
+    resetTrackPosition();
 
     if (movedEnough) {
       didDragRef.current = true;
@@ -136,8 +164,8 @@ export default function CarCardSlider({
   const handleTouchCancel = () => {
     startXRef.current = null;
     startYRef.current = null;
-    setIsDragging(false);
-    setDragOffset(0);
+    isDraggingRef.current = false;
+    resetTrackPosition();
     setTimeout(() => {
       didDragRef.current = false;
     }, 100);
@@ -174,7 +202,7 @@ export default function CarCardSlider({
       e.preventDefault();
       e.stopPropagation();
     }
-    if (didDragRef.current || isDragging) {
+    if (didDragRef.current || isDraggingRef.current) {
       didDragRef.current = false;
       return;
     }
@@ -203,13 +231,11 @@ export default function CarCardSlider({
         {/* Carril de fotos con aceleración por GPU y seguimiento táctil 1:1 */}
         {renderedTotal > 1 ? (
           <div
+            ref={trackRef}
             className="flex w-full h-56 sm:h-60 transform-gpu"
             style={{
-              transform: isDragging
-                ? `translate3d(calc(-${safeActiveIndex * 100}% + ${dragOffset}px), 0, 0)`
-                : `translate3d(-${safeActiveIndex * 100}%, 0, 0)`,
-              transition: isDragging ? 'none' : 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
-              willChange: isDragging ? 'transform' : 'auto',
+              transform: `translate3d(-${safeActiveIndex * 100}%, 0, 0)`,
+              transition: 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
             }}
           >
             {availablePhotos.map((imgSrc, idx) => (

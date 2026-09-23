@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["gru1"],
+  "crons": [
+    {
+      "path": "/api/cron/warmup",
+      "schedule": "0 10 * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",
@@ -9,7 +15,7 @@
       ]
     },
     {
-      "source": "/index.html",
+      "source": "/(index\\.html|)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]

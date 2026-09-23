@@ -11,6 +11,12 @@ const handleTTS = apiHandler(async (req, res) => {
   await enforceRateLimit(req, res, 'tts');
   const text = cleanTextForSpeech(input.text);
   if (!text) throw new HttpError(400, 'El texto a sintetizar es requerido.');
+
+  // Cache perimetral para solicitudes GET breves (saludos, respuestas frecuentes)
+  if (req.method === 'GET' && text.length < 500) {
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800');
+  }
+
   const connection = createResponseStream(res, 25000);
   const { signal } = connection;
   try {

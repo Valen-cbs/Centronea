@@ -291,6 +291,13 @@ textarea.admin-input {
 
 .animate-header-orbit {
   animation: header-orbit 12s linear infinite;
+  will-change: top, left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-header-orbit {
+    animation: none;
+  }
 }
 
 
