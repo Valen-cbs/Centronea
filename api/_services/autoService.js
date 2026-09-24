@@ -85,12 +85,16 @@ export async function restoreAuto(id) {
 export async function emptyTrash() {
   const result = await repository.emptyTrash();
   invalidateData('vehicles');
+  await retryPendingMediaCleanup();
   return { ok: true, count: result.count };
 }
 
 export async function purgeExpiredTrash(retentionDays = 30) {
   const count = await repository.purgeExpiredTrash(retentionDays);
-  if (count > 0) invalidateData('vehicles');
+  if (count > 0) {
+    invalidateData('vehicles');
+    await retryPendingMediaCleanup();
+  }
   return { ok: true, purged: count };
 }
 

@@ -1,5 +1,4 @@
 import React, { useId, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import RobotSvgDefs, { getRobotDefIds } from './robot/RobotSvgDefs.jsx';
 import RobotEyes from './robot/RobotEyes.jsx';
 
@@ -129,17 +128,9 @@ export default function CentroAIRobot({
 
   if (animated) {
     return (
-      <motion.div
-        animate={{ y: [0, -2.5, 0] }}
-        transition={{
-          repeat: Infinity,
-          duration: 2.8,
-          ease: 'easeInOut',
-        }}
-        className="inline-flex"
-      >
+      <div className="inline-flex animate-float-subtle">
         {RobotContent}
-      </motion.div>
+      </div>
     );
   }
 

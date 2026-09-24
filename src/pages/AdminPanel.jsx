@@ -56,9 +56,12 @@ export default function AdminPanel() {
 
   const handleEdit = useCallback((auto) => {
     setEditingAuto(auto);
-    // Auto-scroll preciso directamente al panel de arriba sin abrir el teclado
+    // Desplazamiento preciso hacia el formulario compensando la cabecera fija sin abrir teclado
     requestAnimationFrame(() => {
-      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (formRef.current) {
+        const top = formRef.current.getBoundingClientRect().top + window.scrollY - 88;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
     });
   }, []);
 

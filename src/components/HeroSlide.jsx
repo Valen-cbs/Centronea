@@ -40,7 +40,7 @@ export default function HeroSlide({ car, priority = false }) {
         onDragStart={(e) => e.preventDefault()}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
-        decoding={priority ? 'sync' : 'async'}
+        decoding="async"
         className="absolute inset-0 w-full h-full object-cover object-center transform-gpu will-change-transform motion-safe:transition-transform motion-safe:duration-500 md:group-hover:scale-105 pointer-events-none"
       />
 

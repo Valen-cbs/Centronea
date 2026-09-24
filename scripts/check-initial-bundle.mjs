@@ -18,7 +18,7 @@ for (const name of ['Home', 'ChatAgent']) {
   visit(entry[0]);
 }
 
-const forbidden = /^(vendor-zod|vendor-dnd|CarLightbox|ChatWindow|CentroAILiveModal)$/;
+const forbidden = /^(vendor-zod|vendor-dnd|vendor-motion|CarLightbox|ChatWindow|CentroAILiveModal)$/;
 let bytes = 0;
 let gzipBytes = 0;
 for (const key of visited) {

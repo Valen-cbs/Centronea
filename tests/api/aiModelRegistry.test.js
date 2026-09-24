@@ -19,8 +19,8 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
 
     const names = candidates.map((c) => c.name);
     // Google Gemini prioritario en parseo de vehículos
-    expect(names[0]).toBe('google:gemini-3.6-flash');
-    expect(names[1]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[0]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[1]).toBe('google:gemini-3.6-flash');
     // Groq fallback habilitado para parse al final
     expect(names[2]).toBe('groq:qwen/qwen3.8-27b');
     expect(names[3]).toBe('groq:openai/gpt-oss-120b');
@@ -45,8 +45,8 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
     // Groq prioritario en chat general (ultra-rápido LPU)
     expect(names[0]).toBe('groq:openai/gpt-oss-120b');
     // Gemini como fallback de respaldo
-    expect(names[1]).toBe('google:gemini-3.6-flash');
-    expect(names[2]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[1]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[2]).toBe('google:gemini-3.6-flash');
     // qwen3.8-27b es solo para parse estructurado, no debe estar en chat general
     expect(names).not.toContain('groq:qwen/qwen3.8-27b');
   });
@@ -56,8 +56,8 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
     const names = liveCandidates.map((c) => c.name);
 
     // Gemini prioritario en llamadas Live por prosodia rioplatense
-    expect(names[0]).toBe('google:gemini-3.6-flash');
-    expect(names[1]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[0]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[1]).toBe('google:gemini-3.6-flash');
     // Groq como fallback de respaldo
     expect(names[2]).toBe('groq:openai/gpt-oss-120b');
   });

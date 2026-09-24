@@ -1,13 +1,14 @@
 import { getSql } from '../_lib/db.js';
 
 export async function getPendingMediaCleanupJobs(limit = 25) {
-  return getSql()`
+  const rows = await getSql()`
     SELECT id, urls, attempts
     FROM media_cleanup_jobs
     WHERE processed_at IS NULL AND next_attempt_at <= now()
     ORDER BY next_attempt_at, id
     LIMIT ${limit}
   `;
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function markMediaCleanupComplete(id) {

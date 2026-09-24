@@ -251,7 +251,7 @@ export default function CarCardSlider({
                   className="h-full w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
                   loading={priority && idx === 0 ? 'eager' : 'lazy'}
                   fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
-                  decoding={priority && idx === 0 ? 'sync' : 'async'}
+                  decoding="async"
                 />
               </div>
             ))}
@@ -274,7 +274,7 @@ export default function CarCardSlider({
             className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
-            decoding={priority ? 'sync' : 'async'}
+            decoding="async"
           />
         )}
 

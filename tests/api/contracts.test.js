@@ -111,7 +111,7 @@ describe('HTTP contracts through services and repository', () => {
     const result = await call(detail, { query: { id, fotosOnly: '1' } });
     expect(result.statusCode).toBe(200);
     expect(result.body).toEqual({ fotos: car.fotos });
-    expect(result.headers['Cache-Control']).toBe('public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800');
+    expect(result.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
   });
 
   it('allows restoring a vehicle from trash with authentication', async () => {

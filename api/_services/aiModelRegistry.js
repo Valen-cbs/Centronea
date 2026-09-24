@@ -14,8 +14,8 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
 
   // 1. Google Gemini (Líder en fluidez conversacional, 1M TPM y calidez en español)
   const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
-  const geminiChatModel = process.env.GEMINI_CHAT_MODEL || 'gemini-3.6-flash';
-  const geminiFallbackModel = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
+  const geminiChatModel = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
+  const geminiFallbackModel = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash';
   if (googleApiKey) {
     const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
     googleCandidates.push({ name: `google:${geminiChatModel}`, model: google(geminiChatModel) });
