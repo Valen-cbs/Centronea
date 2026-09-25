@@ -16,5 +16,5 @@
 - **NUNCA** agregar efectos secundarios de scroll ni alterar el layout a menos que sea explícitamente pedido.
 
 ## 4. Guía Maestra de Arquitectura y Skills Centralizadas
-- Todo el conocimiento operativo, técnico, límites de infraestructura (Vercel/Neon/R2), directivas comerciales de CentroAI y prevención de sobreingeniería se encuentra centralizado en un único documento maestro de skill: [`.agents/skills/strict-scope-no-autoscroll/SKILL.md`](.agents/skills/strict-scope-no-autoscroll/SKILL.md).
+- Todo el conocimiento operativo, técnico, límites de infraestructura (Vercel/Neon/R2), directivas comerciales de CentroAI y prevención de sobreingeniería se encuentra centralizado en el documento maestro en la raíz: [`SKILLS.md`](SKILLS.md).
 
