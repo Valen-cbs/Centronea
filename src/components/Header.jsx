@@ -39,6 +39,13 @@ export default function Header() {
     updateMeasurements();
     window.addEventListener('resize', updateMeasurements, { passive: true });
 
+    const resizeObserver = typeof ResizeObserver !== 'undefined' && document.body
+      ? new ResizeObserver(() => updateMeasurements())
+      : null;
+    if (resizeObserver && document.body) {
+      resizeObserver.observe(document.body);
+    }
+
     const handleScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
@@ -53,7 +60,7 @@ export default function Header() {
             progressBarRef.current.style.transform = `scaleX(${progress})`;
           }
           if (photonRef.current) {
-            const width = cachedTrackWidth || (laserRef.current?.clientWidth ?? window.innerWidth);
+            const width = cachedTrackWidth || window.innerWidth;
             photonRef.current.style.transform = `translate3d(${progress * width}px, 0, 0) translateX(-50%)`;
           }
           if (laserRef.current) {
@@ -70,6 +77,7 @@ export default function Header() {
     return () => {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', updateMeasurements);
+      if (resizeObserver) resizeObserver.disconnect();
     };
   }, []);
 
@@ -105,10 +113,10 @@ export default function Header() {
           {!isScrolled && !isTabHidden && (
             <div
               className="absolute inset-0 pointer-events-none -z-10 overflow-visible transition-opacity duration-300"
-              style={{ isolation: 'isolate', contain: 'paint' }}
+              style={{ isolation: 'isolate', contain: 'paint', containerType: 'size' }}
             >
               <div
-                className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full pointer-events-none flex items-center justify-center animate-header-orbit -translate-x-1/2 -translate-y-1/2"
+                className="absolute top-0 left-0 w-32 h-32 sm:w-40 sm:h-40 rounded-full pointer-events-none flex items-center justify-center animate-header-orbit"
                 style={{ transform: 'translateZ(0)' }}
               >
                 {/* Halo de luz pura difusa con blur-2xl: suave, sutil y 100% homogéneo */}
@@ -124,9 +132,9 @@ export default function Header() {
           )}
 
           <div
-            className={`glass-panel relative flex items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 transition-[padding,background-color,border-color,box-shadow] duration-200 ease-out overflow-hidden ${
+            className={`glass-panel relative flex items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 transition-[background-color,border-color,box-shadow] duration-200 ease-out overflow-hidden ${
               isScrolled
-                ? 'py-1.5 sm:py-2 shadow-xl shadow-slate-900/5 dark:shadow-amber-950/20 backdrop-blur-xl bg-white/90 dark:bg-dm-950/90 border-slate-300/80 dark:border-white/15'
+                ? 'py-2 shadow-xl shadow-slate-900/5 dark:shadow-amber-950/20 backdrop-blur-xl bg-white/90 dark:bg-dm-950/90 border-slate-300/80 dark:border-white/15'
                 : 'py-2 sm:py-2.5 shadow-md backdrop-blur-xl bg-white/95 dark:bg-dm-950/95'
             }`}
           >

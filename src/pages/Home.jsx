@@ -126,7 +126,6 @@ export default function Home() {
     (nextPage) => {
       const target = Math.min(Math.max(nextPage, 1), pagination.totalPages);
       if (loading || target === page) return;
-      shouldScrollToCatalogRef.current = true;
       setPage(target);
       updateUrlParams(filters, target);
       scrollToCatalog();
@@ -143,53 +142,47 @@ export default function Home() {
         return;
       }
       shouldScrollToCatalogRef.current = true;
+      const updated = { ...filters, query: next };
       startTransition(() => {
         setPage(1);
-        setFilters((p) => {
-          const updated = { ...p, query: next };
-          updateUrlParams(updated, 1);
-          return updated;
-        });
+        setFilters(updated);
       });
+      updateUrlParams(updated, 1);
     },
-    [filters.query, scrollToCatalog, updateUrlParams],
+    [filters, scrollToCatalog, updateUrlParams],
   );
 
   const handleEstadoChange = useCallback(
     (estado) => {
+      const updated = { ...filters, estado };
       setPage(1);
-      setFilters((p) => {
-        const updated = { ...p, estado };
-        updateUrlParams(updated, 1);
-        return updated;
-      });
+      setFilters(updated);
+      updateUrlParams(updated, 1);
     },
-    [updateUrlParams],
+    [filters, updateUrlParams],
   );
 
   const handleSortChange = useCallback(
     (sortBy) => {
+      const updated = { ...filters, sortBy };
       setPage(1);
-      setFilters((p) => {
-        const updated = { ...p, sortBy };
-        updateUrlParams(updated, 1);
-        return updated;
-      });
+      setFilters(updated);
+      updateUrlParams(updated, 1);
     },
-    [updateUrlParams],
+    [filters, updateUrlParams],
   );
 
   const handleResetFilters = useCallback(() => {
+    const reset = {
+      query: '',
+      estado: 'Todos',
+      sortBy: 'price_desc',
+    };
     startTransition(() => {
-      const reset = {
-        query: '',
-        estado: 'Todos',
-        sortBy: 'price_desc',
-      };
       setFilters(reset);
       setPage(1);
-      updateUrlParams(reset, 1);
     });
+    updateUrlParams(reset, 1);
   }, [updateUrlParams]);
 
   return (

@@ -181,7 +181,6 @@ function CarCard({ auto, priority = false }) {
       <article
         ref={cardRef}
         onMouseEnter={prefetchPhotos}
-        onTouchStart={prefetchPhotos}
         style={{
           transform: 'rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))',
           transition: 'transform 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.3s ease',

@@ -9,7 +9,7 @@ export default function MainLayout() {
   return (
     <div className="relative min-h-screen overflow-x-clip">
       <div
-        className="pointer-events-none absolute inset-0 bg-grid-fade opacity-70 dark:opacity-10"
+        className="pointer-events-none fixed inset-0 bg-grid-fade opacity-70 dark:opacity-10"
         style={{ transform: 'translateZ(0)', contain: 'strict' }}
       />
       <a href="#contenido-principal" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-slate-950 focus:shadow-lg">Saltar al contenido</a>

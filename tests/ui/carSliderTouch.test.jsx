@@ -272,4 +272,77 @@ describe('CarCardSlider Touch & Gesture Invariants (120fps Mobile UX)', () => {
 
     expect(onOpenModalMock).not.toHaveBeenCalled();
   });
+
+  it('does NOT trigger onPrefetch during vertical scrolling touches or simple tap', () => {
+    const onPrefetchMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={vi.fn()}
+        onPrev={vi.fn()}
+        onNext={vi.fn()}
+        onPrefetch={onPrefetchMock}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+
+    // 1. Simple touchstart (e.g. initiating a vertical scroll or preparing to tap)
+    fireEvent.touchStart(sliderRoot, {
+      touches: [{ clientX: 100, clientY: 100 }],
+    });
+    expect(onPrefetchMock).not.toHaveBeenCalled();
+
+    // 2. Vertical scroll gesture (deltaY = 40px, deltaX = 3px)
+    fireEvent.touchMove(sliderRoot, {
+      touches: [{ clientX: 103, clientY: 140 }],
+    });
+    fireEvent.touchEnd(sliderRoot, {
+      changedTouches: [{ clientX: 103, clientY: 140 }],
+    });
+
+    expect(onPrefetchMock).not.toHaveBeenCalled();
+  });
+
+  it('triggers onPrefetch when horizontal swipe is confirmed', () => {
+    const onPrefetchMock = vi.fn();
+
+    const { container } = render(
+      <CarCardSlider
+        photos={samplePhotos}
+        photo={samplePhotos[0]}
+        marca="Toyota"
+        modelo="Corolla"
+        estado="Usado"
+        activeIndex={0}
+        totalPhotos={3}
+        onOpenModal={vi.fn()}
+        onPrev={vi.fn()}
+        onNext={vi.fn()}
+        onPrefetch={onPrefetchMock}
+      />
+    );
+
+    const sliderRoot = container.firstChild;
+
+    fireEvent.touchStart(sliderRoot, {
+      touches: [{ clientX: 100, clientY: 100 }],
+    });
+    expect(onPrefetchMock).not.toHaveBeenCalled();
+
+    // Horizontal movement exceeding 14px threshold
+    fireEvent.touchMove(sliderRoot, {
+      touches: [{ clientX: 75, clientY: 102 }],
+    });
+
+    expect(onPrefetchMock).toHaveBeenCalledTimes(1);
+  });
 });
+

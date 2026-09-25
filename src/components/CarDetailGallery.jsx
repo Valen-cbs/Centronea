@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle, lazy, Suspense } from 'react';
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import CarLightbox from './CarLightbox.jsx';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
+
+const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 
 const CarDetailGallery = forwardRef(function CarDetailGallery(
   {
@@ -19,7 +19,6 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
 ) {
   const [selectedImage, setSelectedImage] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [slideDirection, setSlideDirection] = useState(0);
   const mainImageRef = useRef(null);
 
   const touchStartXRef = useRef(null);
@@ -49,9 +48,8 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     });
   }, [displayPhotos, selectedImage]);
 
-  const navigateTo = (index, direction, method = 'arrow') => {
+  const navigateTo = (index, _direction, method = 'arrow') => {
     if (index < 0 || index >= displayPhotos.length || index === selectedImage) return;
-    setSlideDirection(direction);
     setSelectedImage(index);
     onIndexChange?.(index);
     trackCarPhotoNavigation({
@@ -188,19 +186,12 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
           className="group relative cursor-pointer overflow-hidden rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y"
           style={{ touchAction: 'pan-y' }}
         >
-          <AnimatePresence initial={false} custom={slideDirection}>
-            <motion.img
-              key={activePhoto}
-              custom={slideDirection}
-              initial={{ opacity: 0.9, x: slideDirection > 0 ? 24 : slideDirection < 0 ? -24 : 0 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, position: 'absolute', inset: 0 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              src={activePhoto}
-              alt={`${marca} ${modelo}`}
-              className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out md:group-hover:scale-105"
-            />
-          </AnimatePresence>
+          <img
+            key={activePhoto}
+            src={activePhoto}
+            alt={`${marca} ${modelo}`}
+            className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out md:group-hover:scale-105"
+          />
 
           {/* Badge contador de fotos */}
           {hasMultiplePhotos && (
@@ -287,17 +278,21 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
         )}
       </div>
 
-      {/* Lightbox / Visor de pantalla completa */}
-      <CarLightbox
-        isOpen={isLightboxOpen}
-        onClose={() => setIsLightboxOpen(false)}
-        photos={displayPhotos}
-        currentIndex={selectedImage}
-        onNavigate={(nextIndex) => setSelectedImage(nextIndex)}
-        autoTitle={`${marca} ${modelo}`}
-        totalCount={displayPhotos.length}
-        carId={carId}
-      />
+      {/* Lightbox / Visor de pantalla completa (carga diferida bajo demanda) */}
+      {isLightboxOpen && (
+        <Suspense fallback={null}>
+          <CarLightbox
+            isOpen={isLightboxOpen}
+            onClose={() => setIsLightboxOpen(false)}
+            photos={displayPhotos}
+            currentIndex={selectedImage}
+            onNavigate={(nextIndex) => setSelectedImage(nextIndex)}
+            autoTitle={`${marca} ${modelo}`}
+            totalCount={displayPhotos.length}
+            carId={carId}
+          />
+        </Suspense>
+      )}
     </>
   );
 });

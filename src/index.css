@@ -282,16 +282,16 @@ textarea.admin-input {
 }
 
 @keyframes header-orbit {
-  0% { top: 0%; left: 0%; }
-  38% { top: 0%; left: 100%; }
-  50% { top: 100%; left: 100%; }
-  88% { top: 100%; left: 0%; }
-  100% { top: 0%; left: 0%; }
+  0% { transform: translate3d(0, 0, 0) translate(-50%, -50%); }
+  38% { transform: translate3d(100cqw, 0, 0) translate(-50%, -50%); }
+  50% { transform: translate3d(100cqw, 100cqh, 0) translate(-50%, -50%); }
+  88% { transform: translate3d(0, 100cqh, 0) translate(-50%, -50%); }
+  100% { transform: translate3d(0, 0, 0) translate(-50%, -50%); }
 }
 
 .animate-header-orbit {
   animation: header-orbit 12s linear infinite;
-  will-change: top, left;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -160,9 +160,8 @@ describe('AdminCarousel View & Filter Features', () => {
 
     await waitFor(() => {
       expect(mockUpdateCarouselConfig).toHaveBeenCalled();
+      expect(screen.getByText(/Carrusel actualizado correctamente/i)).toBeDefined();
     });
-
-    expect(screen.getByText(/Carrusel actualizado correctamente/i)).toBeDefined();
   });
 
   it('permite guardar desde la cabecera móvil (botón sticky visible en mobile)', async () => {
@@ -184,9 +183,8 @@ describe('AdminCarousel View & Filter Features', () => {
 
     await waitFor(() => {
       expect(mockUpdateCarouselConfig).toHaveBeenCalled();
+      expect(screen.getByText(/Carrusel actualizado correctamente/i)).toBeDefined();
     });
-
-    expect(screen.getByText(/Carrusel actualizado correctamente/i)).toBeDefined();
   });
 
   it('la barra inferior es visible en mobile (sin clase hidden) y muestra Guardar Configuración', () => {

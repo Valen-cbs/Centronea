@@ -51,7 +51,6 @@ export default function CarCardSlider({
     : 0;
 
   const handleDragStart = (clientX, clientY) => {
-    onPrefetch?.();
     if (!hasMultiplePhotos) return;
 
     startXRef.current = clientX;
@@ -82,6 +81,7 @@ export default function CarCardSlider({
         hasMovedRef.current = true;
         didDragRef.current = true;
         isDraggingRef.current = true;
+        onPrefetch?.();
       }
     }
 
@@ -177,6 +177,7 @@ export default function CarCardSlider({
   const handleMouseDown = (e) => {
     if (e.button !== 0) return;
     isMouseDownRef.current = true;
+    onPrefetch?.();
     handleDragStart(e.clientX, e.clientY);
   };
 
@@ -213,6 +214,9 @@ export default function CarCardSlider({
     <div
       className="relative overflow-hidden bg-slate-100 dark:bg-dm-800 touch-pan-y select-none cursor-grab active:cursor-grabbing"
       style={{ touchAction: 'pan-y' }}
+      onMouseEnter={() => {
+        onPrefetch?.();
+      }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -311,6 +315,7 @@ export default function CarCardSlider({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              onPrefetch?.();
               onPrev(e, 'arrow');
             }}
             aria-label="Ver foto anterior"
@@ -323,6 +328,7 @@ export default function CarCardSlider({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              onPrefetch?.();
               onNext(e, 'arrow');
             }}
             aria-label="Ver foto siguiente"
