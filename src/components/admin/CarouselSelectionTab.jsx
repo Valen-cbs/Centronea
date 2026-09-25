@@ -1,3 +1,4 @@
+import React, { useMemo } from 'react';
 import { Search, CheckCircle2, RotateCcw } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
 import SortSelect from '../SortSelect.jsx';
@@ -21,7 +22,6 @@ export default function CarouselSelectionTab({
   activeSlot = 0,
   onSlotChange = () => {},
   cyclesCars = {},
-  onClearSlot = () => {},
   searchQuery,
   onSearchChange,
   onlySelected = false,
@@ -35,6 +35,22 @@ export default function CarouselSelectionTab({
   selectedCars = [],
   onToggleCar,
 }) {
+  // Mapa de autos asignados a otros ciclos para exclusión mutua
+  const otherCycleMap = useMemo(() => {
+    const map = {};
+    Object.entries(cyclesCars || {}).forEach(([slotStr, cars]) => {
+      const slotId = Number(slotStr);
+      if (slotId !== activeSlot && Array.isArray(cars)) {
+        cars.forEach((c) => {
+          if (c && c.id) {
+            map[c.id] = slotId;
+          }
+        });
+      }
+    });
+    return map;
+  }, [cyclesCars, activeSlot]);
+
   return (
     <div className="space-y-2.5 sm:space-y-4 p-2 sm:p-5 sm:p-6">
       {/* Selector de los 4 Ciclos */}
@@ -67,30 +83,12 @@ export default function CarouselSelectionTab({
                       : 'bg-slate-200/80 dark:bg-dm-700 text-slate-500 dark:text-dm-400'
                   }`}
                 >
-                  {slot.id === 0
-                    ? `${count}/5`
-                    : count > 0
-                    ? `${count}/5`
-                    : 'Auto'}
+                  {`${count}/5`}
                 </span>
               </button>
             );
           })}
         </div>
-
-        {/* Acción de restablecer a automático cuando hay autos personalizados en ciclos 1-3 */}
-        {activeSlot !== 0 && selectedCars.length > 0 && (
-          <div className="flex justify-end px-1 pt-0.5">
-            <button
-              type="button"
-              onClick={onClearSlot}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Restablecer a automático</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Controles y Barra de Filtros */}
@@ -107,25 +105,26 @@ export default function CarouselSelectionTab({
           />
         </div>
 
-        {/* Fila 2: Ordenamiento por precio, filtro de marcados y acciones rápidas */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2">
-          {/* Desplegable de Orden y Botón de Marcados en Móvil (2 columnas iguales) y Desktop (inline) */}
-          <div className="grid grid-cols-2 gap-1.5 sm:gap-2 w-full sm:flex sm:items-center sm:w-auto">
-            {/* Desplegable de Ordenamiento (por defecto Mayor a menor precio) */}
+        {/* Fila 2: Ordenamiento por precio, filtro de marcados y restablecer filtros */}
+        <div className="flex flex-row items-center gap-1.5 sm:gap-2 w-full">
+          {/* Desplegable de Ordenamiento (por defecto Mayor a menor precio) */}
+          <div className="w-1/2 sm:w-48 shrink-0">
             <SortSelect
               value={sortBy}
               onChange={onSortChange}
               options={ORDER_OPTIONS}
               ariaLabel="Ordenar vehículos"
               size="default"
-              className="w-full sm:w-48"
+              className="w-full"
             />
+          </div>
 
-            {/* Botón para filtrar/ver solo seleccionados / marcados */}
+          {/* Botón Marcados y Botón Redondo de Limpiar Filtros */}
+          <div className="w-1/2 sm:w-auto flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => onOnlySelectedChange(!onlySelected)}
-              className={`h-9 sm:h-10 inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer shadow-xs min-w-0 ${
+              className={`h-9 sm:h-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer shadow-xs min-w-0 ${
                 onlySelected
                   ? 'bg-accent-500 text-white border-accent-500 shadow-sm'
                   : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600'
@@ -141,6 +140,18 @@ export default function CarouselSelectionTab({
                 <span className="hidden sm:inline">Solo marcados ({selectedCars.length})</span>
               </span>
             </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                aria-label="Limpiar filtros"
+                title="Limpiar filtros"
+                className="h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 active:scale-95 transition cursor-pointer shrink-0 shadow-xs"
+              >
+                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -172,18 +183,23 @@ export default function CarouselSelectionTab({
         ) : (
           filteredAutos.map((car, index) => {
             const isSelected = selectedCars.some((p) => p.id === car.id);
-            const isDisabled = !isSelected && selectedCars.length >= 5;
+            const otherCycleId = otherCycleMap[car.id];
+            const isAssignedElsewhere = otherCycleId !== undefined;
+            const isMaxReached = !isSelected && selectedCars.length >= 5;
+            const isDisabled = isMaxReached || isAssignedElsewhere;
             const photoUrl = Array.isArray(car.fotos) && car.fotos.length > 0 ? car.fotos[0] : null;
 
             return (
               <label
                 key={car.id}
-                className={`flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border cursor-pointer transition-all ${
+                className={`flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all ${
                   isSelected
-                    ? 'bg-accent-50/80 border-accent-400 dark:bg-accent-500/10 dark:border-accent-500/50 shadow-xs ring-1 ring-accent-400/20'
+                    ? 'bg-accent-50/80 border-accent-400 dark:bg-accent-500/10 dark:border-accent-500/50 shadow-xs ring-1 ring-accent-400/20 cursor-pointer'
+                    : isAssignedElsewhere
+                    ? 'bg-slate-200/70 border-slate-300 dark:bg-dm-950 dark:border-dm-800/80 opacity-60 cursor-not-allowed select-none'
                     : isDisabled
                     ? 'opacity-40 cursor-not-allowed bg-slate-50/50 border-slate-200 dark:bg-dm-900/40 dark:border-dm-800'
-                    : 'bg-white border-slate-200 dark:bg-dm-900 dark:border-dm-800 hover:bg-slate-50/80 dark:hover:bg-dm-800/80'
+                    : 'bg-white border-slate-200 dark:bg-dm-900 dark:border-dm-800 hover:bg-slate-50/80 dark:hover:bg-dm-800/80 cursor-pointer'
                 }`}
               >
                 <input
@@ -191,7 +207,9 @@ export default function CarouselSelectionTab({
                   checked={isSelected}
                   disabled={isDisabled}
                   onChange={() => !isDisabled && onToggleCar(car)}
-                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded accent-accent-500 dark:bg-dm-800 shrink-0 cursor-pointer"
+                  className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded accent-accent-500 dark:bg-dm-800 shrink-0 ${
+                    isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'
+                  }`}
                 />
 
                 <span className="text-[10px] sm:text-xs font-mono text-slate-400 dark:text-dm-500 w-4 sm:w-6 shrink-0 text-center">
@@ -199,7 +217,11 @@ export default function CarouselSelectionTab({
                 </span>
 
                 {photoUrl && (
-                  <div className="h-8 w-11 sm:h-11 sm:w-14 shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-dm-800 border border-slate-200/60 dark:border-dm-700/60">
+                  <div
+                    className={`h-8 w-11 sm:h-11 sm:w-14 shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-dm-800 border border-slate-200/60 dark:border-dm-700/60 ${
+                      isAssignedElsewhere ? 'opacity-70 contrast-90' : ''
+                    }`}
+                  >
                     <img
                       src={photoUrl}
                       alt={`${car.marca} ${car.modelo}`}
@@ -231,6 +253,12 @@ export default function CarouselSelectionTab({
                     )}
                   </div>
                 </div>
+
+                {isAssignedElsewhere && (
+                  <span className="text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-300/80 dark:bg-dm-800 text-slate-700 dark:text-dm-300 border border-slate-300/90 dark:border-dm-700 shrink-0">
+                    Ciclo {otherCycleId}
+                  </span>
+                )}
 
                 {isSelected && (
                   <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent-500 shrink-0" />

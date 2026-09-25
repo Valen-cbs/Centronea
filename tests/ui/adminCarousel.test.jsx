@@ -132,8 +132,11 @@ describe('AdminCarousel View & Filter Features', () => {
     // Comprobar que NO existe el desplegable de estado (eliminado según pedido)
     expect(screen.queryByLabelText(/filtrar por estado/i)).toBeNull();
 
-    // Comprobar que NO existe el botón rojo de limpiar filtros en la barra de controles
-    expect(screen.queryByRole('button', { name: /^limpiar filtros$/i })).toBeNull();
+    // Comprobar que existe el botón redondo de limpiar filtros cuando hasActiveFilters es true
+    const resetFilterBtn = screen.getByRole('button', { name: /^limpiar filtros$/i });
+    expect(resetFilterBtn).toBeDefined();
+    fireEvent.click(resetFilterBtn);
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
 
     // Comprobar que NO hay botón de restablecer por defecto
     expect(screen.queryByText(/restablecer por defecto/i)).toBeNull();
@@ -271,9 +274,9 @@ describe('AdminCarousel View & Filter Features', () => {
     const filterSelect = container.querySelector('select.filter-select');
     expect(filterSelect).not.toBeNull();
 
-    // Barra de filtros en móvil en 2 columnas (Ordenamiento + Botón Marcados)
-    const mobileFiltersGrid = container.querySelector('.grid.grid-cols-2');
-    expect(mobileFiltersGrid).not.toBeNull();
+    // Barra de filtros en móvil en 2 columnas al 50% (Ordenamiento + Botón Marcados)
+    const halfColumns = container.querySelectorAll('.w-1\\/2');
+    expect(halfColumns.length).toBe(2);
 
     // Botón para filtrar solo marcados
     const markedBtn = screen.getByRole('button', { name: /marcados/i });
@@ -345,11 +348,11 @@ describe('AdminCarousel View & Filter Features', () => {
     });
   });
 
-  it('permite alternar entre las 4 franjas horarias y definir autos personalizados o mantener modo automático', async () => {
+  it('permite alternar entre las 4 franjas horarias y definir autos personalizados sin opción de restablecer automático', async () => {
     mockUpdateCarouselConfig.mockResolvedValueOnce({ ok: true });
     renderAdminCarousel();
 
-    // Comprobar que los 4 botones de ciclos existen
+    // Comprobar que los 4 botones de ciclos existen y muestran formato x/5
     expect(screen.getByRole('button', { name: /ciclo 0/i })).toBeDefined();
     expect(screen.getByRole('button', { name: /ciclo 1/i })).toBeDefined();
     expect(screen.getByRole('button', { name: /ciclo 2/i })).toBeDefined();
@@ -363,30 +366,19 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(screen.queryByText(/Selección base requerida/i)).toBeNull();
     expect(screen.queryByText(/Modo automático activo/i)).toBeNull();
 
-    // Seleccionar un auto en Ciclo 1
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]);
-
-    // Debe aparecer el botón para restablecer a automático
-    const resetAutoBtn = screen.getByRole('button', { name: /restablecer a automático/i });
-    expect(resetAutoBtn).toBeDefined();
-
-    // Al hacer click en restablecer a automático, se limpia y desaparece el botón
-    fireEvent.click(resetAutoBtn);
+    // NO debe existir la opción de restablecer a automático
     expect(screen.queryByRole('button', { name: /restablecer a automático/i })).toBeNull();
   });
 
-  it('navega a la pestaña de ayuda y modo de prueba desde la cabecera o desde las pestañas', () => {
+  it('navega a la pestaña de ayuda y modo de prueba desde las pestañas y no tiene botón en la cabecera', () => {
     renderAdminCarousel();
 
-    // Comprobar que en la pestaña de selección NO hay texto explicativo sobrecargado
-    expect(screen.queryByText(/Selección base requerida/i)).toBeNull();
-    expect(screen.queryByText(/Modo automático activo/i)).toBeNull();
+    // Comprobar que en la cabecera ya NO existe el botón ¿Cómo funciona?
+    expect(screen.queryByRole('button', { name: /¿cómo funciona/i })).toBeNull();
 
-    // Navegar a la pestaña de Ayuda desde el botón ¿Cómo funciona? de la cabecera
-    const helpHeaderBtns = screen.getAllByRole('button', { name: /¿cómo funciona el carrusel\?|¿cómo funciona\?/i });
-    expect(helpHeaderBtns.length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(helpHeaderBtns[0]);
+    // Navegar a la pestaña de Ayuda desde la barra de pestañas
+    const helpTabBtn = screen.getByRole('button', { name: /ayuda/i });
+    fireEvent.click(helpTabBtn);
 
     // Verificar contenido de la sección de ayuda (no es un diálogo modal flotante)
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -398,6 +390,118 @@ describe('AdminCarousel View & Filter Features', () => {
     const cicloButtons = screen.getAllByRole('button', { name: /ciclo 2/i });
     fireEvent.click(cicloButtons[cicloButtons.length - 1]);
     expect(screen.getByText(/Forzando Ciclo 2/i)).toBeDefined();
+  });
+
+  it('aplica exclusión mutua entre ciclos: autos de otros ciclos aparecen con tono oscuro, deshabilitados y con etiqueta de ciclo', () => {
+    const onToggleCar = vi.fn();
+    render(
+      <CarouselSelectionTab
+        activeSlot={1}
+        cyclesCars={{
+          0: [sampleAutos[0]], // sampleAutos[0] (Corolla) en Ciclo 0
+          1: [],
+          2: [sampleAutos[1]], // sampleAutos[1] (Ranger) en Ciclo 2
+          3: [],
+        }}
+        searchQuery=""
+        onSearchChange={() => {}}
+        onlySelected={false}
+        onOnlySelectedChange={() => {}}
+        sortBy="price_desc"
+        onSortChange={() => {}}
+        onResetFilters={() => {}}
+        hasActiveFilters={false}
+        loading={false}
+        filteredAutos={sampleAutos}
+        selectedCars={[]}
+        onToggleCar={onToggleCar}
+      />
+    );
+
+    const corollaCheckbox = screen.getByLabelText(/Toyota Corolla/i);
+    expect(corollaCheckbox.disabled).toBe(true);
+    const corollaLabel = corollaCheckbox.closest('label');
+    expect(corollaLabel.textContent).toContain('Ciclo 0');
+    expect(corollaLabel.className).toContain('bg-slate-200/70');
+    expect(corollaLabel.className).toContain('cursor-not-allowed');
+
+    const rangerCheckbox = screen.getByLabelText(/Ford Ranger/i);
+    expect(rangerCheckbox.disabled).toBe(true);
+    const rangerLabel = rangerCheckbox.closest('label');
+    expect(rangerLabel.textContent).toContain('Ciclo 2');
+    expect(rangerLabel.className).toContain('bg-slate-200/70');
+
+    const amarokCheckbox = screen.getByLabelText(/Volkswagen Amarok/i);
+    expect(amarokCheckbox.disabled).toBe(false);
+
+    // Intentar hacer click en el auto asignado a otro ciclo no dispara onToggleCar
+    fireEvent.click(corollaCheckbox);
+    expect(onToggleCar).not.toHaveBeenCalled();
+  });
+
+  it('en AdminCarousel no permite marcar un auto en un ciclo si ya está en otro ciclo', () => {
+    renderAdminCarousel();
+
+    // Cambiar a Ciclo 1
+    const ciclo1Btn = screen.getByRole('button', { name: /ciclo 1/i });
+    fireEvent.click(ciclo1Btn);
+
+    // Intentar marcar sampleAutos[0] (Toyota Corolla) que ya está en Ciclo 0
+    const corollaCheckbox = screen.getByLabelText(/Toyota Corolla/i);
+    expect(corollaCheckbox.disabled).toBe(true);
+
+    // El contador de Ciclo 1 debe permanecer en 0/5
+    expect(ciclo1Btn.textContent).toContain('0/5');
+  });
+
+  it('el botón redondo de limpiar filtros aparece dinámicamente y al clickearlo restablece los filtros', () => {
+    const onResetFilters = vi.fn();
+    const { rerender } = render(
+      <CarouselSelectionTab
+        activeSlot={0}
+        cyclesCars={{ 0: [], 1: [], 2: [], 3: [] }}
+        searchQuery=""
+        onSearchChange={() => {}}
+        onlySelected={false}
+        onOnlySelectedChange={() => {}}
+        sortBy="price_desc"
+        onSortChange={() => {}}
+        onResetFilters={onResetFilters}
+        hasActiveFilters={false}
+        loading={false}
+        filteredAutos={sampleAutos}
+        selectedCars={[]}
+        onToggleCar={() => {}}
+      />
+    );
+
+    // Sin filtros activos, no está el botón redondo de limpiar
+    expect(screen.queryByRole('button', { name: /limpiar filtros/i })).toBeNull();
+
+    // Al activar filtros (hasActiveFilters = true)
+    rerender(
+      <CarouselSelectionTab
+        activeSlot={0}
+        cyclesCars={{ 0: [], 1: [], 2: [], 3: [] }}
+        searchQuery=""
+        onSearchChange={() => {}}
+        onlySelected={true}
+        onOnlySelectedChange={() => {}}
+        sortBy="price_desc"
+        onSortChange={() => {}}
+        onResetFilters={onResetFilters}
+        hasActiveFilters={true}
+        loading={false}
+        filteredAutos={sampleAutos}
+        selectedCars={[]}
+        onToggleCar={() => {}}
+      />
+    );
+
+    const resetBtn = screen.getByRole('button', { name: /limpiar filtros/i });
+    expect(resetBtn).toBeDefined();
+    fireEvent.click(resetBtn);
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
   });
 
   it('las 3 secciones y pestañas cuentan con clases y distribución full responsive para móviles', () => {

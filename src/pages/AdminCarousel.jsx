@@ -18,12 +18,26 @@ import { useToast } from '../contexts/ToastContext.jsx';
 
 const serializeSlotCars = (cars = []) => (cars || []).map((c) => c.id).sort().join(',');
 
-const parseCycleCars = (source = {}) => ({
-  0: Array.isArray(source.initialCars) ? source.initialCars : [],
-  1: Array.isArray(source.cycle1Cars) ? source.cycle1Cars : [],
-  2: Array.isArray(source.cycle2Cars) ? source.cycle2Cars : [],
-  3: Array.isArray(source.cycle3Cars) ? source.cycle3Cars : [],
-});
+const parseCycleCars = (source = {}) => {
+  const assigned = new Set();
+  const clean = (arr) => {
+    if (!Array.isArray(arr)) return [];
+    const result = [];
+    for (const car of arr) {
+      if (car && car.id && !assigned.has(car.id)) {
+        assigned.add(car.id);
+        result.push(car);
+      }
+    }
+    return result;
+  };
+  return {
+    0: clean(source.initialCars),
+    1: clean(source.cycle1Cars),
+    2: clean(source.cycle2Cars),
+    3: clean(source.cycle3Cars),
+  };
+};
 
 const createCarouselSnapshot = (cycles = {}, override = null) => ({
   0: serializeSlotCars(cycles[0]),
@@ -166,16 +180,16 @@ export default function AdminCarousel() {
       const list = prev[activeSlot] || [];
       const isSelected = list.some((p) => p.id === car.id);
       if (isSelected) return { ...prev, [activeSlot]: list.filter((p) => p.id !== car.id) };
+
+      // Mutuamente excluyente: no permitir marcar si ya está en otro ciclo
+      const isAssignedElsewhere = Object.entries(prev).some(
+        ([slot, cars]) => Number(slot) !== activeSlot && Array.isArray(cars) && cars.some((c) => c.id === car.id)
+      );
+      if (isAssignedElsewhere) return prev;
+
       if (list.length >= 5) return prev;
       return { ...prev, [activeSlot]: [...list, car] };
     });
-  }, [activeSlot]);
-
-  const handleClearSlot = useCallback(() => {
-    setCyclesCars((prev) => ({
-      ...prev,
-      [activeSlot]: [],
-    }));
   }, [activeSlot]);
 
   // Previsualización de los 4 ciclos calculados
@@ -314,7 +328,6 @@ export default function AdminCarousel() {
         handleSave={handleSave}
         isSaving={isSaving}
         isDirty={isDirty}
-        onOpenHelp={() => setActiveTab('help')}
       />
 
       {/* Panel Principal */}
@@ -378,7 +391,6 @@ export default function AdminCarousel() {
             activeSlot={activeSlot}
             onSlotChange={setActiveSlot}
             cyclesCars={cyclesCars}
-            onClearSlot={handleClearSlot}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             onlySelected={onlySelected}

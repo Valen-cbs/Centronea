@@ -124,8 +124,15 @@ export default function AdminPanel() {
       if (editingAuto?.id === carToDelete.id) setEditingAuto(null);
       setCarToDelete(null);
       showToast(
-        isPermanent ? 'Vehículo eliminado definitivamente' : 'Vehículo movido a la papelera',
-        'success'
+        isPermanent ? 'Vehículo eliminado definitivamente' : 'Vehículo eliminado correctamente',
+        'success',
+        isPermanent ? 3200 : 5000,
+        isPermanent
+          ? null
+          : {
+              label: 'Ver papelera',
+              onClick: () => handleViewChange('trash'),
+            }
       );
     } catch (err) {
       console.error('Error al eliminar vehículo:', err);

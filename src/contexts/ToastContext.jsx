@@ -20,32 +20,45 @@ export function ToastProvider({ children }) {
     setToast(null);
   }, []);
 
-  const showToast = useCallback((message, type = 'success', duration = 3200) => {
+  const showToast = useCallback((message, type = 'success', duration = 3200, action = null) => {
     if (!message) return;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
 
-    setToast({ message, type, id: Date.now() });
+    let toastAction = action;
+    let toastDuration = duration;
+    let toastType = type;
 
-    if (duration > 0) {
+    if (typeof type === 'object' && type !== null) {
+      toastType = type.type || 'success';
+      toastDuration = type.duration ?? 3200;
+      toastAction = type.action || null;
+    } else if (typeof duration === 'object' && duration !== null) {
+      toastDuration = duration.duration ?? 3200;
+      toastAction = duration.action || null;
+    }
+
+    setToast({ message, type: toastType, id: Date.now(), action: toastAction });
+
+    if (toastDuration > 0) {
       timerRef.current = setTimeout(() => {
         setToast(null);
         timerRef.current = null;
-      }, duration);
+      }, toastDuration);
     }
   }, []);
 
-  const success = useCallback((message, duration) => {
-    showToast(message, 'success', duration);
+  const success = useCallback((message, duration, action) => {
+    showToast(message, 'success', duration, action);
   }, [showToast]);
 
-  const error = useCallback((message, duration) => {
-    showToast(message, 'error', duration);
+  const error = useCallback((message, duration, action) => {
+    showToast(message, 'error', duration, action);
   }, [showToast]);
 
-  const info = useCallback((message, duration) => {
-    showToast(message, 'info', duration);
+  const info = useCallback((message, duration, action) => {
+    showToast(message, 'info', duration, action);
   }, [showToast]);
 
   const contextValue = useMemo(() => ({
@@ -64,6 +77,7 @@ export function ToastProvider({ children }) {
           key={toast.id}
           message={toast.message}
           type={toast.type}
+          action={toast.action}
           onClose={dismissToast}
         />
       )}

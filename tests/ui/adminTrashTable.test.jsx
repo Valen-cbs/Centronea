@@ -188,5 +188,24 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     // En desktop debe mostrar la fecha completa "21/09/2026"
     expect(screen.getByText('21/09/2026')).toBeDefined();
   });
+
+  it('aplica el tamaño preestablecido (h-16 w-20 en móvil, h-12 w-16 en desktop) y object-cover en miniaturas', () => {
+    const { container } = render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+
+    // Miniaturas móviles: h-16 w-20
+    const mobileThumbContainers = container.querySelectorAll('.md\\:hidden .h-16.w-20');
+    expect(mobileThumbContainers.length).toBeGreaterThanOrEqual(2);
+
+    // Miniaturas desktop: h-12 w-16
+    const desktopThumbContainers = container.querySelectorAll('.hidden.md\\:block .h-12.w-16');
+    expect(desktopThumbContainers.length).toBeGreaterThanOrEqual(2);
+
+    // Todas las imágenes deben tener object-cover para preservar proporción y llenar el contenedor
+    const images = screen.getAllByRole('img');
+    expect(images.length).toBeGreaterThanOrEqual(2);
+    images.forEach((img) => {
+      expect(img.className).toContain('object-cover');
+    });
+  });
 });
 

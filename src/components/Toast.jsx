@@ -10,7 +10,7 @@ import { Check, AlertCircle, Info, X } from 'lucide-react';
  * - Iconografía minimalista sin recuadros toscos ni colores estridentes.
  * - Descarte automático y manual accesible.
  */
-export default function Toast({ message, type = 'success', onClose, duration }) {
+export default function Toast({ message, type = 'success', onClose, duration, action }) {
   useEffect(() => {
     if (!duration || !onClose) return;
     const timer = setTimeout(() => {
@@ -52,15 +52,28 @@ export default function Toast({ message, type = 'success', onClose, duration }) 
       className="fixed top-4 inset-x-4 max-w-sm mx-auto sm:inset-x-auto sm:top-5 sm:right-6 sm:mx-0 sm:max-w-md z-[100] pointer-events-none animate-in fade-in slide-in-from-top-3 duration-200"
     >
       <div
-        className={`pointer-events-auto flex items-center gap-3 py-2.5 px-3.5 sm:py-3 sm:px-4 rounded-xl border ${typeConfig.borderAccent} bg-white/95 dark:bg-[#121215]/95 text-slate-900 dark:text-zinc-100 shadow-xl shadow-slate-900/10 dark:shadow-2xl dark:shadow-black/70 backdrop-blur-md transition-all`}
+        className={`pointer-events-auto flex items-center gap-2.5 sm:gap-3 py-2 px-3 sm:py-2.5 sm:px-4 rounded-xl border ${typeConfig.borderAccent} bg-white/95 dark:bg-[#121215]/95 text-slate-900 dark:text-zinc-100 shadow-xl shadow-slate-900/10 dark:shadow-2xl dark:shadow-black/70 backdrop-blur-md transition-all`}
       >
         <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${typeConfig.iconWrap}`}>
           <Icon className="h-3.5 w-3.5 stroke-[2.5]" />
         </div>
 
-        <p className="flex-1 pr-1 text-xs sm:text-sm font-medium tracking-tight text-slate-800 dark:text-zinc-100 select-none">
+        <p className="flex-1 min-w-0 pr-1 text-xs sm:text-sm font-medium tracking-tight text-slate-800 dark:text-zinc-100 select-none">
           {message}
         </p>
+
+        {action && (
+          <button
+            type="button"
+            onClick={() => {
+              action.onClick?.();
+              onClose?.();
+            }}
+            className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-950 hover:opacity-90 active:scale-95 transition-all shadow-xs cursor-pointer whitespace-nowrap"
+          >
+            {action.label}
+          </button>
+        )}
 
         {onClose && (
           <button

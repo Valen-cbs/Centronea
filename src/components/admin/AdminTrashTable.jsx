@@ -90,7 +90,21 @@ export default function AdminTrashTable({
       {/* ===== CABECERA DESKTOP (>= sm) ===== */}
       <div className="hidden sm:block border-b border-slate-100 dark:border-dm-800 p-4 lg:p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                <Trash2 className="h-4 w-4" />
+              </div>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+                Papelera de reciclaje
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-dm-400 truncate">
+              Se eliminan a los 30 días.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
             {onBack && (
               <button
                 type="button"
@@ -104,35 +118,19 @@ export default function AdminTrashTable({
               </button>
             )}
 
-            <div>
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                  <Trash2 className="h-4 w-4" />
-                </div>
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                  Papelera de reciclaje
-                </h2>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-dm-400 truncate">
-                Se eliminan a los 30 días.
-              </p>
-            </div>
-          </div>
-
-          {autos.length > 0 && (
-            <div className="shrink-0">
+            {autos.length > 0 && (
               <button
                 type="button"
                 onClick={onEmptyTrash}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 shadow-xs active:scale-95 transition cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 shadow-xs active:scale-95 transition cursor-pointer disabled:opacity-50 shrink-0"
                 title="Vaciar papelera"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Vaciar papelera</span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -189,7 +187,7 @@ export default function AdminTrashTable({
                       {/* Vehículo: Solo marca, modelo y año */}
                       <td className="py-3 px-6 align-middle">
                         <div className="flex items-center gap-3">
-                          <div className="h-11 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
+                          <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
                             {photo ? (
                               <img
                                 src={photo}
@@ -290,11 +288,11 @@ export default function AdminTrashTable({
               const photo = auto.fotos?.[0];
 
               return (
-                <div key={auto.id} className="p-3 sm:p-3.5 space-y-2.5">
+                <div key={auto.id} className="p-3 sm:p-3.5 space-y-2.5 transition-colors hover:bg-slate-50/50 dark:hover:bg-dm-800/20">
                   {/* Fila 1: Miniatura + Info principal (Nombre, Año, Precio) + Días restantes arriba a la derecha */}
-                  <div className="flex gap-2.5 items-start justify-between">
-                    <div className="flex gap-2.5 items-center min-w-0 flex-1">
-                      <div className="h-14 w-18 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
+                  <div className="flex gap-2.5 sm:gap-3 items-center justify-between">
+                    <div className="flex gap-2.5 sm:gap-3 items-center min-w-0 flex-1">
+                      <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
                         {photo ? (
                           <img
                             src={photo}
@@ -303,7 +301,7 @@ export default function AdminTrashTable({
                             loading="lazy"
                           />
                         ) : (
-                          <div className="h-full w-full flex items-center justify-center text-slate-400 text-xs">
+                          <div className="h-full w-full flex items-center justify-center text-slate-400 dark:text-dm-500 text-xs">
                             Sin foto
                           </div>
                         )}
@@ -321,15 +319,15 @@ export default function AdminTrashTable({
                         <PriceDisplay
                           precioUSD={auto.precio}
                           precioARS={auto.precio_ars}
-                          primaryClassName="text-sm font-bold text-accent-600 dark:text-accent-400"
-                          secondaryClassName="text-xs font-medium text-slate-500 dark:text-dm-400"
+                          primaryClassName="text-sm font-bold text-accent-600 dark:text-accent-400 whitespace-nowrap"
+                          secondaryClassName="text-xs font-medium text-slate-500 dark:text-dm-400 whitespace-nowrap"
                         />
                       </div>
                     </div>
 
                     {/* Días restantes arriba a la derecha */}
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap ${
                         isExpiringSoon
                           ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
                           : 'bg-slate-100 dark:bg-dm-800 text-slate-600 dark:text-dm-300 border-slate-200 dark:border-dm-700'

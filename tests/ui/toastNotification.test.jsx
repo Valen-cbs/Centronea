@@ -76,6 +76,63 @@ describe('Unified Toast Notification System', () => {
     vi.useRealTimers();
   });
 
+  it('renderiza un botón de acción interactivo (ej: Ver papelera) y lo ejecuta al clickearlo', () => {
+    const handleAction = vi.fn();
+    const handleClose = vi.fn();
+    render(
+      <Toast
+        message="Vehículo eliminado correctamente"
+        type="success"
+        onClose={handleClose}
+        action={{
+          label: 'Ver papelera',
+          onClick: handleAction,
+        }}
+      />
+    );
+
+    expect(screen.getByText('Vehículo eliminado correctamente')).toBeDefined();
+    const actionBtn = screen.getByRole('button', { name: /ver papelera/i });
+    expect(actionBtn).toBeDefined();
+
+    fireEvent.click(actionBtn);
+    expect(handleAction).toHaveBeenCalledTimes(1);
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('ToastProvider pasa la acción interactiva a través de showToast', () => {
+    const handleAction = vi.fn();
+    function ActionTrigger() {
+      const { showToast } = useToast();
+      return (
+        <button
+          onClick={() =>
+            showToast('Vehículo eliminado correctamente', 'success', 5000, {
+              label: 'Ver papelera',
+              onClick: handleAction,
+            })
+          }
+        >
+          Borrar Auto
+        </button>
+      );
+    }
+
+    render(
+      <ToastProvider>
+        <ActionTrigger />
+      </ToastProvider>
+    );
+
+    fireEvent.click(screen.getByText('Borrar Auto'));
+    expect(screen.getByText('Vehículo eliminado correctamente')).toBeDefined();
+    const actionBtn = screen.getByRole('button', { name: /ver papelera/i });
+    expect(actionBtn).toBeDefined();
+
+    fireEvent.click(actionBtn);
+    expect(handleAction).toHaveBeenCalledTimes(1);
+  });
+
   it('useToast provee fallback seguro cuando se renderiza fuera de ToastProvider', () => {
     function StandaloneComponent() {
       const { success } = useToast();
