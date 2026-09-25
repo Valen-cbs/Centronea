@@ -3,6 +3,8 @@ import {
   readCatalogSnapshot,
   saveCatalogSnapshot,
   clearCatalogSnapshot,
+  saveCatalogVersion,
+  getStoredCatalogVersion,
 } from '../src/lib/catalogCache.js';
 
 describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)', () => {
@@ -91,6 +93,22 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
       total: 10,
       timestamp: Date.now(),
     });
+    expect(readCatalogSnapshot()).toBeNull();
+  });
+
+  it('guarda y recupera la versión de catálogo en almacenamiento', () => {
+    expect(getStoredCatalogVersion()).toBeNull();
+    saveCatalogVersion('1742948250000');
+    expect(getStoredCatalogVersion()).toBe('1742948250000');
+  });
+
+  it('invalida el snapshot si la versión guardada difiere de la versión del snapshot', () => {
+    saveCatalogVersion('v1');
+    saveCatalogSnapshot([{ id: '1', marca: 'Fiat' }], 1, 'v1');
+    expect(readCatalogSnapshot()).not.toBeNull();
+
+    // Se bumpela versión del catálogo tras una mutación
+    saveCatalogVersion('v2');
     expect(readCatalogSnapshot()).toBeNull();
   });
 });

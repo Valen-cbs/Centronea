@@ -22,11 +22,12 @@ describe('configService (Public projection & Exchange rate)', () => {
   });
 
   describe('getPublicConfig', () => {
-    it('filters private keys and only exposes public keys (usd_to_ars_rate, centronea_carousel_config, whatsapp_phone)', async () => {
+    it('filters private keys and only exposes public keys (usd_to_ars_rate, centronea_carousel_config, whatsapp_phone, catalog_version)', async () => {
       mockGetAllConfig.mockResolvedValue({
         usd_to_ars_rate: '1420',
         centronea_carousel_config: JSON.stringify({ intervalHours: 6, initialCars: [] }),
         whatsapp_phone: '5493624966677',
+        catalog_version: '1742948250000',
         agent_system_prompt: 'SECRET_PROMPT',
         admin_private_key: 'SECRET_KEY',
       });
@@ -36,6 +37,7 @@ describe('configService (Public projection & Exchange rate)', () => {
       expect(config.usd_to_ars_rate).toBe('1420');
       expect(config.centronea_carousel_config).toBeDefined();
       expect(config.whatsapp_phone).toBe('5493624966677');
+      expect(config.catalog_version).toBe('1742948250000');
       expect(config.agent_system_prompt).toBeUndefined();
       expect(config.admin_private_key).toBeUndefined();
     });

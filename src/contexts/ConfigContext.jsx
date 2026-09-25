@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../lib/apiClient.js';
 import { MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
+import { saveCatalogVersion, getStoredCatalogVersion } from '../lib/catalogCache.js';
 
 const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
@@ -11,6 +12,7 @@ const ConfigContext = createContext({
   whatsappPhone: MIGUEL_WHATSAPP_PHONE,
   configMap: {},
   configReady: false,
+  catalogVersion: null,
   refreshConfig: () => Promise.resolve(),
   updateCarouselConfig: () => Promise.resolve(),
 });
@@ -36,6 +38,19 @@ export function ConfigProvider({ children }) {
     return null;
   });
 
+  const [catalogVersion, setCatalogVersion] = useState(() => getStoredCatalogVersion());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleVersionChange = (e) => {
+      if (e.detail?.version) {
+        setCatalogVersion(e.detail.version);
+      }
+    };
+    window.addEventListener('centronea:catalog-version-changed', handleVersionChange);
+    return () => window.removeEventListener('centronea:catalog-version-changed', handleVersionChange);
+  }, []);
+
   const refreshConfig = useCallback(async () => {
     try {
       const data = await api.get('/api/config');
@@ -60,6 +75,10 @@ export function ConfigProvider({ children }) {
           localStorage.setItem(CAROUSEL_STORAGE_KEY, JSON.stringify(parsed));
         } catch {}
       }
+      if (data?.catalog_version) {
+        saveCatalogVersion(data.catalog_version);
+        setCatalogVersion(data.catalog_version);
+      }
     } finally {
       setConfigReady(true);
     }
@@ -82,10 +101,13 @@ export function ConfigProvider({ children }) {
   }, [refreshConfig]);
 
   const whatsappPhone = configMap?.whatsapp_phone || MIGUEL_WHATSAPP_PHONE;
+  const effectiveCatalogVersion = (Number(catalogVersion) > Number(configMap?.catalog_version || 0))
+    ? catalogVersion
+    : (configMap?.catalog_version || catalogVersion || getStoredCatalogVersion());
 
   const value = React.useMemo(
-    () => ({ usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, refreshConfig, updateCarouselConfig }),
-    [usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, refreshConfig, updateCarouselConfig]
+    () => ({ usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, catalogVersion: effectiveCatalogVersion, refreshConfig, updateCarouselConfig }),
+    [usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, effectiveCatalogVersion, refreshConfig, updateCarouselConfig]
   );
 
   return (

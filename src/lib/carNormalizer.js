@@ -146,6 +146,7 @@ export function normalizeAutoRow(row) {
     fotos_total: fotosTotal,
     hasMultiplePhotos: fotosTotal > 1,
     primaryPhoto: fotos[0],
+    deleted_at: row.deleted_at || null,
   };
 }
 

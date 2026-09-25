@@ -3,7 +3,7 @@ import { normalizeCarPhotos } from '../lib/carNormalizer.js';
 import { saveCatalogSnapshot } from '../lib/catalogCache.js';
 
 const queryCache = new Map();
-const QUERY_CACHE_TTL_MS = 300_000; // 5 minutos (era 90s)
+const QUERY_CACHE_TTL_MS = 300_000; // 5 minutos (desalojado automáticamente en mutaciones o al cambiar de versión)
 
 export function getCachedCatalogQuery(filters = {}) {
   const key = JSON.stringify(filters);
@@ -46,6 +46,7 @@ export async function fetchAutosRows(filters = {}) {
   if (filters.maxPrice !== undefined && filters.maxPrice !== null) cleanParams.maxPrice = filters.maxPrice;
   if (filters.currency) cleanParams.currency = filters.currency;
   if (filters.photos) cleanParams.photos = filters.photos;
+  if (filters.v) cleanParams.v = filters.v;
 
   const cached = getCachedCatalogQuery(cleanParams);
   if (cached) {
@@ -56,9 +57,10 @@ export async function fetchAutosRows(filters = {}) {
   if (result && Array.isArray(result.data)) {
     setCachedCatalogQuery(cleanParams, result);
     // Sincronizar el snapshot persistente si es la vista inicial por defecto
-    const isDefaultCatalog = Object.keys(cleanParams).length === 0;
+    const isDefaultCatalog = Object.keys(cleanParams).length === 0 ||
+      (Object.keys(cleanParams).length === 1 && cleanParams.v);
     if (isDefaultCatalog) {
-      saveCatalogSnapshot(result.data, result.total);
+      saveCatalogSnapshot(result.data, result.total, cleanParams.v || null);
     }
   }
   return result;

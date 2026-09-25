@@ -14,7 +14,7 @@ export default createRouter({
     }
     const config = await (isAdmin ? getAllAdminConfig() : getPublicConfig());
     if (!isAdmin) {
-      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=604800');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
     }
     return res.status(200).json(config);
   }),

@@ -79,4 +79,59 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     expect(lastMsg.role).toBe('user');
     expect(lastMsg.content).toBe('Hola');
   });
+
+  it('activa errorFallback y muestra derivación a WhatsApp cuando streamChat rechaza por fallo de red', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useChatAgent(true));
+
+    chatApi.streamChat.mockRejectedValue(new Error('Network offline'));
+
+    await act(async () => {
+      await result.current.handleSendMessage('¿Tienen Hilux?');
+    });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.errorFallback).toBe(true);
+
+    const lastMsg = result.current.messages[result.current.messages.length - 1];
+    expect(lastMsg.role).toBe('assistant');
+    expect(lastMsg.content).toContain('WhatsApp');
+    expect(lastMsg.content).toContain('equipo de ventas humano');
+    errorSpy.mockRestore();
+  });
+
+  it('regenerateLastResponse vuelve a solicitar la respuesta descartando el turno fallido anterior', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useChatAgent(true));
+
+    // Primer intento: falla
+    chatApi.streamChat.mockRejectedValueOnce(new Error('503 Service Unavailable'));
+
+    await act(async () => {
+      await result.current.handleSendMessage('Consulta de precio');
+    });
+
+    expect(result.current.errorFallback).toBe(true);
+    expect(result.current.messages).toHaveLength(3); // init-1 + user + fallback assistant
+    errorSpy.mockRestore();
+
+    // Segundo intento vía regenerateLastResponse: simular stream exitoso
+    const fakeStream = {
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('El precio es 15.000 USD'));
+          controller.close();
+        },
+      }),
+    };
+    chatApi.streamChat.mockResolvedValueOnce(fakeStream);
+
+    await act(async () => {
+      await result.current.regenerateLastResponse();
+    });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(chatApi.streamChat).toHaveBeenCalledTimes(2);
+  });
 });
+

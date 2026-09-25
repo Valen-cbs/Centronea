@@ -169,7 +169,6 @@ export default function AdminPanel() {
         onOpenRateConfig={() => setConfigModalOpen(true)}
         onOpenAgentConfig={() => navigate('/admin/asesor')}
         onOpenCarouselConfig={() => navigate('/admin/carrusel')}
-        onOpenTrash={() => handleViewChange('trash')}
         onLogout={() => {
           logout('/');
         }}

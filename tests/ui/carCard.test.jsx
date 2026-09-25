@@ -2,11 +2,12 @@
  * @vitest-environment happy-dom
  */
 import React from 'react';
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CarCard from '../../src/components/CarCard.jsx';
 import CarCardSlider from '../../src/components/CarCardSlider.jsx';
+import * as catalogService from '../../src/services/catalogService.js';
 
 describe('CarCard Component (Real DOM & UX Interactions)', () => {
   const sampleCar = {
@@ -152,6 +153,74 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
 
     // NO debe contener la palabra Nuevo
     expect(containerNuevo.textContent).not.toContain('Nuevo');
+  });
+
+  describe('CarCard Photo Prefetch Contract', () => {
+    it('dispara fetchAndCachePhotos al hacer hover (mouseEnter) si tiene fotos pendientes (fotos_total > fotos.length)', () => {
+      const fetchSpy = vi.spyOn(catalogService, 'fetchAndCachePhotos').mockResolvedValue([]);
+      const carWithPendingPhotos = {
+        ...sampleCar,
+        id: 'car-pending-photos',
+        fotos: ['https://r2.centronea.com/autos/foto1.webp'],
+        fotos_total: 5,
+      };
+
+      const { container } = render(
+        <MemoryRouter>
+          <CarCard auto={carWithPendingPhotos} />
+        </MemoryRouter>
+      );
+
+      const card = container.querySelector('article') || container.firstChild;
+      fireEvent.mouseEnter(card);
+
+      expect(fetchSpy).toHaveBeenCalledWith('car-pending-photos');
+      fetchSpy.mockRestore();
+    });
+
+    it('NO dispara fetchAndCachePhotos si el auto ya tiene todas sus fotos cargadas', () => {
+      const fetchSpy = vi.spyOn(catalogService, 'fetchAndCachePhotos').mockResolvedValue([]);
+      const carComplete = {
+        ...sampleCar,
+        id: 'car-complete-photos',
+        fotos: ['https://r2.centronea.com/autos/foto1.webp', 'https://r2.centronea.com/autos/foto2.webp'],
+        fotos_total: 2,
+      };
+
+      const { container } = render(
+        <MemoryRouter>
+          <CarCard auto={carComplete} />
+        </MemoryRouter>
+      );
+
+      const card = container.querySelector('article') || container.firstChild;
+      fireEvent.mouseEnter(card);
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    });
+
+    it('NO dispara fetchAndCachePhotos para vehículos con una sola foto (fotos_total <= 1)', () => {
+      const fetchSpy = vi.spyOn(catalogService, 'fetchAndCachePhotos').mockResolvedValue([]);
+      const singlePhotoCar = {
+        ...sampleCar,
+        id: 'car-single-photo',
+        fotos: ['https://r2.centronea.com/autos/foto1.webp'],
+        fotos_total: 1,
+      };
+
+      const { container } = render(
+        <MemoryRouter>
+          <CarCard auto={singlePhotoCar} />
+        </MemoryRouter>
+      );
+
+      const card = container.querySelector('article') || container.firstChild;
+      fireEvent.mouseEnter(card);
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    });
   });
 });
 

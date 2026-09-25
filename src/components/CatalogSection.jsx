@@ -5,6 +5,7 @@ import EmptyState from './EmptyState.jsx';
 import FiltersBar from './FiltersBar.jsx';
 import LoadingGrid from './LoadingGrid.jsx';
 import Pagination from './Pagination.jsx';
+import { hasActiveCatalogFilters } from '../lib/catalogFilters.js';
 
 const CatalogSection = forwardRef(function CatalogSection(
   {
@@ -28,8 +29,8 @@ const CatalogSection = forwardRef(function CatalogSection(
   );
 
   const hasActiveFilters = useMemo(
-    () => Boolean(filters.query?.trim() || filters.estado !== 'Todos' || filters.sortBy !== 'price_desc'),
-    [filters.query, filters.estado, filters.sortBy],
+    () => hasActiveCatalogFilters(filters),
+    [filters],
   );
 
   return (

@@ -39,14 +39,21 @@ describe('CentroAI Mascot Components (Atomic Robot Parts)', () => {
         <RobotEyes variant="neutral" />
       </svg>
     );
-    expect(neutralContainer.querySelectorAll('circle').length).toBe(4);
+    // Variante neutral: renderiza orbes cian con pupilas blancas
+    const cyanOrb = neutralContainer.querySelector('circle[fill*="cyanGrad"]');
+    expect(cyanOrb).not.toBeNull();
+    const pupil = neutralContainer.querySelector('circle[fill="#FFFFFF"]');
+    expect(pupil).not.toBeNull();
 
     const { container: happyContainer } = render(
       <svg>
         <RobotEyes variant="happy" />
       </svg>
     );
-    expect(happyContainer.querySelectorAll('path').length).toBe(2);
+    // Variante happy: renderiza arcos sonrientes con trazo celeste y bordes redondeados
+    const smileArc = happyContainer.querySelector('path[stroke="#38BDF8"]');
+    expect(smileArc).not.toBeNull();
+    expect(smileArc.getAttribute('stroke-linecap')).toBe('round');
   });
 
   it('renders RobotHead with antenna, ears, helmet and visor', () => {

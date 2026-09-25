@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, DollarSign, Bot, LayoutGrid, LogOut, Trash2 } from 'lucide-react';
+import { FileText, DollarSign, Bot, LayoutGrid, LogOut } from 'lucide-react';
 
 export default function AdminHeader({
   welcomeName = 'Administrador',
@@ -8,7 +8,6 @@ export default function AdminHeader({
   onOpenRateConfig,
   onOpenAgentConfig,
   onOpenCarouselConfig,
-  onOpenTrash,
   onLogout,
 }) {
   const navigate = useNavigate();
@@ -85,18 +84,6 @@ export default function AdminHeader({
                   >
                     <LayoutGrid className="w-4 h-4 text-slate-400 dark:text-dm-400" />
                     Configurar Carrusel
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenTrash?.();
-                    }}
-                    className="flex items-center gap-2.5 w-full text-left px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-dm-300 hover:bg-slate-50 dark:hover:bg-dm-900 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4 text-slate-400 dark:text-dm-400" />
-                    Papelera de reciclaje
                   </button>
                 </div>
               </>

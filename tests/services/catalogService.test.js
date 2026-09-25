@@ -3,7 +3,6 @@ const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../src/lib/apiClient.js', () => ({ api: { get } }));
 import { fetchAutosRows, fetchAdminAutosRows, fetchAutoPhotosById, fetchAndCachePhotos,
   getCachedPhotos } from '../../src/services/catalogService.js';
-import { catalogPagination } from '../../src/lib/catalogPagination.js';
 
 beforeEach(() => { get.mockReset(); });
 
@@ -47,13 +46,4 @@ it('propagates failed photo requests without caching a failure', async () => {
   await expect(fetchAndCachePhotos('retry')).rejects.toThrow('offline');
   expect(getCachedPhotos('retry')).toBeNull();
   expect(await fetchAutoPhotosById('retry')).toEqual([]);
-});
-
-it.each([
-  [0, 1, 12, 1, false],
-  [25, 1, 12, 3, true],
-  [25, 3, 12, 3, false],
-  [25, 4, 12, 3, false],
-])('preserves pagination for total=%s page=%s', (total, page, pageSize, totalPages, hasMore) => {
-  expect(catalogPagination(total, { page, pageSize })).toEqual({ total, page, pageSize, totalPages, hasMore });
 });

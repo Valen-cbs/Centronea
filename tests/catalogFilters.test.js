@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { autoQuerySchema } from '../api/_schemas/autoSchemas.js';
+import { hasActiveCatalogFilters } from '../src/lib/catalogFilters.js';
 
 describe('catalogFilters - Lógica y Contratos de Filtrado y Ordenamiento del Catálogo', () => {
   const VALID_SORT_OPTIONS = [
@@ -34,18 +35,13 @@ describe('catalogFilters - Lógica y Contratos de Filtrado y Ordenamiento del Ca
     expect(autoQuerySchema.safeParse({ estado: 'Cualquiera' }).success).toBe(false);
   });
 
-  it('detecta correctamente si hay filtros activos en la UI', () => {
-    const isFilterActive = (filters) =>
-      Boolean(
-        filters.query?.trim() ||
-        (filters.estado && filters.estado !== 'Todos') ||
-        (filters.sortBy && filters.sortBy !== 'price_desc')
-      );
-
-    expect(isFilterActive({ query: '', estado: 'Todos', sortBy: 'price_desc' })).toBe(false);
-    expect(isFilterActive({ query: 'Toyota', estado: 'Todos', sortBy: 'price_desc' })).toBe(true);
-    expect(isFilterActive({ query: '', estado: 'Nuevo', sortBy: 'price_desc' })).toBe(true);
-    expect(isFilterActive({ query: '', estado: 'Todos', sortBy: 'year_desc' })).toBe(true);
+  it('detecta correctamente si hay filtros activos en la UI con hasActiveCatalogFilters', () => {
+    expect(hasActiveCatalogFilters({ query: '', estado: 'Todos', sortBy: 'price_desc' })).toBe(false);
+    expect(hasActiveCatalogFilters({ query: '   ', estado: 'Todos', sortBy: 'price_desc' })).toBe(false);
+    expect(hasActiveCatalogFilters({ query: 'Toyota', estado: 'Todos', sortBy: 'price_desc' })).toBe(true);
+    expect(hasActiveCatalogFilters({ query: '', estado: 'Nuevo', sortBy: 'price_desc' })).toBe(true);
+    expect(hasActiveCatalogFilters({ query: '', estado: 'Todos', sortBy: 'year_desc' })).toBe(true);
+    expect(hasActiveCatalogFilters({})).toBe(false);
   });
 
   it('aplica valores por defecto del esquema cuando los filtros no se envían', () => {

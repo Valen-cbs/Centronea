@@ -1,4 +1,5 @@
 const KEY = 'centronea_default_catalog_cache_v3';
+const VERSION_KEY = 'centronea_catalog_version';
 const MAX_AGE_MS = 86_400_000; // 24 horas de retención para render instantáneo SWR
 
 function getAvailableStorages() {
@@ -13,8 +14,36 @@ function getAvailableStorages() {
   return storages;
 }
 
+export function getStoredCatalogVersion() {
+  const storages = getAvailableStorages();
+  for (const storage of storages) {
+    try {
+      const v = storage.getItem(VERSION_KEY);
+      if (v) return String(v);
+    } catch {}
+  }
+  return null;
+}
+
+export function saveCatalogVersion(version) {
+  if (!version) return;
+  const str = String(version);
+  const storages = getAvailableStorages();
+  for (const storage of storages) {
+    try {
+      storage.setItem(VERSION_KEY, str);
+    } catch {}
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent('centronea:catalog-version-changed', { detail: { version: str } }));
+    } catch {}
+  }
+}
+
 export function readCatalogSnapshot(maxAge = MAX_AGE_MS) {
   const storages = getAvailableStorages();
+  const currentVersion = getStoredCatalogVersion();
   for (const storage of storages) {
     try {
       const raw = storage.getItem(KEY);
@@ -26,6 +55,9 @@ export function readCatalogSnapshot(maxAge = MAX_AGE_MS) {
         Number.isFinite(data.total) &&
         (!maxAge || Date.now() - data.timestamp < maxAge)
       ) {
+        if (data.version && currentVersion && data.version !== currentVersion) {
+          continue;
+        }
         return data;
       }
     } catch {
@@ -35,9 +67,10 @@ export function readCatalogSnapshot(maxAge = MAX_AGE_MS) {
   return null;
 }
 
-export function saveCatalogSnapshot(data, total) {
+export function saveCatalogSnapshot(data, total, version = null) {
   if (!Array.isArray(data) || !Number.isFinite(total)) return;
-  const payload = JSON.stringify({ data, total, timestamp: Date.now() });
+  const activeVersion = version || getStoredCatalogVersion();
+  const payload = JSON.stringify({ data, total, version: activeVersion, timestamp: Date.now() });
   const storages = getAvailableStorages();
   for (const storage of storages) {
     try {

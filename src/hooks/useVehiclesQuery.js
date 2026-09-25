@@ -70,6 +70,7 @@ export function useVehiclesQuery({
       currency: filters.currency,
       ...(filters.photos ? { photos: filters.photos } : {}),
       ...(filters.trash ? { trash: filters.trash } : {}),
+      ...(filters.v ? { v: filters.v } : {}),
     }),
     [
       filters.currency,
@@ -80,6 +81,7 @@ export function useVehiclesQuery({
       filters.pageSize,
       filters.photos,
       filters.trash,
+      filters.v,
       filters.query,
       filters.sortBy,
       defaultSortBy,

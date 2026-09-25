@@ -4,7 +4,7 @@ import { getAllConfig, getConfigValue, updateConfig } from '../_repositories/con
 import { HttpError } from '../_lib/httpError.js';
 import { rememberData, invalidateData } from '../_lib/dataCache.js';
 
-const PUBLIC_KEYS = ['usd_to_ars_rate', 'centronea_carousel_config', 'whatsapp_phone'];
+const PUBLIC_KEYS = ['usd_to_ars_rate', 'centronea_carousel_config', 'whatsapp_phone', 'catalog_version'];
 export async function getPublicConfig() {
   return rememberData('config', { type: 'public' }, buildPublicConfig, { ttlSeconds: 30 });
 }

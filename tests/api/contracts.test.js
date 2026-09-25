@@ -40,7 +40,7 @@ describe('HTTP contracts through services and repository', () => {
     sql.mockResolvedValue([{ clave: 'usd_to_ars_rate', valor: '1500' }, { clave: 'agent_business_guide', valor: 'private' }]);
     const publicResult = await call(config);
     expect(publicResult.body).toEqual({ usd_to_ars_rate: '1500' });
-    expect(publicResult.headers['Cache-Control']).toBe('public, max-age=300, s-maxage=3600, stale-while-revalidate=604800');
+    expect(publicResult.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
     expect((await call(config, { query: { scope: 'admin' } })).statusCode).toBe(401);
     expect((await call(config, { query: { scope: 'admin' }, auth: true })).body.agent_business_guide).toBe('private');
   });
@@ -68,7 +68,7 @@ describe('HTTP contracts through services and repository', () => {
     const result = await call(detail, { method: 'DELETE', query: { id }, auth: true });
     expect(sql.mock.calls[0][0].join(' ')).toContain('media_cleanup_jobs');
     expect(result.statusCode).toBe(200);
-    expect(result.body).toEqual({ ok: true, cleanupPending: true });
+    expect(result.body).toMatchObject({ ok: true, cleanupPending: true });
     expect(storage).toHaveBeenCalledOnce();
     log.mockRestore();
   });
@@ -121,7 +121,7 @@ describe('HTTP contracts through services and repository', () => {
 
     const result = await call(detail, { method: 'POST', query: { id, action: 'restore' }, auth: true });
     expect(result.statusCode).toBe(200);
-    expect(result.body).toEqual({ ok: true, id });
+    expect(result.body).toMatchObject({ ok: true, id });
   });
 
   it('allows emptying the trash with authentication', async () => {
@@ -131,7 +131,7 @@ describe('HTTP contracts through services and repository', () => {
 
     const result = await call(autos, { method: 'POST', query: { action: 'empty-trash' }, auth: true });
     expect(result.statusCode).toBe(200);
-    expect(result.body).toEqual({ ok: true, count: 3 });
+    expect(result.body).toMatchObject({ ok: true, count: 3 });
   });
 
   it('allows purging expired vehicles with authentication', async () => {

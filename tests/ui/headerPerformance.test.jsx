@@ -48,25 +48,34 @@ describe('Header Component & Scroll Invariants', () => {
     expect(disconnectSpy).toHaveBeenCalled();
   });
 
-  it('runs scroll updates via requestAnimationFrame without errors', () => {
+  it('runs scroll updates via requestAnimationFrame and unmounts orbit light when scrolled past 20px', () => {
+    let rafCallback = null;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallback = cb;
+      return 1;
+    });
+
     const { container } = render(
       <MemoryRouter>
         <Header />
       </MemoryRouter>
     );
 
-    // Initial state: header is at top (not scrolled)
-    const glassPanel = container.querySelector('.glass-panel');
-    expect(glassPanel).not.toBeNull();
+    // Estado inicial en la parte superior: la luz de órbita está montada
+    expect(container.querySelector('.animate-header-orbit')).not.toBeNull();
 
-    // Simulate scroll past 20px threshold
+    // Simular desplazamiento de scroll más allá del umbral de 20px
     act(() => {
       Object.defineProperty(window, 'scrollY', { value: 100, writable: true, configurable: true });
       fireEvent.scroll(window);
+      if (rafCallback) {
+        rafCallback();
+      }
     });
 
-    // Glass panel is present and active
-    expect(glassPanel).toBeDefined();
+    // La animación de órbita debe desmontarse para liberar GPU y CPU
+    expect(container.querySelector('.animate-header-orbit')).toBeNull();
+    rafSpy.mockRestore();
   });
 
   it('configures container-type: size on the orbit container to isolate animations', () => {

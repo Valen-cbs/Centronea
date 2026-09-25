@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { api, ApiError } from '../src/lib/apiClient.js';
+import { api, ApiError, chatApi } from '../src/lib/apiClient.js';
 import * as adminAuth from '../src/lib/adminAuth.js';
 
 describe('src/lib/apiClient.js', () => {
@@ -184,6 +184,143 @@ describe('src/lib/apiClient.js', () => {
 
       await expect(api.get('/api/admin/check')).rejects.toThrow(ApiError);
       expect(logoutSpy).toHaveBeenCalled();
+    });
+
+    it('handles 502/504 non-JSON HTML responses gracefully throwing structured ApiError', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 504,
+        statusText: 'Gateway Timeout',
+        json: async () => {
+          throw new SyntaxError('Unexpected token < in JSON at position 0');
+        },
+      });
+
+      await expect(api.get('/api/autos')).rejects.toMatchObject({
+        name: 'ApiError',
+        status: 504,
+        message: 'Respuesta inválida del servidor.',
+      });
+    });
+
+    it('cleans up inFlightRequests on network rejection allowing subsequent retry', async () => {
+      let callCount = 0;
+      global.fetch = vi.fn().mockImplementation(() => {
+        callCount++;
+        if (callCount === 1) {
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true }),
+        });
+      });
+
+      // Primer intento: falla por desconexión
+      await expect(api.get('/api/autos')).rejects.toThrow('Failed to fetch');
+
+      // Segundo intento inmediato: inFlightRequests debe haberse limpiado en el finally y permitir reintentar
+      const retryResult = await api.get('/api/autos');
+      expect(retryResult).toEqual({ ok: true });
+      expect(callCount).toBe(2);
+    });
+  });
+
+  describe('chatApi (Voz y Asistente Streaming)', () => {
+    describe('streamChat', () => {
+      it('filtra mensajes vacíos y recorta el historial según el modo (live vs chat)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+        });
+
+        const manyMessages = Array.from({ length: 15 }, (_, i) => ({
+          role: i % 2 === 0 ? 'user' : 'assistant',
+          content: `Mensaje ${i + 1}`,
+        }));
+        // Agregar uno con espacios o vacío
+        manyMessages.push({ role: 'user', content: '   ' });
+
+        // Modo 'chat' recorta a los últimos 10 mensajes válidos
+        await chatApi.streamChat({ messages: manyMessages, mode: 'chat' });
+        const chatCallBody = JSON.parse(global.fetch.mock.calls[0][1].body);
+        expect(chatCallBody.messages).toHaveLength(10);
+        expect(chatCallBody.messages[9].content).toBe('Mensaje 15');
+        expect(chatCallBody.mode).toBe('chat');
+
+        // Modo 'live' recorta a los últimos 6 mensajes válidos
+        await chatApi.streamChat({ messages: manyMessages, mode: 'live' });
+        const liveCallBody = JSON.parse(global.fetch.mock.calls[1][1].body);
+        expect(liveCallBody.messages).toHaveLength(6);
+        expect(liveCallBody.messages[5].content).toBe('Mensaje 15');
+        expect(liveCallBody.mode).toBe('live');
+      });
+
+      it('arroja error con el mensaje devuelto por el backend si response.ok es false', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: false,
+          status: 429,
+          statusText: 'Too Many Requests',
+          json: async () => ({ error: 'Límite de mensajes alcanzado.' }),
+        });
+
+        await expect(
+          chatApi.streamChat({ messages: [{ role: 'user', content: 'Hola' }] })
+        ).rejects.toThrow('Límite de mensajes alcanzado.');
+      });
+    });
+
+    describe('synthesizeSpeech', () => {
+      it('utiliza GET para textos cortos (< 500 caracteres)', async () => {
+        const fakeBuffer = new ArrayBuffer(8);
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => fakeBuffer,
+        });
+
+        const result = await chatApi.synthesizeSpeech({ text: 'Hola, ¿cómo estás?' });
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining('/api/tts?text='),
+          expect.objectContaining({ method: 'GET' })
+        );
+        expect(result).toBe(fakeBuffer);
+      });
+
+      it('utiliza POST con body JSON para textos largos (>= 500 caracteres)', async () => {
+        const longText = 'Auto excelente. '.repeat(40);
+        expect(longText.length).toBeGreaterThanOrEqual(500);
+
+        const fakeBuffer = new ArrayBuffer(8);
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => fakeBuffer,
+        });
+
+        const result = await chatApi.synthesizeSpeech({ text: longText, voice: 'es-AR-TomasNeural' });
+        expect(global.fetch).toHaveBeenCalledWith(
+          '/api/tts',
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({ text: longText, voice: 'es-AR-TomasNeural' }),
+          })
+        );
+        expect(result).toBe(fakeBuffer);
+      });
+
+      it('arroja error descriptivo cuando la síntesis de voz falla', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+        });
+
+        await expect(
+          chatApi.synthesizeSpeech({ text: 'Hola' })
+        ).rejects.toThrow('Error HTTP 503 al sintetizar voz');
+      });
     });
   });
 });

@@ -2,7 +2,7 @@ import { api } from '../lib/apiClient.js';
 import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
-import { clearCatalogSnapshot, clearAutoDetailCache } from '../lib/catalogCache.js';
+import { clearCatalogSnapshot, clearAutoDetailCache, saveCatalogVersion } from '../lib/catalogCache.js';
 import { clearCatalogQueryCache } from './catalogService.js';
 
 export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {
@@ -16,6 +16,9 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
     const payload = normalizeCarPayload(values, existingPhotos, uploadedUrls);
     submitted = true;
     const result = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
+    if (result?.version) {
+      saveCatalogVersion(result.version);
+    }
     clearCatalogSnapshot();
     clearCatalogQueryCache();
     clearAutoDetailCache();
@@ -31,6 +34,9 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
 }
 export async function deleteCar(auto) {
   const result = await api.delete(`/api/autos/${auto.id}`);
+  if (result?.version) {
+    saveCatalogVersion(result.version);
+  }
   clearCatalogSnapshot();
   clearCatalogQueryCache();
   clearAutoDetailCache();
@@ -39,6 +45,9 @@ export async function deleteCar(auto) {
 
 export async function restoreCar(auto) {
   const result = await api.post(`/api/autos/${auto.id}?action=restore`);
+  if (result?.version) {
+    saveCatalogVersion(result.version);
+  }
   clearCatalogSnapshot();
   clearCatalogQueryCache();
   clearAutoDetailCache();
@@ -47,6 +56,9 @@ export async function restoreCar(auto) {
 
 export async function emptyTrashCars() {
   const result = await api.post('/api/autos?action=empty-trash');
+  if (result?.version) {
+    saveCatalogVersion(result.version);
+  }
   clearCatalogSnapshot();
   clearCatalogQueryCache();
   clearAutoDetailCache();

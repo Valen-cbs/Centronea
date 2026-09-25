@@ -152,4 +152,64 @@ describe('useVehiclesQuery Hook', () => {
       expect(result.current.pagination.total).toBe(0);
     });
   });
+
+  it('preserva los vehículos cargados en pantalla si la revalidación posterior en segundo plano falla por error de red', async () => {
+    const existingCars = [
+      { id: '1', marca: 'Toyota', modelo: 'Corolla', anio: 2021, precio: 18000, fotos: [] },
+      { id: '2', marca: 'Ford', modelo: 'Ranger', anio: 2023, precio: 32000, fotos: [] },
+    ];
+
+    const mockFetcher = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const { result } = renderHook(() =>
+      useVehiclesQuery({
+        filters: {},
+        fetcher: mockFetcher,
+        initialSnapshot: { data: existingCars, total: 2 },
+        isDefaultView: true,
+      })
+    );
+
+    // Debe mostrar los autos del snapshot de inmediato
+    expect(result.current.autos).toHaveLength(2);
+
+    await waitFor(() => {
+      expect(result.current.error).toBe('Failed to fetch');
+    });
+
+    // Ante el fallo de red, los vehículos deben seguir en pantalla (resiliencia offline)
+    expect(result.current.autos).toHaveLength(2);
+  });
+
+  it('ejecuta onDataFetched tras una carga exitosa y permite invocar refetch() manualmente', async () => {
+    const onDataFetchedMock = vi.fn();
+    const mockFetcher = vi.fn().mockResolvedValue({
+      data: [{ id: '10', marca: 'Volkswagen', modelo: 'Taos', anio: 2024, precio: 28000, fotos: [] }],
+      total: 1,
+    });
+
+    const { result } = renderHook(() =>
+      useVehiclesQuery({
+        filters: { query: 'Taos' },
+        fetcher: mockFetcher,
+        onDataFetched: onDataFetchedMock,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(onDataFetchedMock).toHaveBeenCalledWith(
+      expect.objectContaining({ total: 1 })
+    );
+
+    // Ejecutar refetch manual
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(mockFetcher).toHaveBeenCalledTimes(2);
+  });
 });
+

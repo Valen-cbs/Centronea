@@ -1,5 +1,6 @@
 import * as repository from '../_repositories/autosRepository.js';
 import { getExchangeRate } from './configService.js';
+import { updateConfig } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
 import { invalidateData, rememberData } from '../_lib/dataCache.js';
 import * as cleanupRepository from '../_repositories/mediaCleanupRepository.js';
@@ -53,24 +54,37 @@ export async function retryPendingMediaCleanup(limit = 25) {
   return { processed: jobs.length, completed, pending: jobs.length - completed };
 }
 
+export async function bumpCatalogVersion() {
+  const version = Date.now().toString();
+  try {
+    await updateConfig('catalog_version', version);
+  } catch (error) {
+    console.error('[catalog] Error actualizando catalog_version:', error?.message);
+  }
+  return version;
+}
+
 export async function createAuto(data) {
   const id = await repository.createAuto(data);
   invalidateData('vehicles');
-  return { ok: true, id };
+  const version = await bumpCatalogVersion();
+  return { ok: true, id, version };
 }
 export async function updateAuto(id, data) {
   const updated = await repository.updateAuto(id, data);
   if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
   const cleanupPending = await cleanupPhotos(updated);
-  return { ok: true, cleanupPending };
+  const version = await bumpCatalogVersion();
+  return { ok: true, cleanupPending, version };
 }
 export async function deleteAuto(id) {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
   const cleanupPending = await cleanupPhotos(deleted);
-  const response = { ok: true, cleanupPending };
+  const version = await bumpCatalogVersion();
+  const response = { ok: true, cleanupPending, version };
   if (deleted.soft_deleted) response.softDeleted = true;
   return response;
 }
@@ -79,14 +93,16 @@ export async function restoreAuto(id) {
   const restored = await repository.restoreAuto(id);
   if (!restored) throw new HttpError(404, 'Vehículo no encontrado en la papelera');
   invalidateData('vehicles');
-  return { ok: true, id: restored.id };
+  const version = await bumpCatalogVersion();
+  return { ok: true, id: restored.id, version };
 }
 
 export async function emptyTrash() {
   const result = await repository.emptyTrash();
   invalidateData('vehicles');
   await retryPendingMediaCleanup();
-  return { ok: true, count: result.count };
+  const version = await bumpCatalogVersion();
+  return { ok: true, count: result.count, version };
 }
 
 export async function purgeExpiredTrash(retentionDays = 30) {
@@ -94,6 +110,7 @@ export async function purgeExpiredTrash(retentionDays = 30) {
   if (count > 0) {
     invalidateData('vehicles');
     await retryPendingMediaCleanup();
+    await bumpCatalogVersion();
   }
   return { ok: true, purged: count };
 }

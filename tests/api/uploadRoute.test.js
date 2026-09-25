@@ -1,0 +1,242 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { SignJWT } from 'jose';
+
+const { storageMock, autoServiceMock } = vi.hoisted(() => ({
+  storageMock: {
+    uploadImage: vi.fn(),
+  },
+  autoServiceMock: {
+    removeUnusedImages: vi.fn(),
+  },
+}));
+
+vi.mock('../../api/_services/storageService.js', () => ({
+  uploadImage: storageMock.uploadImage,
+}));
+
+vi.mock('../../api/_services/autoService.js', () => ({
+  removeUnusedImages: autoServiceMock.removeUnusedImages,
+}));
+
+import uploadHandler from '../../api/upload.js';
+
+function createMockResponse() {
+  return {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    setHeader(key, value) {
+      this.headers[key] = value;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.body = payload;
+      return this;
+    },
+  };
+}
+
+describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', () => {
+  const secretKey = 'test-secret-at-least-thirty-two-characters';
+  let validToken;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    process.env.ADMIN_JWT_SECRET = secretKey;
+    validToken = await new SignJWT({ username: 'admin' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(secretKey));
+  });
+
+  describe('Autenticación y Autorización', () => {
+    it('rechaza con 401 en POST si no se provee token de admin', async () => {
+      const req = {
+        method: 'POST',
+        headers: {},
+        body: { dataUrl: 'data:image/webp;base64,AAAA' },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(401);
+      expect(storageMock.uploadImage).not.toHaveBeenCalled();
+    });
+
+    it('rechaza con 401 en DELETE si no se provee token de admin', async () => {
+      const req = {
+        method: 'DELETE',
+        headers: {},
+        body: { urls: ['https://r2.centronea.com/autos/foto.webp'] },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(401);
+      expect(autoServiceMock.removeUnusedImages).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Validación de Magic Bytes y Formatos de Imagen', () => {
+    it('sube exitosamente una imagen WebP válida con cabecera RIFF...WEBP', async () => {
+      // Cabecera WebP: RIFF (4 bytes) + longitud (4 bytes) + WEBP (4 bytes)
+      const webpHeader = Buffer.concat([
+        Buffer.from('RIFF'),
+        Buffer.from([0x20, 0x00, 0x00, 0x00]),
+        Buffer.from('WEBP'),
+        Buffer.from('VP8 '),
+      ]);
+      const validWebpDataUrl = `data:image/webp;base64,${webpHeader.toString('base64')}`;
+
+      storageMock.uploadImage.mockResolvedValue('https://r2.centronea.com/autos/foto-test.webp');
+
+      const testUuid = '00000000-0000-4000-8000-000000000001';
+      const req = {
+        method: 'POST',
+        headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl: validWebpDataUrl, autoId: testUuid },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.ok).toBe(true);
+      expect(res.body.url).toBe('https://r2.centronea.com/autos/foto-test.webp');
+      expect(storageMock.uploadImage).toHaveBeenCalledWith(
+        expect.any(Buffer),
+        'image/webp',
+        expect.stringMatching(/^autos\/00000000-0000-4000-8000-000000000001\/foto-.*\.webp$/)
+      );
+    });
+
+    it('rechaza con 400 si autoId no es un UUID válido', async () => {
+      const webpHeader = Buffer.concat([
+        Buffer.from('RIFF'),
+        Buffer.from([0x20, 0x00, 0x00, 0x00]),
+        Buffer.from('WEBP'),
+        Buffer.from('VP8 '),
+      ]);
+      const validWebpDataUrl = `data:image/webp;base64,${webpHeader.toString('base64')}`;
+
+      const req = {
+        method: 'POST',
+        headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl: validWebpDataUrl, autoId: 'not-a-valid-uuid' },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(400);
+      expect(storageMock.uploadImage).not.toHaveBeenCalled();
+    });
+
+    it('sube exitosamente una imagen JPEG válida con cabecera 0xFF 0xD8 0xFF', async () => {
+      const jpegHeader = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+      const validJpegDataUrl = `data:image/jpeg;base64,${jpegHeader.toString('base64')}`;
+
+      storageMock.uploadImage.mockResolvedValue('https://r2.centronea.com/autos/foto-test.jpg');
+
+      const req = {
+        method: 'POST',
+        headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl: validJpegDataUrl },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.ok).toBe(true);
+      expect(storageMock.uploadImage).toHaveBeenCalledWith(
+        expect.any(Buffer),
+        'image/jpeg',
+        expect.stringMatching(/^autos\/uploads\/foto-.*\.jpg$/)
+      );
+    });
+
+    it('sube exitosamente una imagen PNG válida con cabecera oficial 137 80 78 71 13 10 26 10', async () => {
+      const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+      const validPngDataUrl = `data:image/png;base64,${pngHeader.toString('base64')}`;
+
+      storageMock.uploadImage.mockResolvedValue('https://r2.centronea.com/autos/foto-test.png');
+
+      const req = {
+        method: 'POST',
+        headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl: validPngDataUrl },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.ok).toBe(true);
+      expect(storageMock.uploadImage).toHaveBeenCalledWith(
+        expect.any(Buffer),
+        'image/png',
+        expect.stringMatching(/^autos\/uploads\/foto-.*\.png$/)
+      );
+    });
+
+    it('rechaza con 400 si el mimeType dice image/webp pero los bytes son texto o script malicioso', async () => {
+      const fakeWebpBytes = Buffer.from('<script>alert("hacked")</script>');
+      const fakeDataUrl = `data:image/webp;base64,${fakeWebpBytes.toString('base64')}`;
+
+      const req = {
+        method: 'POST',
+        headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl: fakeDataUrl },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.error).toBe('El contenido no corresponde al formato de imagen.');
+      expect(storageMock.uploadImage).not.toHaveBeenCalled();
+    });
+
+    it('rechaza con 400 si el formato del dataUrl está malformado', async () => {
+      const req = {
+        method: 'POST',
+        headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl: 'https://not-a-data-url.com/image.jpg' },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.error).toBe('Formato de imagen inválido.');
+      expect(storageMock.uploadImage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('DELETE - Eliminación de Imágenes en R2', () => {
+    it('elimina imágenes delegando en removeUnusedImages con autorización', async () => {
+      autoServiceMock.removeUnusedImages.mockResolvedValue({ ok: true });
+
+      const urlsToDelete = ['https://r2.centronea.com/autos/1.webp', 'https://r2.centronea.com/autos/2.webp'];
+      const req = {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${validToken}` },
+        body: { urls: urlsToDelete },
+      };
+      const res = createMockResponse();
+
+      await uploadHandler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({ ok: true });
+      expect(autoServiceMock.removeUnusedImages).toHaveBeenCalledWith(urlsToDelete);
+    });
+  });
+});

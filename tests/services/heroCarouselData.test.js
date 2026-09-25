@@ -1,15 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { sanitizeHeroCars } from '../../src/components/HeroCarousel.jsx';
 
 describe('heroCarouselData - Hero Carousel Data Contracts & Sanitization', () => {
-  const sanitizeHeroCars = (cars) => {
-    if (!Array.isArray(cars)) return [];
-    const seen = new Set();
-    return cars.filter((c) => {
-      if (!c?.id || seen.has(c.id)) return false;
-      seen.add(c.id);
-      return true;
-    });
-  };
 
   it('filters out duplicated cars strictly by id to prevent slide superposition', () => {
     const rawCars = [

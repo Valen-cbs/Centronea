@@ -171,6 +171,7 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         fotos_total: 5,
         hasMultiplePhotos: true,
         primaryPhoto: 'https://r2.dev/foto1.jpg',
+        deleted_at: null,
       });
     });
 
@@ -221,6 +222,29 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
       expect(normalized.fotos_total).toBe(0);
       expect(normalized.hasMultiplePhotos).toBe(false);
       expect(normalized.primaryPhoto).toBeUndefined();
+    });
+
+    it('preserva deleted_at cuando está presente o asigna null cuando no lo está', () => {
+      const rowWithDeleted = {
+        id: 'uuid-con-deleted',
+        marca: 'Toyota',
+        modelo: 'Hilux',
+        estado: 'Usado',
+        fotos: [],
+        deleted_at: '2026-09-20T14:30:00.000Z',
+      };
+      const normalizedWith = normalizeAutoRow(rowWithDeleted);
+      expect(normalizedWith.deleted_at).toBe('2026-09-20T14:30:00.000Z');
+
+      const rowWithoutDeleted = {
+        id: 'uuid-sin-deleted',
+        marca: 'Toyota',
+        modelo: 'Hilux',
+        estado: 'Usado',
+        fotos: [],
+      };
+      const normalizedWithout = normalizeAutoRow(rowWithoutDeleted);
+      expect(normalizedWithout.deleted_at).toBeNull();
     });
   });
 });
