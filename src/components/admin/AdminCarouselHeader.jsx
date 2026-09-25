@@ -1,18 +1,19 @@
 import React from 'react';
-import { ArrowLeft, Sparkles, Save, Loader2 } from 'lucide-react';
+import { ArrowLeft, Sparkles, Save, Loader2, HelpCircle } from 'lucide-react';
 
 export default function AdminCarouselHeader({
   handleBack,
   handleSave,
   isSaving,
   isDirty,
+  onOpenHelp,
 }) {
   return (
     <>
       {/* 
         ============================================================
         CABECERA MÓVIL (sm:hidden)
-        Directa, compacta, con botón Volver y Guardar.
+        Directa, compacta, con botón Volver, Ayuda y Guardar.
         ============================================================
       */}
       <header className="sm:hidden sticky top-2 z-20 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/95 dark:bg-dm-900/90 border border-slate-200/80 dark:border-white/10 shadow-sm backdrop-blur">
@@ -25,10 +26,19 @@ export default function AdminCarouselHeader({
           <span>Volver</span>
         </button>
 
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
           <h1 className="text-xs font-bold text-slate-900 dark:text-white truncate">
             Configurar Carrusel
           </h1>
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            aria-label="¿Cómo funciona el carrusel?"
+            title="¿Cómo funciona el carrusel?"
+            className="p-1 rounded-md text-slate-400 dark:text-dm-400 hover:text-accent-500 dark:hover:text-accent-400 active:scale-95 transition cursor-pointer shrink-0"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
           {isDirty && (
             <span
               title="Tenés cambios sin guardar"
@@ -74,12 +84,18 @@ export default function AdminCarouselHeader({
               </span>
             )}
           </div>
-          <p className="mt-1.5 text-sm text-slate-600 dark:text-dm-400">
-            Elegí entre 3 y 5 vehículos para la selección principal (Ciclo 0) y supervisá la rotación horaria de 24 horas del carrusel de inicio.
-          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="btn-secondary inline-flex items-center gap-1.5 cursor-pointer text-xs sm:text-sm py-2 px-3.5"
+            title="Conocé cómo funciona el mecanismo de rotación"
+          >
+            <HelpCircle className="w-4 h-4 text-slate-500 dark:text-dm-400" />
+            <span>¿Cómo funciona?</span>
+          </button>
           <button
             type="button"
             onClick={handleBack}

@@ -16,10 +16,29 @@ async function buildPublicConfig() {
     let carousel;
     try { carousel = JSON.parse(publicConfig.centronea_carousel_config); } catch { carousel = {}; }
     if (!carousel || typeof carousel !== 'object' || Array.isArray(carousel)) carousel = {};
-    const selections = Array.isArray(carousel.initialCars) ? carousel.initialCars : [];
-    const ids = [...new Set(selections.map(car => car?.id).filter(id => carIdSchema.safeParse(id).success))].slice(0, 5);
-    const currentCars = await getCarSummariesByIds(ids);
-    carousel.initialCars = ids.map(id => currentCars.find(car => car.id === id)).filter(Boolean);
+    const extractIds = (arr) =>
+      Array.isArray(arr)
+        ? [...new Set(arr.map(c => c?.id).filter(id => carIdSchema.safeParse(id).success))].slice(0, 5)
+        : [];
+
+    const cycleKeys = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3Cars'];
+    const extractedMap = {};
+    const allIds = new Set();
+
+    for (const key of cycleKeys) {
+      if (key === 'initialCars' || Array.isArray(carousel[key])) {
+        const ids = extractIds(carousel[key]);
+        extractedMap[key] = ids;
+        ids.forEach(id => allIds.add(id));
+      }
+    }
+
+    const currentCars = allIds.size > 0 ? await getCarSummariesByIds([...allIds]) : [];
+    const carMap = new Map(currentCars.map(car => [car.id, car]));
+
+    for (const [key, ids] of Object.entries(extractedMap)) {
+      carousel[key] = ids.map(id => carMap.get(id)).filter(Boolean);
+    }
     publicConfig.centronea_carousel_config = JSON.stringify(carousel);
   }
   return publicConfig;

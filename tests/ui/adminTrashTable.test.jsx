@@ -164,4 +164,29 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     fireEvent.click(backButtons[0]);
     expect(onBackMock).toHaveBeenCalledTimes(1);
   });
+
+  it('muestra la leyenda breve de 30 días y no muestra el contador de autos borrados en la cabecera', () => {
+    render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+
+    // Leyenda breve presente
+    expect(screen.getAllByText('Se eliminan a los 30 días.').length).toBeGreaterThanOrEqual(1);
+
+    // No debe tener los textos largos explicativos anteriores
+    expect(screen.queryByText(/antes de su purga definitiva/i)).toBeNull();
+    expect(screen.queryByText(/antes de purgarse definitivamente/i)).toBeNull();
+
+    // No debe mostrar el badge de cantidad de autos borrados
+    expect(screen.queryByText(/3 autos/i)).toBeNull();
+  });
+
+  it('muestra la fecha compacta en móvil y la fecha completa en desktop', () => {
+    render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+
+    // En móvil debe mostrar la fecha compacta "Eliminado: 21/09"
+    expect(screen.getByText('Eliminado: 21/09')).toBeDefined();
+
+    // En desktop debe mostrar la fecha completa "21/09/2026"
+    expect(screen.getByText('21/09/2026')).toBeDefined();
+  });
 });
+

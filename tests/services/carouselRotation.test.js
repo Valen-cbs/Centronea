@@ -131,43 +131,78 @@ describe('carouselRotation - buildCarouselCycles', () => {
     expect(cycles).toHaveLength(4);
     expect(cycles[0].cars).toEqual([]);
   });
+
+  it('allows defining default cars in cycle 1, 2, or 3 and fills remaining slots with highest priced cars', () => {
+    const catalog = makeCars(25);
+    const customCycle1 = [catalog[15], catalog[16]]; // 2 autos definidos por el usuario
+
+    const cycles = buildCarouselCycles({
+      catalogCars: catalog,
+      initialCars: catalog.slice(0, 5),
+      cycle1Cars: customCycle1,
+      cycle2Cars: [], // Dejado en automático
+      maxCycles: 4,
+      carsPerCycle: 5,
+    });
+
+    expect(cycles[1].cars).toHaveLength(5);
+    expect(cycles[1].isCustom).toBe(true);
+    // Los primeros 2 autos de Ciclo 1 deben ser exactamente los definidos por el usuario
+    expect(cycles[1].cars[0].id).toBe(catalog[15].id);
+    expect(cycles[1].cars[1].id).toBe(catalog[16].id);
+    // El resto se completa con los autos de mayor precio restantes
+    const cycle1Ids = cycles[1].cars.map((c) => c.id);
+    expect(new Set(cycle1Ids).size).toBe(5);
+
+    // Ciclo 2 se calcula automáticamente
+    expect(cycles[2].isCustom).toBe(false);
+    expect(cycles[2].cars).toHaveLength(5);
+  });
 });
 
 describe('carouselRotation - getActiveCycleInfo & Schedule', () => {
-  it('ALWAYS returns cycle 0 as peak hour between 12:00 and 17:59', () => {
-    // Probar 12:00, 14:30 y 17:59
-    const testHours = [12, 14, 17];
-    for (const h of testHours) {
-      const date = new Date(2026, 8, 19, h, 30, 0);
-      const info = getActiveCycleInfo({ now: date.getTime() });
-      expect(info.activeCycleIndex).toBe(0);
-      expect(info.isPeakHour).toBe(true);
+  it('NEVER returns cycle 0 during Madrugada (00:00 to 05:59) on any day', () => {
+    const dawnHours = [0, 2, 4, 5];
+    // Probar a lo largo de 7 días distintos
+    for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+      for (const h of dawnHours) {
+        const date = new Date(2026, 8, 19 + dayOffset, h, 30, 0);
+        const info = getActiveCycleInfo({ now: date.getTime() });
+        expect(info.activeCycleIndex).not.toBe(0);
+        expect([1, 2, 3]).toContain(info.activeCycleIndex);
+      }
     }
   });
 
-  it('returns valid cycle 1, 2, or 3 outside peak hours', () => {
-    const morningDate = new Date(2026, 8, 19, 8, 0, 0); // 08:00
-    const morningInfo = getActiveCycleInfo({ now: morningDate.getTime() });
-    expect([1, 2, 3]).toContain(morningInfo.activeCycleIndex);
-    expect(morningInfo.isPeakHour).toBe(false);
+  it('rotates cycle 0 across Mañana, Tarde, and Noche day by day', () => {
+    // Definimos una fecha base de guardado a medianoche
+    const baseDate = new Date(2026, 8, 1, 0, 0, 0).getTime();
 
-    const nightDate = new Date(2026, 8, 19, 21, 0, 0); // 21:00
-    const nightInfo = getActiveCycleInfo({ now: nightDate.getTime() });
-    expect([1, 2, 3]).toContain(nightInfo.activeCycleIndex);
-    expect(nightInfo.isPeakHour).toBe(false);
+    // Día 0 (d % 3 === 0): Ciclo 0 en Mañana (06:00 a 12:00)
+    const day0Morning = new Date(2026, 8, 1, 9, 0, 0).getTime();
+    const infoDay0 = getActiveCycleInfo({ now: day0Morning, savedAt: baseDate });
+    expect(infoDay0.activeCycleIndex).toBe(0);
+    expect(infoDay0.isPrincipal).toBe(true);
 
-    const dawnDate = new Date(2026, 8, 19, 3, 0, 0); // 03:00
-    const dawnInfo = getActiveCycleInfo({ now: dawnDate.getTime() });
-    expect([1, 2, 3]).toContain(dawnInfo.activeCycleIndex);
-    expect(dawnInfo.isPeakHour).toBe(false);
+    // Día 1 (d % 3 === 1): Ciclo 0 en Tarde (12:00 a 18:00)
+    const day1Afternoon = new Date(2026, 8, 2, 15, 0, 0).getTime();
+    const infoDay1 = getActiveCycleInfo({ now: day1Afternoon, savedAt: baseDate });
+    expect(infoDay1.activeCycleIndex).toBe(0);
+    expect(infoDay1.isPrincipal).toBe(true);
+
+    // Día 2 (d % 3 === 2): Ciclo 0 en Noche (18:00 a 24:00)
+    const day2Night = new Date(2026, 8, 3, 21, 0, 0).getTime();
+    const infoDay2 = getActiveCycleInfo({ now: day2Night, savedAt: baseDate });
+    expect(infoDay2.activeCycleIndex).toBe(0);
+    expect(infoDay2.isPrincipal).toBe(true);
   });
 
   it('respects cycleOverride when provided', () => {
-    const date = new Date(2026, 8, 19, 14, 0, 0); // En plena hora pico (sería ciclo 0)
+    const date = new Date(2026, 8, 19, 14, 0, 0);
     const info = getActiveCycleInfo({ now: date.getTime(), cycleOverride: 2 });
     expect(info.activeCycleIndex).toBe(2);
     expect(info.isOverridden).toBe(true);
-    expect(info.isPeakHour).toBe(false);
+    expect(info.isPrincipal).toBe(false);
   });
 
   it('calculates non-negative dayIndex', () => {
@@ -182,13 +217,21 @@ describe('carouselRotation - getActiveCycleInfo & Schedule', () => {
     expect(formatTimeRemaining((2 * 60 + 35) * 60 * 1000)).toBe('2h 35m');
   });
 
-  it('provides complete schedule with 4 slots and peak hour fixed', () => {
-    const schedule = getDaySchedule(0);
-    expect(schedule).toHaveLength(4);
-    const peakSlot = schedule.find((s) => s.isPeak);
-    expect(peakSlot).toBeDefined();
-    expect(peakSlot.cycleIndex).toBe(0);
-    expect(peakSlot.slotId).toBe('tarde_pico');
+  it('provides complete schedule with 4 distinct slots and no duplicates for any day', () => {
+    for (let day = 0; day < 6; day++) {
+      const schedule = getDaySchedule(day);
+      expect(schedule).toHaveLength(4);
+
+      // Los 4 ciclos (0, 1, 2, 3) deben estar presentes sin duplicados
+      const cyclesInDay = schedule.map((s) => s.cycleIndex);
+      expect(new Set(cyclesInDay).size).toBe(4);
+      expect(cyclesInDay.sort()).toEqual([0, 1, 2, 3]);
+
+      // Madrugada NUNCA debe tener el ciclo 0
+      const madrugada = schedule.find((s) => s.slotId === 'madrugada');
+      expect(madrugada).toBeDefined();
+      expect(madrugada.cycleIndex).not.toBe(0);
+    }
   });
 
   it('has consistent default carousel config parameters', () => {

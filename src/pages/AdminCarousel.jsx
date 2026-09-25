@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { SlidersHorizontal, Clock, Save, Loader2 } from 'lucide-react';
+import { SlidersHorizontal, Clock, Save, Loader2, HelpCircle } from 'lucide-react';
 import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import {
@@ -12,8 +12,37 @@ import {
 import AdminCarouselHeader from '../components/admin/AdminCarouselHeader.jsx';
 import CarouselSelectionTab from '../components/admin/CarouselSelectionTab.jsx';
 import CarouselScheduleTab from '../components/admin/CarouselScheduleTab.jsx';
+import CarouselHelpTab from '../components/admin/CarouselHelpTab.jsx';
 import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
+
+const serializeSlotCars = (cars = []) => (cars || []).map((c) => c.id).sort().join(',');
+
+const parseCycleCars = (source = {}) => ({
+  0: Array.isArray(source.initialCars) ? source.initialCars : [],
+  1: Array.isArray(source.cycle1Cars) ? source.cycle1Cars : [],
+  2: Array.isArray(source.cycle2Cars) ? source.cycle2Cars : [],
+  3: Array.isArray(source.cycle3Cars) ? source.cycle3Cars : [],
+});
+
+const createCarouselSnapshot = (cycles = {}, override = null) => ({
+  0: serializeSlotCars(cycles[0]),
+  1: serializeSlotCars(cycles[1]),
+  2: serializeSlotCars(cycles[2]),
+  3: serializeSlotCars(cycles[3]),
+  override: override === null || override === undefined ? null : Number(override),
+});
+
+const isCarouselDirty = (snapA, snapB) => {
+  if (!snapA || !snapB) return false;
+  return (
+    snapA[0] !== snapB[0] ||
+    snapA[1] !== snapB[1] ||
+    snapA[2] !== snapB[2] ||
+    snapA[3] !== snapB[3] ||
+    snapA.override !== snapB.override
+  );
+};
 
 export default function AdminCarousel() {
   const navigate = useNavigate();
@@ -21,15 +50,19 @@ export default function AdminCarousel() {
   const { carouselConfig, updateCarouselConfig, usdToArsRate } = useConfig();
 
   const [activeTab, setActiveTab] = useState('selection'); // 'selection' | 'schedule'
-  const [selectedCars, setSelectedCars] = useState([]);
+  const [activeSlot, setActiveSlot] = useState(0); // 0 = Pico, 1 = Noche, 2 = Madrugada, 3 = Mañana
+  const [cyclesCars, setCyclesCars] = useState({
+    0: [],
+    1: [],
+    2: [],
+    3: [],
+  });
   const [testOverride, setTestOverride] = useState(null);
 
   // Estados de Filtros
   const [searchQuery, setSearchQuery] = useState('');
-  const [estadoFilter, setEstadoFilter] = useState('Todos');
-  const [marcaFilter, setMarcaFilter] = useState('');
-  const [sortBy, setSortBy] = useState('price_desc');
   const [onlySelected, setOnlySelected] = useState(false);
+  const [sortBy, setSortBy] = useState('price_desc');
 
   // Estado de Guardado y Detección de Cambios
   const { success, error } = useToast();
@@ -43,78 +76,53 @@ export default function AdminCarousel() {
       const source =
         carouselConfig || JSON.parse(localStorage.getItem('centronea_carousel_config') || 'null');
       if (source) {
-        const initial = Array.isArray(source.initialCars) && source.initialCars.length > 0 ? source.initialCars : [];
+        const nextCycles = parseCycleCars(source);
         const override = source.cycleOverride !== undefined && source.cycleOverride !== null ? Number(source.cycleOverride) : null;
-        if (initial.length > 0) {
-          setSelectedCars(initial);
-        }
+        setCyclesCars(nextCycles);
         if (override !== null) {
           setTestOverride(override);
         }
-        setSavedSnapshot({
-          ids: initial.map((c) => c.id).sort().join(','),
-          override,
-        });
+        setSavedSnapshot(createCarouselSnapshot(nextCycles, override));
       } else {
         const legacy = JSON.parse(localStorage.getItem('centronea_hero_cars') || 'null');
         if (Array.isArray(legacy) && legacy.length > 0) {
-          setSelectedCars(legacy);
-          setSavedSnapshot({
-            ids: legacy.map((c) => c.id).sort().join(','),
-            override: null,
-          });
+          const legacyCycles = { 0: legacy, 1: [], 2: [], 3: [] };
+          setCyclesCars(legacyCycles);
+          setSavedSnapshot(createCarouselSnapshot(legacyCycles, null));
         } else {
-          setSavedSnapshot({ ids: '', override: null });
+          setCyclesCars({ 0: [], 1: [], 2: [], 3: [] });
+          setSavedSnapshot(createCarouselSnapshot({}, null));
         }
       }
     } catch {
-      setSavedSnapshot({ ids: '', override: null });
+      setCyclesCars({ 0: [], 1: [], 2: [], 3: [] });
+      setSavedSnapshot(createCarouselSnapshot({}, null));
     }
   }, [carouselConfig]);
-
-  // Lista dinámica de marcas disponibles
-  const availableBrands = useMemo(() => {
-    const brands = new Set();
-    autos.forEach((a) => {
-      if (a.marca?.trim()) brands.add(a.marca.trim());
-    });
-    return Array.from(brands).sort((a, b) => a.localeCompare(b));
-  }, [autos]);
 
   // Indicador de filtros activos
   const hasActiveFilters = useMemo(() => {
     return (
       Boolean(searchQuery.trim()) ||
-      estadoFilter !== 'Todos' ||
-      Boolean(marcaFilter) ||
-      sortBy !== 'price_desc' ||
-      onlySelected
+      onlySelected ||
+      sortBy !== 'price_desc'
     );
-  }, [searchQuery, estadoFilter, marcaFilter, sortBy, onlySelected]);
+  }, [searchQuery, onlySelected, sortBy]);
 
   const handleResetFilters = useCallback(() => {
     setSearchQuery('');
-    setEstadoFilter('Todos');
-    setMarcaFilter('');
-    setSortBy('price_desc');
     setOnlySelected(false);
+    setSortBy('price_desc');
   }, []);
 
-  // Filtrado y ordenamiento de vehículos
+  const selectedCars = useMemo(() => cyclesCars[activeSlot] || [], [cyclesCars, activeSlot]);
+
+  // Filtrado y ordenamiento de vehículos (por defecto: mayor a menor precio)
   const filteredAutos = useMemo(() => {
     let list = autos;
 
     if (onlySelected) {
-      const selectedIds = new Set(selectedCars.map((c) => c.id));
-      list = list.filter((a) => selectedIds.has(a.id));
-    }
-
-    if (estadoFilter && estadoFilter !== 'Todos') {
-      list = list.filter((a) => a.estado?.toLowerCase() === estadoFilter.toLowerCase());
-    }
-
-    if (marcaFilter) {
-      list = list.filter((a) => a.marca?.toLowerCase() === marcaFilter.toLowerCase());
+      list = list.filter((a) => selectedCars.some((p) => p.id === a.id));
     }
 
     if (searchQuery.trim()) {
@@ -129,6 +137,12 @@ export default function AdminCarousel() {
     }
 
     const sorted = [...list].sort((a, b) => {
+      if (sortBy === 'selected_first') {
+        const aSelected = selectedCars.some((p) => p.id === a.id) ? 1 : 0;
+        const bSelected = selectedCars.some((p) => p.id === b.id) ? 1 : 0;
+        if (aSelected !== bSelected) return bSelected - aSelected;
+        return getEffectiveCarPrice(b, usdToArsRate) - getEffectiveCarPrice(a, usdToArsRate);
+      }
       if (sortBy === 'price_desc') {
         return getEffectiveCarPrice(b, usdToArsRate) - getEffectiveCarPrice(a, usdToArsRate);
       }
@@ -145,27 +159,38 @@ export default function AdminCarousel() {
     });
 
     return sorted;
-  }, [autos, onlySelected, selectedCars, estadoFilter, marcaFilter, searchQuery, sortBy, usdToArsRate]);
+  }, [autos, onlySelected, selectedCars, searchQuery, sortBy, usdToArsRate]);
 
   const toggleCar = useCallback((car) => {
-    setSelectedCars((prev) => {
-      const isSelected = prev.some((p) => p.id === car.id);
-      if (isSelected) return prev.filter((p) => p.id !== car.id);
-      if (prev.length >= 5) return prev;
-      return [...prev, car];
+    setCyclesCars((prev) => {
+      const list = prev[activeSlot] || [];
+      const isSelected = list.some((p) => p.id === car.id);
+      if (isSelected) return { ...prev, [activeSlot]: list.filter((p) => p.id !== car.id) };
+      if (list.length >= 5) return prev;
+      return { ...prev, [activeSlot]: [...list, car] };
     });
-  }, []);
+  }, [activeSlot]);
+
+  const handleClearSlot = useCallback(() => {
+    setCyclesCars((prev) => ({
+      ...prev,
+      [activeSlot]: [],
+    }));
+  }, [activeSlot]);
 
   // Previsualización de los 4 ciclos calculados
   const previewCycles = useMemo(() => {
     return buildCarouselCycles({
       catalogCars: autos,
-      initialCars: selectedCars,
+      initialCars: cyclesCars[0] || [],
+      cycle1Cars: cyclesCars[1] || [],
+      cycle2Cars: cyclesCars[2] || [],
+      cycle3Cars: cyclesCars[3] || [],
       maxCycles: 4,
       carsPerCycle: 5,
       rate: usdToArsRate,
     });
-  }, [autos, selectedCars, usdToArsRate]);
+  }, [autos, cyclesCars, usdToArsRate]);
 
   // Ciclo activo según horario o test override
   const activeCycleInfo = useMemo(() => {
@@ -175,23 +200,19 @@ export default function AdminCarousel() {
       resetHours: carouselConfig?.resetHours || 24,
       maxCycles: 4,
       cycleOverride: testOverride,
+      cycle1Cars: cyclesCars[1] || [],
+      cycle2Cars: cyclesCars[2] || [],
+      cycle3Cars: cyclesCars[3] || [],
       now: Date.now(),
     });
-  }, [carouselConfig, testOverride]);
+  }, [carouselConfig, testOverride, cyclesCars]);
 
-  // Identificador de estado actual para detectar cambios sin guardar
-  const currentSnapshotIds = useMemo(() => {
-    return selectedCars.map((c) => c.id).sort().join(',');
-  }, [selectedCars]);
+  // Identificador de estado actual para detectar cambios sin guardar en las 4 franjas
+  const currentSnapshots = useMemo(() =>
+    createCarouselSnapshot(cyclesCars, testOverride),
+  [cyclesCars, testOverride]);
 
-  const isDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    const currentOverride = testOverride === null ? null : Number(testOverride);
-    return (
-      savedSnapshot.ids !== currentSnapshotIds ||
-      savedSnapshot.override !== currentOverride
-    );
-  }, [savedSnapshot, currentSnapshotIds, testOverride]);
+  const isDirty = useMemo(() => isCarouselDirty(savedSnapshot, currentSnapshots), [savedSnapshot, currentSnapshots]);
 
   // Alerta nativa del navegador al recargar o cerrar pestaña con cambios pendientes
   useEffect(() => {
@@ -219,14 +240,22 @@ export default function AdminCarousel() {
   };
 
   const handleSave = async () => {
-    if (selectedCars.length < 3) {
-      error('Debes seleccionar al menos 3 vehículos (entre 3 y 5) para el carrusel.');
+    const picoCars = cyclesCars[0] || [];
+    if (picoCars.length < 3) {
+      error('Debes seleccionar al menos 3 vehículos (entre 3 y 5) para el Ciclo 0 (Selección Principal).');
       return false;
     }
 
-    if (selectedCars.length > 5) {
-      error('El carrusel admite un máximo de 5 vehículos base.');
+    if (picoCars.length > 5) {
+      error('El Ciclo 0 admite un máximo de 5 vehículos base.');
       return false;
+    }
+
+    for (let i = 1; i <= 3; i++) {
+      if ((cyclesCars[i] || []).length > 5) {
+        error(`La franja ${i} admite un máximo de 5 vehículos.`);
+        return false;
+      }
     }
 
     setIsSaving(true);
@@ -234,7 +263,10 @@ export default function AdminCarousel() {
     const newConfig = {
       ...DEFAULT_CAROUSEL_CONFIG,
       ...(carouselConfig || {}),
-      initialCars: selectedCars,
+      initialCars: picoCars,
+      cycle1Cars: cyclesCars[1] || [],
+      cycle2Cars: cyclesCars[2] || [],
+      cycle3Cars: cyclesCars[3] || [],
       savedAt: carouselConfig?.savedAt || Date.now(),
       intervalHours: 6,
       resetHours: 24,
@@ -250,15 +282,12 @@ export default function AdminCarousel() {
       localStorage.setItem('centronea_carousel_config', JSON.stringify(newConfig));
 
       const activeIdx = testOverride !== null ? Number(testOverride) : activeCycleInfo.activeCycleIndex;
-      const activeCars = previewCycles[activeIdx]?.cars || selectedCars;
+      const activeCars = previewCycles[activeIdx]?.cars || picoCars;
       if (Array.isArray(activeCars) && activeCars.length >= 3) {
         localStorage.setItem('centronea_hero_cars', JSON.stringify(activeCars));
       }
 
-      setSavedSnapshot({
-        ids: currentSnapshotIds,
-        override: testOverride === null ? null : Number(testOverride),
-      });
+      setSavedSnapshot({ ...currentSnapshots });
 
       success('Carrusel actualizado correctamente');
       return true;
@@ -285,43 +314,58 @@ export default function AdminCarousel() {
         handleSave={handleSave}
         isSaving={isSaving}
         isDirty={isDirty}
+        onOpenHelp={() => setActiveTab('help')}
       />
 
       {/* Panel Principal */}
       <section className="glass-panel overflow-hidden">
         {/* Pestañas de Navegación */}
-        <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-6 pt-2.5 sm:pt-3 pb-2 border-b border-slate-100 dark:border-dm-800 bg-slate-50/50 dark:bg-dm-900/40">
+        <div className="flex items-center gap-1 sm:gap-2 px-1.5 sm:px-6 pt-2 sm:pt-3 pb-2 border-b border-slate-100 dark:border-dm-800 bg-slate-50/50 dark:bg-dm-900/40 w-full">
           <button
             type="button"
             onClick={() => setActiveTab('selection')}
-            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-medium transition cursor-pointer min-w-0 ${
               activeTab === 'selection'
                 ? 'bg-accent-500 text-white shadow-xs font-semibold'
                 : 'text-slate-600 dark:text-dm-300 hover:bg-slate-200/60 dark:hover:bg-dm-800'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">1. Selección de Autos (Ciclo 0)</span>
-            <span className="sm:hidden font-semibold">1. Selección</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/20 text-white font-bold shrink-0">
-              {selectedCars.length}/5
+            <SlidersHorizontal className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="hidden sm:inline font-semibold">1. Selección de Autos</span>
+            <span className="sm:hidden font-semibold truncate">Selección</span>
+            <span className="px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] bg-black/20 text-white font-bold shrink-0">
+              {(cyclesCars[0] || []).length}/5
             </span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('schedule')}
-            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-medium transition cursor-pointer min-w-0 ${
               activeTab === 'schedule'
                 ? 'bg-accent-500 text-white shadow-xs font-semibold'
                 : 'text-slate-600 dark:text-dm-300 hover:bg-slate-200/60 dark:hover:bg-dm-800'
             }`}
           >
-            <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">2. Cronograma de 4 Ciclos (24hs)</span>
-            <span className="sm:hidden font-semibold">2. Cronograma</span>
+            <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="hidden sm:inline font-semibold">2. Cronograma (24hs)</span>
+            <span className="sm:hidden font-semibold truncate">Cronograma</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('help')}
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-medium transition cursor-pointer min-w-0 ${
+              activeTab === 'help'
+                ? 'bg-accent-500 text-white shadow-xs font-semibold'
+                : 'text-slate-600 dark:text-dm-300 hover:bg-slate-200/60 dark:hover:bg-dm-800'
+            }`}
+          >
+            <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="hidden sm:inline font-semibold">3. Ayuda y Pruebas</span>
+            <span className="sm:hidden font-semibold truncate">Ayuda</span>
             {testOverride !== null && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500 text-slate-950 font-bold shrink-0">
+              <span className="px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] bg-amber-500 text-slate-950 font-bold shrink-0">
                 C{testOverride}
               </span>
             )}
@@ -331,17 +375,16 @@ export default function AdminCarousel() {
         {/* Tab 1: Selección con Filtros */}
         {activeTab === 'selection' && (
           <CarouselSelectionTab
+            activeSlot={activeSlot}
+            onSlotChange={setActiveSlot}
+            cyclesCars={cyclesCars}
+            onClearSlot={handleClearSlot}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            estadoFilter={estadoFilter}
-            onEstadoChange={setEstadoFilter}
-            marcaFilter={marcaFilter}
-            onMarcaChange={setMarcaFilter}
-            availableBrands={availableBrands}
-            sortBy={sortBy}
-            onSortChange={setSortBy}
             onlySelected={onlySelected}
             onOnlySelectedChange={setOnlySelected}
+            sortBy={sortBy}
+            onSortChange={setSortBy}
             onResetFilters={handleResetFilters}
             hasActiveFilters={hasActiveFilters}
             loading={loading}
@@ -354,23 +397,25 @@ export default function AdminCarousel() {
         {/* Tab 2: Cronograma */}
         {activeTab === 'schedule' && (
           <CarouselScheduleTab
-            testOverride={testOverride}
-            onTestOverrideChange={setTestOverride}
             previewCycles={previewCycles}
             activeCycleInfo={activeCycleInfo}
           />
         )}
 
+        {/* Tab 3: Ayuda y Modo de Prueba */}
+        {activeTab === 'help' && (
+          <CarouselHelpTab
+            testOverride={testOverride}
+            onTestOverrideChange={setTestOverride}
+          />
+        )}
+
         {/* Barra Inferior (Desktop y Móvil) */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-100 dark:border-dm-800 px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-50/50 dark:bg-dm-900/40">
-          <p className="text-xs text-center sm:text-left text-slate-500 dark:text-dm-400">
-            {selectedCars.length >= 3 && selectedCars.length <= 5 ? (
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                ✓ Selección válida ({selectedCars.length} vehículos).
-              </span>
-            ) : (
-              <span className="text-amber-600 dark:text-amber-400">
-                Seleccioná entre 3 y 5 vehículos para poder guardar ({selectedCars.length}/5).
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 border-t border-slate-100 dark:border-dm-800 px-3 py-2.5 sm:px-6 sm:py-3.5 bg-slate-50/50 dark:bg-dm-900/40">
+          <p className="text-[11px] sm:text-xs text-center sm:text-left text-slate-500 dark:text-dm-400">
+            {(cyclesCars[0] || []).length < 3 && (
+              <span className="text-amber-600 dark:text-amber-400 font-medium">
+                Seleccioná entre 3 y 5 vehículos en Ciclo 0 para poder guardar ({(cyclesCars[0] || []).length}/5).
               </span>
             )}
           </p>
@@ -380,7 +425,7 @@ export default function AdminCarousel() {
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent-500 hover:bg-accent-600 px-5 py-2 text-xs font-semibold text-white dark:text-dm-950 shadow-md shadow-accent-500/20 transition disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent-500 hover:bg-accent-600 px-4 sm:px-5 py-2 text-xs font-semibold text-white dark:text-dm-950 shadow-md shadow-accent-500/20 transition disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? (
                 <>

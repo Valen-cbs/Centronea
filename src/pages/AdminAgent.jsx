@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/apiClient.js';
 import { useToast } from '../contexts/ToastContext.jsx';
+import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
 
 const DEFAULT_GUIDE = `# ==============================================================================
 # GUÍA DE NEGOCIO, FINANCIACIÓN Y ATENCIÓN - CENTRONEA AUTOMOTORES
@@ -50,6 +51,8 @@ export default function AdminAgent() {
   const navigate = useNavigate();
   const { success, error } = useToast();
   const [guideText, setGuideText] = useState('');
+  const [savedSnapshot, setSavedSnapshot] = useState(null);
+  const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -59,14 +62,13 @@ export default function AdminAgent() {
       setLoading(true);
       try {
         const config = await api.get('/api/config', { scope: 'admin' });
-        if (config?.agent_business_guide) {
-          setGuideText(config.agent_business_guide);
-        } else {
-          setGuideText(DEFAULT_GUIDE);
-        }
+        const initialText = config?.agent_business_guide ? config.agent_business_guide : DEFAULT_GUIDE;
+        setGuideText(initialText);
+        setSavedSnapshot(initialText);
       } catch (err) {
         console.error('Error cargando configuración del agente:', err);
         setGuideText(DEFAULT_GUIDE);
+        setSavedSnapshot(DEFAULT_GUIDE);
       } finally {
         setLoading(false);
       }
@@ -74,9 +76,36 @@ export default function AdminAgent() {
     loadConfig();
   }, []);
 
+  const isDirty = savedSnapshot !== null && guideText !== savedSnapshot;
+
+  // Alerta nativa del navegador al recargar o cerrar pestaña con cambios pendientes
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  const handleBack = () => {
+    if (isDirty) {
+      setShowUnsavedModal(true);
+    } else {
+      navigate('/admin');
+    }
+  };
+
+  const handleDiscardAndExit = () => {
+    setShowUnsavedModal(false);
+    navigate('/admin');
+  };
+
   const handleSave = async (e) => {
     if (e?.preventDefault) e.preventDefault();
-    if (!guideText.trim() || saving) return;
+    if (!guideText.trim() || saving) return false;
 
     setSaving(true);
 
@@ -85,12 +114,23 @@ export default function AdminAgent() {
         clave: 'agent_business_guide',
         valor: guideText.trim(),
       });
+      setSavedSnapshot(guideText);
       success('Directivas guardadas correctamente');
+      return true;
     } catch (err) {
       console.error('Error guardando guía del agente:', err);
       error('Ocurrió un error al guardar las directivas del asesor.');
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveAndExit = async () => {
+    const isSuccess = await handleSave();
+    if (isSuccess) {
+      setShowUnsavedModal(false);
+      navigate('/admin');
     }
   };
 
@@ -107,16 +147,24 @@ export default function AdminAgent() {
       <header className="sm:hidden sticky top-2 z-20 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/95 dark:bg-dm-900/90 border border-slate-200/80 dark:border-white/10 shadow-sm backdrop-blur">
         <button
           type="button"
-          onClick={() => navigate('/admin')}
+          onClick={handleBack}
           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-dm-200 shadow-xs hover:bg-slate-100 dark:hover:bg-dm-700 active:scale-95 transition cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-slate-500 dark:text-dm-400" />
           <span>Volver</span>
         </button>
 
-        <h1 className="text-xs font-bold text-slate-900 dark:text-white truncate">
-          CentroAI (Asesor IA)
-        </h1>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <h1 className="text-xs font-bold text-slate-900 dark:text-white truncate">
+            CentroAI (Asesor IA)
+          </h1>
+          {isDirty && (
+            <span
+              title="Tenés cambios sin guardar"
+              className="inline-flex h-2 w-2 rounded-full bg-amber-500 animate-pulse shrink-0"
+            />
+          )}
+        </div>
 
         <button
           type="button"
@@ -148,6 +196,12 @@ export default function AdminAgent() {
             <h1 className="font-['Fraunces'] text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
               CentroAI (Asesor de IA)
             </h1>
+            {isDirty && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                Cambios sin guardar
+              </span>
+            )}
           </div>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-dm-400">
             Editá las directivas comerciales, políticas de financiación y tono de atención del asesor inteligente.
@@ -157,7 +211,7 @@ export default function AdminAgent() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate('/admin')}
+            onClick={handleBack}
             className="btn-secondary cursor-pointer"
           >
             Volver
@@ -225,6 +279,15 @@ export default function AdminAgent() {
           </p>
         </div>
       </section>
+
+      {/* Modal de confirmación para cambios sin guardar */}
+      <UnsavedChangesModal
+        isOpen={showUnsavedModal}
+        isSaving={saving}
+        onClose={() => setShowUnsavedModal(false)}
+        onDiscard={handleDiscardAndExit}
+        onSaveAndExit={handleSaveAndExit}
+      />
     </main>
   );
 }

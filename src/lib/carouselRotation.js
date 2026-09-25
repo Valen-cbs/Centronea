@@ -2,18 +2,21 @@
  * Servicio y utilidades de rotación dinámica del carrusel Hero.
  *
  * Reglas de negocio:
- * 1. Miguel puede elegir de 3 a 5 autos iniciales (Ciclo 0).
- * 2. Hora pico (12:00 a 18:00): SIEMPRE se muestra la selección exclusiva de Miguel (Ciclo 0).
- * 3. Los otros 3 bloques horarios de 6 horas (00-06h, 06-12h, 18-24h) rotan dinámicamente
- *    día a día entre los 3 grupos restantes más caros (Ciclos 1, 2 y 3), evitando que
- *    un usuario que entra siempre en la misma franja (ej. 06-12h) vea siempre el mismo grupo.
+ * 1. Miguel puede elegir de 3 a 5 autos principales (Ciclo 0).
+ * 2. El Ciclo 0 (Selección Principal) rota equitativamente entre las franjas de Mañana (06-12h),
+ *    Tarde (12-18h) y Noche (18-24h). Nunca se muestra en la Madrugada (00-06h).
+ * 3. Los 4 bloques horarios de 6 horas rotan dinámicamente día a día en una matriz balanceada,
+ *    evitando que un usuario que entra siempre en la misma franja vea siempre el mismo grupo.
  * 4. Los rankings y tuplas son 100% DINÁMICOS: se calculan en vivo sobre el inventario de la base de datos
  *    ordenado por precio (COALESCE(precio_ars, precio * cotización)). Si Miguel sube un auto caro nuevo,
  *    se posiciona automáticamente en el ranking correspondiente sin necesidad de hardcodeo.
  */
 
 export const DEFAULT_CAROUSEL_CONFIG = {
-  initialCars: [], // Autos seleccionados por Miguel (3 a 5)
+  initialCars: [], // Autos seleccionados por Miguel (Ciclo 0 / Selección Principal, 3 a 5)
+  cycle1Cars: [], // Autos seleccionados para Ciclo 1 (0 a 5)
+  cycle2Cars: [], // Autos seleccionados para Ciclo 2 (0 a 5)
+  cycle3Cars: [], // Autos seleccionados para Ciclo 3 (0 a 5)
   savedAt: null, // Timestamp en ms del momento en que se guardó
   intervalHours: 6, // Horas por ciclo
   resetHours: 24, // Horas para reiniciar el ciclo diario
@@ -43,6 +46,19 @@ export function getEffectiveCarPrice(car, rate = null) {
 }
 
 /**
+ * Sanitiza una lista de autos garantizando unicidad estricta por ID.
+ */
+export function dedupeCarsById(cars = []) {
+  if (!Array.isArray(cars)) return [];
+  const seen = new Set();
+  return cars.filter((c) => {
+    if (!c?.id || seen.has(c.id)) return false;
+    seen.add(c.id);
+    return true;
+  });
+}
+
+/**
  * Ordena un arreglo de autos de mayor a menor precio.
  */
 export function sortCarsByPriceDesc(cars = [], rate = null) {
@@ -51,14 +67,17 @@ export function sortCarsByPriceDesc(cars = [], rate = null) {
 
 /**
  * Construye los 4 ciclos dinámicos del carrusel a partir del inventario completo de la base de datos
- * y la selección inicial de Miguel.
+ * y las selecciones de Miguel (Ciclo 0 obligatorio 3-5, Ciclos 1-3 opcionales 0-5).
  *
- * CÁLCULO 100% DINÁMICO: NO HAY DATOS HARDCODEADOS.
- * Si se agrega un nuevo auto a la base de datos, el cálculo lo clasifica automáticamente por su precio.
+ * CÁLCULO DINÁMICO CON AUTONOMÍA Y FLEXIBILIDAD:
+ * Si una franja no tiene autos definidos, se calculan automáticamente por precio.
  */
 export function buildCarouselCycles({
   catalogCars = [],
   initialCars = [],
+  cycle1Cars = [],
+  cycle2Cars = [],
+  cycle3Cars = [],
   maxCycles = 4,
   carsPerCycle = 5,
   rate = null,
@@ -69,18 +88,13 @@ export function buildCarouselCycles({
   // 2. Ciclo 0: Selección de Miguel (o los 5 más caros si aún no seleccionó)
   let cycle0Cars = [];
   if (Array.isArray(initialCars) && initialCars.length >= 3) {
-    const seen = new Set();
-    const uniqueInitial = initialCars.filter((c) => {
-      if (!c?.id || seen.has(c.id)) return false;
-      seen.add(c.id);
-      return true;
-    });
+    const uniqueInitial = dedupeCarsById(initialCars);
     cycle0Cars = sortCarsByPriceDesc(uniqueInitial.slice(0, 5), rate);
   } else {
     cycle0Cars = sortedCatalog.slice(0, Math.min(sortedCatalog.length, carsPerCycle));
   }
 
-  // 3. Identificadores de los autos del Ciclo 0 para no duplicarlos en los demás ciclos
+  // 3. Identificadores de los autos del Ciclo 0 para no duplicarlos en lotes automáticos
   const cycle0Ids = new Set(cycle0Cars.map((c) => c.id));
 
   // 4. Grupo remanente: los autos más caros restantes de la base de datos
@@ -88,35 +102,68 @@ export function buildCarouselCycles({
 
   const cycles = [];
 
-  // Ciclo 0: Selección de Miguel
+  // Ciclo 0: Selección Principal (rota entre Mañana, Tarde y Noche, nunca Madrugada)
   cycles.push({
     cycleIndex: 0,
-    name: 'Ciclo 0: Selección de Miguel',
-    timeWindow: '12:00 a 18:00 (Hora Pico fija todos los días)',
+    name: 'Ciclo 0',
+    timeWindow: 'Mañana, Tarde y Noche',
     cars: cycle0Cars,
     isInitial: true,
+    isCustom: Array.isArray(initialCars) && initialCars.length >= 3,
   });
 
-  // Ciclos 1, 2, 3: Siguientes lotes de 5 autos más caros restantes
-  for (let i = 1; i < maxCycles; i++) {
-    const startIdx = (i - 1) * carsPerCycle;
-    const endIdx = startIdx + carsPerCycle;
-    let batch = remainingCars.slice(startIdx, endIdx);
+  const customCycleMap = {
+    1: cycle1Cars,
+    2: cycle2Cars,
+    3: cycle3Cars,
+  };
 
-    // Salvaguarda: si el inventario total es menor a 20 autos y un lote tiene menos de 3 autos,
-    // completamos con autos del catálogo general sin duplicar en este ciclo para que el carrusel nunca quede roto
+  const slotMeta = {
+    1: { name: 'Ciclo 1', timeWindow: '' },
+    2: { name: 'Ciclo 2', timeWindow: '' },
+    3: { name: 'Ciclo 3', timeWindow: '' },
+  };
+
+  // Ciclos 1, 2, 3: Pueden tener autos definidos por el usuario o ser 100% automáticos por precio
+  for (let i = 1; i < maxCycles; i++) {
+    const customList = customCycleMap[i];
+    const isCustom = Array.isArray(customList) && customList.length > 0;
+    let batch = [];
+
+    if (isCustom) {
+      // Tomamos los autos definidos por el usuario (sin duplicados dentro del mismo ciclo)
+      batch = dedupeCarsById(customList).slice(0, carsPerCycle);
+
+      // Si definió menos de carsPerCycle autos, completamos con los más caros restantes
+      if (batch.length < carsPerCycle && sortedCatalog.length > batch.length) {
+        const existingIds = new Set(batch.map((b) => b.id));
+        const needed = carsPerCycle - batch.length;
+        const candidates = remainingCars.filter((c) => !existingIds.has(c.id));
+        batch = [...batch, ...candidates.slice(0, needed)];
+      }
+    } else {
+      // Modo automático por precio: siguiente lote de remainingCars
+      const startIdx = (i - 1) * carsPerCycle;
+      const endIdx = startIdx + carsPerCycle;
+      batch = remainingCars.slice(startIdx, endIdx);
+    }
+
+    // Salvaguarda común: si el inventario total es menor a 20 autos y un lote tiene menos de 3 autos
     if (batch.length < 3 && sortedCatalog.length >= 3) {
       const existingIds = new Set(batch.map((b) => b.id));
       const fillers = sortedCatalog.filter((c) => !existingIds.has(c.id));
       batch = [...batch, ...fillers.slice(0, 3 - batch.length)];
     }
 
+    const meta = slotMeta[i] || { name: `Ciclo ${i}`, timeWindow: `Franja ${i}` };
+
     cycles.push({
       cycleIndex: i,
-      name: `Ciclo ${i}: Grupo ${i} de más caros`,
-      timeWindow: `Rotación interdiaria (${i === 1 ? 'autos 2, 4, 8, 9, 10' : i === 2 ? 'autos 11 a 15' : 'autos 16 a 20'})`,
+      name: meta.name,
+      timeWindow: meta.timeWindow,
       cars: batch,
       isInitial: false,
+      isCustom,
     });
   }
 
@@ -135,48 +182,62 @@ export function getDayIndex(now = Date.now(), savedAt = null) {
 }
 
 /**
+ * Matriz de rotación balanceada de 24 horas (4 franjas x 3 días de ciclo):
+ * - Madrugada (00-06h): Rotan equitativamente los Ciclos 1, 2 y 3. El Ciclo 0 NUNCA aparece en madrugada.
+ * - Mañana (06-12h), Tarde (12-18h) y Noche (18-24h): El Ciclo 0 (Selección Principal) rota día tras día
+ *   entre estas 3 franjas de mayor concurrencia comercial, acompañado por los dos ciclos restantes sin colisión.
+ */
+export const ROTATION_PATTERNS = [
+  { madrugada: 1, manana: 0, tarde: 2, noche: 3 },
+  { madrugada: 2, manana: 3, tarde: 0, noche: 1 },
+  { madrugada: 3, manana: 2, tarde: 1, noche: 0 },
+];
+
+/**
  * Retorna el cronograma de los 4 bloques horarios para un día determinado.
  */
 export function getDaySchedule(dayIndex = 0) {
+  const pattern = ROTATION_PATTERNS[Math.abs(dayIndex) % 3];
   return [
     {
       slotId: 'madrugada',
       slotName: 'Madrugada (00:00 a 06:00)',
-      cycleIndex: 1 + ((dayIndex + 1) % 3),
+      cycleIndex: pattern.madrugada,
+      isPrincipal: false,
       isPeak: false,
     },
     {
       slotId: 'manana',
       slotName: 'Mañana (06:00 a 12:00)',
-      cycleIndex: 1 + ((dayIndex + 2) % 3),
-      isPeak: false,
+      cycleIndex: pattern.manana,
+      isPrincipal: pattern.manana === 0,
+      isPeak: pattern.manana === 0,
     },
     {
-      slotId: 'tarde_pico',
-      slotName: 'Hora Pico (12:00 a 18:00)',
-      cycleIndex: 0,
-      isPeak: true,
-      description: 'Selección exclusiva de Miguel (Fija todos los días)',
+      slotId: 'tarde',
+      slotName: 'Tarde (12:00 a 18:00)',
+      cycleIndex: pattern.tarde,
+      isPrincipal: pattern.tarde === 0,
+      isPeak: pattern.tarde === 0,
     },
     {
       slotId: 'noche',
       slotName: 'Noche (18:00 a 24:00)',
-      cycleIndex: 1 + (dayIndex % 3),
-      isPeak: false,
+      cycleIndex: pattern.noche,
+      isPrincipal: pattern.noche === 0,
+      isPeak: pattern.noche === 0,
     },
   ];
 }
 
 /**
- * Determina el ciclo activo en tiempo real respetando la Hora Pico (12 a 18h)
- * y la rotación interdiaria de las franjas restantes.
+ * Determina el ciclo activo en tiempo real respetando la rotación interdiaria:
+ * El Ciclo 0 rota entre Mañana (06-12), Tarde (12-18) y Noche (18-24), descansando en Madrugada (00-06).
  */
 export function getActiveCycleInfo({
   savedAt,
   cycleOverride = null,
   now = Date.now(),
-  peakHourStart = 12,
-  peakHourEnd = 18,
 }) {
   const isOverridden =
     cycleOverride !== null &&
@@ -187,15 +248,17 @@ export function getActiveCycleInfo({
 
   if (isOverridden) {
     const overrideIndex = Number(cycleOverride);
+    const isPrincipal = overrideIndex === 0;
     return {
       activeCycleIndex: overrideIndex,
       isOverridden: true,
-      isPeakHour: overrideIndex === 0,
+      isPeakHour: isPrincipal,
+      isPrincipal,
       slotName: 'Modo Prueba Manual',
       dayIndex: 0,
       timeRemainingMs: 0,
       formattedTimeRemaining: 'Fijo (Modo prueba)',
-      label: `Ciclo ${overrideIndex} (Prueba activa)`,
+      label: isPrincipal ? 'Ciclo 0 (Selección Principal)' : `Ciclo ${overrideIndex} (Prueba activa)`,
     };
   }
 
@@ -204,33 +267,28 @@ export function getActiveCycleInfo({
   const minute = dNow.getMinutes();
   const second = dNow.getSeconds();
   const dayIndex = getDayIndex(now, savedAt);
+  const pattern = ROTATION_PATTERNS[Math.abs(dayIndex) % 3];
 
   let activeCycleIndex = 0;
-  let isPeakHour = false;
   let slotName = '';
-  let nextBoundaryHour = 18;
+  let nextBoundaryHour = 24;
 
-  if (hour >= peakHourStart && hour < peakHourEnd) {
-    // 12:00 a 18:00 -> HORA PICO: SIEMPRE selección de Miguel (Ciclo 0)
-    activeCycleIndex = 0;
-    isPeakHour = true;
-    slotName = 'Hora Pico (12:00 a 18:00)';
-    nextBoundaryHour = peakHourEnd;
-  } else if (hour >= 18 && hour < 24) {
-    // 18:00 a 24:00 (Noche): Día 0 -> Ciclo 1, Día 1 -> Ciclo 2, Día 2 -> Ciclo 3
-    activeCycleIndex = 1 + (dayIndex % 3);
-    slotName = 'Noche (18:00 a 24:00)';
-    nextBoundaryHour = 24;
-  } else if (hour >= 0 && hour < 6) {
-    // 00:00 a 06:00 (Madrugada): Día 0 -> Ciclo 2, Día 1 -> Ciclo 3, Día 2 -> Ciclo 1
-    activeCycleIndex = 1 + ((dayIndex + 1) % 3);
+  if (hour >= 0 && hour < 6) {
+    activeCycleIndex = pattern.madrugada;
     slotName = 'Madrugada (00:00 a 06:00)';
     nextBoundaryHour = 6;
-  } else {
-    // 06:00 a 12:00 (Mañana): Día 0 -> Ciclo 3, Día 1 -> Ciclo 1, Día 2 -> Ciclo 2
-    activeCycleIndex = 1 + ((dayIndex + 2) % 3);
+  } else if (hour >= 6 && hour < 12) {
+    activeCycleIndex = pattern.manana;
     slotName = 'Mañana (06:00 a 12:00)';
     nextBoundaryHour = 12;
+  } else if (hour >= 12 && hour < 18) {
+    activeCycleIndex = pattern.tarde;
+    slotName = 'Tarde (12:00 a 18:00)';
+    nextBoundaryHour = 18;
+  } else {
+    activeCycleIndex = pattern.noche;
+    slotName = 'Noche (18:00 a 24:00)';
+    nextBoundaryHour = 24;
   }
 
   // Cálculo del tiempo restante hasta la próxima transición de bloque
@@ -241,18 +299,20 @@ export function getActiveCycleInfo({
     diffSeconds = (nextBoundaryHour - hour - 1) * 3600 + (59 - minute) * 60 + (60 - second);
   }
   const timeRemainingMs = Math.max(0, diffSeconds * 1000);
+  const isPrincipal = activeCycleIndex === 0;
 
   return {
     activeCycleIndex,
     isOverridden: false,
-    isPeakHour,
+    isPeakHour: isPrincipal,
+    isPrincipal,
     slotName,
     dayIndex,
     timeRemainingMs,
     formattedTimeRemaining: formatTimeRemaining(timeRemainingMs),
-    label: isPeakHour
-      ? 'Hora Pico: Selección de Miguel (12 a 18h)'
-      : `Ciclo ${activeCycleIndex} (${slotName})`,
+    label: isPrincipal
+      ? 'Ciclo 0 (Selección Principal)'
+      : `Ciclo ${activeCycleIndex}`,
   };
 }
 

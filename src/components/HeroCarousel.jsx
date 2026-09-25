@@ -4,20 +4,13 @@ import { Autoplay, Pagination } from 'swiper/modules';
 import 'swiper/css';
 import 'swiper/css/pagination';
 import HeroSlide from './HeroSlide.jsx';
+import { dedupeCarsById } from '../lib/carouselRotation.js';
 
 /**
  * Sanitiza la lista de autos del Hero garantizando unicidad estricta por ID
  * para evitar duplicación de slides o clones rotos en Swiper.
  */
-export function sanitizeHeroCars(cars) {
-  if (!Array.isArray(cars)) return [];
-  const seen = new Set();
-  return cars.filter((c) => {
-    if (!c?.id || seen.has(c.id)) return false;
-    seen.add(c.id);
-    return true;
-  });
-}
+export const sanitizeHeroCars = dedupeCarsById;
 
 export default function HeroCarousel({ cars }) {
   const swiperRef = useRef(null);

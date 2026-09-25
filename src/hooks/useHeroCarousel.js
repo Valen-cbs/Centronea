@@ -81,11 +81,23 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0 } =
     return buildCarouselCycles({
       catalogCars: topCatalogCars,
       initialCars: activeConfig.initialCars,
+      cycle1Cars: activeConfig.cycle1Cars,
+      cycle2Cars: activeConfig.cycle2Cars,
+      cycle3Cars: activeConfig.cycle3Cars,
       maxCycles: activeConfig.maxCycles || 4,
       carsPerCycle: activeConfig.carsPerCycle || 5,
       rate: usdToArsRate,
     });
-  }, [topCatalogCars, activeConfig.initialCars, activeConfig.maxCycles, activeConfig.carsPerCycle, usdToArsRate]);
+  }, [
+    topCatalogCars,
+    activeConfig.initialCars,
+    activeConfig.cycle1Cars,
+    activeConfig.cycle2Cars,
+    activeConfig.cycle3Cars,
+    activeConfig.maxCycles,
+    activeConfig.carsPerCycle,
+    usdToArsRate,
+  ]);
 
   // Información del ciclo activo actualmente
   const activeCycleInfo = useMemo(() => {
@@ -95,6 +107,9 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0 } =
       resetHours: activeConfig.resetHours || 24,
       maxCycles: activeConfig.maxCycles || 4,
       cycleOverride: activeConfig.cycleOverride,
+      cycle1Cars: activeConfig.cycle1Cars,
+      cycle2Cars: activeConfig.cycle2Cars,
+      cycle3Cars: activeConfig.cycle3Cars,
       now: currentTime,
     });
   }, [activeConfig, currentTime]);

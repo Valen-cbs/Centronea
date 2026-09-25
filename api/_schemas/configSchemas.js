@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { carIdSchema } from '../../shared/carSchemas.js';
 
+const slotCarsSchema = z.array(z.object({ id: carIdSchema }).passthrough()).max(5).optional();
+
 const carouselSchema = z.object({
   initialCars: z.array(z.object({ id: carIdSchema }).passthrough()).max(5)
     .refine(cars => cars.length === 0 || cars.length >= 3, 'Seleccioná entre 3 y 5 autos.'),
+  cycle1Cars: slotCarsSchema,
+  cycle2Cars: slotCarsSchema,
+  cycle3Cars: slotCarsSchema,
   savedAt: z.number().nonnegative().nullable().optional(),
   intervalHours: z.literal(6).optional(), resetHours: z.literal(24).optional(),
   maxCycles: z.literal(4).optional(), carsPerCycle: z.literal(5).optional(),

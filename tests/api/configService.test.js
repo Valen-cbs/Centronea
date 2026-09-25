@@ -60,6 +60,32 @@ describe('configService (Public projection & Exchange rate)', () => {
       expect(mockGetCarSummaries).toHaveBeenCalledWith([validUuid]);
       expect(parsed.initialCars).toEqual([fakeCarSummary]);
     });
+
+    it('sanitizes and hydrates cycle1Cars, cycle2Cars and cycle3Cars in centronea_carousel_config', async () => {
+      const uuid1 = '00000000-0000-4000-8000-000000000001';
+      const uuid2 = '00000000-0000-4000-8000-000000000002';
+      const car1 = { id: uuid1, marca: 'Toyota', modelo: 'Corolla' };
+      const car2 = { id: uuid2, marca: 'Ford', modelo: 'Ranger' };
+
+      mockGetAllConfig.mockResolvedValue({
+        centronea_carousel_config: JSON.stringify({
+          initialCars: [{ id: uuid1 }],
+          cycle1Cars: [{ id: uuid2 }],
+          cycle2Cars: [],
+          cycle3Cars: [{ id: 'not-a-valid-uuid' }],
+        }),
+      });
+      mockGetCarSummaries.mockResolvedValue([car1, car2]);
+
+      const config = await getPublicConfig();
+      const parsed = JSON.parse(config.centronea_carousel_config);
+
+      expect(mockGetCarSummaries).toHaveBeenCalledWith([uuid1, uuid2]);
+      expect(parsed.initialCars).toEqual([car1]);
+      expect(parsed.cycle1Cars).toEqual([car2]);
+      expect(parsed.cycle2Cars).toEqual([]);
+      expect(parsed.cycle3Cars).toEqual([]);
+    });
   });
 
   describe('getExchangeRate', () => {

@@ -80,8 +80,9 @@ describe('AdminCarousel View & Filter Features', () => {
     const scheduleTabBtn = screen.getByRole('button', { name: /cronograma/i });
     fireEvent.click(scheduleTabBtn);
 
-    expect(screen.getByText(/Regla de Hora Pico/i)).toBeDefined();
-    expect(screen.getByText(/Modo de Prueba/i)).toBeDefined();
+    expect(screen.getByText(/Desglose de los 4 Ciclos/i)).toBeDefined();
+    // El modo de prueba ya no está en el cronograma, se trasladó a Ayuda
+    expect(screen.queryByText(/Forzar Ciclo en Pantalla/i)).toBeNull();
 
     const selectionTabBtn = screen.getByRole('button', { name: /selección de autos/i });
     fireEvent.click(selectionTabBtn);
@@ -89,12 +90,10 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(screen.getByPlaceholderText('Buscar por marca, modelo o año...')).toBeDefined();
   });
 
-  it('permite filtrar por estado, marca y búsqueda textual en CarouselSelectionTab', () => {
+  it('permite ordenar por precio o marcados, filtrar por seleccionados y buscar por texto en CarouselSelectionTab', () => {
     const onSearchChange = vi.fn();
-    const onEstadoChange = vi.fn();
-    const onMarcaChange = vi.fn();
-    const onSortChange = vi.fn();
     const onOnlySelectedChange = vi.fn();
+    const onSortChange = vi.fn();
     const onResetFilters = vi.fn();
     const onToggleCar = vi.fn();
 
@@ -102,15 +101,10 @@ describe('AdminCarousel View & Filter Features', () => {
       <CarouselSelectionTab
         searchQuery=""
         onSearchChange={onSearchChange}
-        estadoFilter="Todos"
-        onEstadoChange={onEstadoChange}
-        marcaFilter=""
-        onMarcaChange={onMarcaChange}
-        availableBrands={['Ford', 'Toyota', 'Volkswagen']}
-        sortBy="price_desc"
-        onSortChange={onSortChange}
         onlySelected={false}
         onOnlySelectedChange={onOnlySelectedChange}
+        sortBy="price_desc"
+        onSortChange={onSortChange}
         onResetFilters={onResetFilters}
         hasActiveFilters={true}
         loading={false}
@@ -125,28 +119,50 @@ describe('AdminCarousel View & Filter Features', () => {
     fireEvent.change(searchInput, { target: { value: 'Hilux' } });
     expect(onSearchChange).toHaveBeenCalledWith('Hilux');
 
-    // Estado 0km / Nuevos
-    const nuevoBtn = screen.getByRole('button', { name: /0km \/ nuevos/i });
-    fireEvent.click(nuevoBtn);
-    expect(onEstadoChange).toHaveBeenCalledWith('Nuevo');
+    // Desplegable de Ordenamiento (por defecto mayor a menor precio)
+    const sortSelect = screen.getByLabelText(/ordenar vehículos/i);
+    fireEvent.change(sortSelect, { target: { value: 'selected_first' } });
+    expect(onSortChange).toHaveBeenCalledWith('selected_first');
 
-    // Marca
-    const brandSelect = screen.getByDisplayValue('Todas las marcas');
-    fireEvent.change(brandSelect, { target: { value: 'Toyota' } });
-    expect(onMarcaChange).toHaveBeenCalledWith('Toyota');
-
-    // Solo seleccionados
-    const onlySelectedBtn = screen.getByRole('button', { name: /solo seleccionados/i });
+    // Botón de solo marcados / seleccionados
+    const onlySelectedBtn = screen.getByRole('button', { name: /marcados/i });
     fireEvent.click(onlySelectedBtn);
     expect(onOnlySelectedChange).toHaveBeenCalledWith(true);
 
-    // Limpiar filtros
-    const resetBtn = screen.getByRole('button', { name: /limpiar filtros/i });
-    fireEvent.click(resetBtn);
-    expect(onResetFilters).toHaveBeenCalled();
+    // Comprobar que NO existe el desplegable de estado (eliminado según pedido)
+    expect(screen.queryByLabelText(/filtrar por estado/i)).toBeNull();
+
+    // Comprobar que NO existe el botón rojo de limpiar filtros en la barra de controles
+    expect(screen.queryByRole('button', { name: /^limpiar filtros$/i })).toBeNull();
 
     // Comprobar que NO hay botón de restablecer por defecto
     expect(screen.queryByText(/restablecer por defecto/i)).toBeNull();
+  });
+
+  it('muestra el botón de limpiar filtros únicamente cuando no hay resultados tras una búsqueda con filtros', () => {
+    const onResetFilters = vi.fn();
+    render(
+      <CarouselSelectionTab
+        searchQuery="Inexistente"
+        onSearchChange={() => {}}
+        onlySelected={false}
+        onOnlySelectedChange={() => {}}
+        sortBy="price_desc"
+        onSortChange={() => {}}
+        onResetFilters={onResetFilters}
+        hasActiveFilters={true}
+        loading={false}
+        filteredAutos={[]}
+        selectedCars={[]}
+        onToggleCar={() => {}}
+      />
+    );
+
+    expect(screen.getByText(/no se encontraron vehículos con los filtros aplicados/i)).toBeDefined();
+    const resetEmptyBtn = screen.getByRole('button', { name: /limpiar filtros de búsqueda/i });
+    expect(resetEmptyBtn).toBeDefined();
+    fireEvent.click(resetEmptyBtn);
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
   });
 
   it('permite guardar la configuración cuando se tienen al menos 3 vehículos seleccionados', async () => {
@@ -175,7 +191,8 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(mobileHeader.className).toContain('sticky');
 
     // Botón Guardar en mobile
-    const mobileSaveBtn = mobileHeader.querySelector('button:last-of-type');
+    const mobileButtons = mobileHeader.querySelectorAll('button');
+    const mobileSaveBtn = mobileButtons[mobileButtons.length - 1];
     expect(mobileSaveBtn).not.toBeNull();
     expect(mobileSaveBtn.textContent).toContain('Guardar');
 
@@ -250,13 +267,17 @@ describe('AdminCarousel View & Filter Features', () => {
   it('los controles de filtros poseen la estructura modular y la clase filter-select para móviles', () => {
     const { container } = renderAdminCarousel();
 
-    // Selectores con clase filter-select
-    const filterSelects = container.querySelectorAll('select.filter-select');
-    expect(filterSelects.length).toBeGreaterThanOrEqual(1);
+    // Selector con clase filter-select (Ordenamiento de precio)
+    const filterSelect = container.querySelector('select.filter-select');
+    expect(filterSelect).not.toBeNull();
 
-    // Barra de estado con 3 columnas en móvil
-    const estadoBar = container.querySelector('.grid.grid-cols-3');
-    expect(estadoBar).not.toBeNull();
+    // Barra de filtros en móvil en 2 columnas (Ordenamiento + Botón Marcados)
+    const mobileFiltersGrid = container.querySelector('.grid.grid-cols-2');
+    expect(mobileFiltersGrid).not.toBeNull();
+
+    // Botón para filtrar solo marcados
+    const markedBtn = screen.getByRole('button', { name: /marcados/i });
+    expect(markedBtn).toBeDefined();
 
     // Las pestañas superiores poseen flex-1 para equilibrarse en móviles
     const tabButtons = container.querySelectorAll('div.border-b button');
@@ -322,6 +343,82 @@ describe('AdminCarousel View & Filter Features', () => {
       expect(mockUpdateCarouselConfig).toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith('/admin');
     });
+  });
+
+  it('permite alternar entre las 4 franjas horarias y definir autos personalizados o mantener modo automático', async () => {
+    mockUpdateCarouselConfig.mockResolvedValueOnce({ ok: true });
+    renderAdminCarousel();
+
+    // Comprobar que los 4 botones de ciclos existen
+    expect(screen.getByRole('button', { name: /ciclo 0/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /ciclo 1/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /ciclo 2/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /ciclo 3/i })).toBeDefined();
+
+    // Cambiar a Ciclo 1
+    const ciclo1Btn = screen.getByRole('button', { name: /ciclo 1/i });
+    fireEvent.click(ciclo1Btn);
+
+    // No debe tener párrafos explicativos sobrecargados
+    expect(screen.queryByText(/Selección base requerida/i)).toBeNull();
+    expect(screen.queryByText(/Modo automático activo/i)).toBeNull();
+
+    // Seleccionar un auto en Ciclo 1
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[0]);
+
+    // Debe aparecer el botón para restablecer a automático
+    const resetAutoBtn = screen.getByRole('button', { name: /restablecer a automático/i });
+    expect(resetAutoBtn).toBeDefined();
+
+    // Al hacer click en restablecer a automático, se limpia y desaparece el botón
+    fireEvent.click(resetAutoBtn);
+    expect(screen.queryByRole('button', { name: /restablecer a automático/i })).toBeNull();
+  });
+
+  it('navega a la pestaña de ayuda y modo de prueba desde la cabecera o desde las pestañas', () => {
+    renderAdminCarousel();
+
+    // Comprobar que en la pestaña de selección NO hay texto explicativo sobrecargado
+    expect(screen.queryByText(/Selección base requerida/i)).toBeNull();
+    expect(screen.queryByText(/Modo automático activo/i)).toBeNull();
+
+    // Navegar a la pestaña de Ayuda desde el botón ¿Cómo funciona? de la cabecera
+    const helpHeaderBtns = screen.getAllByRole('button', { name: /¿cómo funciona el carrusel\?|¿cómo funciona\?/i });
+    expect(helpHeaderBtns.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(helpHeaderBtns[0]);
+
+    // Verificar contenido de la sección de ayuda (no es un diálogo modal flotante)
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(/Modo de Prueba \(Forzar Ciclo en Pantalla\):/i)).toBeDefined();
+    expect(screen.getByText(/Rotación de 24 Horas \(4 Franjas\)/i)).toBeDefined();
+    expect(screen.getByText(/Nunca aparece a la madrugada/i)).toBeDefined();
+
+    // Modo de prueba interactivo dentro de la pestaña de ayuda
+    const cicloButtons = screen.getAllByRole('button', { name: /ciclo 2/i });
+    fireEvent.click(cicloButtons[cicloButtons.length - 1]);
+    expect(screen.getByText(/Forzando Ciclo 2/i)).toBeDefined();
+  });
+
+  it('las 3 secciones y pestañas cuentan con clases y distribución full responsive para móviles', () => {
+    const { container } = renderAdminCarousel();
+
+    // Pestañas de navegación con flex-1 y min-w-0 para adaptarse al ancho completo sin desbordar
+    const tabButtons = container.querySelectorAll('div.border-b button');
+    expect(tabButtons.length).toBe(3);
+    for (const btn of tabButtons) {
+      expect(btn.className).toContain('flex-1');
+      expect(btn.className).toContain('min-w-0');
+    }
+
+    // Ir a pestaña de ayuda y verificar que los botones de prueba ocupan 5 columnas fluidas (sin botones huérfanos)
+    const helpTabBtn = screen.getByRole('button', { name: /ayuda/i });
+    fireEvent.click(helpTabBtn);
+
+    const testGrid = container.querySelector('.grid.grid-cols-5');
+    expect(testGrid).not.toBeNull();
+    const testButtons = testGrid.querySelectorAll('button');
+    expect(testButtons.length).toBe(5);
   });
 });
 

@@ -221,4 +221,75 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
       expect(placeholder).not.toMatch(/ejemplo/i);
     }
   });
+
+  it('detecta cambios sin guardar y abre el modal de confirmación al intentar volver', async () => {
+    const { container } = renderAdminAgent();
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
+    });
+
+    // Sin cambios, hacer click en volver debe navegar directamente
+    const mobileHeader = container.querySelector('header.sm\\:hidden');
+    const mobileVolverBtn = mobileHeader.querySelector('button:first-of-type');
+    fireEvent.click(mobileVolverBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+
+    mockNavigate.mockClear();
+
+    // Modificar el texto del editor
+    const textarea = screen.getByRole('textbox', { name: /directivas comerciales del asesor inteligente/i });
+    fireEvent.change(textarea, { target: { value: 'Nuevas directivas modificadas para probar.' } });
+
+    // Debe mostrar la advertencia visual de cambios sin guardar
+    expect(screen.getByText(/cambios sin guardar/i)).toBeDefined();
+
+    // Al hacer click en volver con cambios, debe abrir el modal
+    fireEvent.click(mobileVolverBtn);
+    expect(screen.getByRole('button', { name: /salir sin guardar/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /continuar editando/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /guardar y salir/i })).toBeDefined();
+
+    // Continuar editando cierra el modal
+    const continueBtn = screen.getByRole('button', { name: /continuar editando/i });
+    fireEvent.click(continueBtn);
+    expect(screen.queryByRole('button', { name: /salir sin guardar/i })).toBeNull();
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    // Reabrir modal y hacer click en Salir sin guardar
+    fireEvent.click(mobileVolverBtn);
+    const discardBtn = screen.getByRole('button', { name: /salir sin guardar/i });
+    fireEvent.click(discardBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+  });
+
+  it('permite guardar y salir directamente desde el modal de cambios sin guardar', async () => {
+    mockApiPut.mockResolvedValueOnce({ ok: true });
+    const { container } = renderAdminAgent();
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
+    });
+
+    // Modificar texto
+    const textarea = screen.getByRole('textbox', { name: /directivas comerciales del asesor inteligente/i });
+    fireEvent.change(textarea, { target: { value: 'Texto cambiado para guardar y salir.' } });
+
+    // Click en volver abre modal
+    const desktopHeader = container.querySelector('section.hidden.sm\\:flex');
+    const desktopVolverBtn = desktopHeader.querySelector('button:first-of-type');
+    fireEvent.click(desktopVolverBtn);
+
+    // Click en Guardar y salir
+    const saveAndExitBtn = screen.getByRole('button', { name: /guardar y salir/i });
+    fireEvent.click(saveAndExitBtn);
+
+    await waitFor(() => {
+      expect(mockApiPut).toHaveBeenCalledWith('/api/config', {
+        clave: 'agent_business_guide',
+        valor: 'Texto cambiado para guardar y salir.',
+      });
+      expect(mockNavigate).toHaveBeenCalledWith('/admin');
+    });
+  });
 });
