@@ -1,3 +1,5 @@
+> **Nota de referencia histórica (18/09/2026):** Este documento registra decisiones y observaciones de una refactorización anterior. La arquitectura vigente se documenta en [arquitectura.md](arquitectura.md) y [rendimiento_y_cache.md](rendimiento_y_cache.md). (El control de tasa opera en memoria por instancia y la reconciliación de fotos se apoya en la tabla outbox `media_cleanup_jobs` de Neon).
+
 # Refactorización — 18/09/2026
 
 ## Resultado y decisiones

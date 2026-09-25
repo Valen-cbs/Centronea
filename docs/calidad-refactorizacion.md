@@ -1,3 +1,5 @@
+> **Nota de referencia histórica (Septiembre 2026):** Este documento registra mediciones y verificaciones intermedias previas (104 pruebas en 18 archivos). Para la suite actual (559 pruebas en 80 archivos) y arquitectura vigente, consultar [arquitectura.md](arquitectura.md).
+
 # Revisión de calidad y refactorización
 
 ## Alcance y criterio
