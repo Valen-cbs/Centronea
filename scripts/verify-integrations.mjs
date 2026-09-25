@@ -6,6 +6,7 @@ const required = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', '
   'GOOGLE_GENERATIVE_AI_API_KEY', 'GROQ_API_KEY'];
 const missing = required.filter(name => !process.env[name]);
 if (missing.length) throw new Error(`Faltan credenciales de integración: ${missing.join(', ')}`);
+const bucketName = process.env.R2_BUCKET_NAME;
 
 const r2 = new S3Client({
   region: 'auto',
@@ -23,7 +24,7 @@ const [google, groq] = await Promise.all([
   fetch('https://api.groq.com/openai/v1/models', {
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
   }),
-  r2.send(new HeadBucketCommand({ Bucket: process.env.R2_BUCKET_NAME })),
+  r2.send(new HeadBucketCommand({ Bucket: bucketName })),
 ]);
 if (!google.ok) throw new Error(`Google AI respondió ${google.status}`);
 if (!groq.ok) throw new Error(`Groq respondió ${groq.status}`);

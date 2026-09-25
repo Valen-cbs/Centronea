@@ -28,8 +28,8 @@ Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agrega
 | `GET /api/autos?trash=only` | JWT requerido; listado de vehículos en papelera de reciclaje (`deleted_at IS NOT NULL`). |
 | `POST /api/autos` | JWT, vehículo validado; 201 con `{ok,id}`. Si incluye `?action=empty-trash` vacía la papelera; si incluye `?action=purge-expired` depura vehículos > 30 días. |
 | `POST /api/autos/:id?action=restore` | JWT; restaura un vehículo de la papelera al catálogo activo (`deleted_at = NULL`). |
-| `GET /api/autos/:id` | Detalle de vehículo activo; caché Edge CDN (`s-maxage=86400, swr=86400`); 404 si no existe o está en papelera. |
-| `GET /api/autos/:id/fotos` | Galería completa de fotos; caché Edge CDN (`s-maxage=604800, swr=604800`); 404 si no existe. |
+| `GET /api/autos/:id` | Detalle de vehículo activo; caché Edge CDN (`s-maxage=300, stale-while-revalidate=86400`); 404 si no existe o está en papelera. |
+| `GET /api/autos/:id/fotos` | Galería completa de fotos; caché Edge CDN (`s-maxage=300, stale-while-revalidate=86400`); 404 si no existe. |
 | `PUT /api/autos/:id` | Reemplazo completo validado y JWT; 404 si no existe. |
 | `DELETE /api/autos/:id` | JWT; 404 si no existe. Mediante trigger en Neon: si está activo, pasa a papelera (`deleted_at = NOW()`); si ya estaba en papelera, ejecuta borrado físico definitivo y encola limpieza R2 en outbox. |
 | `GET /api/sitemap` | Generación dinámica de sitemap XML con publicaciones activas y URLs canónicas indexables. |

@@ -15,7 +15,7 @@ El catálogo, las fotos, la configuración y el sitemap utilizan una estrategia 
   - `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` (5 minutos fresco en Edge, 24 horas de servicio instantáneo con revalidación en segundo plano).
 
 - **Fotos (`GET /api/autos/:id/fotos`)**:
-  - `Cache-Control: public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800` (7 días en Edge para recursos inmutables en R2).
+  - `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` (5 minutos en Edge con 24h de ventana SWR). Evita errores 404 de imágenes desincronizadas si se actualizan o reemplazan fotos en el panel administrador.
   - Las fotos de un auto se cachean en el CDN, evitando consultas repetidas a la base de datos por cada hover en el catálogo.
 
 - **Configuración pública (`GET /api/config`)**:
@@ -32,9 +32,9 @@ El catálogo, las fotos, la configuración y el sitemap utilizan una estrategia 
 - **OpenGraph Bot Preview (`GET /api/og-preview`)**:
   - `Cache-Control: public, s-maxage=300, stale-while-revalidate=3600` (5 minutos en Edge).
 
-- **Calentamiento Periódico Matutino de Neon (`GET/POST /api/cron/warmup`)**:
-  - Cron diario a las 07:00 AM (`0 10 * * *`) que ejecuta consultas de comprobación y precalienta el catálogo en memoria.
-  - Asegura que el Edge de Vercel y la base de datos estén listos y calientes antes del inicio del tráfico comercial.
+- **Mantenimiento y Calentamiento Matutino Diario (`GET /api/autos` con `x-vercel-cron`)**:
+  - Cron diario a las 07:00 AM ART (`0 10 * * *` UTC) configurado en `vercel.json` que invoca `GET /api/autos`.
+  - La cabecera `x-vercel-cron` activa la purga automática de autos con más de 30 días en papelera y el reintento de limpiezas pendientes de fotos en R2 (`retryPendingMediaCleanup`), precalentando a su vez el catálogo en el Edge sin requerir endpoints adicionales para respetar el límite de 12 funciones serverless de Vercel Hobby.
 
 - **Sincronización Rápida y Limpia con Estándar SWR (RFC 5861)**:
   - Cuando un administrador muta un vehículo, la caché del Edge se actualiza de forma natural: el próximo visitante tras expirar los 2 minutos de `s-maxage` recibe la respuesta al instante en 20ms y Vercel renueva la caché en segundo plano de manera transparente, sin necesidad de sondeos, tokens de purga ni parámetros query artificiales.

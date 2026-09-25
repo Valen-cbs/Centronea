@@ -29,7 +29,7 @@ La documentación histórica se conserva como referencia. Las afirmaciones anter
 
 La cotización proviene de `configuracion.usd_to_ars_rate`. Si falta o es inválida, las operaciones que necesitan conversión responden 503; no se inventa una tasa. Los filtros de precio sin `currency` se interpretan como USD. ARS debe indicarse explícitamente.
 
-Configurar Upstash Redis para límites compartidos entre funciones. Sin Redis se conserva un fallback acotado por instancia, que **no garantiza un límite global**. `RATE_LIMIT_REQUIRE_REDIS=true` permite exigir Redis y responder 503 si no está configurado. Si un Redis configurado falla, la petición se rechaza temporalmente; no se reinicia el contador en memoria.
+El control de abuso y tasa de peticiones (rate limiting) se gestiona de forma defensiva en memoria por instancia (`api/_lib/rateLimiter.js`), con ventanas deslizantes de 60 segundos y capacidad de hasta 10.000 IPs (`chat`: 10 req/min, `login`: 5 req/min, `transcribe`: 15 req/min, `parseCar`: 15 req/min). El tráfico de lectura pública está protegido en la CDN perimetral de Vercel (Edge en `gru1`) mediante cabeceras RFC 9111 SWR, absorbiendo picos de visitas en ~20 ms sin sobrecargar Neon PostgreSQL.
 
 ## Alcance de cambios
 

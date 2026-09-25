@@ -189,4 +189,35 @@ describe('Architectural Invariants & Project Directives (Guardrails)', () => {
       expect(getCachedDetail('car-test-123')).toBeNull();
     });
   });
+
+  describe('Configuración e Invariantes de Entorno (.env.example)', () => {
+    it('.env.example debe incluir todas las variables críticas y no contener claves obsoletas de Redis', () => {
+      const envExamplePath = path.join(rootDir, '.env.example');
+      const content = fs.readFileSync(envExamplePath, 'utf-8');
+
+      const requiredVars = [
+        'DATABASE_URL',
+        'ADMIN_USERNAME',
+        'ADMIN_PASSWORD',
+        'ADMIN_JWT_SECRET',
+        'R2_ACCOUNT_ID',
+        'R2_ACCESS_KEY_ID',
+        'R2_SECRET_ACCESS_KEY',
+        'R2_PUBLIC_URL',
+        'GOOGLE_GENERATIVE_AI_API_KEY',
+        'GEMINI_CHAT_MODEL',
+        'GEMINI_FALLBACK_MODEL',
+        'GROQ_API_KEY',
+      ];
+
+      for (const varName of requiredVars) {
+        expect(content, `Falta la variable ${varName} en .env.example`).toContain(varName);
+      }
+
+      // No debe contener configuración muerta de Redis
+      expect(content).not.toContain('UPSTASH_REDIS_REST_URL');
+      expect(content).not.toContain('RATE_LIMIT_REQUIRE_REDIS');
+    });
+  });
 });
+

@@ -29,7 +29,7 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 
 ### 2.2. Módulo de Inteligencia Artificial (CentroAI)
 - **Asistente Virtual Integrado:** Widget flotante en la esquina inferior derecha con un avatar 3D (Robot) animado según su estado (esperando, escuchando, pensando, hablando).
-- **Conciencia de Contexto (Context-Aware):** La IA consulta el stock vigente en cada petición. La caché Redis (si está configurada) o la caché local por instancia (15s TTL) evitan golpes repetidos a Neon.
+- **Conciencia de Contexto (Context-Aware):** La IA consulta el stock vigente en cada petición. La caché local en memoria por función serverless (`dataCache.js`, 90s TTL) evita golpes repetidos a Neon DB.
 - **Entrada de Voz Multimodal (SOLID/GRASP):**
   - **Dictado en tiempo real (Web Speech API):** Transcripción instantánea mientras el usuario habla.
   - **Transcripción de Respaldo por IA (Gemini Flash):** Grabación de audio (`MediaRecorder`) enviada al servidor para transcripción precisa si el navegador no soporta dictado nativo.
@@ -40,7 +40,7 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
   - **Síntesis de Voz Neural Argentina:** Audio generado por Microsoft Edge TTS (voz rioplatense Tomás) con fallback de alta disponibilidad a Google TTS.
 - **Multi-Model Fallback:** Enrutador de resiliencia que prioriza Google Gemini (gemini-3.6-flash, gemini-3.5-flash-lite) y, en caso de cuota excedida o latencia, conmuta de forma transparente a Groq (qwen/qwen3.8-27b para parseo de fichas, openai/gpt-oss-120b y whisper-large-v3-turbo para audio).
 - **Auditoría Post-Respuesta:** Clasificación automática de riesgos (`riskFlag`) y almacenamiento asíncrono en la tabla `chat_logs` de Neon DB sin demorar la entrega del stream al usuario.
-- **Prevención de Abuso:** Limitador de peticiones (Rate Limiter) respaldado por Upstash Redis si está configurado, con fallback en memoria por instancia.
+- **Prevención de Abuso:** Limitador de peticiones defensivo en memoria por instancia (`api/_lib/rateLimiter.js`), con ventanas de 60 segundos y capacidad de hasta 10.000 IPs.
 
 ### 2.3. Módulo de Administración (Dashboard)
 - **Autenticación Segura:** Sistema de login mediante JWT almacenado en `sessionStorage`.
@@ -70,8 +70,8 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 - **Time Behaviour (Comportamiento Temporal):**
   - **Renderizado instantáneo (SWR Client):** El catálogo de portada se hidrata instantáneamente desde `sessionStorage` en visitas recurrentes durante la misma sesión.
   - **Edge Caching CDN (Vercel):** Catálogo y configuración pública con `s-maxage=30, stale-while-revalidate=60`. Sitemap con `s-maxage=3600`. Previsualizaciones OG con `s-maxage=300`.
-  - **Caché en memoria por instancia:** `dataCache.js` mantiene resultados calientes por hasta 15 segundos por instancia serverless, amortiguando requests concurrentes.
-  - **Redis opcional:** Si `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` están configurados, la caché se comparte entre todas las instancias serverless.
+  - **Caché en memoria por instancia:** `dataCache.js` mantiene resultados calientes por hasta 90 segundos por función serverless, amortiguando requests concurrentes a Neon DB.
+  - **Caché perimetral Edge CDN:** El Edge de Vercel en São Paulo (`gru1`) y las cabeceras RFC 9111 SWR absorben el tráfico recurrente en ~20 ms sin requerir bases de datos intermedias tipo Redis.
 - **Resource Utilization (Utilización de Recursos):**
   - **Normalización de Claves de Caché:** El cliente omite parámetros predeterminados, unificando todas las peticiones de portada bajo `/api/autos`.
   - **Deduplicación en Vuelo:** Llamadas concurrentes idénticas en el frontend comparten la misma promesa HTTP en memoria.
@@ -83,7 +83,7 @@ Este documento detalla el análisis exhaustivo del proyecto **Centronea** (versi
 ### 3.3. Seguridad (Security)
 - **Cabeceras HTTP Estrictas (Security Headers):** Configuración en `vercel.json` con HSTS (2 años preload), mitigación de ataques MIME (`nosniff`), aislamiento de marcos (`X-Frame-Options: SAMEORIGIN`) y `Referrer-Policy: strict-origin-when-cross-origin`.
 - **Políticas de Permisos (Permissions-Policy):** Control explícito de accesos al hardware (`microphone=(self)`).
-- **Control de Abuso y Fuerza Bruta (Rate Limiting):** Prevención de abusos y ataques de fuerza bruta en los endpoints `/api/login` (5 req/min) y `/api/chat` (10 req/min) mediante Upstash Redis con fallback en memoria.
+- **Control de Abuso y Fuerza Bruta (Rate Limiting):** Prevención de abusos y ataques de fuerza bruta en los endpoints `/api/login` (5 req/min), `/api/chat` (10 req/min), `/api/transcribe` (15 req/min) y `/api/parse-car` (15 req/min) mediante limitador en memoria por instancia.
 - **Autenticación Criptográfica Defensiva:** Comparación de contraseñas resistente a ataques de temporización (`crypto.timingSafeEqual`) y tokens JWT con expiración estricta (`jose`).
 - **Manejo de Secretos:** Claves de APIs (AWS, Neon, Gemini, Groq, JWT Secret) aisladas del bundle de cliente en variables de entorno de Vercel.
 

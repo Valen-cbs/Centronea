@@ -15,8 +15,9 @@ function getR2Client() {
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  const bucketName = process.env.R2_BUCKET_NAME;
 
-  if (!accountId || !accessKeyId || !secretAccessKey) {
+  if (!accountId || !accessKeyId || !secretAccessKey || !bucketName) {
     throw new Error('Configuración de Cloudflare R2 incompleta en el servidor.');
   }
 
@@ -45,10 +46,10 @@ export function resetR2ClientForTests() {
  */
 export async function uploadImage(buffer, mimeType, key) {
   const r2 = getR2Client();
-  const bucketName = process.env.R2_BUCKET_NAME || 'centronea-fotos';
+  const bucketName = process.env.R2_BUCKET_NAME;
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
 
-  if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
+  if (!bucketName || !publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
 
   await r2.send(
     new PutObjectCommand({
@@ -86,8 +87,10 @@ export async function deleteImagesFromR2(imageUrls = []) {
   }))];
   if (!keys.length) return;
   const r2 = getR2Client();
+  const bucketName = process.env.R2_BUCKET_NAME;
+  if (!bucketName) throw new HttpError(503, 'Almacenamiento no configurado.');
   const result = await r2.send(new DeleteObjectsCommand({
-    Bucket: process.env.R2_BUCKET_NAME || 'centronea-fotos',
+    Bucket: bucketName,
     Delete: { Objects: keys.map(Key => ({ Key })), Quiet: true },
   }));
   if (result.Errors?.length) throw new Error('No se pudieron eliminar todas las imágenes.');
