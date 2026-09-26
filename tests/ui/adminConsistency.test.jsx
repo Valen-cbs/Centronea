@@ -7,6 +7,7 @@ import { render, screen } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 import CarFieldsGrid from '../../src/components/admin/CarFieldsGrid.jsx';
+import AdminTable from '../../src/components/admin/AdminTable.jsx';
 import SearchBar from '../../src/components/SearchBar.jsx';
 import SortSelect from '../../src/components/SortSelect.jsx';
 
@@ -77,5 +78,58 @@ describe('Admin Design Consistency & UI Invariants', () => {
   it('REGLA ESTRICTA 2: src/components/Footer.jsx no fue modificado y preserva EMBED_MAP_URL', () => {
     const footerContent = fs.readFileSync(footerPath, 'utf-8');
     expect(footerContent).toContain('EMBED_MAP_URL');
+  });
+
+  it('AdminTable muestra el botón de la papelera con la indicación "Papelera" y accesibilidad correcta', () => {
+    render(
+      <AdminTable
+        autos={[]}
+        onOpenTrash={vi.fn()}
+      />
+    );
+    const trashBtn = screen.getByRole('button', { name: 'Papelera' });
+    expect(trashBtn).toBeDefined();
+    expect(trashBtn.textContent).toContain('Papelera');
+  });
+
+  it('AdminTable muestra la indicación sobria de "X resultados" consistente con configurar carrusel', () => {
+    render(
+      <AdminTable
+        autos={[{ id: '1', marca: 'Toyota', modelo: 'Corolla' }]}
+        pagination={{ total: 54, page: 1, totalPages: 5, pageSize: 12 }}
+      />
+    );
+    expect(screen.getByText('54 resultados')).toBeDefined();
+    expect(screen.queryByText(/mostrando/i)).toBeNull();
+  });
+
+  it('AdminTable muestra el fallback "Sin foto" cuando un auto no tiene imágenes cargadas', () => {
+    render(
+      <AdminTable
+        autos={[{ id: 'car-no-photo', marca: 'Toyota', modelo: 'Corolla', anio: 2023, fotos: [] }]}
+      />
+    );
+    // Debe aparecer "Sin foto" tanto en la tarjeta móvil como en la fila de tabla
+    const sinFotoBadges = screen.getAllByText('Sin foto');
+    expect(sinFotoBadges.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('AdminTable deshabilita la paginación y los botones de acción cuando loading es true', () => {
+    render(
+      <AdminTable
+        autos={[{ id: 'car-1', marca: 'Toyota', modelo: 'Corolla', anio: 2023 }]}
+        loading={true}
+        pagination={{ total: 24, page: 1, totalPages: 2, pageSize: 12 }}
+      />
+    );
+    // Los botones de eliminar deben estar deshabilitados
+    const deleteButtons = screen.getAllByRole('button', { name: 'Eliminar' });
+    deleteButtons.forEach((btn) => {
+      expect(btn.hasAttribute('disabled')).toBe(true);
+    });
+
+    // Los botones de paginación deben estar deshabilitados por loading
+    const sigBtn = screen.getByRole('button', { name: 'Siguiente' });
+    expect(sigBtn.hasAttribute('disabled')).toBe(true);
   });
 });

@@ -60,6 +60,27 @@ describe('agentPrompt - Generación de System Prompt y Control de Integridad', (
     expect(prompt).toContain('<business_rules>');
     expect(prompt).toContain('<inventory>');
     expect(prompt).toContain(getDefaultBusinessGuide());
+    expect(prompt).toContain('PROHIBICIÓN TOTAL DE TABLAS MARKDOWN');
+  });
+
+  it('buildAgentSystemPrompt inyecta <user_current_context> cuando se especifica currentCar', () => {
+    const currentCar = {
+      id: 'car-test-1',
+      marca: 'Toyota',
+      modelo: 'Corolla',
+      anio: 2022,
+      precio_usd: 18000,
+      precio_ars: 22000000,
+      kilometros: 35000,
+      estado: 'Usado',
+      descripcion: 'Impecable único dueño.',
+    };
+
+    const prompt = buildAgentSystemPrompt([], null, { currentCar });
+    expect(prompt).toContain('<user_current_context>');
+    expect(prompt).toContain('[Toyota Corolla 2022](/auto/car-test-1)');
+    expect(prompt).toContain('35.000 km');
+    expect(prompt).toContain('¿Qué auto es este?');
   });
 
   it('auditResponseIntegrity detecta frases sospechosas o alucinaciones de descuentos', () => {

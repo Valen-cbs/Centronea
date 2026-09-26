@@ -26,6 +26,16 @@ describe('Pagination Unit & Component Tests', () => {
       expect(getVisiblePageNumbers(10, 10, 5)).toEqual([6, 7, 8, 9, 10]);
       expect(getVisiblePageNumbers(9, 10, 5)).toEqual([6, 7, 8, 9, 10]);
     });
+
+    it('returns 3 sequential pages starting from current page when maxVisible is 3', () => {
+      expect(getVisiblePageNumbers(1, 5, 3)).toEqual([1, 2, 3]);
+      expect(getVisiblePageNumbers(2, 5, 3)).toEqual([2, 3, 4]);
+      expect(getVisiblePageNumbers(3, 5, 3)).toEqual([3, 4, 5]);
+      expect(getVisiblePageNumbers(4, 5, 3)).toEqual([3, 4, 5]);
+      expect(getVisiblePageNumbers(5, 5, 3)).toEqual([3, 4, 5]);
+      expect(getVisiblePageNumbers(5, 10, 3)).toEqual([5, 6, 7]);
+      expect(getVisiblePageNumbers(1, 2, 3)).toEqual([1, 2]);
+    });
   });
 
   describe('Pagination DOM Rendering', () => {
@@ -78,6 +88,33 @@ describe('Pagination Unit & Component Tests', () => {
       const prevBtn = screen.getByRole('button', { name: 'Anterior' });
       fireEvent.click(prevBtn);
       expect(onPageChange).toHaveBeenCalledWith(1);
+    });
+
+    it('handles first and last page quick jump buttons conditionally', () => {
+      const onPageChange = vi.fn();
+      const { rerender } = render(<Pagination page={1} totalPages={5} onPageChange={onPageChange} />);
+
+      // On page 1: "Primera página" is not rendered, "Última página" is rendered
+      expect(screen.queryByRole('button', { name: 'Primera página' })).toBeNull();
+      const lastBtn = screen.getByRole('button', { name: 'Última página' });
+      expect(lastBtn).toBeDefined();
+
+      fireEvent.click(lastBtn);
+      expect(onPageChange).toHaveBeenCalledWith(5);
+
+      // On last page (page 5): "Última página" is not rendered, "Primera página" is rendered
+      rerender(<Pagination page={5} totalPages={5} onPageChange={onPageChange} />);
+      expect(screen.queryByRole('button', { name: 'Última página' })).toBeNull();
+      const firstBtn = screen.getByRole('button', { name: 'Primera página' });
+      expect(firstBtn).toBeDefined();
+
+      fireEvent.click(firstBtn);
+      expect(onPageChange).toHaveBeenCalledWith(1);
+
+      // On middle page (page 3): both are rendered
+      rerender(<Pagination page={3} totalPages={5} onPageChange={onPageChange} />);
+      expect(screen.getByRole('button', { name: 'Primera página' })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Última página' })).toBeDefined();
     });
   });
 });

@@ -31,4 +31,20 @@ describe('ChatSuggestionsBar Component', () => {
     const { container } = render(<ChatSuggestionsBar suggestions={[]} onSelect={vi.fn()} />);
     expect(container.firstChild).toBeNull();
   });
+
+  it('renders contextual suggestions tailored to activeCar', () => {
+    const onSelect = vi.fn();
+    const activeCar = { id: 'car-1', marca: 'Toyota', modelo: 'Corolla' };
+    render(<ChatSuggestionsBar activeCar={activeCar} onSelect={onSelect} />);
+
+    expect(screen.getByText('Precio y financiación')).toBeDefined();
+    expect(screen.getByText('Entregar usado en permuta')).toBeDefined();
+    expect(screen.getByText('Coordinar visita para verlo')).toBeDefined();
+
+    const btn = screen.getByText('Precio y financiación').closest('button');
+    fireEvent.click(btn);
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.stringContaining('Toyota Corolla')
+    );
+  });
 });

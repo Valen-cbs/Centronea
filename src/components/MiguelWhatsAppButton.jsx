@@ -1,12 +1,18 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { buildWhatsAppUrl } from '../../shared/constants.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
+import { buildConciseWhatsAppMessage } from '../lib/chatContextExtractor.js';
 
-export default function MiguelWhatsAppButton({ customText, customUrl }) {
+export default function MiguelWhatsAppButton({ customText, customUrl, messages = null, explicitRef = '' }) {
   const { whatsappPhone } = useConfig();
-  const defaultText = 'Hola Miguel, estuve consultando con CentroAI en la web de Centronea y me gustaría hacerte una consulta directa.';
-  const href = customUrl || buildWhatsAppUrl({ phone: whatsappPhone, text: customText || defaultText });
+
+  const text = useMemo(() => {
+    if (customText) return customText;
+    return buildConciseWhatsAppMessage(messages, explicitRef);
+  }, [customText, messages, explicitRef]);
+
+  const href = customUrl || buildWhatsAppUrl({ phone: whatsappPhone, text });
 
   return (
     <div className="my-2.5 not-prose w-full">

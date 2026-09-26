@@ -15,6 +15,7 @@ vi.mock('../../src/lib/apiClient.js', () => ({
 describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -55,6 +56,53 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     expect(result.current.messages).toEqual([INITIAL_MESSAGE]);
     expect(result.current.input).toBe('');
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it('initializes with contextual greeting and includes currentCarId when activeCar is passed', async () => {
+    const activeCar = {
+      id: 'car-abc-123',
+      marca: 'Toyota',
+      modelo: 'Hilux',
+      anio: 2023,
+    };
+
+    const { result } = renderHook(() => useChatAgent(true, activeCar));
+
+    expect(result.current.messages[0].content).toContain('Toyota Hilux 2023');
+
+    chatApi.streamChat.mockResolvedValueOnce({
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('Excelente camioneta'));
+          controller.close();
+        },
+      }),
+    });
+
+    await act(async () => {
+      await result.current.handleSendMessage('¿Qué auto es este?');
+    });
+
+    expect(chatApi.streamChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentCarId: 'car-abc-123',
+      })
+    );
+  });
+
+  it('updates greeting when activeCar changes before user sends any message', () => {
+    const { result, rerender } = renderHook(
+      ({ activeCar }) => useChatAgent(true, activeCar),
+      { initialProps: { activeCar: null } }
+    );
+
+    expect(result.current.messages[0]).toEqual(INITIAL_MESSAGE);
+
+    rerender({
+      activeCar: { id: 'car-999', marca: 'Ford', modelo: 'Ranger', anio: 2024 },
+    });
+
+    expect(result.current.messages[0].content).toContain('Ford Ranger 2024');
   });
 
   it('cancelResponse aborts active stream, resets isLoading and removes empty placeholder message', () => {

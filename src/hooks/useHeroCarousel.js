@@ -5,6 +5,7 @@ import {
   buildCarouselCycles,
   getActiveCycleInfo,
   DEFAULT_CAROUSEL_CONFIG,
+  shuffleCarsByHour,
 } from '../lib/carouselRotation.js';
 
 const STORAGE_KEY = 'centronea_carousel_config';
@@ -114,18 +115,22 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0 } =
     });
   }, [activeConfig, currentTime]);
 
-  // Autos que se deben mostrar en este instante en el HeroSection
+  // Hora actual en bucket para rotación determinista estable durante los 60 minutos
+  const currentHour = Math.floor(currentTime / (3600 * 1000));
+
+  // Autos que se deben mostrar en este instante en el HeroSection (rotados pseudo-aleatoriamente por hora)
   const heroCars = useMemo(() => {
     const cycle = cycles[activeCycleInfo.activeCycleIndex] || cycles[0];
     const cars = cycle?.cars || [];
 
     // Si aún no hay autos calculados pero initialCatalog tiene algo, fallback de seguridad
-    if (cars.length < 3 && Array.isArray(initialCatalog) && initialCatalog.length >= 3) {
-      return initialCatalog.slice(0, 5);
-    }
+    const effectiveCars =
+      cars.length < 3 && Array.isArray(initialCatalog) && initialCatalog.length >= 3
+        ? initialCatalog.slice(0, 5)
+        : cars;
 
-    return cars;
-  }, [cycles, activeCycleInfo.activeCycleIndex, initialCatalog]);
+    return shuffleCarsByHour(effectiveCars, currentTime);
+  }, [cycles, activeCycleInfo.activeCycleIndex, initialCatalog, currentHour]);
 
   // Guardar en legacy localStorage para componentes que lean la clave anterior
   useEffect(() => {

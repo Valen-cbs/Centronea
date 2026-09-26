@@ -316,6 +316,27 @@ textarea.admin-input {
   animation: card-fade-in 0.32s ease-out both;
 }
 
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-in-right {
+    animation: none;
+  }
+}
+
 /* ===== PERFORMANCE: skip render del footer hasta que sea visible ===== */
 /* content-visibility: auto le dice al browser que puede saltear layout+paint del footer
    hasta que entre en el viewport. contain-intrinsic-size reserva la altura para que
@@ -338,3 +359,43 @@ footer {
   animation: float-subtle 2.8s ease-in-out infinite;
   will-change: transform;
 }
+
+/* ===== VIEW TRANSITIONS API (Transiciones Nativas Aceleradas por GPU) ===== */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root) {
+  animation: 160ms cubic-bezier(0.16, 1, 0.3, 1) both vt-fade-out;
+}
+
+::view-transition-new(root) {
+  animation: 200ms cubic-bezier(0.16, 1, 0.3, 1) both vt-fade-in;
+}
+
+@keyframes vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+

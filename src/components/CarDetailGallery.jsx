@@ -37,6 +37,16 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
   const hasMultiplePhotos = effectiveTotalPhotos > 1;
   const isScrollable = effectiveTotalPhotos > 4;
 
+  // Precarga silenciosa en tiempo ocioso del visor Lightbox para apertura instantánea (0ms)
+  useEffect(() => {
+    const idleCallback = window.requestIdleCallback || ((cb) => setTimeout(cb, 400));
+    const cancelCallback = window.cancelIdleCallback || clearTimeout;
+    const handle = idleCallback(() => {
+      import('./CarLightbox.jsx');
+    });
+    return () => cancelCallback(handle);
+  }, []);
+
   // Precarga contigua de fotos adyacentes en la caché del navegador para transiciones a 0ms
   useEffect(() => {
     if (displayPhotos.length <= 1) return;
@@ -187,9 +197,9 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
           style={{ touchAction: 'pan-y' }}
         >
           <img
-            key={activePhoto}
             src={activePhoto}
             alt={`${marca} ${modelo}`}
+            decoding="async"
             className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out md:group-hover:scale-105"
           />
 

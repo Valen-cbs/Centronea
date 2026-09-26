@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ExternalLink, RotateCcw } from 'lucide-react';
 import CentroAIRobot from '../CentroAIRobot.jsx';
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
+import { cleanChatMarkdown } from '../../lib/chatMarkdownCleaner.js';
 
 /**
  * Renderizador de Markdown simple para links, WhatsApp y negrita.
@@ -11,7 +12,8 @@ import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
 export const renderMessageContent = (content, setIsOpen) => {
   if (!content) return null;
 
-  const lines = content.split('\n');
+  const sanitizedContent = cleanChatMarkdown(content);
+  const lines = sanitizedContent.split('\n');
 
   return lines.map((line, lineIdx) => {
     if (!line.trim()) {
@@ -38,14 +40,35 @@ export const renderMessageContent = (content, setIsOpen) => {
 
       if (isWhatsApp) {
         let customUrl = null;
+        let explicitRef = '';
         if (linkUrl.startsWith('http')) {
           customUrl = linkUrl;
+        } else if (linkUrl.includes('?')) {
+          try {
+            const query = linkUrl.split('?')[1];
+            const searchParams = new URLSearchParams(query);
+            explicitRef =
+              searchParams.get('ref') ||
+              searchParams.get('context') ||
+              searchParams.get('tema') ||
+              searchParams.get('text') ||
+              '';
+          } catch {
+            explicitRef = '';
+          }
         }
+
+        const isGenericLabel =
+          /^hablar con miguel/i.test(linkText.trim()) ||
+          /^consultar por whatsapp/i.test(linkText.trim()) ||
+          /^whatsapp/i.test(linkText.trim());
+
         parts.push(
           <MiguelWhatsAppButton
             key={`${lineIdx}-${matchStart}`}
             customUrl={customUrl}
-            customText={linkText !== 'Hablar con Miguel por WhatsApp' && linkText !== 'whatsapp:miguel' ? linkText : undefined}
+            explicitRef={explicitRef}
+            customText={!isGenericLabel ? linkText : undefined}
           />
         );
       } else if (isInternalCar) {

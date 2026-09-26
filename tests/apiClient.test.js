@@ -257,6 +257,21 @@ describe('src/lib/apiClient.js', () => {
         expect(liveCallBody.mode).toBe('live');
       });
 
+      it('incluye currentCarId en el payload si se especifica', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+        });
+
+        await chatApi.streamChat({
+          messages: [{ role: 'user', content: '¿Qué auto es este?' }],
+          currentCarId: 'car-123',
+        });
+
+        const callBody = JSON.parse(global.fetch.mock.calls[0][1].body);
+        expect(callBody.currentCarId).toBe('car-123');
+      });
+
       it('arroja error con el mensaje devuelto por el backend si response.ok es false', async () => {
         global.fetch = vi.fn().mockResolvedValue({
           ok: false,

@@ -330,3 +330,33 @@ export function formatTimeRemaining(ms) {
   }
   return `${minutes}m`;
 }
+
+/**
+ * Mezcla pseudo-aleatoria determinista de autos basada en la hora actual (Unix hour).
+ * Garantiza que dentro de la misma hora el orden es 100% estable y reproducible,
+ * pero al cambiar de hora (ej. 14:00 -> 15:00) el orden de los autos se recombina.
+ * Operación 100% en memoria del cliente (0 serverless, 0 consultas a BD).
+ *
+ * @param {Array} cars - Lista de vehículos del ciclo activo
+ * @param {number} [timestamp=Date.now()] - Marca de tiempo actual en milisegundos
+ * @returns {Array} Lista de vehículos con orden rotado por hora
+ */
+export function shuffleCarsByHour(cars = [], timestamp = Date.now()) {
+  if (!Array.isArray(cars) || cars.length <= 1) return cars || [];
+
+  const hourSeed = Math.floor(timestamp / (3600 * 1000));
+
+  // Generador pseudo-aleatorio lineal (LCG) determinista con semilla horaria
+  let seed = (hourSeed ^ 0x9e3779b9) >>> 0;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const shuffled = [...cars];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}

@@ -33,6 +33,7 @@ describe('HeroSlide Gestures & Click Guard', () => {
     expect(mockNavigate).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith('/auto/test-car-hero-1', {
       state: { auto: sampleCar },
+      viewTransition: true,
     });
   });
 

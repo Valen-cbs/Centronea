@@ -8,8 +8,6 @@ import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import EmptyTrashModal from '../components/admin/EmptyTrashModal.jsx';
 import RateConfigModal from '../components/admin/RateConfigModal.jsx';
 import AgentPromptModal from '../components/admin/AgentPromptModal.jsx';
-import { Trash2 } from 'lucide-react';
-import EmptyState from '../components/EmptyState.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
@@ -215,7 +213,7 @@ export default function AdminPanel() {
         )
       ) : loading ? (
         <LoadingGrid items={3} />
-      ) : autos.length || adminSearch.trim() || adminEstado !== 'Todos' || pagination.total > 0 ? (
+      ) : (
         <AdminTable
           autos={autos}
           onEdit={handleEdit}
@@ -231,25 +229,6 @@ export default function AdminPanel() {
           onPageChange={handlePageChange}
           onOpenTrash={() => handleViewChange('trash')}
         />
-      ) : (
-        <div className="glass-panel p-4 sm:p-8 flex flex-col gap-4">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Autos publicados</h2>
-            <button
-              type="button"
-              onClick={() => handleViewChange('trash')}
-              className="inline-flex items-center justify-center h-8 w-8 sm:h-8.5 sm:w-8.5 rounded-xl text-slate-500 hover:text-rose-600 dark:text-dm-400 dark:hover:text-rose-400 bg-slate-100/80 hover:bg-rose-50 dark:bg-dm-800/80 dark:hover:bg-rose-500/10 border border-slate-200/80 dark:border-dm-700/80 hover:border-rose-200 dark:hover:border-rose-500/30 transition-all cursor-pointer touch-manipulation shrink-0"
-              title="Papelera de reciclaje"
-              aria-label="Papelera de reciclaje"
-            >
-              <Trash2 className="h-4 w-4 stroke-[1.8]" />
-            </button>
-          </div>
-          <EmptyState
-            title="Aún no hay autos publicados"
-            description="Crea el primer vehículo desde el formulario superior para que aparezca en el catálogo público."
-          />
-        </div>
       )}
 
       {/* ===== MODAL: Cotización del Dólar ===== */}

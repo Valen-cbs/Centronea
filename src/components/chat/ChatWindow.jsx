@@ -17,13 +17,18 @@ import ChatMessageItem from './ChatMessageItem.jsx';
 import ChatSuggestionsBar from './ChatSuggestionsBar.jsx';
 import ChatVoiceIndicator from './ChatVoiceIndicator.jsx';
 import ChatInputForm from './ChatInputForm.jsx';
+import { useLocation } from 'react-router-dom';
 import { useChatAgent } from '../../hooks/useChatAgent.js';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { useScrollIsolation } from '../../hooks/useScrollIsolation.js';
+import { resolveActiveCar } from '../../lib/activeCarContext.js';
 
 export default function ChatWindow({ isOpen, onClose }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isLiveOpen, setIsLiveOpen] = useState(false);
+
+  const location = useLocation();
+  const activeCar = resolveActiveCar(location?.pathname, location?.state);
 
   useEffect(() => {
     if (!isOpen) {
@@ -48,7 +53,7 @@ export default function ChatWindow({ isOpen, onClose }) {
     regenerateLastResponse,
     resetChat,
     cancelResponse
-  } = useChatAgent(isOpen);
+  } = useChatAgent(isOpen, activeCar);
 
   const chatWindowRef = useRef(null);
 
@@ -293,7 +298,7 @@ export default function ChatWindow({ isOpen, onClose }) {
 
                   {/* Sugerencias Rápidas de CentroAI */}
                   {messages.length === 1 && (
-                    <ChatSuggestionsBar onSelect={handleSendMessage} />
+                    <ChatSuggestionsBar activeCar={activeCar} onSelect={handleSendMessage} />
                   )}
 
                   {/* Tarjeta de Fallback a WhatsApp con Miguel */}
@@ -303,7 +308,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                         <AlertCircle className="w-4 h-4 shrink-0 text-amber-500" />
                         <span className="font-medium">¿Preferís atención personalizada directa con el titular?</span>
                       </div>
-                      <MiguelWhatsAppButton customText="Hola Miguel, vengo del sitio web de Centronea y me gustaría hacerte una consulta directa." />
+                      <MiguelWhatsAppButton messages={messages} />
                     </div>
                   )}
 

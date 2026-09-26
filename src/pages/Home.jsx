@@ -89,6 +89,16 @@ export default function Home() {
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
   const { heroCars } = useHeroCarousel({ autos, totalAutos: pagination.total });
 
+  // Precarga silenciosa en tiempo ocioso del bundle de detalle para transiciones a 0ms
+  useEffect(() => {
+    const idleCallback = window.requestIdleCallback || ((cb) => setTimeout(cb, 1000));
+    const cancelCallback = window.cancelIdleCallback || clearTimeout;
+    const handle = idleCallback(() => {
+      import('./CarDetail.jsx');
+    });
+    return () => cancelCallback(handle);
+  }, []);
+
   const scrollToCatalog = useCallback(() => {
     const el = catalogSectionRef.current;
     if (!el) return;

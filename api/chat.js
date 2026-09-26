@@ -10,12 +10,17 @@ export const config = { maxDuration: 60 };
 export default createRouter({
   POST: apiHandler({ body: chatRequestSchema }, async (req, res) => {
     await enforceRateLimit(req, res, 'chat');
-    const { messages, sessionId, mode } = req.body;
+    const { messages, sessionId, mode, currentCarId } = req.body;
     const connection = createResponseStream(res, 45000);
     const { signal } = connection;
     let iterator;
     try {
-      const result = await processChatStream(messages, { sessionId, isLive: mode === 'live' || sessionId === 'live-voice-session', signal });
+      const result = await processChatStream(messages, {
+        sessionId,
+        isLive: mode === 'live' || sessionId === 'live-voice-session',
+        currentCarId,
+        signal,
+      });
       iterator = result.iterator;
       signal.throwIfAborted();
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');

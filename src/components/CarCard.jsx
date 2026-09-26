@@ -224,6 +224,7 @@ function CarCard({ auto, priority = false }) {
               </p>
               <Link
                 to={detailPath}
+                viewTransition
                 state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
                 onMouseEnter={() => preloadCarDetail(auto.id)}
                 onTouchStart={() => preloadCarDetail(auto.id)}
@@ -279,6 +280,7 @@ function CarCard({ auto, priority = false }) {
 
               <Link
                 to={detailPath}
+                viewTransition
                 state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
                 onMouseEnter={() => preloadCarDetail(auto.id)}
                 onTouchStart={() => preloadCarDetail(auto.id)}

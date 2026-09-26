@@ -48,6 +48,17 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
       expect(screen.getByText('Titular')).toBeDefined();
     });
 
+    it('renders WhatsApp link with explicit query ref parameter and contextual message', () => {
+      render(
+        <MemoryRouter>
+          <div>{renderMessageContent('[Hablar con Miguel](whatsapp:miguel?ref=permuta_208_por_corolla)')}</div>
+        </MemoryRouter>
+      );
+
+      const link = screen.getByRole('link');
+      expect(link.getAttribute('href')).toContain('permuta%20208%20por%20corolla');
+    });
+
     it('renders external link with target _blank and rel noopener noreferrer', () => {
       render(<div>{renderMessageContent('[Google Maps](https://maps.google.com)')}</div>);
       const link = screen.getByText('Google Maps');
@@ -67,6 +78,21 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
       expect(screen.getByText(/Data URI/)).toBeDefined();
       const anchors = container.querySelectorAll('a');
       expect(anchors.length).toBe(0);
+    });
+
+    it('transforms raw markdown tables into clean bullet points without pipes', () => {
+      const tableMarkdown = [
+        '| Motor | 1.8 Nafta |',
+        '| --- | --- |',
+        '| Año | 2022 |',
+      ].join('\n');
+
+      const { container } = render(<div>{renderMessageContent(tableMarkdown)}</div>);
+      expect(container.textContent).not.toContain('|');
+      expect(container.textContent).toContain('Motor');
+      expect(container.textContent).toContain('1.8 Nafta');
+      expect(container.textContent).toContain('Año');
+      expect(container.textContent).toContain('2022');
     });
   });
 

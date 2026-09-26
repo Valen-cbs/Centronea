@@ -30,6 +30,14 @@
   ```
 - Mantener siempre 100% inmóvil la pantalla vertical (`window.scrollY`) durante la navegación de imágenes, pestañas o filtros.
 
+### Regla 4: OBLIGATORIO DISEÑO FULL RESPONSIVE EN MOBILE Y DESKTOP (TODO DEBE SER FULL RESPONSIVE Y VERSE BIEN)
+- **Directiva Absoluta:** Más del 80% de los usuarios acceden desde teléfonos móviles con pantallas estrechas (320px a 420px de ancho). **TODO componente, control, barra, botón y modal DEBE ser full responsive y verse impecable en cualquier resolución**.
+- **PROHIBIDO recortar o deformar controles:**
+  - NUNCA recortar botones, números de paginación o tarjetas mediante `overflow-hidden` rígidos o anchos no garantizados.
+  - Asegurar que filas de botones entren holgadamente en 320px de ancho (usar tokens adaptativos como `h-8.5 sm:h-10`, `px-2.5 xs:px-3 sm:px-4`, `text-xs sm:text-sm`, `min-w-[34px] sm:min-w-[40px]`).
+  - Usar `shrink-0` conscientemente para evitar que flexbox comprima controles táctiles.
+  - Usar `flex-col sm:flex-row` y `text-center sm:text-left` para que los bloques fluyan armónicamente en vertical en móviles y en horizontal en tablets y computadoras de escritorio.
+
 ---
 
 ## 2. Escala Real del Negocio vs. La Trampa de la Sobreingeniería ("Big Data / Enterprise Trap")
@@ -147,6 +155,10 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
 - `src/services/catalogService.js`: Concentra las consultas HTTP y la caché de catálogo.
 - `src/hooks/useAutosCatalog.js`: Mantiene el estado React y previene condiciones de carrera (respuestas desordenadas).
 - `src/lib/carNormalizer.js`: Fuente única de verdad para normalización de autos, kilometrajes y precios (reemplaza definitivamente al extinto `priceUtils.js`).
+- `src/lib/activeCarContext.js`: Detección síncrona en 0ms y memoria del contexto del vehículo visualizado por el usuario en `/auto/:id`.
+- `src/lib/chatMarkdownCleaner.js`: Sanitizador determinístico mobile-first que convierte tablas Markdown en viñetas fluidas.
+- `src/lib/chatContextExtractor.js`: Extracción y síntesis concisa (90-130 caracteres) de intenciones (permuta, cuotas, visita) para el contacto directo de WhatsApp con Miguel Cabás.
+- `src/lib/carouselRotation.js`: Rotación pseudoaleatoria determinística del carrusel de destacados basada en semillas temporales en memoria (0 consultas serverless).
 - `api/_services/` y `api/_repositories/`: Capa limpia de lógica de negocio y base de datos desacoplada de los handlers HTTP.
 
 ### Resiliencia de Hooks en Tests Unitarios
@@ -161,7 +173,7 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
 
 ### Comandos de Validación Obligatorios
 Antes de dar por finalizada cualquier tarea en Centronea:
-1. `npm test`: Suite Vitest (verificar que pasen las 559 pruebas).
+1. `npm test`: Suite Vitest (verificar que pasen las 611 pruebas).
 2. `npm run check:types`: Verificación de tipos TypeScript.
 3. `npm run lint`: ESLint con `--max-warnings=0`.
 4. `npm run check:performance`: Control de presupuesto de bundle JavaScript.

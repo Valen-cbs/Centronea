@@ -41,7 +41,7 @@ export default function CarDetail() {
   const handleBackToCatalog = (e) => {
     if (window.history.length > 1) {
       e.preventDefault();
-      navigate(-1);
+      navigate(-1, { viewTransition: true });
     }
   };
 
@@ -111,6 +111,7 @@ export default function CarDetail() {
       <div className="section-shell space-y-6">
         <Link
           to="/"
+          viewTransition
           onClick={handleBackToCatalog}
           className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-300 dark:hover:text-white transition"
         >
@@ -130,6 +131,7 @@ export default function CarDetail() {
       <div className="section-shell space-y-6">
         <Link
           to="/"
+          viewTransition
           onClick={handleBackToCatalog}
           className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-300 dark:hover:text-white transition"
         >
@@ -159,6 +161,7 @@ export default function CarDetail() {
     <div className="section-shell space-y-4">
       <Link
         to="/"
+        viewTransition
         onClick={handleBackToCatalog}
         className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-300 dark:hover:text-white transition"
       >

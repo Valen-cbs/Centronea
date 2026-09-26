@@ -96,7 +96,7 @@ export default function AdminTrashTable({
                 <Trash2 className="h-4 w-4" />
               </div>
               <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                Papelera de reciclaje
+                Papelera
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-dm-400 truncate">

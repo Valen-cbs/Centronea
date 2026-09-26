@@ -119,14 +119,23 @@ export const api = {
 export const chatApi = {
   /**
    * Envía mensajes a /api/chat y devuelve el stream HTTP Response
-   * @param {{ messages: Array<{role: string, content: string}>, sessionId?: string, mode?: 'chat'|'live', signal?: AbortSignal }} params
+   * @param {{ messages: Array<{role: string, content: string}>, sessionId?: string, mode?: 'chat'|'live', currentCarId?: string, signal?: AbortSignal }} params
    * @returns {Promise<Response>}
    */
-  async streamChat({ messages, sessionId = 'web-session', mode = 'chat', signal }) {
+  async streamChat({ messages, sessionId = 'web-session', mode = 'chat', currentCarId, signal }) {
+    const payload = {
+      messages: messages.filter(m => m.content?.trim()).slice(mode === 'live' ? -6 : -10),
+      sessionId,
+      mode,
+    };
+    if (currentCarId) {
+      payload.currentCarId = currentCarId;
+    }
+
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: messages.filter(m => m.content?.trim()).slice(mode === 'live' ? -6 : -10), sessionId, mode }),
+      body: JSON.stringify(payload),
       signal,
     });
 

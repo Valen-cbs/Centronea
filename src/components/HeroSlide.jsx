@@ -2,6 +2,13 @@ import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import heroImage from '../assets/hero-car.webp';
 
+const preloadCarDetail = (id) => {
+  import('../pages/CarDetail.jsx');
+  if (id) {
+    import('../services/catalogService.js').then((m) => m.fetchAndCachePhotos(id)).catch(() => {});
+  }
+};
+
 export default function HeroSlide({ car, priority = false }) {
   const navigate = useNavigate();
   const pointerDownPos = useRef({ x: 0, y: 0 });
@@ -13,7 +20,7 @@ export default function HeroSlide({ car, priority = false }) {
 
   const handleClick = (e) => {
     if (e.detail === 0) {
-      navigate(`/auto/${car.id}`, { state: { auto: car } });
+      navigate(`/auto/${car.id}`, { state: { auto: car }, viewTransition: true });
       return;
     }
     const dist = Math.hypot(e.clientX - pointerDownPos.current.x, e.clientY - pointerDownPos.current.y);
@@ -22,13 +29,15 @@ export default function HeroSlide({ car, priority = false }) {
       e.stopPropagation();
       return;
     }
-    navigate(`/auto/${car.id}`, { state: { auto: car } });
+    navigate(`/auto/${car.id}`, { state: { auto: car }, viewTransition: true });
   };
 
   return (
     <div
       onPointerDown={handlePointerDown}
       onClick={handleClick}
+      onMouseEnter={() => preloadCarDetail(car?.id)}
+      onTouchStart={() => preloadCarDetail(car?.id)}
       className="relative h-full w-full cursor-pointer group select-none overflow-hidden"
       style={{ contain: 'paint' }}
     >

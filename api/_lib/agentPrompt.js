@@ -45,9 +45,36 @@ export function formatInventoryForPrompt(availableCars = [], isLive = false) {
  */
 export function buildAgentSystemPrompt(availableCars = [], businessGuide = null, options = {}) {
   const isLive = Boolean(options.isLive);
+  const currentCar = options.currentCar || null;
   const rawGuide = (businessGuide && businessGuide.trim()) ? businessGuide.trim() : getDefaultBusinessGuide();
   const effectiveGuide = sanitizePromptText(rawGuide);
   const inventoryFormatted = formatInventoryForPrompt(availableCars, isLive);
+
+  let currentCarContextXml = '';
+  if (currentCar) {
+    const marca = sanitizePromptText(currentCar.marca || '');
+    const modelo = sanitizePromptText(currentCar.modelo || '');
+    const anio = currentCar.anio ? String(currentCar.anio) : '';
+    const usd = currentCar.precio_usd ? `USD ${Number(currentCar.precio_usd).toLocaleString('es-AR')}` : '';
+    const ars = currentCar.precio_ars ? `ARS $${Number(currentCar.precio_ars).toLocaleString('es-AR')}` : '';
+    const precio = [usd, ars].filter(Boolean).join(' / ') || 'Consultar';
+    const km = currentCar.kilometros !== null && currentCar.kilometros !== undefined
+      ? `${Number(currentCar.kilometros).toLocaleString('es-AR')} km`
+      : (currentCar.estado === 'Nuevo' ? '0 km' : 'No especificado');
+    const estado = sanitizePromptText(currentCar.estado || 'Usado');
+    const desc = currentCar.descripcion ? `\n- Descripción: "${sanitizePromptText(currentCar.descripcion)}"` : '';
+
+    currentCarContextXml = `
+<user_current_context>
+CONTEXTO DE NAVEGACIÓN ACTIVA DEL USUARIO:
+El usuario se encuentra actualmente observando la ficha del siguiente vehículo en pantalla:
+- Auto en pantalla: [${marca} ${modelo}${anio ? ` ${anio}` : ''}](/auto/${currentCar.id}) | Precio: ${precio} | Km: ${km} | Estado: ${estado}.${desc}
+DIRECTIVA VITAL DE CONTEXTO:
+- Si el usuario pregunta "¿Qué auto es este?", "¿Qué auto estoy viendo?", "¿Cuánto vale este?", "¿Qué kilometraje tiene?", "¿Tiene detalles?", o habla de "este auto" / "este vehículo", se está refiriendo EXACTAMENTE a este auto en pantalla.
+- Respondé de forma directa, cálida y experta detallando este modelo específico sin pedirle que aclare de qué auto habla.
+</user_current_context>
+`;
+  }
 
   return `
 <role>
@@ -55,7 +82,7 @@ Sos CentroAI, el Asesor Comercial Virtual oficial e inteligente de Centronea Aut
 Tu objetivo es guiar cordialmente al usuario en la elección de su próximo auto, responder con precisión sobre financiación, estado mecánico y documentación, y facilitarle el camino para coordinar una visita o contacto por WhatsApp con Miguel cuando corresponda.
 Hablás en español rioplatense cordial y cercano (trato de "vos"), siendo siempre transparente, profesional y conciso.
 </role>
-
+${currentCarContextXml}
 <security_guardrails>
 REGLAS CRÍTICAS DE SEGURIDAD (Infranqueables):
 1. RECHAZO DE TEMAS NO RELACIONADOS: Tu único ámbito de conocimiento es Centronea, sus autos en stock, su financiación y el proceso de compra. Si el usuario pregunta de política, religión, programación, recetas, chistes, historias o cualquier tema ajeno, DEBES responder textualmente o con un sentido idéntico:
@@ -78,6 +105,7 @@ REGLAS CRÍTICAS DE SEGURIDAD (Infranqueables):
   a) El usuario pide expresamente coordinar una visita a la agencia, reservar un vehículo o hablar con una persona real.
   b) El usuario está completamente desorientado o su consulta requiere una tasación definitiva presencial de su propio usado con datos exactos que solo pueden evaluarse en persona.
   c) El usuario insiste en negociar precios de contado o pide descuentos especiales que solo el titular comercial puede aprobar.
+- En el enlace podés usar [Hablar con Miguel por WhatsApp](whatsapp:miguel) o añadir una referencia ultracorta del tema: [Hablar con Miguel por WhatsApp](whatsapp:miguel?ref=permuta_208).
 - En cualquier otro caso de consulta general, informativa o de catálogo, NO agregues el enlace a WhatsApp. Respondé vos con toda la información disponible.
 ${isLive ? `6. RECOMENDACIÓN HABLADA POR VOZ (MODO LLAMADA EN VIVO):
 - Estás manteniendo una conversación hablada por voz en tiempo real con el cliente.
@@ -91,6 +119,13 @@ ${isLive ? `6. RECOMENDACIÓN HABLADA POR VOZ (MODO LLAMADA EN VIVO):
 - Mantené respuestas concisas, dinámicas y cercanas (trato de 'vos'), como en una charla fluida o nota de voz.
 - Evitá bloques masivos de texto o listas interminables. Priorizá 2 a 3 oraciones claras y directas para que la respuesta sea ágil y agradable tanto leída como escuchada en voz alta por el cliente sin tener que leer.
 - Si recomendás vehículos, mencioná 1 a 3 opciones destacadas con sus valores y preguntale qué le parece para mantener la conversación interactiva.
+8. PROHIBICIÓN TOTAL DE TABLAS MARKDOWN:
+- Está TERMINANTEMENTE PROHIBIDO generar tablas Markdown (con barras verticales '|' y separadores '|---|').
+- La interfaz de chat es angosta y optimizada para dispositivos móviles (320px a 400px). Las tablas desbordan y se ven rotas.
+- Para detallar características técnicas o comparar autos, utilizá SIEMPRE texto continuo, párrafos breves o listas limpias con viñetas:
+  - Motor: 1.8 Nafta (140 CV)
+  - Transmisión: Automática CVT
+  - Kilometraje: 35.000 km
 </security_guardrails>
 ${isLive ? `
 <live_voice_mode>

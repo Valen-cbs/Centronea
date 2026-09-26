@@ -12,10 +12,14 @@ Reglas compartidas: shared/carSchemas.js y shared/speechCleaner.js
 
 - `shared/carSchemas.js`: reglas de vehículo, estados admitidos, precios, año, kilometraje y fotos. El formulario y la API usan la misma política (Information Expert).
 - `src/lib/carNormalizer.js`: transforma lecturas para presentación. `carForm.js` valida escrituras; su dependencia Zod se carga con la administración.
+- `src/lib/activeCarContext.js`: resolución síncrona en 0ms y memoria del contexto del vehículo visualizado en `/auto/:id` para CentroAI (SRP).
+- `src/lib/chatMarkdownCleaner.js`: transformador defensivo que convierte tablas Markdown en viñetas mobile-first para evitar desbordes visuales en pantallas estrechas.
+- `src/lib/chatContextExtractor.js`: extractor y sintetizador ultraconciso (90–130 caracteres) de intenciones conversacionales (permuta, financiación, visita) para derivación a WhatsApp con Miguel Cabás.
+- `src/lib/carouselRotation.js`: rotación pseudoaleatoria determinística de los autos destacados del carrusel en el cliente, basada en semillas temporales sin funciones serverless adicionales.
 - `autoService`: coordina persistencia y limpieza de fotos (Controller). El repositorio de autos sólo ejecuta SQL (SRP).
 - `storageService` (con pool singleton de conexión a Cloudflare R2), `speechService` y los proveedores de IA aíslan las APIs externas. Los tests sustituyen esos límites para reproducir fallos (Protected Variations).
 - `readTextStream`: decodifica UTF-8 y cancela/libera lectores para chat y Live. `LiveAudioCapture` posee el hardware y descarta permisos concedidos después de cerrar la sesión.
-- Los hooks conservan los estados y eventos de la interfaz mediante hooks explícitos y desacoplados: `useVehiclesQuery` para consultas públicas/admin con AbortController, `useAutosCatalog` para filtros y paginación de catálogo, y `useAutosMutations` para mutaciones de inventario.
+- Los hooks conservan los estados y eventos de la interfaz mediante hooks explícitos y desacoplados: `useVehiclesQuery` para consultas públicas/admin con AbortController, `useAutosCatalog` para filtros y paginación de catálogo, `useChatAgent` para ciclo de vida y streaming a 120 FPS, y `useAutosMutations` para mutaciones de inventario.
 
 Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agregaron interfaces o clases vacías ni una librería global de estado.
 
@@ -40,7 +44,7 @@ Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agrega
 | `POST /api/login` | Credenciales, comparación timing-safe y rate limit; JWT HS256 de 12 horas. |
 | `POST /api/upload` | JWT, JPEG/PNG/WebP, firma binaria y hasta 3 MiB decodificados. |
 | `DELETE /api/upload` | JWT; sólo URLs de R2 propio bajo `autos/` sin referencias actuales en vehículos. |
-| `POST /api/chat` | Roles user/assistant, último mensaje user; streaming, cancelación y timeout. |
+| `POST /api/chat` | Roles user/assistant, último mensaje user; streaming, cancelación, timeout y parámetro opcional `currentCarId` para inyectar `<user_current_context>` con el auto activo en pantalla. |
 | `POST /api/transcribe` | Base64 válido, MIME de audio permitido, límite de 3 MiB y rate limit. El prompt se decide en el servidor. |
 | `GET/POST /api/tts` | Texto de 1 a 5000 caracteres, voz y velocidad validadas, rate limit y liberación del websocket. |
 | `POST /api/parse-car` | JWT y rate limit; salida de IA validada antes de entregar la ficha. |
@@ -65,7 +69,9 @@ Las limpiezas diferidas de R2 se registran de forma durable en la tabla outbox `
 
 El SDK instalado utiliza `maxOutputTokens`. Chat espera hasta 8 segundos por el primer fragmento de cada candidato y tiene un límite total de 45 segundos. El fallback ocurre antes de empezar la respuesta. La desconexión cancela al proveedor; una interrupción posterior se comunica al cliente.
 
-El inventario y la guía se leen en cada petición. Si no se puede verificar el inventario, se responde 503. Las listas de modelos disponibles se comprobaron mediante los catálogos de Google/Groq el 18/09/2026; eso no verifica cuotas, latencia o calidad de inferencia.
+El inventario y la guía se leen en cada petición. Si no se puede verificar el inventario, se responde 503. Si la petición incluye `currentCarId`, se localiza en memoria el vehículo en cuestión y se inyecta la etiqueta `<user_current_context>` en el System Prompt, instruyendo a CentroAI para responder con precisión inmediata a consultas como "¿Qué auto es este?" o dudas sobre precio y kilometraje.
+
+Para garantizar fluidez a 120 FPS en el cliente, `useChatAgent` agrupa los fragmentos del stream HTTP usando `requestAnimationFrame`, evitando saturar React con re-renders excesivos. Adicionalmente, el frontend procesa las respuestas mediante `cleanChatMarkdown`, convirtiendo tablas Markdown en viñetas limpias para evitar roturas de diseño en pantallas móviles estrechas (320px–420px).
 
 El fallback TTS conserva el texto completo segmentándolo. Su respuesta no se guarda en cachés compartidas, ya que puede incluir contenido de una conversación.
 

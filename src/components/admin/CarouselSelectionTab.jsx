@@ -157,7 +157,7 @@ export default function CarouselSelectionTab({
 
         {/* Resumen de conteo */}
         <div className="text-[10px] sm:text-xs text-slate-500 dark:text-dm-400 px-1 pt-0.5 border-t border-slate-200/60 dark:border-dm-800">
-          {filteredAutos.length} {filteredAutos.length === 1 ? 'vehículo encontrado' : 'vehículos encontrados'}
+          {filteredAutos.length} {filteredAutos.length === 1 ? 'resultado' : 'resultados'}
         </div>
       </div>
 

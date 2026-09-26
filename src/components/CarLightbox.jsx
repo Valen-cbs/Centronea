@@ -265,7 +265,7 @@ export default function CarLightbox({
             {/* Indicador de arrastre estilo iOS Sheet en móviles */}
             <div className="absolute left-1/2 top-0 -translate-x-1/2 w-12 h-1.5 rounded-full bg-white/30 sm:hidden pointer-events-none" />
 
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur-sm">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg">
               <ImageIcon className="h-4 w-4 text-accent-400" />
               <span>
                 {currentIndex + 1} de {totalCount || photos.length}
@@ -280,7 +280,7 @@ export default function CarLightbox({
                   onClose();
                 }}
                 aria-label="Cerrar galería"
-                className="rounded-full border border-white/10 bg-white/10 p-2 text-white shadow-lg backdrop-blur-sm transition hover:bg-white/25 hover:scale-105 focus:outline-none active:scale-95"
+                className="rounded-full border border-white/15 bg-white/10 p-2 text-white shadow-lg transition hover:bg-white/25 hover:scale-105 focus:outline-none active:scale-95"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -299,7 +299,7 @@ export default function CarLightbox({
                 type="button"
                 onClick={handlePrev}
                 aria-label="Imagen anterior"
-                className="hidden sm:flex absolute left-4 lg:left-8 z-30 rounded-full border border-white/15 bg-white/10 p-3.5 text-white shadow-xl backdrop-blur-sm transition hover:bg-white/25 hover:scale-105 active:scale-95"
+                className="hidden sm:flex absolute left-4 lg:left-8 z-30 rounded-full border border-white/15 bg-white/10 p-3.5 text-white shadow-xl transition hover:bg-white/25 hover:scale-105 active:scale-95"
               >
                 <ChevronLeft className="h-6 w-6" />
               </motion.button>
@@ -328,12 +328,12 @@ export default function CarLightbox({
                 // 2. Arrastre horizontal para pasar de foto (iOS swipe left/right)
                 if (hasMultiplePhotos && Math.abs(offset.x) > Math.abs(offset.y)) {
                   if (offset.x < -40 || velocity.x < -250) {
-                    x.set(0);
+                    animate(x, 0, { duration: 0.16, ease: 'easeOut' });
                     handleNext('swipe');
                     return;
                   }
                   if (offset.x > 40 || velocity.x > 250) {
-                    x.set(0);
+                    animate(x, 0, { duration: 0.16, ease: 'easeOut' });
                     handlePrev('swipe');
                     return;
                   }
@@ -357,7 +357,7 @@ export default function CarLightbox({
                   style={{ scale, x: panX, y: panY }}
                   className="relative flex items-center justify-center w-full h-full transform-gpu"
                 >
-                  <AnimatePresence initial={false} custom={direction} mode="popLayout">
+                  <AnimatePresence initial={false} custom={direction}>
                     <motion.img
                       key={`lightbox-img-${currentIndex}`}
                       custom={direction}
@@ -382,7 +382,7 @@ export default function CarLightbox({
                       animate="center"
                       exit="exit"
                       transition={{
-                        x: { type: 'spring', stiffness: 400, damping: 35 },
+                        x: { type: 'tween', ease: [0.16, 1, 0.3, 1], duration: 0.22 },
                         opacity: { duration: 0.16, ease: 'easeOut' },
                         scale: { duration: 0.16, ease: 'easeOut' },
                       }}
@@ -403,7 +403,7 @@ export default function CarLightbox({
                 type="button"
                 onClick={handleNext}
                 aria-label="Imagen siguiente"
-                className="hidden sm:flex absolute right-4 lg:right-8 z-30 rounded-full border border-white/15 bg-white/10 p-3.5 text-white shadow-xl backdrop-blur-sm transition hover:bg-white/25 hover:scale-105 active:scale-95"
+                className="hidden sm:flex absolute right-4 lg:right-8 z-30 rounded-full border border-white/15 bg-white/10 p-3.5 text-white shadow-xl transition hover:bg-white/25 hover:scale-105 active:scale-95"
               >
                 <ChevronRight className="h-6 w-6" />
               </motion.button>
@@ -421,7 +421,7 @@ export default function CarLightbox({
                 type="button"
                 onClick={handlePrev}
                 aria-label="Foto anterior"
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur-sm active:bg-white/20 active:scale-95 transition"
+                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white shadow-lg active:bg-white/20 active:scale-95 transition"
               >
                 <ChevronLeft className="h-4 w-4" />
                 <span>Anterior</span>
@@ -435,7 +435,7 @@ export default function CarLightbox({
                 type="button"
                 onClick={handleNext}
                 aria-label="Foto siguiente"
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur-sm active:bg-white/20 active:scale-95 transition"
+                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white shadow-lg active:bg-white/20 active:scale-95 transition"
               >
                 <span>Siguiente</span>
                 <ChevronRight className="h-4 w-4" />
@@ -448,7 +448,7 @@ export default function CarLightbox({
             <motion.div
               ref={thumbnailsContainerRef}
               style={{ opacity: chromeOpacity }}
-              className="relative z-20 flex w-full max-w-4xl gap-2.5 overflow-x-auto rounded-2xl border border-white/10 bg-slate-900/80 p-2 shadow-xl backdrop-blur-sm overscroll-contain scroll-smooth"
+              className="relative z-20 flex w-full max-w-4xl gap-2.5 overflow-x-auto rounded-2xl border border-white/15 bg-slate-900/90 p-2 shadow-xl overscroll-contain scroll-smooth"
               onClick={(e) => e.stopPropagation()}
             >
               {photos.map((photo, index) => {

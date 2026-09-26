@@ -53,7 +53,10 @@ export async function processChatStream(messages, options = {}) {
 
   // El asistente debe conocer la totalidad del stock disponible para responder con precisión sobre cualquier auto
   const carsForPrompt = availableCars;
-  const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { isLive });
+  const currentCar = options.currentCarId
+    ? availableCars.find((c) => String(c.id) === String(options.currentCarId)) || null
+    : null;
+  const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { isLive, currentCar });
 
   // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos y limpiando artefactos visuales previos
   const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => {

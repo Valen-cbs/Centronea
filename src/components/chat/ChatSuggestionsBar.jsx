@@ -8,12 +8,42 @@ export const DEFAULT_SUGGESTIONS = [
   { label: 'Quiero entregar mi usado', icon: RotateCcw, prompt: '¿Aceptan permutas o autos usados como parte de pago?' },
 ];
 
+export function buildContextualSuggestions(activeCar) {
+  if (activeCar && activeCar.marca && activeCar.modelo) {
+    const autoLabel = `${activeCar.marca} ${activeCar.modelo}`;
+    return [
+      {
+        label: `Precio y financiación`,
+        icon: CreditCard,
+        prompt: `¿Cuánto vale y qué financiación tiene este ${autoLabel}?`,
+      },
+      {
+        label: `Entregar usado en permuta`,
+        icon: RotateCcw,
+        prompt: `¿Aceptan permutas o autos usados como parte de pago por este ${autoLabel}?`,
+      },
+      {
+        label: `Coordinar visita para verlo`,
+        icon: Car,
+        prompt: `¿Puedo coordinar una visita para ir a ver este ${autoLabel}?`,
+      },
+      {
+        label: `Garantía y revisión técnica`,
+        icon: ShieldCheck,
+        prompt: `¿Qué garantía mecánica y papeles tiene este ${autoLabel}?`,
+      },
+    ];
+  }
+  return DEFAULT_SUGGESTIONS;
+}
+
 /**
  * ChatSuggestionsBar - Barra de Sugerencias Rápidas de CentroAI (SRP).
  * Componente puro que renderiza las consultas frecuentes y delega la selección.
  */
-export default function ChatSuggestionsBar({ suggestions = DEFAULT_SUGGESTIONS, onSelect }) {
-  if (!suggestions || suggestions.length === 0) return null;
+export default function ChatSuggestionsBar({ suggestions, activeCar, onSelect }) {
+  const items = suggestions !== undefined ? suggestions : (activeCar ? buildContextualSuggestions(activeCar) : DEFAULT_SUGGESTIONS);
+  if (!items || items.length === 0) return null;
 
   return (
     <div className="pt-1.5 space-y-2">
@@ -22,7 +52,7 @@ export default function ChatSuggestionsBar({ suggestions = DEFAULT_SUGGESTIONS, 
         Consultas frecuentes:
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {suggestions.map((item, idx) => {
+        {items.map((item, idx) => {
           const Icon = item.icon;
           return (
             <button

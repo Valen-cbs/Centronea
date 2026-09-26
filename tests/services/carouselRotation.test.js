@@ -8,6 +8,7 @@ import {
   getActiveCycleInfo,
   formatTimeRemaining,
   DEFAULT_CAROUSEL_CONFIG,
+  shuffleCarsByHour,
 } from '../../src/lib/carouselRotation.js';
 
 describe('carouselRotation - getEffectiveCarPrice & sortCarsByPriceDesc', () => {
@@ -240,5 +241,66 @@ describe('carouselRotation - getActiveCycleInfo & Schedule', () => {
     expect(DEFAULT_CAROUSEL_CONFIG.peakHourStart).toBe(12);
     expect(DEFAULT_CAROUSEL_CONFIG.peakHourEnd).toBe(18);
     expect(DEFAULT_CAROUSEL_CONFIG.cycleOverride).toBeNull();
+  });
+});
+
+describe('carouselRotation - shuffleCarsByHour (Deterministic Hourly Rotation)', () => {
+  const sampleCars = [
+    { id: 'car-1', marca: 'Toyota', modelo: 'Corolla' },
+    { id: 'car-2', marca: 'Ford', modelo: 'Ranger' },
+    { id: 'car-3', marca: 'Volkswagen', modelo: 'Golf' },
+    { id: 'car-4', marca: 'Fiat', modelo: 'Cronos' },
+    { id: 'car-5', marca: 'Chevrolet', modelo: 'Cruze' },
+  ];
+
+  it('returns exactly identical order when called within the same hour (determinism)', () => {
+    // 2026-09-25 14:10:00 vs 14:50:00 (misma hora)
+    const t1 = new Date('2026-09-25T14:10:00Z').getTime();
+    const t2 = new Date('2026-09-25T14:50:00Z').getTime();
+
+    const order1 = shuffleCarsByHour(sampleCars, t1);
+    const order2 = shuffleCarsByHour(sampleCars, t2);
+
+    expect(order1.map((c) => c.id)).toEqual(order2.map((c) => c.id));
+  });
+
+  it('produces a different permutation across different hours without losing items', () => {
+    const tHour14 = new Date('2026-09-25T14:00:00Z').getTime();
+    const tHour15 = new Date('2026-09-25T15:00:00Z').getTime();
+    const tHour16 = new Date('2026-09-25T16:00:00Z').getTime();
+
+    const order14 = shuffleCarsByHour(sampleCars, tHour14);
+    const order15 = shuffleCarsByHour(sampleCars, tHour15);
+    const order16 = shuffleCarsByHour(sampleCars, tHour16);
+
+    // Debe conservar todos los elementos (mismo conjunto de IDs)
+    const idsOriginal = new Set(sampleCars.map((c) => c.id));
+    expect(new Set(order14.map((c) => c.id))).toEqual(idsOriginal);
+    expect(new Set(order15.map((c) => c.id))).toEqual(idsOriginal);
+    expect(new Set(order16.map((c) => c.id))).toEqual(idsOriginal);
+
+    // Al menos una de las horas adyacentes debe diferir en el orden
+    const str14 = order14.map((c) => c.id).join(',');
+    const str15 = order15.map((c) => c.id).join(',');
+    const str16 = order16.map((c) => c.id).join(',');
+
+    expect(str14 !== str15 || str15 !== str16).toBe(true);
+  });
+
+  it('is immutable and does not modify the input array', () => {
+    const clone = [...sampleCars];
+    const timestamp = new Date('2026-09-25T14:30:00Z').getTime();
+    shuffleCarsByHour(sampleCars, timestamp);
+
+    expect(sampleCars.map((c) => c.id)).toEqual(clone.map((c) => c.id));
+  });
+
+  it('handles edge cases safely (empty, single item, null, undefined)', () => {
+    expect(shuffleCarsByHour([], 12345)).toEqual([]);
+    expect(shuffleCarsByHour(null, 12345)).toEqual([]);
+    expect(shuffleCarsByHour(undefined, 12345)).toEqual([]);
+
+    const singleCar = [{ id: 'single-1' }];
+    expect(shuffleCarsByHour(singleCar, 12345)).toEqual(singleCar);
   });
 });

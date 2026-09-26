@@ -2,6 +2,12 @@ import { readTextStream } from '../services/textStream.js';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { chatApi } from '../lib/apiClient.js';
 import { useChatScroll } from './useChatScroll.js';
+import {
+  getChatSessionMessages,
+  saveChatSessionMessages,
+  clearChatSessionMessages,
+} from '../lib/chatContextExtractor.js';
+import { generateContextualGreeting } from '../lib/activeCarContext.js';
 
 export const INITIAL_MESSAGE = {
   id: 'init-1',
@@ -9,8 +15,38 @@ export const INITIAL_MESSAGE = {
   content: '¡Hola! Soy **CentroAI** 🚗🤖 ¿En qué vehículo o consulta te puedo orientar hoy?',
 };
 
-export function useChatAgent(isOpen) {
-  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
+export function useChatAgent(isOpen, activeCar = null) {
+  const activeCarRef = useRef(activeCar);
+  useEffect(() => {
+    activeCarRef.current = activeCar;
+  }, [activeCar]);
+
+  const [messages, setMessages] = useState(() => {
+    const saved = getChatSessionMessages();
+    return saved && saved.length > 0
+      ? saved
+      : [
+          {
+            id: 'init-1',
+            role: 'assistant',
+            content: generateContextualGreeting(activeCar),
+          },
+        ];
+  });
+
+  // Si aún no inició la conversación (solo el mensaje de bienvenida), adaptar el saludo al auto que está viendo
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id === 'init-1') {
+        const contextualContent = generateContextualGreeting(activeCar);
+        if (prev[0].content !== contextualContent) {
+          return [{ id: 'init-1', role: 'assistant', content: contextualContent }];
+        }
+      }
+      return prev;
+    });
+  }, [activeCar]);
+
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorFallback, setErrorFallback] = useState(false);
@@ -48,6 +84,13 @@ export function useChatAgent(isOpen) {
       }
     };
   }, []);
+
+  // Persistir en sessionStorage en segundo plano para conservar contexto durante la sesión
+  useEffect(() => {
+    if (messages.length > 1) {
+      saveChatSessionMessages(messages);
+    }
+  }, [messages]);
 
   const cancelResponse = useCallback(() => {
     // 1. Abortar la petición HTTP y cancelar el lector de streaming
@@ -110,6 +153,7 @@ export function useChatAgent(isOpen) {
       const response = await chatApi.streamChat({
         messages: apiMessages,
         sessionId: 'web-session',
+        currentCarId: activeCarRef.current?.id || undefined,
         signal: controller.signal,
       });
 
@@ -229,7 +273,14 @@ export function useChatAgent(isOpen) {
     isAutoScrollActiveRef.current = true;
     setShowScrollBottom(false);
     setErrorFallback(false);
-    setMessages([INITIAL_MESSAGE]);
+    clearChatSessionMessages();
+    setMessages([
+      {
+        id: 'init-1',
+        role: 'assistant',
+        content: generateContextualGreeting(activeCarRef.current),
+      },
+    ]);
     setInput('');
   }, []);
 
