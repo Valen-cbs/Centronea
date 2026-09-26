@@ -56,7 +56,8 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
       );
 
       const link = screen.getByRole('link');
-      expect(link.getAttribute('href')).toContain('permuta%20208%20por%20corolla');
+      const decodedHref = decodeURIComponent(link.getAttribute('href'));
+      expect(decodedHref).toContain('permutar mi 208 por el Corolla');
     });
 
     it('renders external link with target _blank and rel noopener noreferrer', () => {

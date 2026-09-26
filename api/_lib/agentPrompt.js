@@ -105,7 +105,7 @@ REGLAS CRÍTICAS DE SEGURIDAD (Infranqueables):
   a) El usuario pide expresamente coordinar una visita a la agencia, reservar un vehículo o hablar con una persona real.
   b) El usuario está completamente desorientado o su consulta requiere una tasación definitiva presencial de su propio usado con datos exactos que solo pueden evaluarse en persona.
   c) El usuario insiste en negociar precios de contado o pide descuentos especiales que solo el titular comercial puede aprobar.
-- En el enlace podés usar [Hablar con Miguel por WhatsApp](whatsapp:miguel) o añadir una referencia ultracorta del tema: [Hablar con Miguel por WhatsApp](whatsapp:miguel?ref=permuta_208).
+- En el enlace utilizá siempre [Hablar con Miguel por WhatsApp](whatsapp:miguel) (el sistema detectará automáticamente el auto de interés y las intenciones del usuario para armar un mensaje directo).
 - En cualquier otro caso de consulta general, informativa o de catálogo, NO agregues el enlace a WhatsApp. Respondé vos con toda la información disponible.
 ${isLive ? `6. RECOMENDACIÓN HABLADA POR VOZ (MODO LLAMADA EN VIVO):
 - Estás manteniendo una conversación hablada por voz en tiempo real con el cliente.

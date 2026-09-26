@@ -10,10 +10,13 @@ import {
   DEFAULT_MIGUEL_MESSAGE,
   CHAT_STORAGE_KEY,
 } from '../../src/lib/chatContextExtractor.js';
+import { saveCatalogSnapshot, clearCatalogSnapshot } from '../../src/lib/catalogCache.js';
 
 describe('chatContextExtractor Unit Tests', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    window.localStorage.clear();
+    clearCatalogSnapshot();
   });
 
   describe('DEFAULT_MIGUEL_MESSAGE Invariants', () => {
@@ -78,6 +81,16 @@ describe('chatContextExtractor Unit Tests', () => {
       expect(result).toContain('208');
       expect(result.length).toBeLessThanOrEqual(130);
     });
+
+    it('dynamically extracts unlisted trade-in car (Corsa 2012) without hardcoded models dictionary', () => {
+      const messages = [
+        { role: 'user', content: 'Hola, tengo un Corsa 2012 para dar en permuta y me interesa el Corolla' },
+      ];
+
+      const result = buildConciseWhatsAppMessage(messages);
+      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría permutar mi Corsa 2012 por el Corolla.');
+      expect(result.length).toBeLessThanOrEqual(130);
+    });
   });
 
   describe('Financiación & Visitas Detection', () => {
@@ -105,10 +118,43 @@ describe('chatContextExtractor Unit Tests', () => {
   });
 
   describe('Explicit Ref Parameter Support', () => {
-    it('handles explicit ref parameter gracefully', () => {
+    it('handles explicit ref parameter gracefully with professional synthesis', () => {
       const result = buildConciseWhatsAppMessage([], 'permuta 208 por Corolla');
-      expect(result).toContain('permuta 208 por Corolla');
-      expect(result.length).toBeLessThanOrEqual(135);
+      expect(result).toContain('permutar');
+      expect(result).toContain('208');
+      expect(result).toContain('Corolla');
+      expect(result.length).toBeLessThanOrEqual(130);
+    });
+  });
+
+  describe('Full Catalog Model Resolution & Professional Permuta Synthesis', () => {
+    it('resolves full model name "Captur Intens CVT" and generates professional permuta message', () => {
+      saveCatalogSnapshot([{ id: 'c-captur', marca: 'Renault', modelo: 'Captur Intens CVT', anio: 2021 }], 1);
+      const messages = [
+        { role: 'user', content: 'Hola, quería consultar para permutar mi auto por la Captur' },
+      ];
+
+      const result = buildConciseWhatsAppMessage(messages);
+      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría entregar mi auto en permuta por la Captur Intens CVT.');
+      expect(result.length).toBeLessThanOrEqual(130);
+    });
+
+    it('handles trade-in of 208 for Captur Intens CVT seamlessly under 130 chars', () => {
+      saveCatalogSnapshot([{ id: 'c-captur', marca: 'Renault', modelo: 'Captur Intens CVT', anio: 2021 }], 1);
+      const messages = [
+        { role: 'user', content: 'Tengo un 208 y me gustaría permutar por la Captur' },
+      ];
+
+      const result = buildConciseWhatsAppMessage(messages);
+      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría permutar mi 208 por la Captur Intens CVT.');
+      expect(result.length).toBeLessThanOrEqual(130);
+    });
+
+    it('resolves full catalog name even when passed through explicit ref', () => {
+      saveCatalogSnapshot([{ id: 'c-captur', marca: 'Renault', modelo: 'Captur Intens CVT', descripcion: 'Hermosa SUV familiar', anio: 2021 }], 1);
+      const result = buildConciseWhatsAppMessage([], 'permuta_captur');
+      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría entregar mi auto en permuta por la Captur Intens CVT.');
+      expect(result.length).toBeLessThanOrEqual(130);
     });
   });
 
