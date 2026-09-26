@@ -82,9 +82,8 @@ export async function deleteAuto(id) {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
-  const cleanupPending = await cleanupPhotos(deleted);
   const version = await bumpCatalogVersion();
-  const response = { ok: true, cleanupPending, version };
+  const response = { ok: true, cleanupPending: false, version };
   if (deleted.soft_deleted) response.softDeleted = true;
   return response;
 }

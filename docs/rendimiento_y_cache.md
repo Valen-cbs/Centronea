@@ -32,9 +32,10 @@ El catálogo, las fotos, la configuración y el sitemap utilizan una estrategia 
 - **OpenGraph Bot Preview (`GET /api/og-preview`)**:
   - `Cache-Control: public, s-maxage=300, stale-while-revalidate=3600` (5 minutos en Edge).
 
-- **Mantenimiento y Calentamiento Matutino Diario (`GET /api/autos` con `x-vercel-cron`)**:
-  - Cron diario a las 07:00 AM ART (`0 10 * * *` UTC) configurado en `vercel.json` que invoca `GET /api/autos`.
-  - La cabecera `x-vercel-cron` activa la purga automática de autos con más de 30 días en papelera y el reintento de limpiezas pendientes de fotos en R2 (`retryPendingMediaCleanup`), precalentando a su vez el catálogo en el Edge sin requerir endpoints adicionales para respetar el límite de 12 funciones serverless de Vercel Hobby.
+- **Mantenimiento matutino diario (`GET /api/maintenance`)**:
+  - Cron diario a las 07:00 AM ART (`0 10 * * *` UTC) configurado en `vercel.json`. Una reescritura lo dirige a la función existente `api/autos.js` con `maintenance=1`, sin agregar otra función serverless.
+  - Requiere `CRON_SECRET` en el entorno de producción. Vercel lo envía como `Authorization: Bearer <CRON_SECRET>`; sin un secreto válido no se ejecutan escrituras.
+  - La respuesta usa `Cache-Control: no-store` y una URL distinta de la del catálogo público. Purga autos con más de 30 días en papelera y reintenta trabajos pendientes de limpieza de R2. La ruta ya no precalienta el catálogo. Verificar ejecución en los logs de Vercel tras desplegar.
 
 - **Sincronización Rápida y Limpia con Estándar SWR (RFC 5861)**:
   - Cuando un administrador muta un vehículo, la caché del Edge se actualiza de forma natural: el próximo visitante tras expirar los 2 minutos de `s-maxage` recibe la respuesta al instante en 20ms y Vercel renueva la caché en segundo plano de manera transparente, sin necesidad de sondeos, tokens de purga ni parámetros query artificiales.

@@ -19,6 +19,7 @@ export const autoQuerySchema = z.object({
   currency: z.enum(['USD', 'ARS']).optional(),
   photos: z.enum(['', 'all']).optional().default(''),
   trash: z.enum(['exclude', 'only']).optional().default('exclude'),
+  maintenance: z.literal('1').optional(),
   v: z.string().optional(),
 }).refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
   path: ['maxPrice'], message: 'El precio máximo debe ser mayor o igual al mínimo.',

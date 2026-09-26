@@ -3,7 +3,7 @@
   "regions": ["gru1"],
   "crons": [
     {
-      "path": "/api/autos",
+      "path": "/api/maintenance",
       "schedule": "0 10 * * *"
     }
   ],
@@ -38,6 +38,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/maintenance",
+      "destination": "/api/autos?maintenance=1"
+    },
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
