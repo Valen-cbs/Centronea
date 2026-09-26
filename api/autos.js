@@ -8,8 +8,8 @@ export default createRouter({
   GET: apiHandler({ query: autoQuerySchema }, async (req, res) => {
     // Tarea matutina programada diaria de Vercel Cron (0 10 * * * = 07:00 AM ART)
     if (req.headers['x-vercel-cron']) {
-      await purgeExpiredTrash(30);
-      await retryPendingMediaCleanup();
+      const purge = await purgeExpiredTrash(30);
+      if (!purge.purged) await retryPendingMediaCleanup();
     }
 
     const isAdmin = req.query.photos === 'all' || req.query.trash === 'only';

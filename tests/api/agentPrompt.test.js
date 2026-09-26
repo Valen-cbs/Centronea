@@ -60,6 +60,10 @@ describe('agentPrompt - Generación de System Prompt y Control de Integridad', (
     expect(prompt).toContain('<business_rules>');
     expect(prompt).toContain('<inventory>');
     expect(prompt).toContain(getDefaultBusinessGuide());
+    expect(prompt).toContain('se evalúan caso por caso');
+    expect(prompt).not.toContain('3 meses de garantía');
+    expect(prompt).not.toContain('100 puntos');
+    expect(prompt).not.toContain('Anticipo mínimo');
     expect(prompt).toContain('PROHIBICIÓN TOTAL DE TABLAS MARKDOWN');
   });
 

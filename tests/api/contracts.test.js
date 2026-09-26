@@ -17,9 +17,9 @@ function response() {
   return { statusCode: 200, headers: {}, setHeader(key, value) { this.headers[key] = value; },
     status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
 }
-async function call(handler, { method = 'GET', query = {}, body, auth = false } = {}) {
+async function call(handler, { method = 'GET', query = {}, body, auth = false, headers = {} } = {}) {
   const res = response();
-  await handler({ method, query, body, headers: auth ? { authorization: `Bearer ${token}` } : {} }, res);
+  await handler({ method, query, body, headers: { ...(auth ? { authorization: `Bearer ${token}` } : {}), ...headers } }, res);
   return res;
 }
 beforeEach(async () => {
@@ -60,22 +60,27 @@ describe('HTTP contracts through services and repository', () => {
     }
     expect(sql).not.toHaveBeenCalled();
   });
-  it('reports cleanup failure after a committed deletion without claiming the write failed', async () => {
-    sql.mockResolvedValueOnce([{ id, cleanup_urls: car.fotos, cleanup_job_id: 7 }])
-      .mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-    storage.mockRejectedValue(new Error('R2 unavailable'));
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const result = await call(detail, { method: 'DELETE', query: { id }, auth: true });
-    expect(sql.mock.calls[0][0].join(' ')).toContain('media_cleanup_jobs');
-    expect(result.statusCode).toBe(200);
-    expect(result.body).toMatchObject({ ok: true, cleanupPending: true });
-    expect(storage).toHaveBeenCalledOnce();
-    log.mockRestore();
+  it('soft-deletes without deleting media and makes repeated DELETE safe', async () => {
+    sql.mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([]);
+    const first = await call(detail, { method: 'DELETE', query: { id }, auth: true });
+    expect(first.statusCode).toBe(200);
+    expect(first.body).toMatchObject({ ok: true, cleanupPending: false, softDeleted: true });
+    expect(sql.mock.calls[0][0].join(' ')).toContain('UPDATE autos SET deleted_at');
+    expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at IS NULL');
+    expect(storage).not.toHaveBeenCalled();
+
+    sql.mockClear();
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([]);
+    const repeated = await call(detail, { method: 'DELETE', query: { id }, auth: true });
+    expect(repeated.statusCode).toBe(200);
+    expect(repeated.body).toMatchObject({ ok: true, cleanupPending: false, softDeleted: true });
+    expect(sql.mock.calls.map(call => call[0].join(' ')).join(' ')).not.toContain('DELETE FROM autos');
+    expect(storage).not.toHaveBeenCalled();
   });
-  it('preserves images referenced by another vehicle', async () => {
+  it('preserves images referenced by another vehicle during an update', async () => {
     sql.mockResolvedValueOnce([{ id, cleanup_urls: car.fotos, cleanup_job_id: 8 }])
-      .mockResolvedValueOnce([{ url: car.fotos[0] }]).mockResolvedValueOnce([]);
-    await call(detail, { method: 'DELETE', query: { id }, auth: true });
+      .mockResolvedValueOnce([{ url: car.fotos[0] }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await call(detail, { method: 'PUT', query: { id }, body: car, auth: true });
     expect(storage).toHaveBeenCalledWith([]);
   });
   it('does not expose internal errors, advertises allowed methods', async () => {
@@ -106,12 +111,27 @@ describe('HTTP contracts through services and repository', () => {
     expect(sql.mock.calls[1].slice(1)).toContain(1500);
     expect(sql.mock.calls[4].slice(1)).toContain(1600);
   });
-  it('serves vehicle photos with Edge CDN cache headers when fotosOnly is requested', async () => {
+  it('serves active vehicle photos with Edge CDN cache headers', async () => {
     sql.mockResolvedValueOnce([{ fotos: car.fotos }]);
     const result = await call(detail, { query: { id, fotosOnly: '1' } });
     expect(result.statusCode).toBe(200);
     expect(result.body).toEqual({ fotos: car.fotos });
     expect(result.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
+    expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at IS NULL');
+  });
+  it('returns 404 for photos of a vehicle in the trash', async () => {
+    sql.mockResolvedValueOnce([]);
+    const result = await call(detail, { query: { id, fotosOnly: '1' } });
+    expect(result.statusCode).toBe(404);
+    expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at IS NULL');
+  });
+  it('executes purge and cleanup when invoked by cron header', async () => {
+    sql.mockResolvedValueOnce([{ count: 0 }]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
+      .mockResolvedValueOnce([{ total: 0, data: [] }]);
+    const result = await call(autos, { headers: { 'x-vercel-cron': '1' } });
+    expect(result.statusCode).toBe(200);
+    expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at < NOW()');
   });
 
   it('allows restoring a vehicle from trash with authentication', async () => {

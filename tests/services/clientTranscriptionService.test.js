@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { WebSpeechTranscriptionStrategy } from '../../src/services/audio/transcriptionService.js';
 
 describe('WebSpeechTranscriptionStrategy - Acumulación continua de voz en tiempo real', () => {
@@ -39,11 +39,15 @@ describe('WebSpeechTranscriptionStrategy - Acumulación continua de voz en tiemp
     }
 
     // Mock global window
-    global.window = {
+    vi.stubGlobal('window', {
       SpeechRecognition: MockSpeechRecognition,
       webkitSpeechRecognition: MockSpeechRecognition,
-    };
-    global.navigator = { language: 'es-AR' };
+    });
+    vi.stubGlobal('navigator', { language: 'es-AR' });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('detecta soporte cuando SpeechRecognition o webkitSpeechRecognition están disponibles', () => {

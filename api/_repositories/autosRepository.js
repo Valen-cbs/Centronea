@@ -172,28 +172,19 @@ export async function updateAuto(id, { marca, modelo, anio, kilometros, precio, 
 }
 
 export async function deleteAuto(id) {
+  // La eliminación física ocurre únicamente en emptyTrash/purgeExpiredTrash.
   const rows = await getSql()`
-    WITH deleted AS (
-      DELETE FROM autos WHERE id = ${id} RETURNING id, fotos
-    ), queued AS (
-      INSERT INTO media_cleanup_jobs (urls)
-      SELECT fotos FROM deleted WHERE cardinality(fotos) > 0 RETURNING id
-    )
-    SELECT deleted.id, deleted.fotos AS cleanup_urls,
-      (SELECT id FROM queued LIMIT 1) AS cleanup_job_id,
-      false AS soft_deleted
-    FROM deleted
+    UPDATE autos SET deleted_at = NOW(), updated_at = NOW()
+    WHERE id = ${id} AND deleted_at IS NULL
+    RETURNING id
   `;
-  if (rows[0]) return rows[0];
+  if (rows[0]) return { id: rows[0].id, soft_deleted: true };
 
+  // Un segundo DELETE conserva el auto en la papelera de forma idempotente.
   const soft = await getSql()`
-    SELECT id, deleted_at FROM autos WHERE id = ${id} AND deleted_at IS NOT NULL LIMIT 1
+    SELECT id FROM autos WHERE id = ${id} AND deleted_at IS NOT NULL LIMIT 1
   `;
-  if (soft[0]) {
-    return { id: soft[0].id, cleanup_urls: [], cleanup_job_id: null, soft_deleted: true };
-  }
-
-  return null;
+  return soft[0] ? { id: soft[0].id, soft_deleted: true } : null;
 }
 
 export async function restoreAuto(id) {
@@ -234,7 +225,7 @@ export async function purgeExpiredTrash(retentionDays = 30) {
 }
 
 export async function getFotosByAutoId(id) {
-  const rows = await getSql()`SELECT fotos FROM autos WHERE id = ${id} LIMIT 1`;
+  const rows = await getSql()`SELECT fotos FROM autos WHERE id = ${id} AND deleted_at IS NULL LIMIT 1`;
   return rows[0] ? rows[0].fotos || [] : null;
 }
 
