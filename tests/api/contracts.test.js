@@ -17,16 +17,15 @@ function response() {
   return { statusCode: 200, headers: {}, setHeader(key, value) { this.headers[key] = value; },
     status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
 }
-async function call(handler, { method = 'GET', query = {}, body, auth = false, headers = {} } = {}) {
+async function call(handler, { method = 'GET', query = {}, body, auth = false } = {}) {
   const res = response();
-  await handler({ method, query, body, headers: { ...(auth ? { authorization: `Bearer ${token}` } : {}), ...headers } }, res);
+  await handler({ method, query, body, headers: auth ? { authorization: `Bearer ${token}` } : {} }, res);
   return res;
 }
 beforeEach(async () => {
   resetDataCacheForTests();
   sql.mockReset(); sql.unsafe = vi.fn(value => value); storage.mockReset().mockResolvedValue(undefined);
   process.env.ADMIN_JWT_SECRET = 'test-secret-at-least-thirty-two-characters';
-  process.env.CRON_SECRET = 'test-cron-secret-at-least-sixteen-characters';
   token = await new SignJWT({ username: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
     .sign(new TextEncoder().encode(process.env.ADMIN_JWT_SECRET));
 });
@@ -126,17 +125,12 @@ describe('HTTP contracts through services and repository', () => {
     expect(result.statusCode).toBe(404);
     expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at IS NULL');
   });
-  it('runs maintenance only with the configured cron secret and without public caching', async () => {
-    const denied = await call(autos, { query: { maintenance: '1' }, headers: { 'x-vercel-cron': '1' } });
-    expect(denied.statusCode).toBe(401);
-    expect(sql).not.toHaveBeenCalled();
-
+  it('runs public maintenance without a secret and without caching its response', async () => {
     sql.mockResolvedValueOnce([{ count: 0 }]).mockResolvedValueOnce([]);
-    const authorized = await call(autos, { query: { maintenance: '1' },
-      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } });
-    expect(authorized.statusCode).toBe(200);
-    expect(authorized.body).toEqual({ ok: true, purged: 0 });
-    expect(authorized.headers['Cache-Control']).toBe('no-store');
+    const result = await call(autos, { query: { maintenance: '1' } });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toEqual({ ok: true, purged: 0 });
+    expect(result.headers['Cache-Control']).toBe('no-store');
     expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at < NOW()');
   });
 

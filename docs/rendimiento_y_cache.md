@@ -34,7 +34,7 @@ El catálogo, las fotos, la configuración y el sitemap utilizan una estrategia 
 
 - **Mantenimiento matutino diario (`GET /api/maintenance`)**:
   - Cron diario a las 07:00 AM ART (`0 10 * * *` UTC) configurado en `vercel.json`. Una reescritura lo dirige a la función existente `api/autos.js` con `maintenance=1`, sin agregar otra función serverless.
-  - Requiere `CRON_SECRET` en el entorno de producción. Vercel lo envía como `Authorization: Bearer <CRON_SECRET>`; sin un secreto válido no se ejecutan escrituras.
+  - La ruta es pública y no requiere secreto. Sólo purga vehículos con más de 30 días en papelera y procesa un lote acotado de limpiezas pendientes; no usarla para otras escrituras administrativas.
   - La respuesta usa `Cache-Control: no-store` y una URL distinta de la del catálogo público. Purga autos con más de 30 días en papelera y reintenta trabajos pendientes de limpieza de R2. La ruta ya no precalienta el catálogo. Verificar ejecución en los logs de Vercel tras desplegar.
 
 - **Sincronización Rápida y Limpia con Estándar SWR (RFC 5861)**:

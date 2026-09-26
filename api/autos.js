@@ -8,9 +8,6 @@ export default createRouter({
   GET: apiHandler({ query: autoQuerySchema }, async (req, res) => {
     // /api/maintenance se reescribe a esta función sin compartir la caché del catálogo.
     if (req.query.maintenance === '1') {
-      if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
-        throw new HttpError(401, 'No autorizado');
-      }
       res.setHeader('Cache-Control', 'no-store');
       const purge = await purgeExpiredTrash(30);
       if (!purge.purged) await retryPendingMediaCleanup();
