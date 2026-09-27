@@ -7,7 +7,15 @@ import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
 import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
 
-export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
+export default function AutoForm({
+  currentAuto,
+  onCancel,
+  onSubmit,
+  saving,
+  hideHeaderTitle = false,
+  hideTopCancel = false,
+  formId = 'car-form',
+}) {
   const formTopRef = useRef(null);
   const marcaInputRef = useRef(null);
   const modeloInputRef = useRef(null);
@@ -127,19 +135,22 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
 
   return (
     <section ref={formTopRef} className="glass-panel p-3.5 sm:p-6 lg:p-7">
-      <div className="mb-4 sm:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
-        </div>
+      <div className={`mb-4 sm:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center ${hideHeaderTitle ? 'sm:justify-end' : 'sm:justify-between'}`}>
+        {!hideHeaderTitle && (
+          <div>
+            <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
           <AdminVoiceAssistant
             currentState={values}
             onApplyDraft={handleApplyAiDraft}
+            label={currentAuto ? 'Editar con voz' : 'Cargar con voz'}
             className="w-full sm:w-auto"
           />
 
-          {currentAuto && (
+          {currentAuto && !hideTopCancel && (
             <button
               type="button"
               onClick={onCancel}
@@ -151,7 +162,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
         </div>
       </div>
 
-      <form noValidate onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-6">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-6">
         <CarFieldsGrid
           values={values}
           errors={fieldErrors}
@@ -201,10 +212,7 @@ export default function AutoForm({ currentAuto, onCancel, onSubmit, saving }) {
           </button>
           <button
             type="button"
-            onClick={() => {
-              onCancel();
-              resetForm();
-            }}
+            onClick={currentAuto ? onCancel : resetForm}
             className="btn-secondary"
           >
             {currentAuto ? 'Cancelar edición' : 'Limpiar formulario'}

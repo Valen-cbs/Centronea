@@ -59,16 +59,29 @@ export default function AdminCarouselHeader({
         ============================================================
       */}
       <section className="hidden sm:flex glass-panel flex-col gap-4 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-accent-500/10 text-accent-600 dark:text-accent-400">
-              <Sparkles className="w-5 h-5" />
-            </span>
-            <h1 className="font-['Fraunces'] text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="btn-secondary inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            title="Volver al panel"
+            aria-label="Volver al panel"
+          >
+            <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-dm-400" />
+            <span>Volver</span>
+          </button>
+
+          <div className="h-7 w-px bg-slate-200 dark:bg-dm-700 shrink-0" />
+
+          <div className="min-w-0 flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white truncate">
               Configurar Carrusel
             </h1>
+            <span className="p-2 rounded-xl bg-accent-500/10 text-accent-600 dark:text-accent-400 shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </span>
             {isDirty && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
                 Cambios sin guardar
               </span>
@@ -76,14 +89,7 @@ export default function AdminCarouselHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="btn-secondary cursor-pointer"
-          >
-            Volver
-          </button>
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleSave}

@@ -1,0 +1,177 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import AdminCarEdit from '../../src/pages/AdminCarEdit.jsx';
+import * as carService from '../../src/services/carService.js';
+import * as autoDetailHook from '../../src/hooks/useAutoDetail.js';
+
+const mockNavigate = vi.fn();
+const mockShowToast = vi.fn();
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
+
+vi.mock('../../src/contexts/ToastContext.jsx', () => ({
+  useToast: () => ({
+    showToast: mockShowToast,
+  }),
+}));
+
+describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
+  const mockCar = {
+    id: 'car-123',
+    marca: 'Toyota',
+    modelo: 'Corolla',
+    anio: 2022,
+    kilometros: 35000,
+    precio: 20000,
+    precio_ars: null,
+    estado: 'Usado',
+    descripcion: 'Excelente estado',
+    fotos: ['https://pub-af6ef44dc4734a1194252c21c7bf52e8.r2.dev/foto1.webp'],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('muestra estado de carga mientras obtiene el vehículo', () => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: null,
+      loading: true,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/editar/car-123']}>
+        <Routes>
+          <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText('Editar vehículo')).toBeNull();
+  });
+
+  it('muestra mensaje de error si el vehículo no existe', () => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: null,
+      loading: false,
+      error: 'El vehículo no fue encontrado.',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/editar/car-999']}>
+        <Routes>
+          <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('El vehículo no fue encontrado.')).toBeTruthy();
+    const backBtn = screen.getByRole('button', { name: /Volver al panel/i });
+    fireEvent.click(backBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+  });
+
+  it('renderiza la cabecera sobria y el formulario con los datos del vehículo', () => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: mockCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/editar/car-123']}>
+        <Routes>
+          <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Editar vehículo' }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /Volver/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Editar con voz')).toBeTruthy();
+    expect(screen.getByDisplayValue('Toyota')).toBeTruthy();
+    expect(screen.getByDisplayValue('Corolla')).toBeTruthy();
+  });
+
+  it('vuelve al panel principal al hacer clic en Cancelar o Volver', () => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: mockCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/editar/car-123']}>
+        <Routes>
+          <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const backBtns = screen.getAllByRole('button', { name: /Volver/i });
+    fireEvent.click(backBtns[0]);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+
+    const cancelBtns = screen.getAllByRole('button', { name: /Cancelar edición/i });
+    fireEvent.click(cancelBtns[0]);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+  });
+
+  it('guarda los cambios y navega a /admin con toast de confirmación', async () => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: mockCar,
+      loading: false,
+      error: '',
+    });
+    vi.spyOn(carService, 'saveCar').mockResolvedValue({ success: true });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/editar/car-123']}>
+        <Routes>
+          <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const submitBtn = screen.getByRole('button', { name: /Guardar cambios/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(carService.saveCar).toHaveBeenCalled();
+      expect(mockShowToast).toHaveBeenCalledWith('Cambios guardados correctamente', 'success');
+      expect(mockNavigate).toHaveBeenCalledWith('/admin');
+    });
+  });
+
+  it('restablece la posición vertical de la pantalla arriba de todo (top: 0) al montar', () => {
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: mockCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/editar/car-123']}>
+        <Routes>
+          <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+    scrollToSpy.mockRestore();
+  });
+});

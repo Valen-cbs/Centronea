@@ -29,6 +29,14 @@ export function useVoiceInput({
   const [isSupported, setIsSupported] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
+  // Refs para callbacks: evitan closures stale en WebSpeech handlers que viven por toda la sesión
+  const onTranscriptRef = useRef(onTranscript);
+  const onStopRef = useRef(onStop);
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => { onTranscriptRef.current = onTranscript; }, [onTranscript]);
+  useEffect(() => { onStopRef.current = onStop; }, [onStop]);
+  useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
+
   const recorderRef = useRef(customRecorder || new AudioRecorder());
   const webSpeechRef = useRef(null);
   const baseTextRef = useRef('');
@@ -82,8 +90,8 @@ export function useVoiceInput({
       const combined = base ? `${base} ${liveText}` : liveText;
       liveTextRef.current = '';
       baseTextRef.current = '';
-      onTranscript?.(combined, willAutoSend);
-      onStop?.();
+      onTranscriptRef.current?.(combined, willAutoSend);
+      onStopRef.current?.();
       return;
     }
 
@@ -109,7 +117,7 @@ export function useVoiceInput({
       if (duration >= 600) {
         setErrorMessage('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
       }
-      onStop?.();
+      onStopRef.current?.();
       return;
     }
 
@@ -126,7 +134,7 @@ export function useVoiceInput({
 
       if (!isSilence) {
         const combined = base ? `${base} ${transcribedText}` : transcribedText;
-        onTranscript?.(combined, willAutoSend);
+        onTranscriptRef.current?.(combined, willAutoSend);
       } else {
         setErrorMessage('No se detectaron palabras en el audio. Por favor intentá de nuevo.');
       }
@@ -139,10 +147,10 @@ export function useVoiceInput({
         liveTextRef.current = '';
         baseTextRef.current = '';
         setIsProcessing(false);
-        onStop?.();
+        onStopRef.current?.();
       }
     }
-  }, [onTranscript, onStop, transcriptionService]);
+  }, [transcriptionService]);
 
   /**
    * Cancela inmediatamente la escucha/grabación descartando el audio
@@ -173,9 +181,9 @@ export function useVoiceInput({
     const originalBase = baseTextRef.current;
     baseTextRef.current = '';
 
-    onCancel?.(originalBase);
-    onStop?.();
-  }, [onCancel, onStop]);
+    onCancelRef.current?.(originalBase);
+    onStopRef.current?.();
+  }, []);
 
   /**
    * Inicia el proceso de escucha del micrófono.
@@ -215,7 +223,7 @@ export function useVoiceInput({
             liveTextRef.current = cleanPart;
             const base = baseTextRef.current;
             const combined = base ? `${base} ${cleanPart}` : cleanPart;
-            onTranscript?.(combined, false);
+            onTranscriptRef.current?.(combined, false);
 
             // Timeout de seguridad generoso (60s) para no cortar al usuario mientras habla o piensa
             clearSilenceTimer();
@@ -258,7 +266,7 @@ export function useVoiceInput({
         setIsListening(false);
       }
     }
-  }, [isListening, onTranscript, stopListening, transcriptionService]);
+  }, [isListening, stopListening, transcriptionService]);
 
   // Limpieza al desmontar el componente (evita que el micrófono quede abierto)
   useEffect(() => {

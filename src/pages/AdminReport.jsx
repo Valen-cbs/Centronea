@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ExternalLink, BarChart3 } from 'lucide-react';
 
 const DEFAULT_REPORT_URL = 'https://datastudio.google.com/embed/reporting/c6ccd471-cd01-4732-91d7-9d3dad3a9624/page/YagxF';
 
@@ -57,23 +57,33 @@ export default function AdminReport() {
         ============================================================
       */}
       <section className="hidden sm:flex glass-panel flex-col gap-4 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="font-['Fraunces'] text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
-            Informe Administrativo
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-dm-400">
-            Estadísticas del catálogo de vehículos.
-          </p>
-        </div>
-
-        <div>
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/admin')}
-            className="btn-secondary"
+            className="btn-secondary inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            title="Volver al panel"
+            aria-label="Volver al panel"
           >
-            Volver al panel
+            <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-dm-400" />
+            <span>Volver</span>
           </button>
+
+          <div className="h-7 w-px bg-slate-200 dark:bg-dm-700 shrink-0" />
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white truncate">
+                Informe Administrativo
+              </h1>
+              <span className="p-2 rounded-xl bg-accent-500/10 text-accent-600 dark:text-accent-400 shrink-0">
+                <BarChart3 className="w-5 h-5" />
+              </span>
+            </div>
+            <p className="mt-0.5 text-sm text-slate-600 dark:text-dm-400 truncate">
+              Estadísticas del catálogo de vehículos.
+            </p>
+          </div>
         </div>
       </section>
 

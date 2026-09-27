@@ -10,7 +10,7 @@ import { useConfig } from '../../contexts/ConfigContext.jsx';
  * cancelación real de la consulta a la IA (AbortController, patrón CentroAI),
  * y carga directa de datos en la ficha sin desplegables ni notificaciones invasivas.
  */
-export default function AdminVoiceAssistant({ currentState, onApplyDraft, className = '' }) {
+export default function AdminVoiceAssistant({ currentState, onApplyDraft, className = '', label = 'Cargar con voz' }) {
   const { usdToArsRate } = useConfig();
   const [transcript, setTranscript] = useState('');
   const [isDrafting, setIsDrafting] = useState(false);
@@ -322,7 +322,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
       title="Cargar o modificar datos por voz con IA"
     >
       <Mic className="w-4 h-4 text-accent-500 shrink-0" />
-      <span>Cargar con voz</span>
+      <span>{label}</span>
     </button>
   );
 }

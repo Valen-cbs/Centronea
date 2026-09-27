@@ -5,7 +5,12 @@
 /* ===== LIGHT MODE (Default) ===== */
 :root {
   color-scheme: light;
-  font-family: 'Sora', sans-serif;
+  font-family: 'Inter', sans-serif;
+}
+
+/* Unificación tipográfica: asegura que toda la app use Inter */
+.font-\[\'Fraunces\'\] {
+  font-family: 'Inter', sans-serif !important;
 }
 
 html {

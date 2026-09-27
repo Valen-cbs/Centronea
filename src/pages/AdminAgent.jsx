@@ -188,39 +188,47 @@ export default function AdminAgent() {
         ============================================================
       */}
       <section className="hidden sm:flex glass-panel flex-col gap-4 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-accent-500/10 text-accent-600 dark:text-accent-400">
-              <Bot className="w-5 h-5" />
-            </span>
-            <h1 className="font-['Fraunces'] text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
-              CentroAI (Asesor de IA)
-            </h1>
-            {isDirty && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                Cambios sin guardar
-              </span>
-            )}
-          </div>
-          <p className="mt-1.5 text-sm text-slate-600 dark:text-dm-400">
-            Editá las directivas comerciales, políticas de financiación y tono de atención del asesor inteligente.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
             type="button"
             onClick={handleBack}
-            className="btn-secondary cursor-pointer"
+            className="btn-secondary inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            title="Volver al panel"
+            aria-label="Volver al panel"
           >
-            Volver
+            <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-dm-400" />
+            <span>Volver</span>
           </button>
+
+          <div className="h-7 w-px bg-slate-200 dark:bg-dm-700 shrink-0" />
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white truncate">
+                CentroAI (Asesor de IA)
+              </h1>
+              <span className="p-2 rounded-xl bg-accent-500/10 text-accent-600 dark:text-accent-400 shrink-0">
+                <Bot className="w-5 h-5" />
+              </span>
+              {isDirty && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  Cambios sin guardar
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-sm text-slate-600 dark:text-dm-400 truncate">
+              Editá las directivas comerciales, políticas de financiación y tono de atención del asesor inteligente.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleSave}
             disabled={saving || loading || !guideText.trim()}
-            className="inline-flex items-center gap-2 rounded-xl bg-accent-500 hover:bg-accent-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white dark:text-dm-950 shadow-md shadow-accent-500/20 transition disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-accent-500 hover:bg-accent-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white dark:text-dm-950 shadow-md shadow-accent-500/20 active:scale-95 transition disabled:opacity-50 cursor-pointer"
           >
             {saving ? (
               <>

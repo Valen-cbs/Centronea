@@ -20,6 +20,7 @@ const AdminPanel = lazy(() => import('./pages/AdminPanel.jsx'));
 const AdminReport = lazy(() => import('./pages/AdminReport.jsx'));
 const AdminCarousel = lazy(() => import('./pages/AdminCarousel.jsx'));
 const AdminAgent = lazy(() => import('./pages/AdminAgent.jsx'));
+const AdminCarEdit = lazy(() => import('./pages/AdminCarEdit.jsx'));
 
 export default function App() {
   return (
@@ -37,6 +38,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <AdminPanel />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/editar/:id"
+          element={
+            <ProtectedRoute>
+              <AdminCarEdit />
             </ProtectedRoute>
           }
         />

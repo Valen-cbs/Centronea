@@ -113,7 +113,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     });
 
     const desktopHeader = container.querySelector('section.hidden.sm\\:flex');
-    const desktopSaveBtn = desktopHeader.querySelector('button:last-of-type');
+    const desktopSaveBtn = desktopHeader.querySelectorAll('button')[1];
     fireEvent.click(desktopSaveBtn);
 
     await waitFor(() => {
@@ -192,7 +192,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     });
 
     const desktopHeader = container.querySelector('section.hidden.sm\\:flex');
-    const desktopSaveBtn = desktopHeader.querySelector('button:last-of-type');
+    const desktopSaveBtn = desktopHeader.querySelectorAll('button')[1];
     fireEvent.click(desktopSaveBtn);
 
     await waitFor(() => {

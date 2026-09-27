@@ -91,7 +91,7 @@ export default function AdminHeader({
           </div>
 
           <div className="min-w-0">
-            <h1 className="font-['Fraunces'] text-sm sm:text-2xl lg:text-3xl font-semibold text-slate-950 dark:text-white truncate leading-tight sm:leading-normal">
+            <h1 className="text-sm sm:text-2xl lg:text-3xl font-semibold text-slate-950 dark:text-white truncate leading-tight sm:leading-normal">
               Bienvenido, {welcomeName}
             </h1>
           </div>

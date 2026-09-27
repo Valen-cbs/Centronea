@@ -24,7 +24,7 @@ export default function AdminPanel() {
   const [adminSortBy, setAdminSortBy] = useState('published_desc');
   const [adminPage, setAdminPage] = useState(1);
 
-  const { autos, loading, saving, error, pagination, createAuto, updateAuto, deleteAuto, restoreAuto, emptyTrash } = useAdminAutos({
+  const { autos, loading, saving, error, pagination, createAuto, deleteAuto, restoreAuto, emptyTrash } = useAdminAutos({
     query: adminSearch,
     estado: adminEstado,
     sortBy: adminSortBy,
@@ -34,7 +34,6 @@ export default function AdminPanel() {
   });
 
   const formRef = useRef(null);
-  const [editingAuto, setEditingAuto] = useState(null);
   const [carToDelete, setCarToDelete] = useState(null);
   const [deletingAutoState, setDeletingAutoState] = useState(false);
   const [emptyTrashModalOpen, setEmptyTrashModalOpen] = useState(false);
@@ -53,24 +52,11 @@ export default function AdminPanel() {
   }, [adminPage, loading, pagination.total, pagination.totalPages]);
 
   const handleEdit = useCallback((auto) => {
-    setEditingAuto(auto);
-    // Desplazamiento preciso hacia el formulario compensando la cabecera fija sin abrir teclado
-    requestAnimationFrame(() => {
-      if (formRef.current) {
-        const top = formRef.current.getBoundingClientRect().top + window.scrollY - 88;
-        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-      }
-    });
-  }, []);
+    navigate(`/admin/editar/${auto.id}`, { state: { auto } });
+  }, [navigate]);
 
-  const handleSubmit = async ({ id, values, existingPhotos, removedPhotos, newFiles }) => {
+  const handleSubmit = async ({ values, newFiles }) => {
     try {
-      if (id) {
-        await updateAuto({ id, values, existingPhotos, removedPhotos, newFiles });
-        setEditingAuto(null);
-        showToast('Cambios guardados correctamente', 'success');
-        return;
-      }
       await createAuto({ values, newFiles });
       setAdminPage(1);
       showToast('Auto cargado correctamente', 'success');
@@ -119,7 +105,6 @@ export default function AdminPanel() {
     try {
       await deleteAuto(carToDelete);
       if (autos.length === 1 && adminPage > 1) setAdminPage((p) => Math.max(1, p - 1));
-      if (editingAuto?.id === carToDelete.id) setEditingAuto(null);
       setCarToDelete(null);
       showToast(
         isPermanent ? 'Vehículo eliminado definitivamente' : 'Vehículo eliminado correctamente',
@@ -188,8 +173,7 @@ export default function AdminPanel() {
       {adminView === 'catalog' && (
         <div ref={formRef} className="scroll-mt-28">
           <AutoForm
-            currentAuto={editingAuto}
-            onCancel={() => setEditingAuto(null)}
+            currentAuto={null}
             onSubmit={handleSubmit}
             saving={saving}
           />

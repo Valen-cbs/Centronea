@@ -59,7 +59,7 @@ export default function HeroSlide({ car, priority = false }) {
       {/* Información del auto en el slide */}
       <div className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8 md:p-12 z-10 pointer-events-none">
         <div className="max-w-2xl transform-gpu transition-transform duration-300 md:group-hover:translate-x-1">
-          <h2 className="font-['Fraunces'] text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-tight [text-shadow:_0_2px_10px_rgba(0,0,0,0.8)]">
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-tight [text-shadow:_0_2px_10px_rgba(0,0,0,0.8)]">
             {car.marca}{' '}
             <span className="text-accent-400 font-semibold">
               {car.modelo}

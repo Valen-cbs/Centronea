@@ -43,9 +43,25 @@ describe('AutoForm - Comportamiento de botones de acción y cancelación', () =>
     // No debe existir el botón superior de "Cancelar edición"
     expect(screen.queryByRole('button', { name: 'Cancelar edición' })).toBeNull();
 
-    // Al clickear "Limpiar formulario", se llama a onCancel
+    // Al clickear "Limpiar formulario", NO debe llamar onCancel (solo resetea el formulario internamente)
     fireEvent.click(clearButton);
-    expect(onCancelMock).toHaveBeenCalled();
+    expect(onCancelMock).not.toHaveBeenCalled();
+  });
+
+  it('el botón "Limpiar formulario" funciona aunque onCancel no sea pasado (como en AdminPanel)', () => {
+    // AdminPanel no pasa onCancel cuando currentAuto es null — no debe crashear
+    render(
+      <AutoForm
+        currentAuto={null}
+        onSubmit={vi.fn()}
+        saving={false}
+      />
+    );
+
+    const clearButton = screen.getByRole('button', { name: 'Limpiar formulario' });
+    expect(clearButton).toBeDefined();
+    // No debe lanzar error al hacer click
+    expect(() => fireEvent.click(clearButton)).not.toThrow();
   });
 
   it('transforma el botón inferior a "Cancelar edición" y muestra botón superior al editar (con currentAuto)', () => {

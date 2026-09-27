@@ -33,7 +33,7 @@ export default function HeroSection({ heroCars = [], searchQuery = '', onSearch 
                   className="h-full w-full object-contain opacity-85"
                 />
               </div>
-              <h1 className="font-['Fraunces'] text-2xl sm:text-4xl font-bold text-white tracking-tight">
+              <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight">
                 Catálogo de Autos
               </h1>
               <p className="text-xs sm:text-sm md:text-base text-slate-300 max-w-md">
