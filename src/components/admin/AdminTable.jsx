@@ -17,7 +17,7 @@ const ADMIN_SORT_OPTIONS = [
 
 const ADMIN_ESTADO_TABS = [
   { value: 'Todos', label: 'Todos' },
-  { value: 'Nuevo', label: '0km / Nuevos' },
+  { value: 'Nuevo', label: '0km' },
   { value: 'Usado', label: 'Usados' },
 ];
 

@@ -236,7 +236,7 @@ export default function CarCardSlider({
         {renderedTotal > 1 ? (
           <div
             ref={trackRef}
-            className="flex w-full h-56 sm:h-60 transform-gpu"
+            className="flex w-full h-48 sm:h-56 lg:h-60 transform-gpu"
             style={{
               transform: `translate3d(-${safeActiveIndex * 100}%, 0, 0)`,
               transition: 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
@@ -275,7 +275,7 @@ export default function CarCardSlider({
             width={640}
             height={400}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            className="h-56 sm:h-60 w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
+            className="h-48 sm:h-56 lg:h-60 w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"

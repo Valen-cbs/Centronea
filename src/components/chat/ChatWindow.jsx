@@ -9,7 +9,6 @@ import {
   AlertCircle, 
   ArrowDown 
 } from 'lucide-react';
-import CentroAIRobot from '../CentroAIRobot.jsx';
 import CentroAISittingRobot from '../CentroAISittingRobot.jsx';
 const CentroAILiveModal = React.lazy(() => import('../CentroAILiveModal.jsx'));
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
@@ -266,7 +265,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                   onScroll={handleScroll}
                   onWheel={handleUserWheelOrTouch}
                   onTouchMove={handleUserWheelOrTouch}
-                  className="flex-1 p-4 overflow-y-auto overscroll-contain touch-pan-y space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-sm"
+                  className="flex-1 p-3 xs:p-3.5 sm:p-4 overflow-y-auto overscroll-contain touch-pan-y space-y-3 sm:space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-xs sm:text-sm"
                 >
                   {messages.map((m, idx) => (
                     <ChatMessageItem
@@ -283,11 +282,8 @@ export default function ChatWindow({ isOpen, onClose }) {
 
                   {/* Indicador de escribiendo con estilo CentroAI */}
                   {isLoading && !messages[messages.length - 1]?.content && (
-                    <div className="flex items-center gap-2.5 justify-start">
-                      <div className="shrink-0">
-                        <CentroAIRobot size="xs" glow={false} animated={true} />
-                      </div>
-                      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl rounded-bl-xs px-4 py-3 flex items-center gap-2 shadow-sm">
+                    <div className="flex items-center justify-start">
+                      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl rounded-bl-xs px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2 shadow-xs sm:shadow-sm">
                         <span className="text-xs text-slate-400 font-medium mr-1">CentroAI está pensando</span>
                         <span className="w-1.5 h-1.5 rounded-full bg-accent-500 animate-bounce" />
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:0.15s]" />

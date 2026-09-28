@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ExternalLink, RotateCcw } from 'lucide-react';
-import CentroAIRobot from '../CentroAIRobot.jsx';
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
 import { cleanChatMarkdown } from '../../lib/chatMarkdownCleaner.js';
 
@@ -148,19 +147,13 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
 
   return (
     <div
-      className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+      className={`flex items-start ${isUser ? 'justify-end' : 'justify-start'}`}
     >
-      {!isUser && (
-        <div className="shrink-0 mt-1">
-          <CentroAIRobot size="xs" glow={false} animated={false} />
-        </div>
-      )}
-
-      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%]`}>
+      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[92%] sm:max-w-[85%]`}>
         <div
-          className={`rounded-2xl px-4 py-3 shadow-sm ${
+          className={`rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs sm:shadow-sm text-xs sm:text-sm ${
             isUser
-              ? 'bg-gradient-to-r from-accent-600 to-amber-600 dark:from-accent-500 dark:to-amber-600 text-white shadow-sm shadow-accent-600/20 rounded-br-xs'
+              ? 'bg-gradient-to-r from-accent-600 to-amber-600 dark:from-accent-500 dark:to-amber-600 text-white shadow-accent-600/20 rounded-br-xs'
               : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
           }`}
         >

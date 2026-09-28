@@ -196,7 +196,7 @@ export default function Home() {
   }, [updateUrlParams]);
 
   return (
-    <div className="section-shell space-y-8 sm:space-y-12">
+    <div className="section-shell space-y-3.5 sm:space-y-6">
       <HeroSection
         heroCars={heroCars}
         searchQuery={filters.query}

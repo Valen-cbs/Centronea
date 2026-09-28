@@ -104,14 +104,15 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
       content: '¡Hola! ¿Cómo estás?',
     };
 
-    it('renders assistant message with robot icon and content', () => {
-      render(
+    it('renders assistant message content cleanly without robot avatar taking lateral space', () => {
+      const { container } = render(
         <MemoryRouter>
           <ChatMessageItem message={baseMessage} isLast={false} />
         </MemoryRouter>
       );
 
       expect(screen.getByText('¡Hola! ¿Cómo estás?')).toBeDefined();
+      expect(container.querySelector('svg')).toBeNull();
     });
 
     it('renders user message aligned appropriately', () => {

@@ -15,7 +15,7 @@ export default function MainLayout() {
       <a href="#contenido-principal" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-slate-950 focus:shadow-lg">Saltar al contenido</a>
       <Header />
 
-      <main id="contenido-principal" tabIndex={-1} className="relative z-10 pb-8 sm:pb-12 pt-24 sm:pt-28">
+      <main id="contenido-principal" tabIndex={-1} className="relative z-10 pb-8 sm:pb-12 pt-[76px] xs:pt-[80px] sm:pt-[100px]">
         <Outlet />
       </main>
 

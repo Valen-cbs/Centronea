@@ -177,7 +177,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
 
   return (
     <>
-      <div className="space-y-4">
+      <div className="space-y-2.5 sm:space-y-4">
         {/* Imagen principal con swipe táctil y clic directo para abrir pantalla completa */}
         <div
           ref={mainImageRef}
@@ -193,7 +193,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="group relative cursor-pointer overflow-hidden rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y"
+          className="group relative cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl lg:rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y"
           style={{ touchAction: 'pan-y' }}
         >
           <img
@@ -243,8 +243,8 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
               aria-label="Miniaturas de fotos"
               className={
                 isScrollable
-                  ? 'relative flex gap-2 sm:gap-3 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
-                  : `grid gap-2 sm:gap-3 ${
+                  ? 'relative flex gap-1.5 sm:gap-3 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
+                  : `grid gap-1.5 sm:gap-3 ${
                       effectiveTotalPhotos === 2
                         ? 'grid-cols-2'
                         : effectiveTotalPhotos === 3
@@ -264,9 +264,9 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
                     type="button"
                     onClick={(e) => handleThumbnailClick(index, e)}
                     aria-label={`Ver foto ${index + 1} de ${effectiveTotalPhotos}`}
-                    className={`group/thumb relative overflow-hidden rounded-xl sm:rounded-2xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
+                    className={`group/thumb relative overflow-hidden rounded-lg sm:rounded-xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
                       isScrollable
-                        ? 'shrink-0 w-[calc((100%-1.5rem)/4)] sm:w-[calc((100%-2.25rem)/4)]'
+                        ? 'shrink-0 w-[calc((100%-1.125rem)/4)] sm:w-[calc((100%-2.25rem)/4)]'
                         : 'w-full'
                     } ${
                       isSelected
