@@ -86,6 +86,105 @@ class RemoteAITranscriptionStrategy {
 }
 
 /**
+ * Colapsa palabras consecutivas idénticas producidas por ecos o repetición fonética del motor de voz.
+ * Ej: "Qué Qué me me recomendás" -> "Qué me recomendás"
+ */
+function collapseAdjacentWords(text) {
+  if (!text) return '';
+  const words = text.split(/\s+/);
+  const result = [];
+  for (let i = 0; i < words.length; i++) {
+    const current = words[i];
+    const prev = result[result.length - 1];
+    if (!prev) {
+      result.push(current);
+      continue;
+    }
+    const normCurrent = current.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
+    const normPrev = prev.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
+    if (normCurrent && normCurrent === normPrev) {
+      continue;
+    }
+    result.push(current);
+  }
+  return result.join(' ');
+}
+
+/**
+ * Colapsa secuencias de frases repetidas inmediatamente contiguas.
+ * Ej: "¿Qué me recomendás? ¿Qué me recomendás?" -> "¿Qué me recomendás?"
+ */
+function collapseAdjacentPhrases(text) {
+  if (!text) return '';
+  const words = text.split(/\s+/);
+  if (words.length < 4) return text;
+
+  for (let len = Math.floor(words.length / 2); len >= 2; len--) {
+    for (let start = 0; start <= words.length - 2 * len; start++) {
+      const phrase1 = words.slice(start, start + len).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
+      const phrase2 = words.slice(start + len, start + 2 * len).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
+      if (phrase1 && phrase1 === phrase2) {
+        words.splice(start + len, len);
+        return collapseAdjacentPhrases(words.join(' '));
+      }
+    }
+  }
+  return words.join(' ');
+}
+
+/**
+ * Sanea texto de voz eliminando repeticiones inmediatas a nivel de frase y palabra.
+ */
+function sanitizeSpeechText(text) {
+  if (!text) return '';
+  return collapseAdjacentWords(collapseAdjacentPhrases(text.trim()));
+}
+
+/**
+ * Fusiona de forma inteligente dos fragmentos de habla, detectando si uno es
+ * extensión acumulativa, duplicado o si solapa en los bordes.
+ */
+function mergeSpeechParts(existing, incoming) {
+  const str1 = (existing || '').trim();
+  const str2 = (incoming || '').trim();
+  if (!str1) return str2;
+  if (!str2) return str1;
+
+  const lower1 = str1.toLowerCase();
+  const lower2 = str2.toLowerCase();
+
+  // 1. Duplicado idéntico
+  if (lower1 === lower2) return str1;
+
+  // 2. Extensión acumulativa: str2 ya contiene a str1 desde el inicio (típico Android/Chrome)
+  if (lower2.startsWith(lower1)) {
+    return str2;
+  }
+
+  // 3. Inclusión: str1 ya contiene a str2
+  if (lower1.startsWith(lower2)) {
+    return str1;
+  }
+
+  // 4. Solapamiento de palabras en la frontera (sufijo de str1 coincide con prefijo de str2)
+  const words1 = str1.split(/\s+/);
+  const words2 = str2.split(/\s+/);
+  const maxOverlap = Math.min(words1.length, words2.length);
+
+  for (let k = maxOverlap; k >= 1; k--) {
+    const tail = words1.slice(-k).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
+    const head = words2.slice(0, k).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
+    if (tail && tail === head) {
+      const nonOverlapping = words2.slice(k).join(' ');
+      return nonOverlapping ? `${str1} ${nonOverlapping}` : str1;
+    }
+  }
+
+  // 5. Segmentos independientes consecutivos
+  return `${str1} ${str2}`;
+}
+
+/**
  * Estrategia de Reconocimiento de Voz Nativo del Navegador (Web Speech API).
  */
 export class WebSpeechTranscriptionStrategy {
@@ -135,18 +234,32 @@ export class WebSpeechTranscriptionStrategy {
 
       recognition.onresult = (event) => {
         let interimTranscript = '';
-        sessionFinal = '';
+        let combinedFinal = '';
+
         for (let i = 0; i < event.results.length; ++i) {
           const res = event.results[i];
+          const part = res[0]?.transcript ? res[0].transcript.trim() : '';
+          if (!part) continue;
+
           if (res.isFinal) {
-            sessionFinal += (sessionFinal ? ' ' : '') + res[0].transcript.trim();
+            combinedFinal = mergeSpeechParts(combinedFinal, part);
           } else {
-            interimTranscript += (interimTranscript ? ' ' : '') + res[0].transcript.trim();
+            interimTranscript = mergeSpeechParts(interimTranscript, part);
           }
         }
 
-        const totalFinal = [this.accumulatedTranscript, sessionFinal].filter(Boolean).join(' ').trim();
-        const fullSpeech = [totalFinal, interimTranscript].filter(Boolean).join(' ').trim();
+        sessionFinal = combinedFinal;
+
+        const totalFinal = sanitizeSpeechText(
+          mergeSpeechParts(this.accumulatedTranscript, sessionFinal)
+        );
+
+        let fullSpeech = totalFinal;
+        if (interimTranscript) {
+          fullSpeech = sanitizeSpeechText(
+            mergeSpeechParts(totalFinal, interimTranscript)
+          );
+        }
 
         if (fullSpeech) {
           onTranscript?.(fullSpeech, {
@@ -169,7 +282,9 @@ export class WebSpeechTranscriptionStrategy {
         // Si sigue activo el puntero a esta misma instancia, guardar sesión y reiniciar para mantener escucha continua
         if (this.isListeningActive && this.recognition === recognition) {
           if (sessionFinal) {
-            this.accumulatedTranscript = [this.accumulatedTranscript, sessionFinal].filter(Boolean).join(' ').trim();
+            this.accumulatedTranscript = sanitizeSpeechText(
+              mergeSpeechParts(this.accumulatedTranscript, sessionFinal)
+            );
             sessionFinal = '';
           }
           try {

@@ -263,5 +263,49 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
 
     expect(ticker.className).toContain('mask-image');
   });
+
+  it('permite al usuario activar el modo edición, modificar el texto dictado y enviar la corrección a la IA', async () => {
+    mockVoiceState.isListening = true;
+    mockRequestCarDraft.mockResolvedValueOnce({
+      changes: { marca: 'Toyota', modelo: 'Yaris', anio: 2023 },
+    });
+    const onApplyDraft = vi.fn();
+
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    act(() => {
+      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Toyota Yaris 2022');
+    });
+
+    // Activar edición mediante el botón de editar texto
+    const editBtn = screen.getByTitle(/editar texto/i);
+    fireEvent.click(editBtn);
+
+    // Debe mostrarse el input con el texto dictado
+    const input = screen.getByRole('textbox');
+    expect(input.value).toBe('Toyota Yaris 2022');
+
+    // El usuario corrige el año a 2023 con el teclado
+    fireEvent.change(input, { target: { value: 'Toyota Yaris 2023' } });
+
+    // Cargar los datos corregidos
+    const loadBtn = screen.getByRole('button', { name: /cargar/i });
+    fireEvent.click(loadBtn);
+
+    expect(mockRequestCarDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: 'Toyota Yaris 2023',
+      }),
+      expect.any(Object)
+    );
+
+    await waitFor(() => {
+      expect(onApplyDraft).toHaveBeenCalledWith({
+        marca: 'Toyota',
+        modelo: 'Yaris',
+        anio: 2023,
+      });
+    });
+  });
 });
 

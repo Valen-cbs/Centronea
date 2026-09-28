@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Loader2, AlertCircle, Volume2, ArrowRight, X, Square } from 'lucide-react';
+import { Mic, Loader2, AlertCircle, Volume2, ArrowRight, X, Square, Edit2 } from 'lucide-react';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { requestCarDraft } from '../../services/carDraftService.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
@@ -20,9 +20,10 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const abortControllerRef = useRef(null);
   const tickerContainerRef = useRef(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
 
-  // Auto-scroll horizontal suave del ticker de voz (de derecha a izquierda, mostrando las últimas palabras habladas)
-  // Cumple estrictamente con la Regla 3: mueve exclusiva y únicamente el contenedor interno sin tocar window.scrollY
+  // Detección de desbordamiento horizontal sin auto-scroll forzado que expulse el texto fuera de vista.
+  // Mantiene visible el inicio de la locución y cumple estrictamente con la Regla 3 (sin tocar window.scrollY).
   useEffect(() => {
     const el = tickerContainerRef.current;
     if (!el) return;
@@ -35,15 +36,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
 
     const hasOverflow = el.scrollWidth > el.clientWidth;
     setIsOverflowing(hasOverflow);
-
-    if (hasOverflow) {
-      el.scrollTo({
-        left: el.scrollWidth,
-        behavior: 'smooth',
-      });
-    } else {
-      el.scrollLeft = 0;
-    }
   }, [transcript]);
 
   const showFeedback = (message) => {
@@ -145,6 +137,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         setTranscript('');
         transcriptRef.current = '';
         abortControllerRef.current = null;
+        setIsEditing(false);
       }
     }
   };
@@ -163,6 +156,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setIsDrafting(false);
     setTranscript('');
     transcriptRef.current = '';
+    setIsEditing(false);
   };
 
   /**
@@ -192,6 +186,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setTranscript('');
     transcriptRef.current = '';
     setFeedbackStatus(null);
+    setIsEditing(false);
   };
 
   const handleClickStart = () => {
@@ -205,6 +200,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setTranscript('');
     transcriptRef.current = '';
     setFeedbackStatus(null);
+    setIsEditing(false);
     startListening('');
   };
 
@@ -252,26 +248,63 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
           <span>Escuchando...</span>
         </button>
 
-        {/* Barra de transcripción de voz en tiempo real con ticker deslizable (último renglón activo) */}
+        {/* Barra de transcripción de voz en tiempo real con ticker legible y control de edición */}
         <div className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 py-1.5 sm:py-2 shadow-xs w-full sm:w-auto sm:max-w-md min-w-0 max-w-full">
           <Volume2 className="w-3.5 h-3.5 text-accent-500 animate-pulse shrink-0" />
           
           <div
             ref={tickerContainerRef}
-            className={`min-w-0 flex-1 overflow-hidden whitespace-nowrap scroll-smooth select-none ${
-              isOverflowing
+            className={`min-w-0 flex-1 overflow-hidden whitespace-nowrap scroll-smooth select-text ${
+              isOverflowing && !isEditing
                 ? '[mask-image:linear-gradient(to_right,transparent_0%,black_16px,black_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_16px,black_100%)]'
                 : ''
             }`}
+            title={transcript ? `${transcript} (Clic para editar)` : 'Hablá ahora...'}
           >
-            <span className="inline-block whitespace-nowrap text-xs text-slate-800 dark:text-dm-100">
-              {transcript ? (
-                <span className="font-medium">“{transcript}”</span>
-              ) : (
-                <span className="text-slate-400 dark:text-dm-400 italic">Hablá ahora...</span>
-              )}
-            </span>
+            {isEditing ? (
+              <input
+                type="text"
+                value={transcript}
+                onChange={(e) => {
+                  setTranscript(e.target.value);
+                  transcriptRef.current = e.target.value;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    setIsEditing(false);
+                    handleSend();
+                  } else if (e.key === 'Escape') {
+                    setIsEditing(false);
+                  }
+                }}
+                autoFocus
+                className="w-full bg-transparent text-xs text-slate-800 dark:text-dm-100 outline-none border-b border-accent-500/70 py-0.5 px-0.5"
+              />
+            ) : (
+              <span
+                onClick={() => setIsEditing(true)}
+                className="inline-block whitespace-nowrap text-xs text-slate-800 dark:text-dm-100 cursor-text hover:text-accent-600 dark:hover:text-accent-400 transition-colors w-full"
+                title="Hacé clic para editar el texto antes de cargar"
+              >
+                {transcript ? (
+                  <span className="font-medium">“{transcript}”</span>
+                ) : (
+                  <span className="text-slate-400 dark:text-dm-400 italic">Hablá ahora...</span>
+                )}
+              </span>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsEditing((prev) => !prev)}
+            className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-dm-200 transition cursor-pointer shrink-0"
+            title={isEditing ? 'Confirmar texto' : 'Editar texto'}
+            aria-label={isEditing ? 'Confirmar texto' : 'Editar texto'}
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+          </button>
 
           <button
             type="button"

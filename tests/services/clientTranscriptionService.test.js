@@ -137,6 +137,87 @@ describe('WebSpeechTranscriptionStrategy - Acumulación continua de voz en tiemp
     });
   });
 
+  it('elimina duplicados cuando Android emite resultados acumulativos progresivos en el mismo evento', () => {
+    const strategy = new WebSpeechTranscriptionStrategy();
+    const onTranscript = vi.fn();
+
+    strategy.startListening({ onTranscript });
+
+    // En Android Chrome, event.results acumula frases progresivas como isFinal: true
+    mockRecognitionInstance.onresult({
+      results: [
+        { isFinal: true, 0: { transcript: 'Qué' } },
+        { isFinal: true, 0: { transcript: 'Qué me' } },
+        { isFinal: true, 0: { transcript: 'Qué me recomendás' } },
+      ],
+    });
+
+    expect(onTranscript).toHaveBeenLastCalledWith('Qué me recomendás', {
+      isFinal: true,
+      finalTranscript: 'Qué me recomendás',
+      interimTranscript: '',
+    });
+  });
+
+  it('colapsa palabras idénticas consecutivas producidas por tartamudeo o eco fonético', () => {
+    const strategy = new WebSpeechTranscriptionStrategy();
+    const onTranscript = vi.fn();
+
+    strategy.startListening({ onTranscript });
+
+    mockRecognitionInstance.onresult({
+      results: [
+        { isFinal: true, 0: { transcript: 'Qué Qué me me recomendás recomendás' } },
+      ],
+    });
+
+    expect(onTranscript).toHaveBeenLastCalledWith('Qué me recomendás', {
+      isFinal: true,
+      finalTranscript: 'Qué me recomendás',
+      interimTranscript: '',
+    });
+  });
+
+  it('colapsa frases idénticas contiguas producidas por repetición del motor', () => {
+    const strategy = new WebSpeechTranscriptionStrategy();
+    const onTranscript = vi.fn();
+
+    strategy.startListening({ onTranscript });
+
+    mockRecognitionInstance.onresult({
+      results: [
+        { isFinal: true, 0: { transcript: '¿Qué me recomendás? ¿Qué me recomendás?' } },
+      ],
+    });
+
+    expect(onTranscript).toHaveBeenLastCalledWith('¿Qué me recomendás?', {
+      isFinal: true,
+      finalTranscript: '¿Qué me recomendás?',
+      interimTranscript: '',
+    });
+  });
+
+  it('evita duplicación cuando el resultado interim incluye el texto final consolidado', () => {
+    const strategy = new WebSpeechTranscriptionStrategy();
+    const onTranscript = vi.fn();
+
+    strategy.startListening({ onTranscript });
+
+    // final: "Toyota Corolla", interim: "Toyota Corolla año 2022"
+    mockRecognitionInstance.onresult({
+      results: [
+        { isFinal: true, 0: { transcript: 'Toyota Corolla' } },
+        { isFinal: false, 0: { transcript: 'Toyota Corolla año 2022' } },
+      ],
+    });
+
+    expect(onTranscript).toHaveBeenLastCalledWith('Toyota Corolla año 2022', {
+      isFinal: false,
+      finalTranscript: 'Toyota Corolla',
+      interimTranscript: 'Toyota Corolla año 2022',
+    });
+  });
+
   it('stopListening detiene la instancia y resetea estado y listeners', () => {
     const strategy = new WebSpeechTranscriptionStrategy();
     strategy.startListening({ onTranscript: vi.fn() });
