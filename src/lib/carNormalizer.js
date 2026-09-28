@@ -132,10 +132,17 @@ export function normalizeAutoRow(row) {
   // o guardados sin alterar la BD), se garantiza que en el modelo de dominio sea 0 km.
   const kilometros = (estado === 'Nuevo' && parsedKm === null) ? 0 : parsedKm;
 
+  const ubicacionRaw = (row.ubicacion || '').trim();
+  const ubicacion = ubicacionRaw || 'Resistencia, Chaco';
+
   return {
     id: row.id,
     marca: (row.marca || '').trim(),
     modelo: (row.modelo || '').trim(),
+    color: (row.color || '').trim(),
+    combustible: (row.combustible || '').trim(),
+    transmision: (row.transmision || '').trim(),
+    ubicacion,
     anio: parseOptionalNumber(row.anio),
     kilometros,
     precio: parseOptionalNumber(row.precio),

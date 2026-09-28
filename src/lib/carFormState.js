@@ -4,6 +4,10 @@ export function createCarFormValues(car = {}) {
   return {
     marca: car.marca ?? '',
     modelo: car.modelo ?? '',
+    color: car.color ?? '',
+    combustible: car.combustible ?? '',
+    transmision: car.transmision ?? '',
+    ubicacion: car.ubicacion ?? 'Resistencia, Chaco',
     anio: car.anio ?? '',
     kilometros: car.kilometros ?? (estado === 'Nuevo' ? 0 : ''),
     precio: car.precio ?? '',

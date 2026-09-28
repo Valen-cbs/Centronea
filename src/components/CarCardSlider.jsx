@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 
 /**
  * Componente para manejar la presentación visual, swipe táctil interactivo a 120fps
@@ -23,6 +23,7 @@ export default function CarCardSlider({
   const trackRef = useRef(null);
   const rafIdRef = useRef(null);
   const isDraggingRef = useRef(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
 
   const startXRef = useRef(null);
   const startYRef = useRef(null);
@@ -52,6 +53,7 @@ export default function CarCardSlider({
 
   const handleDragStart = (clientX, clientY) => {
     if (!hasMultiplePhotos) return;
+    if (!hasInteracted) setHasInteracted(true);
 
     startXRef.current = clientX;
     startYRef.current = clientY;
@@ -216,12 +218,19 @@ export default function CarCardSlider({
       style={{ touchAction: 'pan-y' }}
       onMouseEnter={() => {
         onPrefetch?.();
+        if (!hasInteracted) setHasInteracted(true);
       }}
-      onTouchStart={handleTouchStart}
+      onTouchStart={(e) => {
+        if (!hasInteracted) setHasInteracted(true);
+        handleTouchStart(e);
+      }}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
-      onMouseDown={handleMouseDown}
+      onMouseDown={(e) => {
+        if (!hasInteracted) setHasInteracted(true);
+        handleMouseDown(e);
+      }}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseLeave}
@@ -242,23 +251,30 @@ export default function CarCardSlider({
               transition: 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
             }}
           >
-            {availablePhotos.map((imgSrc, idx) => (
-              <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
-                <img
-                  src={imgSrc}
-                  alt={`${marca} ${modelo} ${idx + 1}`}
-                  width={640}
-                  height={400}
-                  draggable={false}
-                  onDragStart={(e) => e.preventDefault()}
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-                  className="h-full w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
-                  loading={priority && idx === 0 ? 'eager' : 'lazy'}
-                  fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
-                  decoding="async"
-                />
-              </div>
-            ))}
+            {availablePhotos.map((imgSrc, idx) => {
+              const shouldLoad = idx === 0 || hasInteracted || safeActiveIndex > 0 || (priority && idx <= 1);
+              return (
+                <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
+                  {shouldLoad ? (
+                    <img
+                      src={imgSrc}
+                      alt={`${marca} ${modelo} ${idx + 1}`}
+                      width={640}
+                      height={400}
+                      draggable={false}
+                      onDragStart={(e) => e.preventDefault()}
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+                      className="h-full w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
+                      loading={priority && idx === 0 ? 'eager' : 'lazy'}
+                      fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
+                      decoding="async"
+                    />
+                  ) : (
+                    <div className="h-full w-full bg-slate-100 dark:bg-dm-900" />
+                  )}
+                </div>
+              );
+            })}
             {hasPendingPhotos && (
               <div
                 key="placeholder-loading-slide"

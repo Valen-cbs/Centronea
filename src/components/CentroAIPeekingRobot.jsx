@@ -329,49 +329,17 @@ export default function CentroAIPeekingRobot({
           {/* Placa pectoral */}
           <rect x="39" y="62" width="32" height="20" rx="8" fill="#F8FAFC" stroke="#E2E8F0" strokeWidth="1" />
           {/* Reactor Central de Energía pulsante */}
-          <circle cx="55" cy="72" r="5" fill="url(#peekCyanGrad)" filter="url(#peekGlowFilter)" />
+          <circle cx="55" cy="72" r="5" fill="url(#peekCyanGrad)" />
           <circle cx="55" cy="72" r="2.2" fill="#FFFFFF" />
 
           {/* ================= BRAZO IZQUIERDO ================= */}
           {/* Brazo izquierdo que baja y manito apoyada en el borde del chat */}
           <rect x="25" y="62" width="8" height="20" rx="4" fill="#94A3B8" transform="rotate(16 25 62)" />
           {/* Manito robótica izquierda afirmada sobre el chat */}
-          <ellipse cx="21" cy="82" rx="5.5" ry="3.8" fill="#334155" filter="url(#peekSoftShadow)" />
+          <ellipse cx="21" cy="82" rx="5.5" ry="3.8" fill="#334155" />
           <circle cx="21" cy="82" r="1.8" fill="#38BDF8" opacity="0.8" />
 
-          {/* ================= BRAZO DERECHO ================= */}
-          {!isGreeting ? (
-            /* Cuando NO saluda: manito derecha apoyada en el borde del chat */
-            <g>
-              <rect x="77" y="62" width="8" height="20" rx="4" fill="#94A3B8" transform="rotate(-16 77 62)" />
-              <ellipse cx="89" cy="82" rx="5.5" ry="3.8" fill="#334155" filter="url(#peekSoftShadow)" />
-              <circle cx="89" cy="82" r="1.8" fill="#38BDF8" opacity="0.8" />
-            </g>
-          ) : (
-            /* Cuando SALUDA (isGreeting): brazo levantado en alto saludando efusivamente 👋 */
-            <g>
-              <circle cx="83" cy="62" r="4.5" fill="#64748B" />
-              <rect x="81" y="44" width="8" height="18" rx="4" fill="#94A3B8" transform="rotate(26 81 44)" />
-              <circle cx="94" cy="44" r="4" fill="#475569" />
 
-              {/* Antebrazo y mano saludando con vaivén continuo */}
-              <motion.g
-                animate={{ rotate: [-24, 24, -24, 24, -12] }}
-                transition={{ repeat: Infinity, duration: 0.65, ease: 'easeInOut' }}
-                style={{ transformOrigin: '94px 44px' }}
-              >
-                <rect x="90" y="26" width="8" height="18" rx="4" fill="#94A3B8" />
-                <circle cx="94" cy="24" r="6.5" fill="#334155" filter="url(#peekSoftShadow)" />
-                <circle cx="94" cy="24" r="3.8" fill="url(#peekCyanGrad)" filter="url(#peekGlowFilter)" />
-                <circle cx="94" cy="24" r="1.6" fill="#FFFFFF" />
-
-                {/* Deditos saludando */}
-                <rect x="88" y="17" width="2.4" height="6" rx="1.2" fill="#475569" transform="rotate(-15 88 17)" />
-                <rect x="92.8" y="15" width="2.4" height="7" rx="1.2" fill="#475569" />
-                <rect x="97.5" y="17" width="2.4" height="6" rx="1.2" fill="#475569" transform="rotate(15 97.5 17)" />
-              </motion.g>
-            </g>
-          )}
 
           {/* ================= CUELLO ================= */}
           <rect x="48" y="50" width="14" height="6" rx="3" fill="#475569" />
@@ -429,7 +397,6 @@ export default function CentroAIPeekingRobot({
                   stroke="#38BDF8"
                   strokeWidth="2.2"
                   strokeLinecap="round"
-                  filter="url(#peekGlowFilter)"
                 />
               ) : (
                 <path
@@ -438,11 +405,54 @@ export default function CentroAIPeekingRobot({
                   strokeWidth="1.8"
                   strokeLinecap="round"
                   opacity="0.85"
-                  filter="url(#peekGlowFilter)"
                 />
               )}
             </RobotHead>
           </motion.g>
+
+          {/* ================= BRAZO DERECHO (En primer plano: codo y antebrazo 100% visibles y proporcionales) ================= */}
+          {/* Hombro articular derecho */}
+          <circle cx="83" cy="62" r="4.5" fill="#64748B" />
+
+          {!isGreeting ? (
+            /* Cuando NO saluda: manito derecha apoyada en el borde del chat */
+            <g>
+              <rect x="77" y="62" width="8" height="20" rx="4" fill="#94A3B8" transform="rotate(-16 77 62)" />
+              <ellipse cx="89" cy="82" rx="5.5" ry="3.8" fill="#334155" />
+              <circle cx="89" cy="82" r="1.8" fill="#38BDF8" opacity="0.8" />
+            </g>
+          ) : (
+            /* Cuando SALUDA (isGreeting): brazo extendido hacia afuera con proporciones idénticas al izquierdo */
+            <g>
+              {/* Brazo superior: conecta hombro (83, 62) con codo en (96, 52) libre del casco */}
+              <line x1="83" y1="62" x2="96" y2="52" stroke="#94A3B8" strokeWidth="7.5" strokeLinecap="round" />
+
+              {/* Codo articular nítido en (96, 52) */}
+              <circle cx="96" cy="52" r="4" fill="#64748B" />
+
+              {/* Antebrazo y mano con pivote exacto en el codo (0, 0 en espacio trasladado) */}
+              <g transform="translate(96, 52)">
+                <motion.g
+                  animate={{ rotate: [-14, 18, -10, 20, -14] }}
+                  transition={{ repeat: Infinity, duration: 0.78, ease: 'easeInOut' }}
+                  style={{ transformOrigin: '0px 0px' }}
+                >
+                  {/* Antebrazo proporcional al izquierdo */}
+                  <rect x="-3.5" y="-14" width="7" height="14" rx="3.5" fill="#94A3B8" />
+
+                  {/* Mano robótica armónica */}
+                  <circle cx="0" cy="-16" r="5" fill="#334155" />
+                  <circle cx="0" cy="-16" r="2.6" fill="url(#peekCyanGrad)" />
+                  <circle cx="0" cy="-16" r="1.1" fill="#FFFFFF" />
+
+                  {/* Deditos proporcionados saludando */}
+                  <rect x="-3.8" y="-21" width="1.8" height="5" rx="0.9" fill="#475569" transform="rotate(-12 -3.8 -21)" />
+                  <rect x="-0.9" y="-22" width="1.8" height="6" rx="0.9" fill="#475569" />
+                  <rect x="2" y="-21" width="1.8" height="5" rx="0.9" fill="#475569" transform="rotate(12 2 -21)" />
+                </motion.g>
+              </g>
+            </g>
+          )}
         </svg>
       </motion.div>
     </div>

@@ -19,6 +19,17 @@ export default function ChatAgent() {
   const [hasEverOpened, setHasEverOpened] = useState(false);
   const [isButtonHovered, setIsButtonHovered] = useState(false);
   const [shouldMountRobot, setShouldMountRobot] = useState(false);
+  const [isPeekingAllowed, setIsPeekingAllowed] = useState(true);
+
+  // Evita montar el robot que se asoma durante la transición de salida de la ventana (cero contención GPU/CPU)
+  useEffect(() => {
+    if (isOpen) {
+      setIsPeekingAllowed(false);
+    } else {
+      const timer = setTimeout(() => setIsPeekingAllowed(true), 250);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     // Retrasar la carga de framer-motion hasta que la portada haya terminado
@@ -63,14 +74,14 @@ export default function ChatAgent() {
     <>
       {/* Botón Flotante Llamativo de CentroAI */}
       <div 
-        className={`fixed bottom-3 sm:bottom-5 right-3 sm:right-5 z-40 transition-all duration-300 ${
+        className={`fixed bottom-3 sm:bottom-5 right-3 sm:right-5 z-40 transition-[opacity,transform] duration-200 ease-out will-change-transform ${
           isOpen ? 'opacity-0 pointer-events-none translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
         }`}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
         {/* Robot que se asoma periódicamente desde el chat al navegar por el catálogo o inmediatamente por hover */}
-        {!isOpen && shouldMountRobot && (
+        {!isOpen && shouldMountRobot && isPeekingAllowed && (
           <Suspense fallback={null}>
             <CentroAIPeekingRobot
               isOpen={isOpen}
@@ -84,7 +95,7 @@ export default function ChatAgent() {
           type="button"
           onClick={handleOpenChat}
           onFocus={prefetchChatWindow}
-          className="relative z-10 flex items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-accent-600/25 border border-accent-400/30 backdrop-blur-xl group hover:border-accent-400/60 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer"
+          className="relative z-10 flex items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-accent-600/25 border border-accent-400/30 backdrop-blur-md group hover:border-accent-400/60 hover:scale-105 active:scale-95 transition-transform transition-colors duration-200 cursor-pointer"
           aria-label="Abrir asistente virtual CentroAI"
         >
           {/* Anillo de resplandor animado */}

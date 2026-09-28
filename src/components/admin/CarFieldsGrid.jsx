@@ -14,7 +14,7 @@ export default function CarFieldsGrid({
 }) {
   const getFieldClass = (field) => {
     const isPrice = field === 'precio' || field === 'precio_ars';
-    const isSelect = field === 'estado';
+    const isSelect = field === 'estado' || field === 'combustible' || field === 'transmision';
     const paddingX = isPrice
       ? 'pl-8 sm:pl-9 pr-3 sm:pr-3.5'
       : isSelect
@@ -88,6 +88,81 @@ export default function CarFieldsGrid({
               <span>{errors.modelo}</span>
             </p>
           )}
+        </div>
+
+        {/* Color */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Color <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
+          </label>
+          <input
+            ref={refs.color}
+            type="text"
+            value={values.color || ''}
+            onChange={(e) => onChange('color', e.target.value)}
+            className={getFieldClass('color')}
+            aria-invalid={Boolean(errors.color)}
+          />
+        </div>
+
+        {/* Combustible */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Combustible
+          </label>
+          <div className="relative">
+            <select
+              ref={refs.combustible}
+              value={values.combustible || ''}
+              onChange={(e) => onChange('combustible', e.target.value)}
+              className={`${getFieldClass('combustible')} appearance-none pr-8 cursor-pointer font-medium`}
+            >
+              <option value="">Sin especificar</option>
+              <option value="Nafta">Nafta</option>
+              <option value="Diésel">Diésel</option>
+              <option value="Híbrido">Híbrido</option>
+              <option value="Eléctrico">Eléctrico</option>
+              <option value="GNC">GNC</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
+          </div>
+        </div>
+
+        {/* Transmisión */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Transmisión
+          </label>
+          <div className="relative">
+            <select
+              ref={refs.transmision}
+              value={values.transmision || ''}
+              onChange={(e) => onChange('transmision', e.target.value)}
+              className={`${getFieldClass('transmision')} appearance-none pr-8 cursor-pointer font-medium`}
+            >
+              <option value="">Sin especificar</option>
+              <option value="Manual">Manual</option>
+              <option value="Automática">Automática</option>
+              <option value="Automática (CVT)">Automática (CVT)</option>
+              <option value="Automática (Secuencial)">Automática (Secuencial)</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
+          </div>
+        </div>
+
+        {/* Ubicación */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Ubicación
+          </label>
+          <input
+            ref={refs.ubicacion}
+            type="text"
+            value={values.ubicacion !== undefined && values.ubicacion !== null ? values.ubicacion : 'Resistencia, Chaco'}
+            onChange={(e) => onChange('ubicacion', e.target.value)}
+            className={getFieldClass('ubicacion')}
+            aria-invalid={Boolean(errors.ubicacion)}
+          />
         </div>
 
         {/* Año */}

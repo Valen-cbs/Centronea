@@ -66,7 +66,8 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
   const corpusSql = needCorpus
     ? `translate(
         lower(
-          marca || ' ' || modelo || ' ' || COALESCE(anio::text, '') || ' ' || COALESCE(descripcion, '') ||
+          marca || ' ' || modelo || ' ' || COALESCE(color, '') || ' ' || COALESCE(combustible, '') || ' ' ||
+          COALESCE(transmision, '') || ' ' || COALESCE(anio::text, '') || ' ' || COALESCE(descripcion, '') ||
           CASE WHEN ${Boolean(isAdmin)} THEN
             ' ' || COALESCE(estado, '') || ' ' || COALESCE(kilometros::text, '') || ' ' ||
             COALESCE(precio::text, '') || ' ' || COALESCE(precio_ars::text, '')
@@ -79,7 +80,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
 
   const rows = await sql`
     WITH with_corpus AS (
-      SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
+      SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,
         ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at, deleted_at,
         COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price,
         ${sql.unsafe(corpusSql)}
@@ -89,6 +90,8 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
       SELECT * FROM with_corpus
       WHERE (${noPatterns}::boolean OR clean_corpus ILIKE ALL(${patterns}::text[]))
         AND (${!isAuto}::boolean OR (
+          transmision ILIKE '%automat%' OR
+          transmision ILIKE '%cvt%' OR
           clean_corpus ILIKE '%caja automatica%' OR
           clean_corpus ILIKE '%transmision automatica%' OR
           clean_corpus ILIKE '%transmision: automatica%' OR
@@ -103,6 +106,8 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
           modelo ~* '\\y(at|6at|aut|tiptronic|cvt|dsg)\\y'
         ))
         AND (${!isManual}::boolean OR (
+          transmision ILIKE '%manual%' OR
+          transmision ILIKE '%mecanic%' OR
           clean_corpus ILIKE '%caja manual%' OR
           clean_corpus ILIKE '%transmision manual%' OR
           clean_corpus ILIKE '%transmision: manual%' OR
@@ -131,27 +136,28 @@ export async function getAutoById(id, includeDeleted = false) {
   const sql = getSql();
   const deletedCondition = includeDeleted ? '' : 'AND deleted_at IS NULL';
   const rows = await sql`
-    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, deleted_at
+    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, deleted_at
     FROM autos WHERE id = ${id} ${sql.unsafe(deletedCondition)} LIMIT 1
   `;
   return rows[0] || null;
 }
 
-export async function createAuto({ marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
+export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
   const rows = await getSql()`
-    INSERT INTO autos (marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, updated_at)
-    VALUES (${marca}, ${modelo}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${fotos}, CURRENT_TIMESTAMP)
+    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, updated_at)
+    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${fotos}, CURRENT_TIMESTAMP)
     RETURNING id
   `;
   return rows[0].id;
 }
 
-export async function updateAuto(id, { marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
+export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
   const rows = await getSql()`
     WITH previous AS (
       SELECT fotos FROM autos WHERE id = ${id} FOR UPDATE
     ), updated AS (
-      UPDATE autos SET marca = ${marca}, modelo = ${modelo}, anio = ${anio}, kilometros = ${kilometros},
+      UPDATE autos SET marca = ${marca}, modelo = ${modelo}, color = ${color || null}, combustible = ${combustible || null},
+        transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
         precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado},
         fotos = ${fotos}, updated_at = CURRENT_TIMESTAMP
       FROM previous WHERE autos.id = ${id} RETURNING autos.id
@@ -236,7 +242,7 @@ export async function getReferencedPhotos(urls) {
 
 export async function getAllAvailableCarsForAgent() {
   return getSql()`
-    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado, fotos[1] AS foto_principal
+    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, fotos[1] AS foto_principal
     FROM autos WHERE deleted_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY updated_at DESC, id DESC LIMIT 200
   `;
 }
@@ -248,7 +254,7 @@ export async function getSitemapCars() {
 export async function getCarSummariesByIds(ids) {
   if (!ids.length) return [];
   return getSql()`
-    SELECT id, marca, modelo, anio, kilometros, precio, precio_ars, descripcion, estado,
+    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,
       CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos,
       COALESCE(cardinality(fotos), 0) AS fotos_total
     FROM autos WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL AND (estado IS NULL OR estado != 'Vendido')

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle, lazy, Suspense } from 'react';
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
@@ -18,6 +19,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
   ref,
 ) {
   const [selectedImage, setSelectedImage] = useState(0);
+  const [slideDirection, setSlideDirection] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const mainImageRef = useRef(null);
 
@@ -58,8 +60,9 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     });
   }, [displayPhotos, selectedImage]);
 
-  const navigateTo = (index, _direction, method = 'arrow') => {
+  const navigateTo = (index, direction = 0, method = 'arrow') => {
     if (index < 0 || index >= displayPhotos.length || index === selectedImage) return;
+    setSlideDirection(direction || (index > selectedImage ? 1 : -1));
     setSelectedImage(index);
     onIndexChange?.(index);
     trackCarPhotoNavigation({
@@ -193,15 +196,22 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="group relative cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl lg:rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y"
+          className="group relative cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl lg:rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y aspect-[4/3] w-full"
           style={{ touchAction: 'pan-y' }}
         >
-          <img
-            src={activePhoto}
-            alt={`${marca} ${modelo}`}
-            decoding="async"
-            className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-out md:group-hover:scale-105"
-          />
+          <AnimatePresence initial={false} custom={slideDirection}>
+            <motion.img
+              key={activePhoto}
+              custom={slideDirection}
+              initial={{ opacity: 0.88, x: slideDirection > 0 ? 32 : slideDirection < 0 ? -32 : 0 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, position: 'absolute', inset: 0 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              src={activePhoto}
+              alt={`${marca} ${modelo}`}
+              className="aspect-[4/3] w-full h-full object-cover transition-transform duration-500 ease-out md:group-hover:scale-105"
+            />
+          </AnimatePresence>
 
           {/* Badge contador de fotos */}
           {hasMultiplePhotos && (

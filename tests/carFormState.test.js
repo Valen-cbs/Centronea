@@ -3,8 +3,20 @@ import { createCarFormValues, changeCarField, clearCarFieldError } from '../src/
 
 it('creates independent empty forms and preserves numeric zero while editing', () => {
   const empty = createCarFormValues();
-  expect(empty).toEqual({ marca: '', modelo: '', anio: '', kilometros: '', precio: '',
-    precio_ars: '', descripcion: '', estado: 'Usado' });
+  expect(empty).toEqual({
+    marca: '',
+    modelo: '',
+    color: '',
+    combustible: '',
+    transmision: '',
+    ubicacion: 'Resistencia, Chaco',
+    anio: '',
+    kilometros: '',
+    precio: '',
+    precio_ars: '',
+    descripcion: '',
+    estado: 'Usado',
+  });
   empty.marca = 'Ford';
   expect(createCarFormValues().marca).toBe('');
   expect(createCarFormValues({ estado: 'Nuevo', precio: 0, anio: 2026 }))

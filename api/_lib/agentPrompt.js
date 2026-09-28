@@ -31,10 +31,18 @@ export function formatInventoryForPrompt(availableCars = [], isLive = false) {
     const km = c.kilometros !== null && c.kilometros !== undefined
       ? `${Number(c.kilometros).toLocaleString('es-AR')} km`
       : (estado === 'Nuevo' ? '0 km' : 'No especificado');
+    const specs = [
+      c.combustible ? sanitizePromptText(c.combustible) : '',
+      c.transmision ? sanitizePromptText(c.transmision) : '',
+      c.color ? `Color ${sanitizePromptText(c.color)}` : '',
+    ].filter(Boolean).join(', ');
+
     if (isLive) {
-      return `- ${marca} ${modelo} año ${c.anio}: ${precio}, ${km}, estado ${estado}.`;
+      const extraLive = specs ? `, ${specs}` : '';
+      return `- ${marca} ${modelo} año ${c.anio}: ${precio}, ${km}, estado ${estado}${extraLive}.`;
     }
-    return `- [${marca} ${modelo} ${c.anio}](/auto/${c.id}) | ${precio} | ${km} | ${estado}`;
+    const extraChat = specs ? ` | ${specs}` : '';
+    return `- [${marca} ${modelo} ${c.anio}](/auto/${c.id}) | ${precio} | ${km} | ${estado}${extraChat}`;
   }).join('\n');
 }
 
@@ -61,13 +69,20 @@ export function buildAgentSystemPrompt(availableCars = [], businessGuide = null,
       ? `${Number(currentCar.kilometros).toLocaleString('es-AR')} km`
       : (currentCar.estado === 'Nuevo' ? '0 km' : 'No especificado');
     const estado = sanitizePromptText(currentCar.estado || 'Usado');
+    const specs = [
+      currentCar.combustible ? `Combustible: ${sanitizePromptText(currentCar.combustible)}` : '',
+      currentCar.transmision ? `Transmisión: ${sanitizePromptText(currentCar.transmision)}` : '',
+      currentCar.color ? `Color: ${sanitizePromptText(currentCar.color)}` : '',
+      currentCar.ubicacion ? `Ubicación: ${sanitizePromptText(currentCar.ubicacion)}` : '',
+    ].filter(Boolean).join(' | ');
+    const specsLine = specs ? `\n- Ficha técnica: ${specs}` : '';
     const desc = currentCar.descripcion ? `\n- Descripción: "${sanitizePromptText(currentCar.descripcion)}"` : '';
 
     currentCarContextXml = `
 <user_current_context>
 CONTEXTO DE NAVEGACIÓN ACTIVA DEL USUARIO:
 El usuario se encuentra actualmente observando la ficha del siguiente vehículo en pantalla:
-- Auto en pantalla: [${marca} ${modelo}${anio ? ` ${anio}` : ''}](/auto/${currentCar.id}) | Precio: ${precio} | Km: ${km} | Estado: ${estado}.${desc}
+- Auto en pantalla: [${marca} ${modelo}${anio ? ` ${anio}` : ''}](/auto/${currentCar.id}) | Precio: ${precio} | Km: ${km} | Estado: ${estado}.${specsLine}${desc}
 DIRECTIVA VITAL DE CONTEXTO:
 - Si el usuario pregunta "¿Qué auto es este?", "¿Qué auto estoy viendo?", "¿Cuánto vale este?", "¿Qué kilometraje tiene?", "¿Tiene detalles?", o habla de "este auto" / "este vehículo", se está refiriendo EXACTAMENTE a este auto en pantalla.
 - Respondé de forma directa, cálida y experta detallando este modelo específico sin pedirle que aclare de qué auto habla.

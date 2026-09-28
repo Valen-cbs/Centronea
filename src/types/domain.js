@@ -15,6 +15,10 @@
  * @property {string|number} id - Identificador único del vehículo.
  * @property {string} marca - Marca del vehículo (e.g., 'Toyota', 'Volkswagen').
  * @property {string} modelo - Modelo y versión (e.g., 'Hilux SRV 4x4').
+ * @property {string} [color] - Color exterior de la carrocería.
+ * @property {string} [combustible] - Tipo de combustible (e.g., 'Nafta', 'Diésel').
+ * @property {string} [transmision] - Tipo de transmisión o caja (e.g., 'Manual', 'Automática').
+ * @property {string} [ubicacion] - Ubicación física del vehículo.
  * @property {number|null} anio - Año de fabricación.
  * @property {number|null} kilometros - Kilometraje recorrido.
  * @property {number|null} precio - Precio en Dólares Estadounidenses (USD).

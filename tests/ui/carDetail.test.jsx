@@ -214,19 +214,13 @@ describe('CarDetail Page Component', () => {
 
     // 1. Contador calculado por adelantado desde frame 0: debe decir 1/8 y no 1/3
     expect(screen.getByText('1/8')).toBeDefined();
-    expect(screen.getByText('1 de 8')).toBeDefined();
 
-    // 2. Miniaturas del Aside (desktop): debe ser flex overflow-x-auto, NUNCA grid-cols-3
-    const asideRegion = screen.getByRole('region', { name: /fotos del vehículo/i });
-    expect(asideRegion.className).toContain('overflow-x-auto');
-    expect(asideRegion.className).not.toContain('grid-cols-3');
-
-    // 3. Miniaturas de la Galería principal: debe ser flex overflow-x-auto, NUNCA grid-cols-3
+    // 2. Miniaturas de la Galería principal: debe ser flex overflow-x-auto, NUNCA grid-cols-3
     const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
     expect(galleryRegion.className).toContain('overflow-x-auto');
     expect(galleryRegion.className).not.toContain('grid-cols-3');
 
-    // 4. Simulación: ~200ms después, el endpoint completo devuelve las 8 fotos
+    // 3. Simulación: ~200ms después, el endpoint completo devuelve las 8 fotos
     const fullCar = {
       ...partialCar,
       fotos: [
@@ -255,7 +249,6 @@ describe('CarDetail Page Component', () => {
     );
 
     // El layout NO mutó: sigue teniendo exactamente la misma clase scrollable sin saltos de grid a flex
-    expect(asideRegion.className).toContain('overflow-x-auto');
     expect(galleryRegion.className).toContain('overflow-x-auto');
   });
 
@@ -296,10 +289,6 @@ describe('CarDetail Page Component', () => {
     expect(screen.getByText('1/3')).toBeDefined();
 
     // Debe renderizarse en grid de 3 columnas y NO tener scroll horizontal
-    const asideRegion = screen.getByRole('region', { name: /fotos del vehículo/i });
-    expect(asideRegion.className).toContain('grid-cols-3');
-    expect(asideRegion.className).not.toContain('overflow-x-auto');
-
     const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
     expect(galleryRegion.className).toContain('grid-cols-3');
     expect(galleryRegion.className).not.toContain('overflow-x-auto');
@@ -337,8 +326,52 @@ describe('CarDetail Page Component', () => {
     );
 
     expect(screen.getByText('1/2')).toBeDefined();
-    const asideRegion = screen.getByRole('region', { name: /fotos del vehículo/i });
-    expect(asideRegion.className).toContain('grid-cols-2');
+    const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
+    expect(galleryRegion.className).toContain('grid-cols-2');
+  });
+
+  it('renderiza correctamente las especificaciones técnicas en la grilla 2x2', () => {
+    const fullCar = {
+      id: '00000000-0000-4000-8000-000000000007',
+      marca: 'Toyota',
+      modelo: 'Hilux SRV',
+      anio: 2022,
+      kilometros: 35000,
+      precio: 32000,
+      precio_ars: null,
+      estado: 'Usado',
+      color: 'Blanco',
+      combustible: 'Diésel',
+      transmision: 'Automática',
+      ubicacion: 'Resistencia, Chaco',
+      descripcion: 'Excelente camioneta.',
+      fotos: ['https://r2.centronea.com/hilux.webp'],
+      fotos_total: 1,
+    };
+
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: fullCar,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000007']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/detalles del vehículo/i)).toBeDefined();
+    expect(screen.getByText(/combustible/i)).toBeDefined();
+    expect(screen.getByText('Diésel')).toBeDefined();
+    expect(screen.getByText(/transmisión/i)).toBeDefined();
+    expect(screen.getByText('Automática')).toBeDefined();
+    expect(screen.getByText(/color/i)).toBeDefined();
+    expect(screen.getByText('Blanco')).toBeDefined();
+    expect(screen.getByText(/ubicación/i)).toBeDefined();
+    expect(screen.getByText('Resistencia, Chaco')).toBeDefined();
   });
 });
 

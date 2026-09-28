@@ -140,11 +140,11 @@ export default function ChatWindow({ isOpen, onClose }) {
         {isOpen && (
           <motion.div
             key="chat-main-window"
-            initial={{ opacity: 0, y: 25, scale: 0.96 }}
+            initial={{ opacity: 0, y: 20, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.96 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            className={`fixed z-50 pointer-events-none transition-[width,max-width,bottom,right,left,top] duration-200 ease-out will-change-[width] ${
+            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className={`fixed z-50 pointer-events-none transition-[width,max-width,inset] duration-200 ease-out ${
               isExpanded
                 ? 'inset-0 sm:inset-auto sm:bottom-5 sm:right-5 w-full sm:w-[680px] lg:w-[760px] xl:w-[820px] sm:max-w-[calc(100vw-2.5rem)] flex flex-col justify-end'
                 : 'bottom-2 sm:bottom-5 right-2 sm:right-5 left-2 sm:left-auto w-auto sm:w-[420px]'
@@ -155,21 +155,20 @@ export default function ChatWindow({ isOpen, onClose }) {
               {!isExpanded && (
                 <motion.div
                   key="sitting-robot-ledge"
-                  initial={{ opacity: 0, y: 22, scale: 0.88 }}
+                  initial={{ opacity: 0, y: 16, scale: 0.92 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{
                     opacity: 0,
-                    y: 20,
-                    scale: 0.88,
+                    y: 12,
+                    scale: 0.92,
                     transition: {
-                      duration: 0.18,
-                      ease: [0.32, 0.72, 0, 1],
+                      duration: 0.16,
+                      ease: 'easeOut',
                     },
                   }}
                   transition={{
-                    type: 'spring',
-                    damping: 22,
-                    stiffness: 280,
+                    duration: 0.2,
+                    ease: 'easeOut',
                   }}
                   className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto"
                 >
@@ -178,6 +177,8 @@ export default function ChatWindow({ isOpen, onClose }) {
                     isThinking={isLoading || isVoiceProcessing}
                     isListening={isListening}
                     lastQuery={lastUserQuery}
+                    isTyping={Boolean(input && input.trim().length > 0)}
+                    activeCar={activeCar}
                   />
                 </motion.div>
               )}
@@ -186,7 +187,7 @@ export default function ChatWindow({ isOpen, onClose }) {
             {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
             <div
               ref={chatWindowRef}
-              className={`relative w-full bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden overscroll-contain pointer-events-auto transition-[height,max-height,border-radius] duration-200 ease-out will-change-[height] ${
+              className={`relative w-full bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden overscroll-contain pointer-events-auto transition-[height,max-height,border-radius] duration-200 ease-out ${
                 isExpanded
                   ? 'h-full h-[100dvh] max-h-[100dvh] rounded-none sm:rounded-3xl border-0 sm:border sm:h-[min(780px,calc(100dvh-4.5rem))] sm:max-h-[min(780px,calc(100dvh-4.5rem))]'
                   : 'h-[min(500px,calc(100dvh-5.5rem))] max-h-[calc(100dvh-5.5rem)] sm:h-[550px] sm:max-h-[calc(100dvh-6rem)] rounded-3xl border'

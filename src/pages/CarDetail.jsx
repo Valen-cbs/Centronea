@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarDays, Gauge } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Gauge, Fuel, Cog, Palette, MapPin } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -13,7 +13,6 @@ import { useAutoDetail } from '../hooks/useAutoDetail.js';
 import { usePageSeo } from '../hooks/usePageSeo.js';
 
 import { formatPrice, formatKilometers } from '../lib/carNormalizer.js';
-
 
 export default function CarDetail() {
   const { id } = useParams();
@@ -173,7 +172,7 @@ export default function CarDetail() {
         <div className="absolute left-[-4rem] top-[-3rem] h-64 w-64 rounded-full bg-accent-200/20 blur-3xl pointer-events-none" />
         <div className="absolute bottom-[-4rem] right-[-3rem] h-64 w-64 rounded-full bg-slate-400/10 blur-3xl pointer-events-none" />
 
-        <div className="relative grid gap-3.5 sm:gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch p-2 xs:p-2.5 sm:p-6 lg:p-8">
+        <div className="relative grid gap-3.5 sm:gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-start p-2 xs:p-2.5 sm:p-6 lg:p-8">
           {/* Gallery */}
           <CarDetailGallery
             ref={galleryRef}
@@ -235,6 +234,74 @@ export default function CarDetail() {
               <div className="space-y-2">
                 <WhatsAppButton auto={auto} />
                 <ShareCarButton auto={auto} />
+              </div>
+
+              {/* Detalles del vehículo (Grilla 2x2) */}
+              <div className="space-y-2 pt-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-slate-400 dark:text-dm-400">
+                  Detalles del vehículo
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {/* Combustible */}
+                  <div className="rounded-xl border border-slate-200/80 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-950/60 p-2.5 flex items-center gap-2.5 shadow-2xs">
+                    <div className="rounded-lg p-1.5 bg-slate-200/60 dark:bg-dm-900 text-slate-600 dark:text-dm-300 shrink-0">
+                      <Fuel className="h-4 w-4 text-accent-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-slate-400 dark:text-dm-400 truncate">
+                        Combustible
+                      </p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate capitalize">
+                        {auto.combustible || 'A consultar'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Transmisión */}
+                  <div className="rounded-xl border border-slate-200/80 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-950/60 p-2.5 flex items-center gap-2.5 shadow-2xs">
+                    <div className="rounded-lg p-1.5 bg-slate-200/60 dark:bg-dm-900 text-slate-600 dark:text-dm-300 shrink-0">
+                      <Cog className="h-4 w-4 text-accent-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-slate-400 dark:text-dm-400 truncate">
+                        Transmisión
+                      </p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate capitalize">
+                        {auto.transmision || 'A consultar'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Color */}
+                  <div className="rounded-xl border border-slate-200/80 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-950/60 p-2.5 flex items-center gap-2.5 shadow-2xs">
+                    <div className="rounded-lg p-1.5 bg-slate-200/60 dark:bg-dm-900 text-slate-600 dark:text-dm-300 shrink-0">
+                      <Palette className="h-4 w-4 text-accent-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-slate-400 dark:text-dm-400 truncate">
+                        Color
+                      </p>
+                      <p className={`text-xs font-bold text-slate-900 dark:text-white truncate ${auto.color ? 'capitalize' : ''}`}>
+                        {auto.color || '-'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Ubicación */}
+                  <div className="rounded-xl border border-slate-200/80 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-950/60 p-2.5 flex items-center gap-2.5 shadow-2xs">
+                    <div className="rounded-lg p-1.5 bg-slate-200/60 dark:bg-dm-900 text-slate-600 dark:text-dm-300 shrink-0">
+                      <MapPin className="h-4 w-4 text-accent-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-slate-400 dark:text-dm-400 truncate">
+                        Ubicación
+                      </p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {auto.ubicacion || 'Resistencia, Chaco'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Thumbnails en desktop: se ubican en el aside para aprovechar el espacio */}
@@ -300,7 +367,7 @@ export default function CarDetail() {
         </div>
       </section>
 
-      {/* Description Section */}
+      {/* Description Section - Desacoplado */}
       <section className="glass-panel rounded-2xl sm:rounded-3xl lg:rounded-[2rem] p-3.5 xs:p-4 sm:p-6 lg:p-8 shadow-sm sm:shadow-md">
         <div className="max-w-4xl space-y-2.5 sm:space-y-4">
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-400 dark:text-dm-400">

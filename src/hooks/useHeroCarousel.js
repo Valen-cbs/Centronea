@@ -33,25 +33,25 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0 } =
   // Carga diferida en tiempo ocioso para ciclos secundarios, sin saturar el inicio de la app
   useEffect(() => {
     if (!configReady) return;
-    if (topCatalogCars.length >= 20 || (totalAutos > 0 && topCatalogCars.length >= totalAutos)) return;
+    if (topCatalogCars.length >= 6 || (totalAutos > 0 && topCatalogCars.length >= totalAutos)) return;
 
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        const result = await fetchAutosRows({ pageSize: 20, sortBy: 'price_desc' });
+        const result = await fetchAutosRows({ pageSize: 6, sortBy: 'price_desc' });
         if (active && result?.data && result.data.length > 0) {
           setTopCatalogCars(result.data);
         }
       } catch (error) {
         console.warn('[useHeroCarousel] No se pudo actualizar el catálogo secundario:', error);
       }
-    }, 3500);
+    }, 4500);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [configReady, topCatalogCars.length]);
+  }, [configReady, topCatalogCars.length, totalAutos]);
 
   // Sincronizar con el contexto global o cambios en localStorage
   useEffect(() => {

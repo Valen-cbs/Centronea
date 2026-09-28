@@ -8,9 +8,21 @@ const optionalNumber = (schema) => z.preprocess(
   /** @type {any} */ (schema).nullable(),
 );
 
+const optionalString = (max = 100, defaultValue = '') => z.preprocess(
+  (value) => (value === null || value === undefined ? defaultValue : String(value).trim()),
+  z.string().max(max).optional().default(defaultValue),
+);
+
 const carFields = {
   marca: z.string().trim().min(1, 'La marca es obligatoria').max(100),
   modelo: z.string().trim().min(1, 'El modelo es obligatorio').max(200),
+  color: optionalString(50, ''),
+  combustible: optionalString(50, ''),
+  transmision: optionalString(50, ''),
+  ubicacion: z.preprocess(
+    (value) => (value === null || value === undefined || (typeof value === 'string' && !value.trim()) ? 'Resistencia, Chaco' : String(value).trim()),
+    z.string().max(100).optional().default('Resistencia, Chaco'),
+  ),
   anio: z.union([z.string(), z.number()]).transform(Number)
     .pipe(z.number().int('El año debe ser entero').min(1900, 'Año inválido').max(2099, 'Año inválido')),
   kilometros: optionalNumber(z.coerce.number().int().min(0, 'Los kilómetros no pueden ser negativos').max(Number.MAX_SAFE_INTEGER)),

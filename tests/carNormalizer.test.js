@@ -161,6 +161,10 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         id: 'uuid-corolla',
         marca: 'Toyota',
         modelo: 'Corolla SEG',
+        color: '',
+        combustible: '',
+        transmision: '',
+        ubicacion: 'Resistencia, Chaco',
         anio: 2022,
         kilometros: 45000,
         precio: 24000,
@@ -245,6 +249,24 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
       };
       const normalizedWithout = normalizeAutoRow(rowWithoutDeleted);
       expect(normalizedWithout.deleted_at).toBeNull();
+    });
+
+    it('normaliza correctamente color, combustible, transmision y asigna fallback de ubicacion', () => {
+      const row = {
+        id: 'uuid-specs',
+        marca: 'Volkswagen',
+        modelo: 'Taos',
+        color: 'Gris Plata',
+        combustible: 'Nafta',
+        transmision: 'Automática',
+        ubicacion: '',
+      };
+
+      const normalized = normalizeAutoRow(row);
+      expect(normalized.color).toBe('Gris Plata');
+      expect(normalized.combustible).toBe('Nafta');
+      expect(normalized.transmision).toBe('Automática');
+      expect(normalized.ubicacion).toBe('Resistencia, Chaco');
     });
   });
 });
