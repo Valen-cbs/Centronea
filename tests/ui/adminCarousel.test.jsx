@@ -67,7 +67,8 @@ describe('AdminCarousel View & Filter Features', () => {
   });
 
   it('renderiza la vista dedicada del carrusel con botón de volver al panel', () => {
-    renderAdminCarousel();
+    const { container } = renderAdminCarousel();
+    expect(container.querySelector('main').className).toContain('admin-desktop-wide');
 
     // Botones para volver al panel (móvil y desktop)
     const volverButtons = screen.getAllByRole('button', { name: /volver/i });

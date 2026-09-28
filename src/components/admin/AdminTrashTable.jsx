@@ -206,7 +206,7 @@ export default function AdminTrashTable({
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-slate-900 dark:text-white truncate max-w-[220px] lg:max-w-[280px]">
+                            <p className="font-bold text-slate-900 dark:text-white truncate max-w-[220px] lg:max-w-[280px] 2xl:max-w-[480px]">
                               {auto.marca} {auto.modelo}
                             </p>
                             <p className="text-xs text-slate-500 dark:text-dm-400">

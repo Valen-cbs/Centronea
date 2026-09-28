@@ -149,6 +149,19 @@ textarea.admin-input {
   @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
 }
 
+/*
+  Superficie de trabajo del administrador en monitores amplios.
+  La regla comienza en 1280px para preservar sin cambios el layout mobile/tablet.
+  No modifica .section-shell global porque también se utiliza en el sitio público.
+*/
+@media (min-width: 1280px) {
+  .admin-desktop-wide {
+    max-width: none;
+    padding-left: clamp(2rem, 2.5vw, 4rem);
+    padding-right: clamp(2rem, 2.5vw, 4rem);
+  }
+}
+
 /* Glass panel */
 .glass-panel {
   @apply rounded-2xl border border-slate-200/80 bg-white/90 shadow-md shadow-slate-900/5 backdrop-blur;

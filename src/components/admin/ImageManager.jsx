@@ -336,7 +336,7 @@ export default function ImageManager({
               items={orderedNewFiles.map(getFileId)}
               strategy={rectSortingStrategy}
             >
-              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 min-[1920px]:grid-cols-6">
                 {orderedNewFiles.map((file, index) => {
                   const id = getFileId(file);
                   const isCover = orderedExistingPhotos.length === 0 && index === 0;
@@ -399,7 +399,7 @@ export default function ImageManager({
               items={orderedExistingPhotos.map((photo) => photo.id)}
               strategy={rectSortingStrategy}
             >
-              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 min-[1920px]:grid-cols-6">
                 {orderedExistingPhotos.map((photo, index) => {
                   const isCover = index === 0;
                   return (

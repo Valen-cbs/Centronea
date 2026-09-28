@@ -152,7 +152,7 @@ export default function AdminPanel() {
   };
 
   return (
-    <main className="section-shell space-y-3.5 sm:space-y-6 lg:space-y-8 py-3.5 sm:py-7 lg:py-10">
+    <main className="section-shell admin-desktop-wide space-y-3.5 sm:space-y-6 lg:space-y-6 xl:space-y-5 py-3.5 sm:py-7 lg:py-10">
       <AdminHeader
         welcomeName={welcomeName}
         onOpenReport={() => navigate('/admin/report')}

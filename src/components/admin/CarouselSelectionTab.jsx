@@ -92,7 +92,7 @@ export default function CarouselSelectionTab({
       </div>
 
       {/* Controles y Barra de Filtros */}
-      <div className="flex flex-col gap-2 sm:gap-2.5 rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-2 sm:p-3.5 border border-slate-200/80 dark:border-dm-800">
+      <div className="flex flex-col gap-2 sm:gap-2.5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-2 sm:p-3.5 border border-slate-200/80 dark:border-dm-800">
         {/* Fila 1: Buscador de Texto (Sin ejemplos en el placeholder según Regla 1) */}
         <div className="relative">
           <Search className="absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 dark:text-dm-500 pointer-events-none" />
@@ -156,13 +156,13 @@ export default function CarouselSelectionTab({
         </div>
 
         {/* Resumen de conteo */}
-        <div className="text-[10px] sm:text-xs text-slate-500 dark:text-dm-400 px-1 pt-0.5 border-t border-slate-200/60 dark:border-dm-800">
+        <div className="text-[10px] sm:text-xs text-slate-500 dark:text-dm-400 px-1 pt-0.5 border-t border-slate-200/60 dark:border-dm-800 xl:col-span-full">
           {filteredAutos.length} {filteredAutos.length === 1 ? 'resultado' : 'resultados'}
         </div>
       </div>
 
       {/* Lista de Autos */}
-      <div className="space-y-1.5 sm:space-y-2 max-h-[60vh] sm:max-h-[520px] overflow-y-auto pr-0.5 sm:pr-1">
+      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-1.5 sm:gap-2 max-h-[60vh] sm:max-h-[520px] xl:max-h-[calc(100dvh-25rem)] xl:min-h-[320px] overflow-y-auto pr-0.5 sm:pr-1">
         {loading ? (
           <p className="text-center text-xs sm:text-sm py-8 text-slate-500 dark:text-dm-400">
             Cargando catálogo ordenado por precio...

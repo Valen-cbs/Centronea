@@ -30,7 +30,7 @@ function AdminDescription({ description }) {
   return (
     <p
       title={cleanDescription}
-      className="text-xs text-slate-500 dark:text-dm-400 truncate max-w-[200px] lg:max-w-[260px]"
+      className="text-xs text-slate-500 dark:text-dm-400 truncate max-w-[200px] lg:max-w-[260px] 2xl:max-w-[440px]"
     >
       {cleanDescription}
     </p>
@@ -60,7 +60,7 @@ export default function AdminTable({
   return (
     <div className="glass-panel overflow-hidden">
       {/* Top Header / Search & Sort */}
-      <div className="flex flex-col gap-3 sm:gap-5 border-b border-slate-100 dark:border-dm-800 p-3.5 sm:p-6">
+      <div className="flex flex-col gap-3 sm:gap-5 xl:grid xl:grid-cols-[minmax(28rem,auto)_minmax(0,1fr)] xl:items-end xl:gap-6 border-b border-slate-100 dark:border-dm-800 p-3.5 sm:p-6">
         {/* Fila Superior: Título + Segmented Tabs de Estado */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
@@ -244,7 +244,7 @@ export default function AdminTable({
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="font-bold text-slate-900 dark:text-white truncate max-w-[200px] lg:max-w-[260px]">
+                        <p className="font-bold text-slate-900 dark:text-white truncate max-w-[200px] lg:max-w-[260px] 2xl:max-w-[440px]">
                           {auto.marca} {auto.modelo}
                         </p>
                         <AdminDescription description={auto.descripcion} />

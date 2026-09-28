@@ -135,7 +135,7 @@ export default function AdminAgent() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2 sm:py-8 space-y-2.5 sm:space-y-6 flex flex-col min-h-[calc(100dvh-1rem)] sm:min-h-0">
+    <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2 sm:py-8 space-y-2.5 sm:space-y-6 xl:space-y-5 flex flex-col min-h-[calc(100dvh-1rem)] sm:min-h-0">
       {/* 
         ============================================================
         CABECERA MÓVIL (sm:hidden)
@@ -251,7 +251,7 @@ export default function AdminAgent() {
         Un único cajón unificado que maximiza la altura y el ancho.
         ============================================================
       */}
-      <section className="glass-panel overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)] sm:min-h-[580px]">
+      <section className="glass-panel overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)] sm:min-h-[580px] xl:h-[calc(100dvh-11rem)] xl:min-h-[560px]">
         {/* Barra Superior Integrada de Formato */}
         <div className="border-b border-slate-100 dark:border-dm-800 bg-accent-500/5 dark:bg-accent-500/10 px-3.5 sm:px-5 py-2 sm:py-2.5 flex items-start sm:items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-dm-300">
           <div className="flex items-start sm:items-center gap-2 min-w-0">

@@ -21,7 +21,7 @@ export default function AdminReport() {
   }, [isLoading]);
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2.5 sm:py-10 space-y-2.5 sm:space-y-8">
+    <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2.5 sm:py-10 space-y-2.5 sm:space-y-8 xl:space-y-5">
       {/* 
         ============================================================
         CABECERA PARA MÓVIL (sm:hidden)
@@ -94,7 +94,7 @@ export default function AdminReport() {
         ============================================================
       */}
       <section className="glass-panel overflow-hidden">
-        <div className="relative w-full bg-slate-100 dark:bg-dm-900 h-[calc(100dvh-5rem)] min-h-[540px] sm:h-auto sm:min-h-[420px] sm:aspect-[16/10] lg:aspect-[16/9]">
+        <div className="relative w-full bg-slate-100 dark:bg-dm-900 h-[calc(100dvh-5rem)] min-h-[540px] sm:h-auto sm:min-h-[420px] sm:aspect-[16/10] lg:aspect-[16/9] xl:h-[calc(100dvh-13rem)] xl:min-h-[520px] xl:aspect-auto">
           {isLoading && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/80 dark:bg-dm-900/80 backdrop-blur-sm transition-opacity duration-300">
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent-500 border-t-transparent" />

@@ -49,6 +49,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
 
   it('renderiza la cabecera móvil sticky con botón Guardar arriba y la cabecera desktop modular', async () => {
     const { container } = renderAdminAgent();
+    expect(container.querySelector('main').className).toContain('admin-desktop-wide');
 
     // 1. Cabecera móvil (sm:hidden) con clase sticky
     const mobileHeader = container.querySelector('header.sm\\:hidden');

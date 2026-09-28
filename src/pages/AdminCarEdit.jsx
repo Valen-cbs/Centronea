@@ -44,7 +44,7 @@ export default function AdminCarEdit() {
 
   if (loading) {
     return (
-      <main className="mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-10 flex min-h-[50vh] items-center justify-center">
+      <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-10 flex min-h-[50vh] items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-accent-500" />
       </main>
     );
@@ -52,7 +52,7 @@ export default function AdminCarEdit() {
 
   if (error || !auto) {
     return (
-      <main className="mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-4">
+      <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-4">
         <div className="glass-panel p-6 text-center space-y-4">
           <p className="text-sm font-medium text-slate-700 dark:text-dm-200">
             {error || 'El vehículo no fue encontrado.'}
@@ -71,7 +71,7 @@ export default function AdminCarEdit() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2.5 sm:py-8 space-y-3 sm:space-y-6">
+    <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2.5 sm:py-8 space-y-3 sm:space-y-6 xl:space-y-5">
       {/* 
         ============================================================
         CABECERA MÓVIL (sm:hidden)

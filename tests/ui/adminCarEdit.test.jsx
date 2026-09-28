@@ -90,13 +90,15 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
       error: '',
     });
 
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/admin/editar/car-123']}>
         <Routes>
           <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
         </Routes>
       </MemoryRouter>
     );
+
+    expect(container.querySelector('main').className).toContain('admin-desktop-wide');
 
     expect(screen.getAllByRole('heading', { level: 1, name: 'Editar vehículo' }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByRole('button', { name: /Volver/i }).length).toBeGreaterThanOrEqual(1);

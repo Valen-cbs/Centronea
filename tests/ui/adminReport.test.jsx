@@ -19,11 +19,12 @@ vi.mock('react-router-dom', async () => {
 
 describe('AdminReport View - Responsive & Mobile Integration', () => {
   it('renderiza la barra de navegación compacta para móvil y la sección desktop', () => {
-    render(
+    const { container } = render(
       <MemoryRouter>
         <AdminReport />
       </MemoryRouter>
     );
+    expect(container.querySelector('main').className).toContain('admin-desktop-wide');
 
     // Botón para volver al panel en móvil y en desktop
     const volverButtons = screen.getAllByRole('button', { name: /volver al panel/i });
@@ -82,9 +83,12 @@ describe('AdminReport View - Responsive & Mobile Integration', () => {
     expect(container.className).toContain('h-[calc(100dvh-5rem)]');
     expect(container.className).toContain('min-h-[540px]');
 
-    // En desktop debe mantener sm:aspect-[16/10] y lg:aspect-[16/9] y sm:h-auto
+    // En tablet conserva proporciones; en PC amplio usa la altura útil del viewport.
     expect(container.className).toContain('sm:h-auto');
     expect(container.className).toContain('sm:aspect-[16/10]');
     expect(container.className).toContain('lg:aspect-[16/9]');
+    expect(container.className).toContain('xl:h-[calc(100dvh-13rem)]');
+    expect(container.className).toContain('xl:min-h-[520px]');
+    expect(container.className).toContain('xl:aspect-auto');
   });
 });

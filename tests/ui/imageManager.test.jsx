@@ -35,6 +35,10 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     // (evita portales del DragOverlay que pueden generar copias)
     const firstFigure = container.querySelector('figure');
     expect(firstFigure).toBeTruthy();
+    const photoGrid = firstFigure.parentElement;
+    expect(photoGrid.className).toContain('xl:grid-cols-5');
+    expect(photoGrid.className).toContain('min-[1920px]:grid-cols-6');
+
     const deleteBtn = firstFigure.querySelector('button');
     expect(deleteBtn).toBeTruthy();
     fireEvent.click(deleteBtn);

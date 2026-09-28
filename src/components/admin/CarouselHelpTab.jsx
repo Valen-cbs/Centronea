@@ -71,7 +71,7 @@ export default function CarouselHelpTab({
           <span>¿Cómo funciona el carrusel?</span>
         </h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-2 sm:gap-3">
           {/* Card 1: 4 Franjas Horarias */}
           <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-dm-900 border border-slate-200 dark:border-dm-800 space-y-1.5 shadow-xs">
             <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white text-xs sm:text-sm">

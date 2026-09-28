@@ -19,7 +19,7 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
   };
 
   it('renders input fields with initial values', () => {
-    render(<CarFieldsGrid values={defaultValues} errors={{}} onChange={vi.fn()} />);
+    const { container } = render(<CarFieldsGrid values={defaultValues} errors={{}} onChange={vi.fn()} />);
 
     const marcaInput = screen.getByDisplayValue('Ford');
     const modeloInput = screen.getByDisplayValue('Ranger');
@@ -28,6 +28,10 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
     expect(marcaInput).toBeDefined();
     expect(modeloInput).toBeDefined();
     expect(anioInput).toBeDefined();
+
+    const fieldsGrid = container.querySelector('.grid');
+    expect(fieldsGrid.className).toContain('xl:grid-cols-5');
+    expect(container.querySelector('textarea').parentElement.className).toContain('xl:col-span-4');
   });
 
   it('STRICT RULE: does NOT render any placeholder with examples in any input', () => {

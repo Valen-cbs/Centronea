@@ -47,7 +47,7 @@ export default function CarFieldsGrid({
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
         {/* Marca */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
@@ -274,7 +274,7 @@ export default function CarFieldsGrid({
         )}
 
         {/* Estado */}
-        <div className="sm:col-span-2 md:col-span-1">
+        <div className="sm:col-span-2 md:col-span-1 xl:col-span-1">
           <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Estado <span className="text-rose-500">*</span>
           </label>
@@ -293,7 +293,7 @@ export default function CarFieldsGrid({
         </div>
 
         {/* Descripción */}
-        <div className="sm:col-span-2 md:col-span-2">
+        <div className="sm:col-span-2 md:col-span-2 xl:col-span-4">
           <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Descripción
           </label>

@@ -9,8 +9,8 @@ export default function CarouselScheduleTab({
   return (
     <div className="space-y-2.5 sm:space-y-3.5 p-2 sm:p-5 sm:p-6 overflow-y-auto max-h-[75vh] sm:max-h-[620px]">
       {/* Visualización de las 4 Tuplas */}
-      <div className="space-y-2 sm:space-y-2.5">
-        <h4 className="text-[10px] sm:text-xs font-bold text-slate-400 dark:text-dm-400 uppercase tracking-wider flex items-center gap-1.5 px-0.5">
+      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2 sm:gap-2.5">
+        <h4 className="text-[10px] sm:text-xs font-bold text-slate-400 dark:text-dm-400 uppercase tracking-wider flex items-center gap-1.5 px-0.5 2xl:col-span-2">
           <Layers className="w-3.5 h-3.5 text-accent-500" />
           Desglose de los 4 Ciclos:
         </h4>
