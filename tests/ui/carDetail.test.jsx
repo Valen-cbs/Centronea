@@ -373,5 +373,50 @@ describe('CarDetail Page Component', () => {
     expect(screen.getByText(/ubicación/i)).toBeDefined();
     expect(screen.getByText('Resistencia, Chaco')).toBeDefined();
   });
+
+  it('muestra completas las especificaciones largas sin truncarlas', () => {
+    const carWithLongDetails = {
+      id: '00000000-0000-4000-8000-000000000008',
+      marca: 'Renault',
+      modelo: 'Alaskan Intens CVT 4x2 AT',
+      anio: 2026,
+      kilometros: 0,
+      precio: null,
+      precio_ars: 65000000,
+      estado: 'Nuevo',
+      color: 'Blanco perlado metalizado',
+      combustible: 'Diésel de ultra bajo azufre',
+      transmision: 'Automática (CVT) de ocho velocidades',
+      ubicacion: 'Resistencia, Provincia del Chaco',
+      descripcion: 'Camioneta nueva.',
+      fotos: ['https://r2.centronea.com/alaskan.webp'],
+      fotos_total: 1,
+    };
+
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: carWithLongDetails,
+      loading: false,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/auto/00000000-0000-4000-8000-000000000008']}>
+        <Routes>
+          <Route path="/auto/:id" element={<CarDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    [
+      'Diésel de ultra bajo azufre',
+      'Automática (CVT) de ocho velocidades',
+      'Blanco perlado metalizado',
+      'Resistencia, Provincia del Chaco',
+    ].forEach((value) => {
+      const detail = screen.getByText(value);
+      expect(detail.className).not.toContain('truncate');
+      expect(detail.className).toContain('[overflow-wrap:anywhere]');
+    });
+  });
 });
 

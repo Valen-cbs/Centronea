@@ -82,6 +82,11 @@ export function getCachedPhotos(id) {
   return photosCache.get(id) ?? null;
 }
 
+export function clearPhotosCache() {
+  photosCache.clear();
+  inFlightPhotos.clear();
+}
+
 export async function fetchAndCachePhotos(id) {
   if (photosCache.has(id)) return photosCache.get(id);
   if (inFlightPhotos.has(id)) return inFlightPhotos.get(id);

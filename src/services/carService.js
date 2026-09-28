@@ -3,7 +3,7 @@ import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { clearCatalogSnapshot, clearAutoDetailCache, saveCatalogVersion } from '../lib/catalogCache.js';
-import { clearCatalogQueryCache } from './catalogService.js';
+import { clearCatalogQueryCache, clearPhotosCache } from './catalogService.js';
 
 export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {
   carFieldsSchema.parse(values);
@@ -22,6 +22,7 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
     clearCatalogSnapshot();
     clearCatalogQueryCache();
     clearAutoDetailCache();
+    clearPhotosCache();
     return result;
   } catch (error) {
     // Una interrupción de red puede ocurrir después de confirmar la escritura.
@@ -40,6 +41,7 @@ export async function deleteCar(auto) {
   clearCatalogSnapshot();
   clearCatalogQueryCache();
   clearAutoDetailCache();
+  clearPhotosCache();
   return result;
 }
 
@@ -51,6 +53,7 @@ export async function restoreCar(auto) {
   clearCatalogSnapshot();
   clearCatalogQueryCache();
   clearAutoDetailCache();
+  clearPhotosCache();
   return result;
 }
 
@@ -62,5 +65,6 @@ export async function emptyTrashCars() {
   clearCatalogSnapshot();
   clearCatalogQueryCache();
   clearAutoDetailCache();
+  clearPhotosCache();
   return result;
 }

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SlidersHorizontal, Clock, Save, Loader2, HelpCircle } from 'lucide-react';
-import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
+import { fetchAdminAutosRows } from '../services/catalogService.js';
+import { useVehiclesQuery } from '../hooks/useVehiclesQuery.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import {
   buildCarouselCycles,
@@ -60,7 +61,11 @@ const isCarouselDirty = (snapA, snapB) => {
 
 export default function AdminCarousel() {
   const navigate = useNavigate();
-  const { autos, loading } = useAutosCatalog({ pageSize: 100, sortBy: 'price_desc' });
+  const { autos, loading } = useVehiclesQuery({
+    filters: { pageSize: 100, sortBy: 'price_desc', photos: 'all' },
+    fetcher: fetchAdminAutosRows,
+    defaultSortBy: 'price_desc',
+  });
   const { carouselConfig, updateCarouselConfig, usdToArsRate } = useConfig();
 
   const [activeTab, setActiveTab] = useState('selection'); // 'selection' | 'schedule'

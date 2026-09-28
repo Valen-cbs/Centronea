@@ -20,12 +20,14 @@ import {
   clearCatalogQueryCache,
   fetchAndCachePhotos,
   getCachedPhotos,
+  clearPhotosCache,
 } from '../../src/services/catalogService.js';
 
 describe('catalogServiceCache - Memoria, TTL, Desalojo y Concurrencia', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearCatalogQueryCache();
+    clearPhotosCache();
   });
 
   afterEach(() => {
@@ -132,6 +134,9 @@ describe('catalogServiceCache - Memoria, TTL, Desalojo y Concurrencia', () => {
       expect(photosA).toEqual(['https://r2.centronea.com/foto1.webp']);
       expect(photosB).toEqual(['https://r2.centronea.com/foto1.webp']);
       expect(getCachedPhotos(targetId)).toEqual(['https://r2.centronea.com/foto1.webp']);
+
+      clearPhotosCache();
+      expect(getCachedPhotos(targetId)).toBeNull();
     });
   });
 });

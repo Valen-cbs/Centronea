@@ -9,6 +9,7 @@ import {
   clearAutoDetailCache,
 } from '../lib/catalogCache.js';
 import { getCachedPhotos } from '../services/catalogService.js';
+import { useConfig } from '../contexts/ConfigContext.jsx';
 
 export { clearAutoDetailCache };
 
@@ -28,6 +29,7 @@ function findAutoInLocalCache(targetId) {
 
 export function useAutoDetail(id) {
   const location = useLocation();
+  const { catalogVersion } = useConfig() || {};
 
   const resolveInitialAuto = (targetId) => {
     const cachedPhotos = getCachedPhotos(targetId);
@@ -80,7 +82,10 @@ export function useAutoDetail(id) {
 
       try {
         const normalizedId = Number.isNaN(Number(currentTargetId)) ? currentTargetId : Number(currentTargetId);
-        const row = await api.get(`/api/autos/${normalizedId}`);
+        const detailUrl = catalogVersion
+          ? `/api/autos/${normalizedId}?v=${catalogVersion}`
+          : `/api/autos/${normalizedId}`;
+        const row = await api.get(detailUrl);
 
         if (!isMounted) {
           return;
@@ -115,7 +120,7 @@ export function useAutoDetail(id) {
     return () => {
       isMounted = false;
     };
-  }, [id, location.state]);
+  }, [id, location.state, catalogVersion]);
 
   return {
     auto,

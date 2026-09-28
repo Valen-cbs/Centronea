@@ -13,7 +13,6 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     modelo = '',
     carId = '',
     primaryPhoto = '',
-    hideThumbnailsOnDesktop = false,
     onIndexChange,
   },
   ref,
@@ -180,7 +179,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
 
   return (
     <>
-      <div className="space-y-2.5 sm:space-y-4">
+      <div className="flex h-full flex-col gap-2.5 sm:gap-4">
         {/* Imagen principal con swipe táctil y clic directo para abrir pantalla completa */}
         <div
           ref={mainImageRef}
@@ -244,9 +243,9 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
           )}
         </div>
 
-        {/* Miniaturas: ocultas en desktop si hideThumbnailsOnDesktop, visibles siempre en mobile */}
+        {/* Una única tira de miniaturas, siempre debajo de la imagen principal. */}
         {hasMultiplePhotos && (
-          <div className={hideThumbnailsOnDesktop ? 'lg:hidden' : ''}>
+          <div>
             <div
               ref={mobileContainerRef}
               role="region"

@@ -13,12 +13,14 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }));
 
-const sampleAutos = [
-  { id: '1', marca: 'Toyota', modelo: 'Corolla', anio: 2022, precio: 22000, precio_ars: 25000000, estado: 'Usado', fotos: ['/car1.jpg'] },
-  { id: '2', marca: 'Ford', modelo: 'Ranger', anio: 2023, precio: 38000, precio_ars: 43000000, estado: 'Nuevo', fotos: ['/car2.jpg'] },
-  { id: '3', marca: 'Volkswagen', modelo: 'Amarok', anio: 2021, precio: 30000, precio_ars: 34000000, estado: 'Usado', fotos: ['/car3.jpg'] },
-  { id: '4', marca: 'Toyota', modelo: 'Hilux', anio: 2024, precio: 45000, precio_ars: 51000000, estado: 'Nuevo', fotos: ['/car4.jpg'] },
-];
+const { sampleAutos } = vi.hoisted(() => ({
+  sampleAutos: [
+    { id: '1', marca: 'Toyota', modelo: 'Corolla', anio: 2022, precio: 22000, precio_ars: 25000000, estado: 'Usado', fotos: ['/car1.jpg'] },
+    { id: '2', marca: 'Ford', modelo: 'Ranger', anio: 2023, precio: 38000, precio_ars: 43000000, estado: 'Nuevo', fotos: ['/car2.jpg'] },
+    { id: '3', marca: 'Volkswagen', modelo: 'Amarok', anio: 2021, precio: 30000, precio_ars: 34000000, estado: 'Usado', fotos: ['/car3.jpg'] },
+    { id: '4', marca: 'Toyota', modelo: 'Hilux', anio: 2024, precio: 45000, precio_ars: 51000000, estado: 'Nuevo', fotos: ['/car4.jpg'] },
+  ],
+}));
 
 const mockUpdateCarouselConfig = vi.fn();
 const mockCarouselConfig = {
@@ -32,10 +34,18 @@ const mockConfigValue = {
   usdToArsRate: 1150,
 };
 
-vi.mock('../../src/hooks/useAutosCatalog.js', () => ({
-  useAutosCatalog: () => ({
+vi.mock('../../src/services/catalogService.js', () => ({
+  fetchAdminAutosRows: vi.fn().mockResolvedValue({ data: sampleAutos, total: sampleAutos.length }),
+}));
+
+vi.mock('../../src/hooks/useVehiclesQuery.js', () => ({
+  useVehiclesQuery: () => ({
     autos: sampleAutos,
     loading: false,
+    isNavigating: false,
+    error: '',
+    pagination: { page: 1, pageSize: 100, total: sampleAutos.length, totalPages: 1, hasMore: false },
+    refetch: vi.fn(),
   }),
 }));
 
