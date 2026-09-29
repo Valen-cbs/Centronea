@@ -89,4 +89,16 @@ describe('Header Component & Scroll Invariants', () => {
     expect(orbitParent).not.toBeNull();
     expect(orbitParent.style.containerType).toBe('size');
   });
+
+  it('renders with landing-desktop-wide class to align with hero title and carousel on desktop', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <Header />
+      </MemoryRouter>
+    );
+
+    const shell = container.querySelector('.section-shell');
+    expect(shell).not.toBeNull();
+    expect(shell.classList.contains('landing-desktop-wide')).toBe(true);
+  });
 });

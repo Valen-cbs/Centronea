@@ -104,11 +104,15 @@ export default function Home() {
     forceUnfiltered: categoryActive,
   });
 
-  const scrollToCatalog = useCallback(() => {
+  const scrollToCatalog = useCallback((options = {}) => {
     const el = catalogSectionRef.current;
     if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY - 132;
-    window.scrollTo({ top: Math.max(0, top), left: 0, behavior: 'auto' });
+    const offset = options.offset ?? 96;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const behavior = prefersReducedMotion ? 'auto' : (options.behavior ?? 'smooth');
+    const top = el.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top: Math.max(0, top), left: 0, behavior });
   }, []);
 
   // Hash link smooth scroll (e.g. #catalogo)
@@ -143,7 +147,7 @@ export default function Home() {
       if (loading || target === page) return;
       setPage(target);
       updateUrlParams(filters, target);
-      scrollToCatalog();
+      scrollToCatalog({ behavior: 'auto', offset: 132 });
     },
     [filters, loading, page, pagination.totalPages, scrollToCatalog, updateUrlParams],
   );
@@ -183,8 +187,12 @@ export default function Home() {
       setPage(1);
       setFilters(updated);
       updateUrlParams(updated, 1);
+
+      window.requestAnimationFrame(() => {
+        scrollToCatalog({ behavior: 'smooth', offset: 96 });
+      });
     },
-    [filters, updateUrlParams],
+    [filters, scrollToCatalog, updateUrlParams],
   );
 
   const handleSortChange = useCallback(

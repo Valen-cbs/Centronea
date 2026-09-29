@@ -107,7 +107,7 @@ export default function Header() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-50">
-      <div className="section-shell pt-2 sm:pt-3.5">
+      <div className="section-shell landing-desktop-wide pt-2 sm:pt-3.5">
         <div className="relative">
           {/* Sombra de luz difusa que orbita detrás del header (SOLO cuando está visible y arriba del todo; se apaga al scrollear o cambiar de pestaña para liberar 100% de CPU/GPU) */}
           {!isScrolled && !isTabHidden && (
