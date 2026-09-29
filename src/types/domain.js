@@ -25,6 +25,7 @@
  * @property {number|null} precio_ars - Precio en Pesos Argentinos (ARS).
  * @property {string} descripcion - Descripción detallada o equipamiento.
  * @property {CarState} estado - Estado de disponibilidad o condición comercial.
+ * @property {'auto'|'moto'|'camioneta'|'utilitario'} tipo_vehiculo - Categoría interna usada para filtrar.
  * @property {string[]} fotos - Listado de URLs de fotos públicas.
  * @property {number} fotos_total - Cantidad total de fotos asociadas al vehículo.
  * @property {boolean} hasMultiplePhotos - Indica si cuenta con más de una fotografía.

@@ -10,7 +10,7 @@ import {
 
 const STORAGE_KEY = 'centronea_carousel_config';
 const LEGACY_STORAGE_KEY = 'centronea_hero_cars';
-export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0 } = {}) {
+export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, forceUnfiltered = false } = {}) {
   const { carouselConfig: contextConfig, usdToArsRate, configReady } = useConfig();
   
   const [topCatalogCars, setTopCatalogCars] = useState(() => initialCatalog);
@@ -45,13 +45,13 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0 } =
       } catch (error) {
         console.warn('[useHeroCarousel] No se pudo actualizar el catálogo secundario:', error);
       }
-    }, 4500);
+    }, forceUnfiltered ? 0 : 4500);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [configReady, topCatalogCars.length, totalAutos]);
+  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos]);
 
   // Sincronizar con el contexto global o cambios en localStorage
   useEffect(() => {

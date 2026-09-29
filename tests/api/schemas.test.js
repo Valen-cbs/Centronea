@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { loginSchema } from '../../api/_schemas/authSchemas.js';
 import {
   autoCreateSchema,
+  autoUpdateSchema,
   autoQuerySchema,
 } from '../../api/_schemas/autoSchemas.js';
 import { configUpdateSchema } from '../../api/_schemas/configSchemas.js';
@@ -60,6 +61,7 @@ describe('Auto Schemas (autoCreateSchema & autoUpdateSchema)', () => {
       expect(result.data.kilometros).toBe(45000);
       expect(result.data.precio).toBe(18500);
       expect(result.data.marca).toBe('Toyota');
+      expect(result.data.tipo_vehiculo).toBe('auto');
     }
   });
 
@@ -67,6 +69,16 @@ describe('Auto Schemas (autoCreateSchema & autoUpdateSchema)', () => {
     const invalidAuto = { ...validAuto, fotos: [] };
     const result = autoCreateSchema.safeParse(invalidAuto);
     expect(result.success).toBe(false);
+  });
+
+  it('acepta las cuatro categorías y rechaza tipos desconocidos', () => {
+    for (const tipo_vehiculo of ['auto', 'moto', 'camioneta', 'utilitario']) {
+      expect(autoCreateSchema.parse({ ...validAuto, tipo_vehiculo }).tipo_vehiculo).toBe(tipo_vehiculo);
+      expect(autoQuerySchema.parse({ tipo_vehiculo }).tipo_vehiculo).toBe(tipo_vehiculo);
+    }
+    expect(autoCreateSchema.safeParse({ ...validAuto, tipo_vehiculo: 'lancha' }).success).toBe(false);
+    expect(autoQuerySchema.safeParse({ tipo_vehiculo: 'lancha' }).success).toBe(false);
+    expect(autoUpdateSchema.parse(validAuto).tipo_vehiculo).toBeUndefined();
   });
 
   it('debe rechazar kilometraje negativo', () => {
@@ -286,5 +298,3 @@ describe('Media & TTS Schemas (transcribeSchema & ttsSchema)', () => {
     expect(invalidVoice.success).toBe(false);
   });
 });
-
-

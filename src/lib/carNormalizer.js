@@ -149,6 +149,7 @@ export function normalizeAutoRow(row) {
     precio_ars: parseOptionalNumber(row.precio_ars),
     descripcion: (row.descripcion || '').trim(),
     estado,
+    tipo_vehiculo: row.tipo_vehiculo || 'auto',
     fotos,
     fotos_total: fotosTotal,
     hasMultiplePhotos: fotosTotal > 1,
@@ -156,4 +157,3 @@ export function normalizeAutoRow(row) {
     deleted_at: row.deleted_at || null,
   };
 }
-

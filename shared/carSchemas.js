@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { MAX_CAR_PHOTOS } from './constants.js';
+import { VEHICLE_TYPES } from './vehicleTypes.js';
 
 export const carIdSchema = z.string().uuid('ID de vehículo inválido');
 export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Vendido', 'Disponible'];
+export { VEHICLE_TYPES } from './vehicleTypes.js';
 const optionalNumber = (schema) => z.preprocess(
   (value) => value === '' || value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? null : (typeof value === 'string' || typeof value === 'number') ? value : NaN,
   /** @type {any} */ (schema).nullable(),
@@ -30,6 +32,7 @@ const carFields = {
   precio_ars: optionalNumber(z.coerce.number().positive('El precio en ARS debe ser mayor a 0')),
   descripcion: z.string().max(10000).optional().default(''),
   estado: z.enum(CAR_STATES).optional().default('Usado'),
+  tipo_vehiculo: z.enum(VEHICLE_TYPES).optional(),
 };
 
 function requirePrice(car, ctx) {
@@ -45,7 +48,11 @@ export const carFieldsSchema = z.object(carFields).superRefine(requirePrice).tra
 export const photoUrlSchema = z.string().url().max(2048).refine(
   (value) => /^https?:\/\//i.test(value), 'La foto debe ser una URL HTTP o HTTPS.',
 );
-export const carWriteSchema = z.object({
+const carPayloadSchema = z.object({
   ...carFields,
   fotos: z.array(photoUrlSchema).min(1, 'El vehículo debe tener al menos una foto.').max(MAX_CAR_PHOTOS),
 }).superRefine(requirePrice).transform(normalizeNewCar);
+export const carWriteSchema = carPayloadSchema.transform(
+  (car) => ({ ...car, tipo_vehiculo: car.tipo_vehiculo ?? 'auto' }),
+);
+export const carUpdateSchema = carPayloadSchema;

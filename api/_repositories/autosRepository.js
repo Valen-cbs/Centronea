@@ -54,7 +54,7 @@ function extractSearchCriteria(rawQuery) {
 }
 
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
-export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy = 'price_desc', page = 1,
+export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_vehiculo = null, sortBy = 'price_desc', page = 1,
   pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude' }, isAdmin = false, rate = null) {
   const sql = getSql();
   const { patterns, isAuto, isManual } = extractSearchCriteria(query);
@@ -80,7 +80,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
 
   const rows = await sql`
     WITH with_corpus AS (
-      SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,
+      SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo,
         ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at, deleted_at,
         COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price,
         ${sql.unsafe(corpusSql)}
@@ -116,6 +116,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', sortBy
           modelo ~* '\\y(mt|manual)\\y'
         ))
         AND (${state}::text IS NULL OR estado = ${state})
+        AND (${tipo_vehiculo}::text IS NULL OR tipo_vehiculo = ${tipo_vehiculo})
         AND (${minPrice}::numeric IS NULL OR
           CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * ${rate}::numeric)
             ELSE COALESCE(precio, precio_ars / NULLIF(${rate}::numeric, 0)) END >= ${minPrice}::numeric)
@@ -136,29 +137,29 @@ export async function getAutoById(id, includeDeleted = false) {
   const sql = getSql();
   const deletedCondition = includeDeleted ? '' : 'AND deleted_at IS NULL';
   const rows = await sql`
-    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, deleted_at
+    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, deleted_at
     FROM autos WHERE id = ${id} ${sql.unsafe(deletedCondition)} LIMIT 1
   `;
   return rows[0] || null;
 }
 
-export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
+export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos }) {
   const rows = await getSql()`
-    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, fotos, updated_at)
-    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${fotos}, CURRENT_TIMESTAMP)
+    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, updated_at)
+    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, CURRENT_TIMESTAMP)
     RETURNING id
   `;
   return rows[0].id;
 }
 
-export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, fotos }) {
+export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = null, fotos }) {
   const rows = await getSql()`
     WITH previous AS (
       SELECT fotos FROM autos WHERE id = ${id} FOR UPDATE
     ), updated AS (
       UPDATE autos SET marca = ${marca}, modelo = ${modelo}, color = ${color || null}, combustible = ${combustible || null},
         transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
-        precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado},
+        precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado}, tipo_vehiculo = COALESCE(${tipo_vehiculo}, autos.tipo_vehiculo),
         fotos = ${fotos}, updated_at = CURRENT_TIMESTAMP
       FROM previous WHERE autos.id = ${id} RETURNING autos.id
     ), removed AS (

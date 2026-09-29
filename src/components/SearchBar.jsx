@@ -24,10 +24,10 @@ function useMediaQuery(query) {
 
 const SEARCH_BAR_STYLES = {
   catalog: {
-    form: 'group relative mx-auto block w-full max-w-2xl',
+    form: 'group relative mx-auto block w-full max-w-2xl xl:max-w-3xl 2xl:max-w-4xl',
     icon: 'text-slate-400 dark:text-dm-400 stroke-[2.2] transition-colors group-focus-within:text-accent-500 dark:group-focus-within:text-accent-400',
     input:
-      'search-input h-10 sm:h-12 w-full rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-dm-700/80 bg-white/95 dark:bg-dm-900/90 pl-9 sm:pl-10 text-base sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-dm-400 placeholder:text-xs xs:placeholder:text-sm sm:placeholder:text-sm shadow-xs outline-none transition-all hover:border-slate-300 dark:hover:border-dm-600 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:focus:border-accent-400 dark:focus:ring-accent-500/20',
+      'search-input h-[38px] sm:h-12 xl:h-14 2xl:h-[60px] w-full rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-dm-700/80 bg-white/95 dark:bg-dm-900/90 pl-9 sm:pl-10 xl:pl-12 text-base sm:text-sm xl:text-base 2xl:text-lg text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-dm-400 placeholder:text-[13.5px] sm:placeholder:text-sm xl:placeholder:text-base 2xl:placeholder:text-lg shadow-xs outline-none transition-all hover:border-slate-300 dark:hover:border-dm-600 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:focus:border-accent-400 dark:focus:ring-accent-500/20',
     clearButton:
       'inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg sm:rounded-xl text-slate-400 hover:text-slate-700 dark:text-dm-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dm-800 transition focus:outline-none touch-manipulation',
   },
@@ -51,7 +51,7 @@ export default function SearchBar({
   id = 'search-input',
   label = 'Buscar vehículos',
   placeholder = 'Buscar por marca, modelo o año...',
-  placeholderMobile = 'Buscar vehículos...',
+  placeholderMobile = 'Marca, modelo o año...',
   variant = 'catalog',
   enableVoice = false,
   className = '',
@@ -126,9 +126,9 @@ export default function SearchBar({
       <button
         type="submit"
         aria-label="Buscar"
-        className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center p-1 rounded-lg text-slate-400 hover:text-accent-500 dark:text-dm-400 dark:hover:text-accent-400 transition-colors focus:outline-none focus:ring-2 focus:ring-accent-500/20 touch-manipulation z-10"
+        className="absolute left-2.5 sm:left-3 xl:left-4 top-1/2 -translate-y-1/2 inline-flex items-center justify-center p-1 rounded-lg text-slate-400 hover:text-accent-500 dark:text-dm-400 dark:hover:text-accent-400 transition-colors focus:outline-none focus:ring-2 focus:ring-accent-500/20 touch-manipulation z-10"
       >
-        <Search className={mergeClasses('h-4 w-4 sm:h-4.5 sm:w-4.5 stroke-[2.2]', styles.icon, iconClassName)} />
+        <Search className={mergeClasses('h-4 w-4 sm:h-4.5 sm:w-4.5 xl:h-5 xl:w-5 stroke-[2.2]', styles.icon, iconClassName)} />
       </button>
 
       <input

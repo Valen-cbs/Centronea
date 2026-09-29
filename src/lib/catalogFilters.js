@@ -6,6 +6,7 @@
  * @param {Object} [filters={}]
  * @param {string} [filters.query]
  * @param {string} [filters.estado]
+ * @param {string} [filters.tipo_vehiculo]
  * @param {string} [filters.sortBy]
  * @returns {boolean}
  */
@@ -13,6 +14,7 @@ export function hasActiveCatalogFilters(filters = {}) {
   return Boolean(
     filters.query?.trim() ||
     (filters.estado && filters.estado !== 'Todos') ||
+    filters.tipo_vehiculo ||
     (filters.sortBy && filters.sortBy !== 'price_desc')
   );
 }

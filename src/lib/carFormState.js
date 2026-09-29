@@ -14,6 +14,7 @@ export function createCarFormValues(car = {}) {
     precio_ars: car.precio_ars ?? '',
     descripcion: car.descripcion ?? '',
     estado,
+    tipo_vehiculo: car.tipo_vehiculo ?? 'auto',
   };
 }
 

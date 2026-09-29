@@ -20,6 +20,12 @@ it('preserves zero-valued price filters, currency and non-default pagination', a
   expect(filters.query).toBe('  Ford  ');
 });
 
+it('sends a vehicle type only for category-filtered requests', async () => {
+  get.mockResolvedValue({ data: [], total: 0 });
+  await fetchAutosRows({ tipo_vehiculo: 'moto' });
+  expect(get).toHaveBeenCalledWith('/api/autos', { tipo_vehiculo: 'moto' });
+});
+
 it('keeps the administrative all-photos request contract', async () => {
   const filters = { query: '', estado: 'Todos', sortBy: 'published_desc', page: 1,
     pageSize: 12, minPrice: undefined, maxPrice: undefined };

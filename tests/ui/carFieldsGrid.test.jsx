@@ -31,7 +31,7 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
 
     const fieldsGrid = container.querySelector('.grid');
     expect(fieldsGrid.className).toContain('xl:grid-cols-5');
-    expect(container.querySelector('textarea').parentElement.className).toContain('xl:col-span-4');
+    expect(container.querySelector('textarea').parentElement.className).toContain('xl:col-span-3');
   });
 
   it('STRICT RULE: does NOT render any placeholder with examples in any input', () => {
@@ -70,6 +70,15 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
     fireEvent.change(modeloInput, { target: { value: 'Ranger Raptor' } });
 
     expect(onChange).toHaveBeenCalledWith('modelo', 'Ranger Raptor');
+  });
+
+  it('muestra y permite cambiar el tipo tanto en alta como en edición', () => {
+    const onChange = vi.fn();
+    render(<CarFieldsGrid values={{ ...defaultValues, tipo_vehiculo: 'camioneta' }} errors={{}} onChange={onChange} />);
+    const typeSelect = screen.getByLabelText('Tipo de vehículo *');
+    expect(typeSelect.value).toBe('camioneta');
+    fireEvent.change(typeSelect, { target: { value: 'utilitario' } });
+    expect(onChange).toHaveBeenCalledWith('tipo_vehiculo', 'utilitario');
   });
 
   it('aplica padding izquierdo adecuado en los campos de precio (USD y ARS) para evitar solapamiento con el signo $ en PC y mobile', () => {

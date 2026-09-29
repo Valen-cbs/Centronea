@@ -41,6 +41,7 @@ describe('catalogFilters - Lógica y Contratos de Filtrado y Ordenamiento del Ca
     expect(hasActiveCatalogFilters({ query: 'Toyota', estado: 'Todos', sortBy: 'price_desc' })).toBe(true);
     expect(hasActiveCatalogFilters({ query: '', estado: 'Nuevo', sortBy: 'price_desc' })).toBe(true);
     expect(hasActiveCatalogFilters({ query: '', estado: 'Todos', sortBy: 'year_desc' })).toBe(true);
+    expect(hasActiveCatalogFilters({ tipo_vehiculo: 'moto' })).toBe(true);
     expect(hasActiveCatalogFilters({})).toBe(false);
   });
 
@@ -52,4 +53,3 @@ describe('catalogFilters - Lógica y Contratos de Filtrado y Ordenamiento del Ca
     expect(parsed.pageSize).toBe(12);
   });
 });
-

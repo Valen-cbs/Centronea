@@ -62,6 +62,7 @@ export function useVehiclesQuery({
     () => ({
       query: filters.query?.trim() ?? '',
       estado: filters.estado ?? 'Todos',
+      ...(filters.tipo_vehiculo ? { tipo_vehiculo: filters.tipo_vehiculo } : {}),
       sortBy: filters.sortBy ?? defaultSortBy,
       page: parsePositiveInteger(filters.page, 1, 100000),
       pageSize: parsePositiveInteger(filters.pageSize, 12, 100),
@@ -75,6 +76,7 @@ export function useVehiclesQuery({
     [
       filters.currency,
       filters.estado,
+      filters.tipo_vehiculo,
       filters.maxPrice,
       filters.minPrice,
       filters.page,

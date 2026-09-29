@@ -39,6 +39,7 @@ export async function fetchAutosRows(filters = {}) {
 
   if (filters.query?.trim()) cleanParams.query = filters.query.trim();
   if (filters.estado && filters.estado !== 'Todos') cleanParams.estado = filters.estado;
+  if (filters.tipo_vehiculo) cleanParams.tipo_vehiculo = filters.tipo_vehiculo;
   if (filters.sortBy && filters.sortBy !== 'price_desc') cleanParams.sortBy = filters.sortBy;
   if (filters.page && Number(filters.page) !== 1) cleanParams.page = filters.page;
   if (filters.pageSize && Number(filters.pageSize) !== 12) cleanParams.pageSize = filters.pageSize;
@@ -121,4 +122,3 @@ export async function fetchAdminAutosRows(filters) {
   if (filters.trash) params.trash = filters.trash;
   return api.get('/api/autos', params);
 }
-

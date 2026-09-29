@@ -14,7 +14,7 @@ export default function CarFieldsGrid({
 }) {
   const getFieldClass = (field) => {
     const isPrice = field === 'precio' || field === 'precio_ars';
-    const isSelect = field === 'estado' || field === 'combustible' || field === 'transmision';
+    const isSelect = field === 'estado' || field === 'tipo_vehiculo' || field === 'combustible' || field === 'transmision';
     const paddingX = isPrice
       ? 'pl-8 sm:pl-9 pr-3 sm:pr-3.5'
       : isSelect
@@ -273,6 +273,30 @@ export default function CarFieldsGrid({
           </div>
         )}
 
+        {/* Tipo de vehículo: clasificación para los filtros de la landing */}
+        <div>
+          <label htmlFor="tipo-vehiculo" className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Tipo de vehículo <span className="text-rose-500">*</span>
+          </label>
+          <div className="relative">
+            <select
+              id="tipo-vehiculo"
+              ref={refs.tipo_vehiculo}
+              value={values.tipo_vehiculo || 'auto'}
+              onChange={(e) => onChange('tipo_vehiculo', e.target.value)}
+              className={`${getFieldClass('tipo_vehiculo')} appearance-none pr-8 cursor-pointer font-medium`}
+              aria-invalid={Boolean(errors.tipo_vehiculo)}
+            >
+              <option value="auto">Auto</option>
+              <option value="moto">Moto</option>
+              <option value="camioneta">Camioneta</option>
+              <option value="utilitario">Utilitario</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
+          </div>
+          {errors.tipo_vehiculo && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.tipo_vehiculo}</p>}
+        </div>
+
         {/* Estado */}
         <div className="sm:col-span-2 md:col-span-1 xl:col-span-1">
           <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
@@ -293,7 +317,7 @@ export default function CarFieldsGrid({
         </div>
 
         {/* Descripción */}
-        <div className="sm:col-span-2 md:col-span-2 xl:col-span-4">
+        <div className="sm:col-span-2 md:col-span-2 xl:col-span-3">
           <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Descripción
           </label>

@@ -20,7 +20,7 @@ export default createRouter({
     const result = await getCatalog(req.query, isAdmin);
     if (!isAdmin) {
       const q = req.query;
-      const isDefault = !q.query && (!q.estado || q.estado === 'Todos') &&
+      const isDefault = !q.query && !q.tipo_vehiculo && (!q.estado || q.estado === 'Todos') &&
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
         (!q.pageSize || q.pageSize === 12) && q.minPrice == null && q.maxPrice == null &&
         (!q.trash || q.trash === 'exclude');

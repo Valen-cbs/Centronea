@@ -149,6 +149,67 @@ textarea.admin-input {
   @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
 }
 
+.hero-brand-panel {
+  background: #fff;
+}
+
+.dark .hero-brand-panel {
+  background:
+    radial-gradient(ellipse at 85% 72%, rgba(245, 158, 11, 0.22), transparent 42%),
+    linear-gradient(125deg, #090b10 8%, #15120e 62%, #211708 100%);
+}
+
+.hero-brand-panel::after {
+  content: '';
+  display: none;
+  position: absolute;
+  width: 75%;
+  aspect-ratio: 1;
+  right: -20%;
+  top: 8%;
+  border: 1px solid rgba(251, 191, 36, 0.2);
+  border-radius: 50%;
+  transform: rotate(-25deg) scaleY(0.7);
+  pointer-events: none;
+}
+
+.dark .hero-brand-panel::after {
+  display: block;
+}
+
+.hero-gold-text {
+  background: linear-gradient(110deg, #85500a 5%, #a76209 55%, #6f3d06 100%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.dark .hero-gold-text {
+  background: linear-gradient(110deg, #fde68a 5%, #fbbf24 55%, #b45309 100%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@media (max-width: 639px) {
+  .catalog-filter-select {
+    font-size: 16px;
+  }
+}
+
+/* El catálogo público aprovecha monitores amplios sin modificar la landing móvil. */
+@media (min-width: 1280px) {
+  .catalog-desktop-wide {
+    max-width: 1760px;
+    padding-left: clamp(2rem, 2.5vw, 3rem);
+    padding-right: clamp(2rem, 2.5vw, 3rem);
+  }
+
+  .landing-desktop-wide {
+    max-width: 1600px;
+    padding-left: clamp(2rem, 2.5vw, 3rem);
+    padding-right: clamp(2rem, 2.5vw, 3rem);
+  }
+}
+
 /*
   Superficie de trabajo del administrador en monitores amplios.
   La regla comienza en 1280px para preservar sin cambios el layout mobile/tablet.
@@ -489,4 +550,3 @@ footer {
 .cai-paused * {
   animation-play-state: paused !important;
 }
-

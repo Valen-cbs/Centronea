@@ -132,7 +132,7 @@ export default function Header() {
           )}
 
           <div
-            className={`glass-panel relative flex items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 transition-[background-color,border-color,box-shadow] duration-200 ease-out overflow-hidden ${
+            className={`glass-panel relative flex items-center justify-between gap-2 px-3 max-[359px]:gap-1 max-[359px]:px-1.5 sm:gap-4 sm:px-6 transition-[background-color,border-color,box-shadow] duration-200 ease-out overflow-hidden ${
               isScrolled
                 ? 'py-2 shadow-xl shadow-slate-900/5 dark:shadow-amber-950/20 backdrop-blur-xl bg-white/90 dark:bg-dm-950/90 border-slate-300/80 dark:border-white/15'
                 : 'py-2 sm:py-2.5 shadow-md backdrop-blur-xl bg-white/95 dark:bg-dm-950/95'
@@ -150,12 +150,12 @@ export default function Header() {
                 alt="Centronea Automotores"
                 width="190"
                 height="60"
-                className="h-8 xs:h-9 sm:h-11 w-auto max-w-[130px] xs:max-w-[155px] sm:max-w-[190px] object-contain object-left transition-transform duration-300 group-hover:scale-105"
+                className="h-8 xs:h-9 sm:h-11 w-auto max-w-[130px] max-[359px]:max-w-[100px] xs:max-w-[155px] sm:max-w-[190px] object-contain object-left transition-transform duration-300 group-hover:scale-105"
               />
             </Link>
 
             {/* Navigation & Actions */}
-            <nav className="flex items-center gap-1.5 sm:gap-2.5">
+            <nav className="flex items-center gap-1.5 max-[359px]:gap-0.5 sm:gap-2.5">
               {/* Theme toggle */}
               <button
                 type="button"
@@ -173,14 +173,14 @@ export default function Header() {
               <button
                 type="button"
                 onClick={() => handleSectionNavigation('catalogo')}
-                className="rounded-full bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-[background-color,transform] hover:bg-slate-800 active:scale-95 touch-manipulation dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 sm:px-4 sm:py-2 sm:text-sm"
+                className="rounded-full bg-slate-950 px-3 py-1.5 max-[359px]:px-2 text-xs font-semibold text-white shadow-sm transition-[background-color,transform] hover:bg-slate-800 active:scale-95 touch-manipulation dark:bg-accent-500 dark:text-dm-950 dark:hover:bg-accent-400 sm:px-4 sm:py-2 sm:text-sm"
               >
                 Catálogo
               </button>
               <button
                 type="button"
                 onClick={() => handleSectionNavigation('contacto')}
-                className="rounded-full px-3 py-1.5 text-xs font-medium text-slate-600 transition-[background-color,color,transform] hover:bg-slate-100 hover:text-slate-900 active:scale-95 touch-manipulation dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white sm:px-4 sm:py-2 sm:text-sm"
+                className="rounded-full px-3 py-1.5 max-[359px]:px-1 text-xs font-medium text-slate-600 transition-[background-color,color,transform] hover:bg-slate-100 hover:text-slate-900 active:scale-95 touch-manipulation dark:text-dm-300 dark:hover:bg-dm-800 dark:hover:text-white sm:px-4 sm:py-2 sm:text-sm"
               >
                 Contacto
               </button>

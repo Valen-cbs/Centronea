@@ -171,12 +171,17 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         precio_ars: 28000000,
         descripcion: 'Impecable estado',
         estado: 'Usado',
+        tipo_vehiculo: 'auto',
         fotos: ['https://r2.dev/foto1.jpg', 'https://r2.dev/foto2.jpg'],
         fotos_total: 5,
         hasMultiplePhotos: true,
         primaryPhoto: 'https://r2.dev/foto1.jpg',
         deleted_at: null,
       });
+    });
+
+    it('conserva el tipo persistido para el formulario de edición', () => {
+      expect(normalizeAutoRow({ id: 'moto-1', tipo_vehiculo: 'moto' }).tipo_vehiculo).toBe('moto');
     });
 
     it('aplica la regla de dominio: si estado es "Nuevo" y kilometraje es null/undefined, asigna 0 km', () => {
@@ -270,4 +275,3 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
     });
   });
 });
-

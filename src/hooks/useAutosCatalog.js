@@ -16,6 +16,7 @@ export function useAutosCatalog(filters = {}) {
   const isDefaultView =
     !filters.query?.trim() &&
     (!filters.estado || filters.estado === 'Todos') &&
+    !filters.tipo_vehiculo &&
     (!filters.sortBy || filters.sortBy === 'price_desc') &&
     (!filters.page || Number(filters.page) === 1) &&
     (!filters.pageSize || Number(filters.pageSize) === 12) &&

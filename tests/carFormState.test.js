@@ -16,11 +16,13 @@ it('creates independent empty forms and preserves numeric zero while editing', (
     precio_ars: '',
     descripcion: '',
     estado: 'Usado',
+    tipo_vehiculo: 'auto',
   });
   empty.marca = 'Ford';
   expect(createCarFormValues().marca).toBe('');
   expect(createCarFormValues({ estado: 'Nuevo', precio: 0, anio: 2026 }))
     .toMatchObject({ kilometros: 0, precio: 0, precio_ars: '', anio: 2026 });
+  expect(createCarFormValues({ tipo_vehiculo: 'moto' }).tipo_vehiculo).toBe('moto');
 });
 
 it.each(['', null, undefined])('fills empty mileage only on a change to Nuevo (%s)', (kilometros) => {

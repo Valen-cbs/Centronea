@@ -57,15 +57,15 @@ export default function HeroSlide({ car, priority = false }) {
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10 sm:from-black/80 sm:via-black/20 sm:to-transparent pointer-events-none" />
 
       {/* Información del auto en el slide */}
-      <div className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8 md:p-12 z-10 pointer-events-none">
+      <div className="absolute inset-0 flex flex-col justify-end p-4 sm:p-6 lg:p-7 z-10 pointer-events-none">
         <div className="max-w-2xl transform-gpu transition-transform duration-300 md:group-hover:translate-x-1">
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-tight [text-shadow:_0_2px_10px_rgba(0,0,0,0.8)]">
+          <h2 className="text-xl xs:text-2xl sm:text-3xl 2xl:text-4xl font-bold tracking-tight text-white leading-tight [text-shadow:_0_2px_10px_rgba(0,0,0,0.8)]">
             {car.marca}{' '}
             <span className="text-accent-400 font-semibold">
               {car.modelo}
             </span>
           </h2>
-          <p className="mt-1 sm:mt-1.5 text-xs sm:text-sm md:text-base font-medium text-slate-300 [text-shadow:_0_1px_4px_rgba(0,0,0,0.7)]">
+          <p className="mt-1 text-xs sm:text-sm font-medium text-slate-300 [text-shadow:_0_1px_4px_rgba(0,0,0,0.7)]">
             Año {car.anio}
           </p>
         </div>

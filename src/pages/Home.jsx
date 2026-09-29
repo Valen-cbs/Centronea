@@ -2,9 +2,12 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import CatalogSection from '../components/CatalogSection.jsx';
+import VehicleTypeFilters from '../components/VehicleTypeFilters.jsx';
 import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
 import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
 import { usePageSeo } from '../hooks/usePageSeo.js';
+import { readCatalogSnapshot } from '../lib/catalogCache.js';
+import { isVehicleType } from '../../shared/vehicleTypes.js';
 
 import HeroSection from '../components/HeroSection.jsx';
 
@@ -32,6 +35,8 @@ const HOME_SEO = {
   },
 };
 
+const PUBLIC_SORT_OPTIONS = new Set(['price_desc', 'price_asc']);
+
 export default function Home() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -42,26 +47,30 @@ export default function Home() {
 
   const initialQuery = searchParams.get('q') || searchParams.get('query') || '';
   const initialEstado = searchParams.get('estado') || 'Todos';
-  const initialSortBy = searchParams.get('sortBy') || 'price_desc';
+  const initialTipo = isVehicleType(searchParams.get('tipo')) ? searchParams.get('tipo') : '';
+  const initialSortBy = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy')) ? searchParams.get('sortBy') : 'price_desc';
   const initialPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
 
   const [filters, setFilters] = useState(() => ({
     query: initialQuery,
     estado: initialEstado,
+    tipo_vehiculo: initialTipo,
     sortBy: initialSortBy,
   }));
   const [page, setPage] = useState(initialPage);
+  const [unfilteredHeroSnapshot] = useState(() => readCatalogSnapshot()?.data || []);
 
   // Sincronizar hacia atrás/adelante en el historial del navegador
   useEffect(() => {
     const q = searchParams.get('q') || searchParams.get('query') || '';
     const est = searchParams.get('estado') || 'Todos';
-    const sort = searchParams.get('sortBy') || 'price_desc';
+    const tipo = isVehicleType(searchParams.get('tipo')) ? searchParams.get('tipo') : '';
+    const sort = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy')) ? searchParams.get('sortBy') : 'price_desc';
     const p = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
 
     setFilters((prev) => {
-      if (prev.query === q && prev.estado === est && prev.sortBy === sort) return prev;
-      return { query: q, estado: est, sortBy: sort };
+      if (prev.query === q && prev.estado === est && prev.tipo_vehiculo === tipo && prev.sortBy === sort) return prev;
+      return { query: q, estado: est, tipo_vehiculo: tipo, sortBy: sort };
     });
     setPage((prev) => (prev === p ? prev : p));
   }, [searchParams]);
@@ -71,6 +80,7 @@ export default function Home() {
       const params = new URLSearchParams();
       if (nextFilters.query?.trim()) params.set('q', nextFilters.query.trim());
       if (nextFilters.estado && nextFilters.estado !== 'Todos') params.set('estado', nextFilters.estado);
+      if (nextFilters.tipo_vehiculo) params.set('tipo', nextFilters.tipo_vehiculo);
       if (nextFilters.sortBy && nextFilters.sortBy !== 'price_desc') params.set('sortBy', nextFilters.sortBy);
       if (nextPage && nextPage > 1) params.set('page', String(nextPage));
 
@@ -87,7 +97,12 @@ export default function Home() {
   const { autos, loading, isNavigating, error, pagination, refetch } = useAutosCatalog(databaseFilters);
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
-  const { heroCars } = useHeroCarousel({ autos, totalAutos: pagination.total });
+  const categoryActive = Boolean(filters.tipo_vehiculo);
+  const { heroCars } = useHeroCarousel({
+    autos: categoryActive ? unfilteredHeroSnapshot : autos,
+    totalAutos: categoryActive ? 0 : pagination.total,
+    forceUnfiltered: categoryActive,
+  });
 
   const scrollToCatalog = useCallback(() => {
     const el = catalogSectionRef.current;
@@ -162,6 +177,16 @@ export default function Home() {
     [filters, updateUrlParams],
   );
 
+  const handleTipoChange = useCallback(
+    (tipo_vehiculo) => {
+      const updated = { ...filters, tipo_vehiculo };
+      setPage(1);
+      setFilters(updated);
+      updateUrlParams(updated, 1);
+    },
+    [filters, updateUrlParams],
+  );
+
   const handleSortChange = useCallback(
     (sortBy) => {
       const updated = { ...filters, sortBy };
@@ -176,6 +201,7 @@ export default function Home() {
     const reset = {
       query: '',
       estado: 'Todos',
+      tipo_vehiculo: '',
       sortBy: 'price_desc',
     };
     startTransition(() => {
@@ -186,27 +212,35 @@ export default function Home() {
   }, [updateUrlParams]);
 
   return (
-    <div className="section-shell space-y-3.5 sm:space-y-6">
-      <HeroSection
-        heroCars={heroCars}
-        searchQuery={filters.query}
-        onSearch={handleSearch}
-      />
+    <div className="space-y-2.5 sm:space-y-5">
+      <div className="section-shell landing-desktop-wide">
+        <HeroSection
+          heroCars={heroCars}
+          searchQuery={filters.query}
+          onSearch={handleSearch}
+        />
+      </div>
 
-      <CatalogSection
-        ref={catalogSectionRef}
-        filters={filters}
-        onEstadoChange={handleEstadoChange}
-        onSortChange={handleSortChange}
-        onResetFilters={handleResetFilters}
-        autos={autos}
-        loading={loading}
-        isNavigating={isNavigating}
-        error={error}
-        onRetry={refetch}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-      />
+      <div className="section-shell landing-desktop-wide">
+        <VehicleTypeFilters value={filters.tipo_vehiculo} onChange={handleTipoChange} />
+      </div>
+
+      <div className="section-shell catalog-desktop-wide">
+        <CatalogSection
+          ref={catalogSectionRef}
+          filters={filters}
+          onEstadoChange={handleEstadoChange}
+          onSortChange={handleSortChange}
+          onResetFilters={handleResetFilters}
+          autos={autos}
+          loading={loading}
+          isNavigating={isNavigating}
+          error={error}
+          onRetry={refetch}
+          pagination={pagination}
+          onPageChange={handlePageChange}
+        />
+      </div>
     </div>
   );
 }
