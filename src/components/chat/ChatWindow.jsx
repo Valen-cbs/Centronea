@@ -86,6 +86,7 @@ export default function ChatWindow({ isOpen, onClose }) {
     stopListening,
     cancelListening,
   } = useVoiceInput({
+    scrollRef: inputRef,
     onTranscript: (spokenText, autoSend = false) => {
       const clean = (spokenText || '').trim();
       if (!clean) return;
@@ -376,7 +377,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                 onToggleVoice={() => {
                   setIsVoiceErrorDismissed(false);
                   if (isListening) {
-                    stopListening(true);
+                    stopListening(false);
                   } else {
                     handleStartVoice();
                   }

@@ -54,7 +54,7 @@ export async function retryPendingMediaCleanup(limit = 25) {
   return { processed: jobs.length, completed, pending: jobs.length - completed };
 }
 
-export async function bumpCatalogVersion() {
+async function bumpCatalogVersion() {
   const version = Date.now().toString();
   try {
     await updateConfig('catalog_version', version);

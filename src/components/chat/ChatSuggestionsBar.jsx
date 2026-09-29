@@ -8,7 +8,7 @@ export const DEFAULT_SUGGESTIONS = [
   { label: 'Quiero entregar mi usado', icon: RotateCcw, prompt: '¿Aceptan permutas o autos usados como parte de pago?' },
 ];
 
-export function buildContextualSuggestions(activeCar) {
+function buildContextualSuggestions(activeCar) {
   if (activeCar && activeCar.marca && activeCar.modelo) {
     const autoLabel = `${activeCar.marca} ${activeCar.modelo}`;
     return [

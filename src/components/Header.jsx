@@ -135,7 +135,7 @@ export default function Header() {
             className={`glass-panel relative flex items-center justify-between gap-2 px-3 max-[359px]:gap-1 max-[359px]:px-1.5 sm:gap-4 sm:px-6 transition-[background-color,border-color,box-shadow] duration-200 ease-out overflow-hidden ${
               isScrolled
                 ? 'py-2 shadow-xl shadow-slate-900/5 dark:shadow-amber-950/20 backdrop-blur-xl bg-white/90 dark:bg-dm-950/90 border-slate-300/80 dark:border-white/15'
-                : 'py-2 sm:py-2.5 shadow-md backdrop-blur-xl bg-white/95 dark:bg-dm-950/95'
+                : 'py-2 shadow-md backdrop-blur-xl bg-white/95 dark:bg-dm-950/95'
             }`}
           >
             {/* Logo */}

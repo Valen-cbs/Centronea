@@ -9,7 +9,6 @@ import {
 } from '../lib/carouselRotation.js';
 
 const STORAGE_KEY = 'centronea_carousel_config';
-const LEGACY_STORAGE_KEY = 'centronea_hero_cars';
 export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, forceUnfiltered = false } = {}) {
   const { carouselConfig: contextConfig, usdToArsRate, configReady } = useConfig();
   
@@ -132,14 +131,6 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     return shuffleCarsByHour(effectiveCars, currentTime);
   }, [cycles, activeCycleInfo.activeCycleIndex, initialCatalog, currentHour]);
 
-  // Guardar en legacy localStorage para componentes que lean la clave anterior
-  useEffect(() => {
-    if (Array.isArray(heroCars) && heroCars.length >= 3) {
-      try {
-        localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(heroCars));
-      } catch {}
-    }
-  }, [heroCars]);
 
   // Función para forzar o simular un ciclo en modo de prueba
   const setCycleOverride = useCallback((cycleIndex) => {

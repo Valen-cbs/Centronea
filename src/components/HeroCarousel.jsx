@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useEffect } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import 'swiper/css';
@@ -14,9 +14,37 @@ export const sanitizeHeroCars = dedupeCarsById;
 
 export default function HeroCarousel({ cars }) {
   const swiperRef = useRef(null);
+  const containerRef = useRef(null);
 
   // Garantizar unicidad estricta por ID para evitar duplicación de slides o clones rotos
   const uniqueCars = useMemo(() => sanitizeHeroCars(cars), [cars]);
+
+  // Pausar autoplay cuando el carrusel sale del viewport (scroll hacia abajo)
+  // y reanudarlo inmediatamente al volver al header, ahorrando CPU/GPU y evitando desfasajes.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const swiper = swiperRef.current;
+        if (!swiper?.autoplay) return;
+        if (entry.isIntersecting) {
+          if (!swiper.autoplay.running) {
+            swiper.autoplay.start();
+          }
+        } else {
+          if (swiper.autoplay.running) {
+            swiper.autoplay.stop();
+          }
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   if (uniqueCars.length === 0) return null;
 
@@ -25,7 +53,7 @@ export default function HeroCarousel({ cars }) {
   const swiperKey = uniqueCars.map((c) => c.id).join('-');
 
   return (
-    <div className="relative w-full h-full group">
+    <div ref={containerRef} className="relative w-full h-full group">
       <Swiper
         key={swiperKey}
         onSwiper={(swiper) => {
@@ -47,6 +75,9 @@ export default function HeroCarousel({ cars }) {
         slidesPerView={1}
         spaceBetween={0}
         watchSlidesProgress
+        observer={true}
+        observeParents={true}
+        resizeObserver={true}
         className="w-full h-full select-none touch-pan-y"
       >
         {uniqueCars.map((car, index) => (

@@ -60,6 +60,9 @@ export default function SearchBar({
   clearButtonClassName = '',
 }) {
   const inputRef = useRef(null);
+  const preVoiceValueRef = useRef('');
+  const debounceTimerRef = useRef(null);
+  const lastTranscriptRef = useRef('');
   const [draftValue, setDraftValue] = useState(value);
   const isMobile = useMediaQuery('(max-width: 640px)');
   const styles = SEARCH_BAR_STYLES[variant] ?? SEARCH_BAR_STYLES.catalog;
@@ -71,12 +74,49 @@ export default function SearchBar({
     isSupported: isVoiceSupported,
     startListening,
     stopListening,
+    cancelListening,
   } = useVoiceInput({
+    scrollRef: inputRef,
     onTranscript: (text) => {
-      setDraftValue(text);
-      onSearch?.(text);
+      const cleanText = text || '';
+      setDraftValue(cleanText);
+      lastTranscriptRef.current = cleanText;
+
+      // Pausa natural tras dictar: ejecuta la búsqueda al terminar la frase sin cortar al usuario mientras habla
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = setTimeout(() => {
+        if (isListening) {
+          stopListening(false);
+        }
+        const trimmed = lastTranscriptRef.current.trim();
+        if (trimmed) {
+          onSearch?.(trimmed);
+        }
+      }, 1500);
+    },
+    onStop: () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      setDraftValue((current) => {
+        if (!current && preVoiceValueRef.current) {
+          return preVoiceValueRef.current;
+        }
+        return current;
+      });
     },
   });
+
+  // Limpieza del temporizador al desmontar
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
 
   const currentPlaceholder = isListening
     ? 'Escuchando voz...'
@@ -87,8 +127,10 @@ export default function SearchBar({
     : placeholder;
 
   useEffect(() => {
-    setDraftValue(value ?? '');
-  }, [value]);
+    if (!isListening) {
+      setDraftValue(value ?? '');
+    }
+  }, [value, isListening]);
 
   const commitSearch = () => {
     const nextValue = draftValue.trim();
@@ -98,6 +140,9 @@ export default function SearchBar({
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
     if (isListening) {
       stopListening(false);
     }
@@ -105,9 +150,35 @@ export default function SearchBar({
   };
 
   const handleClear = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    if (isListening) {
+      cancelListening?.();
+    }
+    preVoiceValueRef.current = '';
+    lastTranscriptRef.current = '';
     setDraftValue('');
     onSearch?.('');
     inputRef.current?.focus();
+  };
+
+  const handleToggleVoice = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    if (isListening) {
+      stopListening(false);
+      const clean = (lastTranscriptRef.current || draftValue).trim();
+      if (clean) {
+        onSearch?.(clean);
+      }
+    } else {
+      preVoiceValueRef.current = draftValue;
+      lastTranscriptRef.current = '';
+      setDraftValue('');
+      startListening('');
+    }
   };
 
   const showVoice = Boolean(enableVoice && isVoiceSupported);
@@ -154,7 +225,7 @@ export default function SearchBar({
       {showVoice && (
         <button
           type="button"
-          onClick={() => (isListening ? stopListening(false) : startListening(draftValue))}
+          onClick={handleToggleVoice}
           disabled={isVoiceProcessing}
           aria-label={isListening ? 'Detener dictado por voz' : 'Buscar por voz'}
           title={isListening ? 'Detener dictado por voz' : 'Buscar por voz'}

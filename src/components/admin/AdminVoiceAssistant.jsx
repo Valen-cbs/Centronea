@@ -68,6 +68,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     stopListening,
     cancelListening,
   } = useVoiceInput({
+    scrollRef: tickerContainerRef,
     onTranscript: (spokenText, autoSend = false) => {
       const clean = (spokenText || '').trim();
       if (!clean) return;
@@ -284,7 +285,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
             ) : (
               <span
                 onClick={() => setIsEditing(true)}
-                className="inline-block whitespace-nowrap text-xs text-slate-800 dark:text-dm-100 cursor-text hover:text-accent-600 dark:hover:text-accent-400 transition-colors w-full"
+                className="inline-block whitespace-nowrap text-xs text-slate-800 dark:text-dm-100 cursor-text hover:text-accent-600 dark:hover:text-accent-400 transition-colors min-w-full"
                 title="Hacé clic para editar el texto antes de cargar"
               >
                 {transcript ? (

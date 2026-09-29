@@ -26,7 +26,7 @@ export default function HeroSection({ heroCars = [], searchQuery = '', onSearch 
             </div>
           </div>
 
-          <div className="relative min-w-0 h-[clamp(230px,35dvh,310px)] overflow-hidden border-t border-slate-100 bg-slate-900 sm:h-[380px] lg:h-full lg:border-l lg:border-t-0 dark:border-transparent">
+          <div className="relative min-w-0 h-[260px] xs:h-[285px] sm:h-[380px] lg:h-full overflow-hidden border-t border-slate-100 bg-slate-900 lg:border-l lg:border-t-0 dark:border-transparent">
             {hasHeroCars ? (
               <Suspense fallback={<HeroSlide car={heroCars[0]} priority />}>
                 <HeroCarousel cars={heroCars} />

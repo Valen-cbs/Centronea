@@ -187,7 +187,7 @@ export function getDayIndex(now = Date.now(), savedAt = null) {
  * - Mañana (06-12h), Tarde (12-18h) y Noche (18-24h): El Ciclo 0 (Selección Principal) rota día tras día
  *   entre estas 3 franjas de mayor concurrencia comercial, acompañado por los dos ciclos restantes sin colisión.
  */
-export const ROTATION_PATTERNS = [
+const ROTATION_PATTERNS = [
   { madrugada: 1, manana: 0, tarde: 2, noche: 3 },
   { madrugada: 2, manana: 3, tarde: 0, noche: 1 },
   { madrugada: 3, manana: 2, tarde: 1, noche: 0 },

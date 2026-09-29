@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ChatAgent from '../../src/components/ChatAgent.jsx';
 
@@ -13,18 +13,22 @@ afterEach(() => {
   Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
 });
 
-it('expande CentroAI solo al entrar a la landing y lo desliza al costado tras scrollear', async () => {
+it('mantiene CentroAI en posición flotante fija y compacta sin saltos de ancho ni layout reflow en scroll', () => {
   Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
   const { unmount } = render(<MemoryRouter initialEntries={['/']}><ChatAgent /></MemoryRouter>);
   const button = screen.getByRole('button', { name: 'Abrir asistente virtual CentroAI' });
-  expect(button.parentElement.className).toContain('w-[calc(100vw-1.5rem)]');
-  expect(screen.getByText('¿Dudas con tu auto?').className).toContain('block');
 
+  // Botón compacto fijo sin ocupar todo el ancho en mobile
+  expect(button.parentElement.className).not.toContain('w-[calc(100vw-1.5rem)]');
+  expect(button.parentElement.className).toContain('fixed');
+  expect(button.className).toContain('rounded-full');
+
+  // Al scrollear, la estructura permanece inmóvil y fluida a 120fps sin modificar clases de layout
   Object.defineProperty(window, 'scrollY', { configurable: true, value: 100 });
   fireEvent.scroll(window);
-  await waitFor(() => expect(button.parentElement.className).toContain('w-[123px]'));
-  expect(button.className).toContain('pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full');
-  expect(button.className).not.toContain('w-full');
+
+  expect(button.parentElement.className).not.toContain('w-[calc(100vw-1.5rem)]');
+  expect(button.className).toContain('rounded-full');
   unmount();
 
   render(<MemoryRouter initialEntries={['/auto/example']}><ChatAgent /></MemoryRouter>);

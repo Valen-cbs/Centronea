@@ -39,7 +39,6 @@ export default function HeroSlide({ car, priority = false }) {
       onMouseEnter={() => preloadCarDetail(car?.id)}
       onTouchStart={() => preloadCarDetail(car?.id)}
       className="relative h-full w-full cursor-pointer group select-none overflow-hidden"
-      style={{ contain: 'paint' }}
     >
       {/* Imagen principal de fondo con optimización de LCP y composición GPU */}
       <img
@@ -50,7 +49,7 @@ export default function HeroSlide({ car, priority = false }) {
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         decoding="async"
-        className="absolute inset-0 w-full h-full object-cover object-center transform-gpu will-change-transform motion-safe:transition-transform motion-safe:duration-500 md:group-hover:scale-105 pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover object-center transform-gpu motion-safe:transition-transform motion-safe:duration-500 md:group-hover:scale-105 pointer-events-none"
       />
 
       {/* Degradado oscuro para máxima legibilidad */}

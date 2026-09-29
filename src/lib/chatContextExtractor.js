@@ -287,7 +287,7 @@ function extractTargetCatalogCar(messages, extraText = '', excludeCar = null) {
  * @param {string} [contextText]
  * @returns {{ article: string, prepArticle: string, pronoun: string }}
  */
-export function getCarGrammar(carName, contextText = '') {
+function getCarGrammar(carName, contextText = '') {
   if (!carName) return { article: 'el', prepArticle: 'del', pronoun: 'verlo' };
 
   const combined = (contextText || '').toLowerCase();

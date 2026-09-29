@@ -16,6 +16,7 @@ import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../
  * @param {(originalText: string) => void} [options.onCancel] - Callback al cancelar voluntariamente la escucha sin procesar.
  * @param {AudioRecorder} [options.recorder] - Instancia personalizada del grabador (DIP).
  * @param {any} [options.transcriptionService] - Estrategia de transcripción personalizada (OCP / DIP).
+ * @param {React.RefObject<any>} [options.scrollRef] - Referencia al input, textarea o ticker container a auto-deslizar horizontalmente mientras se habla.
  */
 export function useVoiceInput({
   onTranscript,
@@ -23,11 +24,33 @@ export function useVoiceInput({
   onCancel,
   recorder: customRecorder,
   transcriptionService = defaultTranscriptionService,
+  scrollRef: externalScrollRef,
 } = {}) {
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
+
+  // Auto-scroll horizontal centralizado: mantiene siempre a la vista lo que se va diciendo
+  const internalScrollRef = useRef(null);
+  const targetScrollRef = externalScrollRef || internalScrollRef;
+
+  const scrollToActiveEnd = useCallback(() => {
+    requestAnimationFrame(() => {
+      const el = targetScrollRef?.current;
+      if (!el) return;
+      try {
+        if ('scrollLeft' in el && 'scrollWidth' in el) {
+          el.scrollLeft = el.scrollWidth;
+        }
+      } catch (_) {}
+      setTimeout(() => {
+        if (el && 'scrollLeft' in el && 'scrollWidth' in el) {
+          el.scrollLeft = el.scrollWidth;
+        }
+      }, 16);
+    });
+  }, [targetScrollRef]);
 
   // Refs para callbacks: evitan closures stale en WebSpeech handlers que viven por toda la sesión
   const onTranscriptRef = useRef(onTranscript);
@@ -91,6 +114,7 @@ export function useVoiceInput({
       liveTextRef.current = '';
       baseTextRef.current = '';
       onTranscriptRef.current?.(combined, willAutoSend);
+      scrollToActiveEnd();
       onStopRef.current?.();
       return;
     }
@@ -135,6 +159,7 @@ export function useVoiceInput({
       if (!isSilence) {
         const combined = base ? `${base} ${transcribedText}` : transcribedText;
         onTranscriptRef.current?.(combined, willAutoSend);
+        scrollToActiveEnd();
       } else {
         setErrorMessage('No se detectaron palabras en el audio. Por favor intentá de nuevo.');
       }
@@ -224,6 +249,7 @@ export function useVoiceInput({
             const base = baseTextRef.current;
             const combined = base ? `${base} ${cleanPart}` : cleanPart;
             onTranscriptRef.current?.(combined, false);
+            scrollToActiveEnd();
 
             // Timeout de seguridad generoso (60s) para no cortar al usuario mientras habla o piensa
             clearSilenceTimer();
@@ -266,7 +292,7 @@ export function useVoiceInput({
         setIsListening(false);
       }
     }
-  }, [isListening, stopListening, transcriptionService]);
+  }, [isListening, scrollToActiveEnd, stopListening, transcriptionService]);
 
   // Limpieza al desmontar el componente (evita que el micrófono quede abierto)
   useEffect(() => {
@@ -290,5 +316,7 @@ export function useVoiceInput({
     startListening,
     stopListening,
     cancelListening,
+    scrollRef: targetScrollRef,
+    scrollToActiveEnd,
   };
 }

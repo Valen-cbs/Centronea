@@ -89,7 +89,7 @@ const esArNumberFormatter = new Intl.NumberFormat('es-AR', {
 /**
  * Formatea un número con separación de miles en formato es-AR.
  */
-export function formatLocalizedNumber(value) {
+function formatLocalizedNumber(value) {
   const num = parseOptionalNumber(value);
   if (num === null) return '';
   return esArNumberFormatter.format(num);
@@ -118,8 +118,7 @@ export function formatKilometers(value) {
 export function normalizeAutoRow(row) {
   if (!row) return null;
 
-  const rawPhotos = normalizeCarPhotos(row.fotos);
-  const fotos = rawPhotos;
+  const fotos = normalizeCarPhotos(row.fotos);
   const fotosTotal = Math.max(
     parseOptionalNumber(row.fotos_total) ?? fotos.length,
     fotos.length

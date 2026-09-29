@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
 import { fetchAutosRows, getCachedCatalogQuery } from '../services/catalogService.js';
 import { readCatalogSnapshot, saveCatalogSnapshot, getStoredCatalogVersion } from '../lib/catalogCache.js';
@@ -26,19 +26,17 @@ export function useAutosCatalog(filters = {}) {
 
   const [initialSnapshot] = useState(() => {
     if (!isDefaultView) return null;
-    const inMemory = getCachedCatalogQuery(activeVersion ? { v: activeVersion } : {});
+    const inMemory = getCachedCatalogQuery(filters.v ? { v: filters.v } : {});
     if (inMemory && Array.isArray(inMemory.data) && Number.isFinite(inMemory.total)) {
       return inMemory;
     }
     return readCatalogSnapshot();
   });
 
-  const effectiveFilters = useMemo(() => {
-    if (activeVersion && !filters.v) {
-      return { ...filters, v: activeVersion };
-    }
-    return filters;
-  }, [filters, activeVersion]);
+  // Las visitas públicas utilizan la URL limpia "/api/autos" para aprovechar al máximo
+  // la caché Edge CDN de Vercel (SWR en ~20ms). No inyectamos parámetros de versión dinámicos
+  // que obligarían a consultar Neon DB en frío (2-3s de espera innecesaria).
+  const effectiveFilters = filters;
 
   const handleDataFetched = useCallback(
     (result) => {

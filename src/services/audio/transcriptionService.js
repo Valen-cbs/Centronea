@@ -204,8 +204,10 @@ export class WebSpeechTranscriptionStrategy {
    * @param {Object} callbacks
    * @param {(text: string, metadata?: Object) => void} callbacks.onTranscript
    * @param {(error: any) => void} [callbacks.onError]
+   * @param {() => void} [callbacks.onStart]
+   * @param {() => void} [callbacks.onAudioStart]
    */
-  startListening({ onTranscript, onError }) {
+  startListening({ onTranscript, onError, onStart, onAudioStart }) {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return null;
 
@@ -214,10 +216,10 @@ export class WebSpeechTranscriptionStrategy {
     this.isListeningActive = true;
     this.accumulatedTranscript = '';
 
-    return this._initSession({ onTranscript, onError });
+    return this._initSession({ onTranscript, onError, onStart, onAudioStart });
   }
 
-  _initSession({ onTranscript, onError }) {
+  _initSession({ onTranscript, onError, onStart, onAudioStart }) {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition || !this.isListeningActive) return null;
 
@@ -231,6 +233,14 @@ export class WebSpeechTranscriptionStrategy {
       recognition.maxAlternatives = 1;
 
       let sessionFinal = '';
+
+      recognition.onstart = () => {
+        onStart?.();
+      };
+
+      recognition.onaudiostart = () => {
+        onAudioStart?.();
+      };
 
       recognition.onresult = (event) => {
         let interimTranscript = '';
@@ -256,7 +266,8 @@ export class WebSpeechTranscriptionStrategy {
 
         let fullSpeech = totalFinal;
         if (interimTranscript) {
-          fullSpeech = sanitizeSpeechText(
+          // Para resultados parciales ultra-rápidos (0-1ms), colapsar palabras duplicadas contiguas sin el bucle recursivo cuadrático
+          fullSpeech = collapseAdjacentWords(
             mergeSpeechParts(totalFinal, interimTranscript)
           );
         }
@@ -288,7 +299,7 @@ export class WebSpeechTranscriptionStrategy {
             sessionFinal = '';
           }
           try {
-            this._initSession({ onTranscript, onError });
+            this._initSession({ onTranscript, onError, onStart, onAudioStart });
           } catch (_) {}
         }
       };

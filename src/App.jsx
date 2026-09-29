@@ -6,13 +6,10 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import PageLoader from './components/PageLoader.jsx';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { fetchAutosRows } from './services/catalogService.js';
-import { getStoredCatalogVersion } from './lib/catalogCache.js';
 
-// Prefetch silencioso al cargar el bundle: calienta la instancia serverless
-// y llena el queryCache para que el catálogo aparezca instantáneo.
-// Incluye la versión almacenada para evitar servir datos stale del CDN.
-const storedVersion = getStoredCatalogVersion();
-fetchAutosRows(storedVersion ? { v: storedVersion } : {}).catch(() => {});
+// Prefetch silencioso al cargar el bundle: precalienta el Edge CDN (/api/autos)
+// y llena el queryCache para que el catálogo aparezca instantáneo en 0-20ms.
+fetchAutosRows().catch(() => {});
 
 // Pre-carga inmediata del bundle de la portada para eliminar la cascada
 const homePromise = import('./pages/Home.jsx');

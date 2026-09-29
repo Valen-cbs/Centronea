@@ -98,6 +98,13 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
 - En `/api/autos/[id].js`, la lista de fotos no debe configurarse con TTLs desmedidos como 7 días (`s-maxage=604800`).
 - Si un auto se edita en el admin y se borran fotos viejas de R2, un TTL de 7 días genera errores 404 de imagen rota en los visitantes. Usar TTLs balanceados con SWR (`s-maxage=300, stale-while-revalidate=86400`).
 
+### E. PROHIBIDO Cache-Busting con Query Params (`?v=`, timestamps) en Rutas Públicas
+- **NUNCA** inyectar parámetros de versión (`?v=`, `?t=`, timestamps) en llamadas públicas a `/api/autos` o `/api/autos/:id` para "forzar datos frescos".
+- Vercel Edge Cache indexa por URL completa. Inyectar `?v=` destruye la tasa de aciertos de caché (Cache Hit Ratio), derivando cada visita a la función serverless y despertando la base de datos Neon en frío (**2 a 3 segundos de espera innecesaria**).
+- La URL pública debe ser siempre limpia (`/api/autos`). El Edge CDN con SWR refresca en background automáticamente.
+- Las mutaciones administrativas ya limpian el caché de cliente local mediante `carService.js`.
+
+
 ---
 
 ## 4. Restricciones de Infraestructura y Despliegue (Vercel & Neon & R2)
