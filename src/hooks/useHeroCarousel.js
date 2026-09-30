@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { fetchAutosRows } from '../services/catalogService.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
+import { readCatalogSnapshot } from '../lib/catalogCache.js';
 import {
   buildCarouselCycles,
   getActiveCycleInfo,
@@ -12,7 +13,12 @@ const STORAGE_KEY = 'centronea_carousel_config';
 export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, forceUnfiltered = false } = {}) {
   const { carouselConfig: contextConfig, usdToArsRate, configReady } = useConfig();
   
-  const [topCatalogCars, setTopCatalogCars] = useState(() => initialCatalog);
+  const [topCatalogCars, setTopCatalogCars] = useState(() => {
+    if (Array.isArray(initialCatalog) && initialCatalog.length >= 20) return initialCatalog;
+    const snap = readCatalogSnapshot()?.data;
+    if (Array.isArray(snap) && snap.length > 0) return snap;
+    return Array.isArray(initialCatalog) ? initialCatalog : [];
+  });
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [localConfig, setLocalConfig] = useState(() => {
     try {
@@ -21,36 +27,6 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     } catch {}
     return DEFAULT_CAROUSEL_CONFIG;
   });
-
-  // Sincronizar catálogo inicial tan pronto useAutosCatalog lo entregue
-  useEffect(() => {
-    if (Array.isArray(initialCatalog) && initialCatalog.length > 0) {
-      setTopCatalogCars((prev) => (prev.length === 0 ? initialCatalog : prev));
-    }
-  }, [initialCatalog]);
-
-  // Carga diferida en tiempo ocioso para ciclos secundarios, sin saturar el inicio de la app
-  useEffect(() => {
-    if (!configReady) return;
-    if (topCatalogCars.length >= 6 || (totalAutos > 0 && topCatalogCars.length >= totalAutos)) return;
-
-    let active = true;
-    const timer = setTimeout(async () => {
-      try {
-        const result = await fetchAutosRows({ pageSize: 6, sortBy: 'price_desc' });
-        if (active && result?.data && result.data.length > 0) {
-          setTopCatalogCars(result.data);
-        }
-      } catch (error) {
-        console.warn('[useHeroCarousel] No se pudo actualizar el catálogo secundario:', error);
-      }
-    }, forceUnfiltered ? 0 : 4500);
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos]);
 
   // Sincronizar con el contexto global o cambios en localStorage
   useEffect(() => {
@@ -76,6 +52,54 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     };
   }, [contextConfig, localConfig]);
 
+  // Información del ciclo activo actualmente
+  const activeCycleInfo = useMemo(() => {
+    return getActiveCycleInfo({
+      savedAt: activeConfig.savedAt,
+      intervalHours: activeConfig.intervalHours || 6,
+      resetHours: activeConfig.resetHours || 24,
+      maxCycles: activeConfig.maxCycles || 4,
+      cycleOverride: activeConfig.cycleOverride,
+      cycle1Cars: activeConfig.cycle1Cars,
+      cycle2Cars: activeConfig.cycle2Cars,
+      cycle3Cars: activeConfig.cycle3Cars,
+      now: currentTime,
+    });
+  }, [activeConfig, currentTime]);
+
+  // Sincronizar catálogo inicial tan pronto useAutosCatalog lo entregue
+  useEffect(() => {
+    if (Array.isArray(initialCatalog) && initialCatalog.length > 0) {
+      setTopCatalogCars((prev) => (prev.length < initialCatalog.length ? initialCatalog : prev));
+    }
+  }, [initialCatalog]);
+
+  // Carga diferida en tiempo ocioso para ciclos secundarios, garantizando 25-30 autos para los 4 ciclos
+  useEffect(() => {
+    if (!configReady) return;
+    if (topCatalogCars.length >= 25 || (totalAutos > 0 && topCatalogCars.length >= totalAutos)) return;
+
+    let active = true;
+    // Si el ciclo activo no es Ciclo 0 o el catalogo actual tiene menos de 20 autos necesarios,
+    // cargamos de inmediato (delay 0) para que el carrusel de inicio siempre tenga los 5 autos correctos
+    const delay = activeCycleInfo.activeCycleIndex === 0 && topCatalogCars.length >= 5 ? 2000 : 0;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await fetchAutosRows({ pageSize: 30, sortBy: 'price_desc' });
+        if (active && result?.data && result.data.length > 0) {
+          setTopCatalogCars(result.data);
+        }
+      } catch (error) {
+        console.warn('[useHeroCarousel] No se pudo actualizar el catálogo secundario:', error);
+      }
+    }, forceUnfiltered ? 0 : delay);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos, activeCycleInfo.activeCycleIndex]);
+
   // Construir los 4 ciclos dinámicos
   const cycles = useMemo(() => {
     return buildCarouselCycles({
@@ -98,21 +122,6 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     activeConfig.carsPerCycle,
     usdToArsRate,
   ]);
-
-  // Información del ciclo activo actualmente
-  const activeCycleInfo = useMemo(() => {
-    return getActiveCycleInfo({
-      savedAt: activeConfig.savedAt,
-      intervalHours: activeConfig.intervalHours || 6,
-      resetHours: activeConfig.resetHours || 24,
-      maxCycles: activeConfig.maxCycles || 4,
-      cycleOverride: activeConfig.cycleOverride,
-      cycle1Cars: activeConfig.cycle1Cars,
-      cycle2Cars: activeConfig.cycle2Cars,
-      cycle3Cars: activeConfig.cycle3Cars,
-      now: currentTime,
-    });
-  }, [activeConfig, currentTime]);
 
   // Hora actual en bucket para rotación determinista estable durante los 60 minutos
   const currentHour = Math.floor(currentTime / (3600 * 1000));

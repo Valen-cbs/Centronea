@@ -159,6 +159,41 @@ describe('carouselRotation - buildCarouselCycles', () => {
     expect(cycles[2].isCustom).toBe(false);
     expect(cycles[2].cars).toHaveLength(5);
   });
+
+  it('guarantees that NO car is in more than one cycle across all 4 cycles (strictly mutually exclusive)', () => {
+    const catalog = makeCars(30);
+    // Simular el caso real donde Ciclo 0 tiene 5 autos y Ciclos 1, 2, 3 tienen 1 auto personalizado cada uno
+    const initialCars = catalog.slice(0, 5);
+    const cycle1Cars = [catalog[20]];
+    const cycle2Cars = [catalog[21]];
+    const cycle3Cars = [catalog[22]];
+
+    const cycles = buildCarouselCycles({
+      catalogCars: catalog,
+      initialCars,
+      cycle1Cars,
+      cycle2Cars,
+      cycle3Cars,
+      maxCycles: 4,
+      carsPerCycle: 5,
+      rate: 1500,
+    });
+
+    expect(cycles).toHaveLength(4);
+
+    const allCarIds = [];
+    for (const cycle of cycles) {
+      expect(cycle.cars).toHaveLength(5);
+      for (const car of cycle.cars) {
+        expect(allCarIds).not.toContain(car.id);
+        allCarIds.push(car.id);
+      }
+    }
+
+    // 4 ciclos x 5 autos = exactamente 20 autos únicos sin duplicados
+    expect(allCarIds).toHaveLength(20);
+    expect(new Set(allCarIds).size).toBe(20);
+  });
 });
 
 describe('carouselRotation - getActiveCycleInfo & Schedule', () => {

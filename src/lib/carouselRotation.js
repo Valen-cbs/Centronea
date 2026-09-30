@@ -85,20 +85,22 @@ export function buildCarouselCycles({
   // 1. Ordenamos todo el catálogo dinámicamente por precio descendente
   const sortedCatalog = sortCarsByPriceDesc(catalogCars, rate);
 
+  // Registro global de IDs usados para garantizar que UN AUTO NO PUEDE ESTAR EN MÁS DE UN CICLO
+  const usedCarIds = new Set();
+
   // 2. Ciclo 0: Selección de Miguel (o los 5 más caros si aún no seleccionó)
   let cycle0Cars = [];
   if (Array.isArray(initialCars) && initialCars.length >= 3) {
     const uniqueInitial = dedupeCarsById(initialCars);
-    cycle0Cars = sortCarsByPriceDesc(uniqueInitial.slice(0, 5), rate);
+    cycle0Cars = sortCarsByPriceDesc(uniqueInitial.slice(0, carsPerCycle), rate);
   } else {
     cycle0Cars = sortedCatalog.slice(0, Math.min(sortedCatalog.length, carsPerCycle));
   }
 
-  // 3. Identificadores de los autos del Ciclo 0 para no duplicarlos en lotes automáticos
-  const cycle0Ids = new Set(cycle0Cars.map((c) => c.id));
-
-  // 4. Grupo remanente: los autos más caros restantes de la base de datos
-  const remainingCars = sortedCatalog.filter((c) => !cycle0Ids.has(c.id));
+  // Registrar todos los autos del Ciclo 0 como usados
+  cycle0Cars.forEach((c) => {
+    if (c?.id) usedCarIds.add(c.id);
+  });
 
   const cycles = [];
 
@@ -125,34 +127,45 @@ export function buildCarouselCycles({
   };
 
   // Ciclos 1, 2, 3: Pueden tener autos definidos por el usuario o ser 100% automáticos por precio
+  // Regla estricta: NINGÚN auto puede repetirse en más de un ciclo
   for (let i = 1; i < maxCycles; i++) {
     const customList = customCycleMap[i];
     const isCustom = Array.isArray(customList) && customList.length > 0;
-    let batch = [];
+    const batch = [];
 
     if (isCustom) {
-      // Tomamos los autos definidos por el usuario (sin duplicados dentro del mismo ciclo)
-      batch = dedupeCarsById(customList).slice(0, carsPerCycle);
+      // Tomamos los autos definidos por el usuario que no hayan sido utilizados en ningún ciclo previo
+      const validCustom = dedupeCarsById(customList).filter((c) => c?.id && !usedCarIds.has(c.id));
+      for (const car of validCustom.slice(0, carsPerCycle)) {
+        batch.push(car);
+        usedCarIds.add(car.id);
+      }
 
-      // Si definió menos de carsPerCycle autos, completamos con los más caros restantes
-      if (batch.length < carsPerCycle && sortedCatalog.length > batch.length) {
-        const existingIds = new Set(batch.map((b) => b.id));
+      // Si definió menos de carsPerCycle autos, completamos con los más caros restantes NO USADOS
+      if (batch.length < carsPerCycle) {
         const needed = carsPerCycle - batch.length;
-        const candidates = remainingCars.filter((c) => !existingIds.has(c.id));
-        batch = [...batch, ...candidates.slice(0, needed)];
+        const availableCars = sortedCatalog.filter((c) => !usedCarIds.has(c.id));
+        for (const car of availableCars.slice(0, needed)) {
+          batch.push(car);
+          usedCarIds.add(car.id);
+        }
       }
     } else {
-      // Modo automático por precio: siguiente lote de remainingCars
-      const startIdx = (i - 1) * carsPerCycle;
-      const endIdx = startIdx + carsPerCycle;
-      batch = remainingCars.slice(startIdx, endIdx);
+      // Modo 100% automático por precio: tomar el siguiente lote de autos NO USADOS
+      const needed = carsPerCycle;
+      const availableCars = sortedCatalog.filter((c) => !usedCarIds.has(c.id));
+      for (const car of availableCars.slice(0, needed)) {
+        batch.push(car);
+        usedCarIds.add(car.id);
+      }
     }
 
     // Salvaguarda común: si el inventario total es menor a 20 autos y un lote tiene menos de 3 autos
+    // (solo ocurre si el catálogo completo tiene < 12 autos y ya se agotaron los autos únicos)
     if (batch.length < 3 && sortedCatalog.length >= 3) {
-      const existingIds = new Set(batch.map((b) => b.id));
-      const fillers = sortedCatalog.filter((c) => !existingIds.has(c.id));
-      batch = [...batch, ...fillers.slice(0, 3 - batch.length)];
+      const inBatchIds = new Set(batch.map((b) => b.id));
+      const fillers = sortedCatalog.filter((c) => !inBatchIds.has(c.id));
+      batch.push(...fillers.slice(0, 3 - batch.length));
     }
 
     const meta = slotMeta[i] || { name: `Ciclo ${i}`, timeWindow: `Franja ${i}` };

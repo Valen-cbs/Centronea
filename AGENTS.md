@@ -38,6 +38,24 @@
   - Usar `shrink-0` conscientemente para evitar que flexbox comprima controles táctiles.
   - Usar `flex-col sm:flex-row` y `text-center sm:text-left` para que los bloques fluyan armónicamente en vertical en móviles y en horizontal en tablets y computadoras de escritorio.
 
+### Regla 5: Arquitectura y Lógica de Negocio Intocable del Carrusel Hero (4 Ciclos, Exclusión Mutua y Horarios)
+- **4 Ciclos Estrictos (0, 1, 2, 3) con hasta 5 autos cada uno:**
+  - El carrusel de portada (Hero Carousel) rota en 4 franjas horarias configurables (por defecto cada 6 horas: 00-06 Madrugada, 06-12 Mañana, 12-18 Tarde, 18-24 Noche).
+  - Cada ciclo debe contar con hasta 5 autos sin deformar la presentación de portada.
+- **Regla Absoluta de Exclusión Mutua (CERO DUPLICADOS ENTRE CICLOS):**
+  - **UN AUTO NO PUEDE ESTAR EN MÁS DE UN CICLO**. Si un auto está asignado al Ciclo 0, NUNCA puede aparecer en el Ciclo 1, 2 o 3 (ni por selección manual ni por autocompletado por precio descendente).
+  - Al completar automáticamente los cupos restantes de cualquier ciclo, se deben tomar exclusivamente autos del catálogo que NO hayan sido utilizados en ningún ciclo previo (`usedCarIds`).
+- **Preferencia Horaria del Ciclo 0:**
+  - El Ciclo 0 (selección de autos destacados de Miguel Cabás) rota de preferencia entre **Mañana (06-12), Tarde (12-18) y Noche (18-24)**; **NUNCA debe reproducirse por la Madrugada (00-06)**.
+  - La madrugada está reservada para los ciclos automáticos / secundarios (Ciclo 3).
+- **Suficiencia de Catálogo en `useHeroCarousel`:**
+  - Para alimentar 4 ciclos de 5 autos sin duplicados se necesitan al menos 20 vehículos únicos.
+  - `useHeroCarousel` debe inicializarse con el catálogo completo disponible o leer de `readCatalogSnapshot()` y solicitar al menos `pageSize: 30` (nunca limitar a 6 o 12 autos), previniendo que ciclos secundarios queden vacíos y activen salvaguardas de contingencia indeseadas.
+- **PROHIBIDO:**
+  - Eliminar o simplificar la administración de los 4 ciclos en `AdminCarousel.jsx` o en sus pestañas (`CarouselSelectionTab`, etc.).
+  - Romper la exclusión mutua de vehículos entre ciclos.
+  - Forzar que el Ciclo 0 se reproduzca en la madrugada.
+
 ---
 
 ## 2. Escala Real del Negocio vs. La Trampa de la Sobreingeniería ("Big Data / Enterprise Trap")

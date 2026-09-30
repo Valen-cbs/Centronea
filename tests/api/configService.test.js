@@ -86,6 +86,29 @@ describe('configService (Public projection & Exchange rate)', () => {
       expect(parsed.cycle2Cars).toEqual([]);
       expect(parsed.cycle3Cars).toEqual([]);
     });
+
+    it('disallows assigning the same car across multiple cycles in centronea_carousel_config', async () => {
+      const uuid1 = '00000000-0000-4000-8000-000000000001';
+      const uuid2 = '00000000-0000-4000-8000-000000000002';
+      const car1 = { id: uuid1, marca: 'Toyota', modelo: 'Corolla' };
+      const car2 = { id: uuid2, marca: 'Ford', modelo: 'Ranger' };
+
+      mockGetAllConfig.mockResolvedValue({
+        centronea_carousel_config: JSON.stringify({
+          initialCars: [{ id: uuid1 }],
+          cycle1Cars: [{ id: uuid1 }, { id: uuid2 }],
+          cycle2Cars: [{ id: uuid2 }],
+        }),
+      });
+      mockGetCarSummaries.mockResolvedValue([car1, car2]);
+
+      const config = await getPublicConfig();
+      const parsed = JSON.parse(config.centronea_carousel_config);
+
+      expect(parsed.initialCars).toEqual([car1]);
+      expect(parsed.cycle1Cars).toEqual([car2]);
+      expect(parsed.cycle2Cars).toEqual([]);
+    });
   });
 
   describe('getExchangeRate', () => {

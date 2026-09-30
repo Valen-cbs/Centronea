@@ -24,10 +24,15 @@ async function buildPublicConfig() {
     const cycleKeys = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3Cars'];
     const extractedMap = {};
     const allIds = new Set();
+    const assignedIds = new Set();
 
     for (const key of cycleKeys) {
       if (key === 'initialCars' || Array.isArray(carousel[key])) {
-        const ids = extractIds(carousel[key]);
+        const ids = extractIds(carousel[key]).filter((id) => {
+          if (assignedIds.has(id)) return false;
+          assignedIds.add(id);
+          return true;
+        });
         extractedMap[key] = ids;
         ids.forEach(id => allIds.add(id));
       }
