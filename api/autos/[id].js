@@ -1,6 +1,7 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
 import { getAutoDetail, getAutoPhotos, updateAuto, deleteAuto, restoreAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
+import { verifyToken } from '../_lib/auth.js';
 
 export default createRouter({
   // GET: Obtener detalle del auto o solo fotos
@@ -8,19 +9,35 @@ export default createRouter({
     const { id, fotosOnly, action } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
+    let isAdmin = false;
+    if (req.headers.authorization) {
+      try {
+        await verifyToken(req);
+        isAdmin = true;
+      } catch {}
+    }
+
     if (fotosOnly || action === 'fotos') {
       const fotos = await getAutoPhotos(id);
       if (fotos === null) throw new HttpError(404, 'Vehículo no encontrado');
-      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
+      if (isAdmin) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
+      }
       return res.status(200).json({ fotos });
     }
 
-    const auto = await getAutoDetail(id);
-    if (!auto || auto.deleted_at) {
+    const auto = await getAutoDetail(id, isAdmin);
+    if (!auto || (auto.deleted_at && !isAdmin)) {
       throw new HttpError(404, 'Vehículo no encontrado');
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
+    if (isAdmin) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
+    }
     return res.status(200).json(auto);
   }),
 

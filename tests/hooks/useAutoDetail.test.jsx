@@ -7,6 +7,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { useAutoDetail } from '../../src/hooks/useAutoDetail.js';
 import { api } from '../../src/lib/apiClient.js';
+import * as adminAuth from '../../src/lib/adminAuth.js';
 import * as catalogCache from '../../src/lib/catalogCache.js';
 import * as catalogService from '../../src/services/catalogService.js';
 
@@ -24,6 +25,7 @@ vi.mock('../../src/services/catalogService.js', () => ({
 describe('useAutoDetail Hook', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue(null);
     vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue(null);
     catalogService.getCachedPhotos.mockReturnValue(null);
   });
@@ -173,6 +175,68 @@ describe('useAutoDetail Hook', () => {
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
     });
+  });
+
+  it('bypassa snapshot en caché y solicita datos frescos con { admin: true } cuando el usuario es administrador', async () => {
+    const cachedCar = {
+      id: '123',
+      marca: 'Ford',
+      modelo: 'Focus',
+      anio: 2018,
+      precio: 12000,
+      color: 'Gris',
+    };
+    const freshDbCar = {
+      ...cachedCar,
+      color: 'Negro',
+    };
+
+    vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue({ data: [cachedCar] });
+    vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'mock-jwt-token' });
+    api.get.mockResolvedValue(freshDbCar);
+
+    const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+
+    // Para administradores, no debe arrancar con snapshot stale, debe arrancar en loading
+    expect(result.current.auto).toBeNull();
+    expect(result.current.loading).toBe(true);
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.auto.color).toBe('Negro');
+    expect(api.get).toHaveBeenCalledWith('/api/autos/123', {}, { admin: true });
+  });
+
+  it('revalida el detalle cuando se dispara el evento centronea:catalog-version-changed', async () => {
+    const initialCar = {
+      id: '123',
+      marca: 'Toyota',
+      modelo: 'Corolla',
+      color: 'Blanco',
+    };
+    const updatedCar = {
+      ...initialCar,
+      color: 'Rojo',
+    };
+
+    api.get.mockResolvedValueOnce(initialCar).mockResolvedValueOnce(updatedCar);
+
+    const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.auto?.color).toBe('Blanco');
+    });
+
+    // Disparar evento global de cambio de catálogo
+    window.dispatchEvent(new CustomEvent('centronea:catalog-version-changed', { detail: { version: '1790000000000' } }));
+
+    await waitFor(() => {
+      expect(result.current.auto?.color).toBe('Rojo');
+    });
+
+    expect(api.get).toHaveBeenCalledTimes(2);
   });
 });
 

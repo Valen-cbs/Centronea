@@ -9,6 +9,8 @@ import MiguelWhatsAppButton from '../../src/components/MiguelWhatsAppButton.jsx'
 import WhatsAppButton from '../../src/components/WhatsAppButton.jsx';
 import { MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
 import { api } from '../../src/lib/apiClient.js';
+import * as catalogCache from '../../src/lib/catalogCache.js';
+import * as catalogService from '../../src/services/catalogService.js';
 
 function TestConsumer() {
   const { whatsappPhone, usdToArsRate, configReady } = useConfig();
@@ -105,5 +107,55 @@ describe('ConfigContext & WhatsApp Dynamic Integration', () => {
       const link = screen.getByRole('link');
       expect(link.getAttribute('href')).toContain(`https://wa.me/${customNeonPhone}`);
     });
+  });
+
+  it('purga los snapshots y cachés locales cuando detecta una versión más nueva en catalog_version', async () => {
+    vi.spyOn(catalogCache, 'getStoredCatalogVersion').mockReturnValue('100');
+    const spyClearSnapshot = vi.spyOn(catalogCache, 'clearCatalogSnapshot');
+    const spyClearDetail = vi.spyOn(catalogCache, 'clearAutoDetailCache');
+    const spyClearQuery = vi.spyOn(catalogService, 'clearCatalogQueryCache');
+    const spyClearPhotos = vi.spyOn(catalogService, 'clearPhotosCache');
+    const spySaveVersion = vi.spyOn(catalogCache, 'saveCatalogVersion');
+
+    vi.spyOn(api, 'get').mockResolvedValue({
+      catalog_version: '200',
+    });
+
+    render(
+      <ConfigProvider>
+        <TestConsumer />
+      </ConfigProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('ready');
+    });
+
+    expect(spyClearSnapshot).toHaveBeenCalled();
+    expect(spyClearDetail).toHaveBeenCalled();
+    expect(spyClearQuery).toHaveBeenCalled();
+    expect(spyClearPhotos).toHaveBeenCalled();
+    expect(spySaveVersion).toHaveBeenCalledWith('200');
+  });
+
+  it('no purga las cachés locales si la versión entrante es idéntica a la almacenada', async () => {
+    vi.spyOn(catalogCache, 'getStoredCatalogVersion').mockReturnValue('200');
+    const spyClearSnapshot = vi.spyOn(catalogCache, 'clearCatalogSnapshot');
+
+    vi.spyOn(api, 'get').mockResolvedValue({
+      catalog_version: '200',
+    });
+
+    render(
+      <ConfigProvider>
+        <TestConsumer />
+      </ConfigProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('ready');
+    });
+
+    expect(spyClearSnapshot).not.toHaveBeenCalled();
   });
 });

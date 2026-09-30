@@ -73,7 +73,7 @@ async function request(endpoint, options = {}) {
 }
 
 export const api = {
-  get(path, queryParams = {}) {
+  get(path, queryParams = {}, options = {}) {
     const searchParams = new URLSearchParams();
     Object.entries(queryParams).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== '') {
@@ -84,7 +84,7 @@ export const api = {
     const queryString = searchParams.toString();
     const url = queryString ? `${path}?${queryString}` : path;
 
-    return request(url, { method: 'GET' });
+    return request(url, { method: 'GET', ...options });
   },
 
   post(path, body, options = {}) {

@@ -1,7 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/apiClient.js';
 import { MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
-import { saveCatalogVersion, getStoredCatalogVersion } from '../lib/catalogCache.js';
+import {
+  saveCatalogVersion,
+  getStoredCatalogVersion,
+  clearCatalogSnapshot,
+  clearAutoDetailCache,
+} from '../lib/catalogCache.js';
+import { clearCatalogQueryCache, clearPhotosCache } from '../services/catalogService.js';
 
 const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
@@ -76,8 +82,16 @@ export function ConfigProvider({ children }) {
         } catch {}
       }
       if (data?.catalog_version) {
-        saveCatalogVersion(data.catalog_version);
-        setCatalogVersion(data.catalog_version);
+        const storedVersion = getStoredCatalogVersion();
+        const incomingVersion = String(data.catalog_version);
+        if (storedVersion && String(storedVersion) !== incomingVersion) {
+          clearCatalogSnapshot();
+          clearAutoDetailCache();
+          clearCatalogQueryCache();
+          clearPhotosCache();
+        }
+        saveCatalogVersion(incomingVersion);
+        setCatalogVersion(incomingVersion);
       }
     } finally {
       setConfigReady(true);
@@ -98,6 +112,26 @@ export function ConfigProvider({ children }) {
 
   useEffect(() => {
     refreshConfig().catch(err => console.warn('No se pudo cargar la configuración:', err));
+  }, [refreshConfig]);
+
+  const lastFocusRefreshRef = useRef(0);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        const now = Date.now();
+        if (now - lastFocusRefreshRef.current >= 15_000) {
+          lastFocusRefreshRef.current = now;
+          refreshConfig().catch(() => {});
+        }
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
   }, [refreshConfig]);
 
   const whatsappPhone = configMap?.whatsapp_phone || MIGUEL_WHATSAPP_PHONE;

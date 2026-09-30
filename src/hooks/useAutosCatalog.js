@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
 import { fetchAutosRows, getCachedCatalogQuery } from '../services/catalogService.js';
 import { readCatalogSnapshot, saveCatalogSnapshot, getStoredCatalogVersion } from '../lib/catalogCache.js';
@@ -47,7 +47,7 @@ export function useAutosCatalog(filters = {}) {
     [isDefaultView, activeVersion],
   );
 
-  return useVehiclesQuery({
+  const queryResult = useVehiclesQuery({
     filters: effectiveFilters,
     fetcher: fetchAutosRows,
     defaultSortBy: 'price_desc',
@@ -55,4 +55,31 @@ export function useAutosCatalog(filters = {}) {
     isDefaultView,
     onDataFetched: handleDataFetched,
   });
+
+  const { refetch } = queryResult;
+  const lastKnownVersionRef = useRef(activeVersion);
+
+  useEffect(() => {
+    if (activeVersion && lastKnownVersionRef.current && String(activeVersion) !== String(lastKnownVersionRef.current)) {
+      lastKnownVersionRef.current = activeVersion;
+      refetch();
+    } else if (activeVersion && !lastKnownVersionRef.current) {
+      lastKnownVersionRef.current = activeVersion;
+    }
+  }, [activeVersion, refetch]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleVersionEvent = (e) => {
+      const newVersion = e.detail?.version;
+      if (newVersion && String(newVersion) !== String(lastKnownVersionRef.current)) {
+        lastKnownVersionRef.current = newVersion;
+        refetch();
+      }
+    };
+    window.addEventListener('centronea:catalog-version-changed', handleVersionEvent);
+    return () => window.removeEventListener('centronea:catalog-version-changed', handleVersionEvent);
+  }, [refetch]);
+
+  return queryResult;
 }

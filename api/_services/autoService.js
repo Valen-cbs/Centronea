@@ -13,7 +13,8 @@ export async function getCatalog(query, isAdmin = false) {
     () => repository.getPaginatedCatalog(query, false, rate), { ttlSeconds: 90 });
 }
 
-export async function getAutoDetail(id) {
+export async function getAutoDetail(id, isAdmin = false) {
+  if (isAdmin) return repository.getAutoById(id);
   return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id));
 }
 
@@ -58,6 +59,7 @@ async function bumpCatalogVersion() {
   const version = Date.now().toString();
   try {
     await updateConfig('catalog_version', version);
+    invalidateData('config');
   } catch (error) {
     console.error('[catalog] Error actualizando catalog_version:', error?.message);
   }

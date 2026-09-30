@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
+import { getAdminSession } from '../lib/adminAuth.js';
 import {
   readCatalogSnapshot,
   getCachedDetail,
@@ -30,6 +31,12 @@ export function useAutoDetail(id) {
   const location = useLocation();
 
   const resolveInitialAuto = (targetId) => {
+    // Si la sesión de administración está activa, no utilizar snapshots en caché local
+    // para garantizar que el formulario de edición siempre cargue los datos más recientes.
+    if (getAdminSession()?.token) {
+      return null;
+    }
+
     const cachedPhotos = getCachedPhotos(targetId);
     const stateAuto = location.state?.auto;
     if (stateAuto && String(stateAuto.id) === String(targetId)) {
@@ -55,6 +62,18 @@ export function useAutoDetail(id) {
   const [auto, setAuto] = useState(() => resolveInitialAuto(id));
   const [loading, setLoading] = useState(() => !auto);
   const [error, setError] = useState('');
+  const [versionTrigger, setVersionTrigger] = useState(0);
+
+  // Escuchar cambios de versión del catálogo para revalidar el detalle automáticamente
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleVersionChange = () => {
+      clearAutoDetailCache();
+      setVersionTrigger((v) => v + 1);
+    };
+    window.addEventListener('centronea:catalog-version-changed', handleVersionChange);
+    return () => window.removeEventListener('centronea:catalog-version-changed', handleVersionChange);
+  }, []);
 
   // Patrón oficial de React: ajuste síncrono durante render si el id cambia
   // Evita mostrar el auto anterior (stale data) y reevalúa caché de sesión de inmediato
@@ -80,7 +99,10 @@ export function useAutoDetail(id) {
 
       try {
         const normalizedId = Number.isNaN(Number(currentTargetId)) ? currentTargetId : Number(currentTargetId);
-        const row = await api.get(`/api/autos/${normalizedId}`);
+        const isAdmin = Boolean(getAdminSession()?.token);
+        const row = isAdmin
+          ? await api.get(`/api/autos/${normalizedId}`, {}, { admin: true })
+          : await api.get(`/api/autos/${normalizedId}`);
 
         if (!isMounted) {
           return;
@@ -115,7 +137,7 @@ export function useAutoDetail(id) {
     return () => {
       isMounted = false;
     };
-  }, [id, location.state]);
+  }, [id, location.state, versionTrigger]);
 
   return {
     auto,
