@@ -1,8 +1,27 @@
 import { useCallback, useEffect } from 'react';
 
-/** Sincroniza niveles de voz y VAD con el estado visible de la sesión. */
-export function useLiveAudioMonitor({ capture, player, activeRef, stateRef,
-  transcriptRef, onVolume, onSpeechStart, onSilence }) {
+/**
+ * Sincroniza niveles de voz y VAD con el estado visible de la sesión.
+ * @param {object} params
+ * @param {any} params.capture
+ * @param {any} params.player
+ * @param {any} params.activeRef
+ * @param {any} params.stateRef
+ * @param {any} params.transcriptRef
+ * @param {(volume: number) => void} params.onVolume
+ * @param {(() => void)} [params.onSpeechStart]
+ * @param {(transcript: string) => void} params.onSilence
+ */
+export function useLiveAudioMonitor({
+  capture,
+  player,
+  activeRef,
+  stateRef,
+  transcriptRef,
+  onVolume,
+  onSpeechStart = undefined,
+  onSilence,
+}) {
   useEffect(() => player.onVolume((volume) => {
     if (activeRef.current && stateRef.current === 'speaking') onVolume(volume);
   }), [activeRef, onVolume, player, stateRef]);

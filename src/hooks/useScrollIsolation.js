@@ -10,10 +10,10 @@ import { useEffect } from 'react';
  *   coordinando los límites de desplazamiento del contenedor con scroll.
  * 
  * @param {Object} params
- * @param {React.RefObject} params.containerRef - Ref al contenedor principal de la ventana de chat
- * @param {React.RefObject} params.scrollableRef - Ref al elemento interno con scroll (lista de mensajes)
+ * @param {import('react').RefObject<any>} params.containerRef - Ref al contenedor principal de la ventana de chat
+ * @param {import('react').RefObject<any>} params.scrollableRef - Ref al elemento interno con scroll (lista de mensajes)
  * @param {boolean} params.isActive - Indica si el chat está abierto
- * @param {boolean} params.isExpanded - Indica si la ventana está en pantalla agrandada
+ * @param {boolean} [params.isExpanded] - Indica si la ventana está en pantalla agrandada
  */
 export function useScrollIsolation({ containerRef, scrollableRef, isActive, isExpanded = true }) {
   // 1. Bloqueo estricto del scroll del fondo (catálogo) cuando el chat está agrandado

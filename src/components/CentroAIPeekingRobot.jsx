@@ -46,6 +46,8 @@ export default function CentroAIPeekingRobot({
 }) {
   const location = useLocation();
   const [phase, setPhase] = useState('hidden'); // 'hidden' | 'emerge' | 'look_left' | 'look_right' | 'greet' | 'hide'
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [isHoveredSelf, setIsHoveredSelf] = useState(false);
   const isHoveredSelfRef = useRef(false);
@@ -110,7 +112,7 @@ export default function CentroAIPeekingRobot({
       setPhase('greet');
     } else {
       // Al retirar el cursor, si estaba saludando, esperar exactamente 0.5s de latencia y esconderse rápido
-      if (phase === 'greet') {
+      if (phaseRef.current === 'greet') {
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(() => {
           if (isHoveredTotalRef.current) return;

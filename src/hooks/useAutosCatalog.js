@@ -26,7 +26,7 @@ export function useAutosCatalog(filters = {}) {
 
   const [initialSnapshot] = useState(() => {
     if (!isDefaultView) return null;
-    const inMemory = getCachedCatalogQuery(filters.v ? { v: filters.v } : {});
+    const inMemory = getCachedCatalogQuery({});
     if (inMemory && Array.isArray(inMemory.data) && Number.isFinite(inMemory.total)) {
       return inMemory;
     }

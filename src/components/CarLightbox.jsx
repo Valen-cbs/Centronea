@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ImageIcon, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
@@ -56,12 +56,12 @@ export default function CarLightbox({
   const dismissScale = useTransform(y, [0, 240], [1, 0.82]);
   const chromeOpacity = useTransform(y, [0, 80], [1, 0]);
 
-  const resetZoom = () => {
+  const resetZoom = useCallback(() => {
     scale.set(1);
     panX.set(0);
     panY.set(0);
     setIsZoomed(false);
-  };
+  }, [scale, panX, panY]);
 
   // Precarga contigua en memoria del navegador de foto anterior y siguiente para 0ms de retardo
   useEffect(() => {
@@ -79,7 +79,7 @@ export default function CarLightbox({
     x.set(0);
     y.set(0);
     resetZoom();
-  }, [currentIndex, isOpen, x, y]);
+  }, [currentIndex, isOpen, x, y, resetZoom]);
 
   const handlePrev = (method = 'arrow') => {
     if (!photos.length) return;

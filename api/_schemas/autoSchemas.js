@@ -6,7 +6,6 @@ export const autoIdQuerySchema = z.object({
   id: carIdSchema,
   fotosOnly: z.union([z.string(), z.boolean()]).optional(),
   action: z.string().optional(),
-  v: z.string().optional(),
 });
 export const autoQuerySchema = z.object({
   query: z.string().trim().max(200).optional().default(''),
@@ -20,7 +19,6 @@ export const autoQuerySchema = z.object({
   currency: z.enum(['USD', 'ARS']).optional(),
   photos: z.enum(['', 'all']).optional().default(''),
   trash: z.enum(['exclude', 'only']).optional().default('exclude'),
-  v: z.string().optional(),
 }).refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
   path: ['maxPrice'], message: 'El precio máximo debe ser mayor o igual al mínimo.',
 });

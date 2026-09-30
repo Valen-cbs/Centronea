@@ -25,6 +25,19 @@ export async function checkLimit(scope, ip = 'anonymous') {
   };
 }
 
+/**
+ * Extrae la dirección IP del cliente de forma segura contra spoofing de cabeceras.
+ *
+ * En Vercel:
+ * 1. `x-real-ip` es asignado por el Edge CDN de Vercel con la IP directa de conexión (inmune a spoofing).
+ * 2. Fallback `x-forwarded-for`: Si un atacante inyecta cabeceras `X-Forwarded-For` falsas ("spoofing"),
+ *    el proxy confiable de borde siempre concatena la IP real al final de la cadena ("client, proxy1, real_edge_ip").
+ *    Por tanto, `parts.pop()` toma la última IP agregada por la infraestructura confiable inmediata.
+ * 3. Fallback `socket.remoteAddress` para entornos locales / pruebas.
+ *
+ * @param {import('http').IncomingMessage} req
+ * @returns {string}
+ */
 export function getClientIp(req) {
   const realIp = req.headers?.['x-real-ip'];
   if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();

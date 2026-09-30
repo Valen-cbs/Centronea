@@ -16,7 +16,7 @@ import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../
  * @param {(originalText: string) => void} [options.onCancel] - Callback al cancelar voluntariamente la escucha sin procesar.
  * @param {AudioRecorder} [options.recorder] - Instancia personalizada del grabador (DIP).
  * @param {any} [options.transcriptionService] - Estrategia de transcripción personalizada (OCP / DIP).
- * @param {React.RefObject<any>} [options.scrollRef] - Referencia al input, textarea o ticker container a auto-deslizar horizontalmente mientras se habla.
+ * @param {import('react').RefObject<any>} [options.scrollRef] - Referencia al input, textarea o ticker container a auto-deslizar horizontalmente mientras se habla.
  */
 export function useVoiceInput({
   onTranscript,
@@ -298,14 +298,16 @@ export function useVoiceInput({
   useEffect(() => {
     return () => {
       clearSilenceTimer();
-      if (recorderRef.current) {
-        recorderRef.current.cancel();
+      const recorder = recorderRef.current;
+      const webSpeech = webSpeechRef.current;
+      if (recorder) {
+        recorder.cancel();
       }
-      if (webSpeechRef.current) {
-        webSpeechRef.current.abortListening();
+      if (webSpeech) {
+        webSpeech.abortListening();
       }
     };
-  }, []);
+  }, [clearSilenceTimer]);
 
   return {
     isListening,

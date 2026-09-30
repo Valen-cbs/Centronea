@@ -47,7 +47,6 @@ export async function fetchAutosRows(filters = {}) {
   if (filters.maxPrice !== undefined && filters.maxPrice !== null) cleanParams.maxPrice = filters.maxPrice;
   if (filters.currency) cleanParams.currency = filters.currency;
   if (filters.photos) cleanParams.photos = filters.photos;
-  if (filters.v) cleanParams.v = filters.v;
 
   const cached = getCachedCatalogQuery(cleanParams);
   if (cached) {
@@ -58,10 +57,9 @@ export async function fetchAutosRows(filters = {}) {
   if (result && Array.isArray(result.data)) {
     setCachedCatalogQuery(cleanParams, result);
     // Sincronizar el snapshot persistente si es la vista inicial por defecto
-    const isDefaultCatalog = Object.keys(cleanParams).length === 0 ||
-      (Object.keys(cleanParams).length === 1 && cleanParams.v);
+    const isDefaultCatalog = Object.keys(cleanParams).length === 0;
     if (isDefaultCatalog) {
-      saveCatalogSnapshot(result.data, result.total, cleanParams.v || null);
+      saveCatalogSnapshot(result.data, result.total);
     }
   }
   return result;

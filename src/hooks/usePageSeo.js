@@ -32,7 +32,7 @@ function setCanonical(url) {
 
 function setJsonLd(schemaData) {
   const SCRIPT_ID = 'centronea-schema-jsonld';
-  let script = document.getElementById(SCRIPT_ID);
+  let script = /** @type {HTMLScriptElement | null} */ (document.getElementById(SCRIPT_ID));
   if (!schemaData) {
     if (script) script.remove();
     return;
@@ -50,7 +50,17 @@ function setJsonLd(schemaData) {
 }
 
 /**
+ * @typedef {object} PageSeoOptions
+ * @property {string} [title]
+ * @property {string} [description]
+ * @property {string} [canonicalUrl]
+ * @property {string} [ogImage]
+ * @property {object} [schemaData]
+ */
+
+/**
  * Hook para gestión dinámica de SEO, Open Graph y Schema.org JSON-LD en cliente.
+ * @param {PageSeoOptions} [options]
  */
 export function usePageSeo({
   title,

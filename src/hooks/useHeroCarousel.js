@@ -56,13 +56,7 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
   const activeCycleInfo = useMemo(() => {
     return getActiveCycleInfo({
       savedAt: activeConfig.savedAt,
-      intervalHours: activeConfig.intervalHours || 6,
-      resetHours: activeConfig.resetHours || 24,
-      maxCycles: activeConfig.maxCycles || 4,
       cycleOverride: activeConfig.cycleOverride,
-      cycle1Cars: activeConfig.cycle1Cars,
-      cycle2Cars: activeConfig.cycle2Cars,
-      cycle3Cars: activeConfig.cycle3Cars,
       now: currentTime,
     });
   }, [activeConfig, currentTime]);
@@ -137,7 +131,7 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
         ? initialCatalog.slice(0, 5)
         : cars;
 
-    return shuffleCarsByHour(effectiveCars, currentTime);
+    return shuffleCarsByHour(effectiveCars, currentHour * 3600 * 1000);
   }, [cycles, activeCycleInfo.activeCycleIndex, initialCatalog, currentHour]);
 
 
