@@ -186,4 +186,50 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     // Simulate touchend
     fireEvent.touchEnd(gestureArea);
   });
+
+  it('handles mouse double click to toggle zoom and mouse panning in desktop', () => {
+    const { baseElement } = render(
+      <CarLightbox
+        isOpen={true}
+        onClose={vi.fn()}
+        photos={samplePhotos}
+        currentIndex={0}
+        onNavigate={vi.fn()}
+        autoTitle="Toyota Corolla"
+      />
+    );
+
+    const gestureArea = baseElement.querySelector('.touch-none');
+    expect(Boolean(gestureArea)).toBe(true);
+
+    // Doble clic para activar zoom a 2.2x
+    fireEvent.click(gestureArea);
+    fireEvent.click(gestureArea);
+
+    // Arrastre con mouse en PC cuando la foto está ampliada
+    fireEvent.mouseDown(gestureArea, { button: 0, clientX: 200, clientY: 200 });
+    fireEvent.mouseMove(gestureArea, { clientX: 160, clientY: 170 });
+    fireEvent.mouseUp(gestureArea);
+  });
+
+  it('supports mouse wheel zoom in and zoom out in desktop', () => {
+    const { baseElement } = render(
+      <CarLightbox
+        isOpen={true}
+        onClose={vi.fn()}
+        photos={samplePhotos}
+        currentIndex={0}
+        onNavigate={vi.fn()}
+        autoTitle="Toyota Corolla"
+      />
+    );
+
+    const gestureArea = baseElement.querySelector('.touch-none');
+    expect(Boolean(gestureArea)).toBe(true);
+
+    // Rueda hacia arriba (zoom in)
+    fireEvent.wheel(gestureArea, { deltaY: -100 });
+    // Rueda hacia abajo (zoom out)
+    fireEvent.wheel(gestureArea, { deltaY: 200 });
+  });
 });

@@ -26,6 +26,12 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
   const touchStartYRef = useRef(null);
   const isSwipingRef = useRef(false);
 
+  const isMouseDownRef = useRef(false);
+  const mouseStartXRef = useRef(null);
+  const mouseStartYRef = useRef(null);
+  const lastClientXRef = useRef(null);
+  const didMouseDragRef = useRef(false);
+
   useEffect(() => {
     setSelectedImage(0);
   }, [carId]);
@@ -140,9 +146,84 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     }
   };
 
+  const handleMouseDown = (e) => {
+    if (e.button !== 0 || !hasMultiplePhotos) return;
+    isMouseDownRef.current = true;
+    mouseStartXRef.current = e.clientX;
+    mouseStartYRef.current = e.clientY;
+    lastClientXRef.current = e.clientX;
+    didMouseDragRef.current = false;
+  };
+
+  const handleMouseMove = (e) => {
+    if (!isMouseDownRef.current || mouseStartXRef.current === null || !hasMultiplePhotos) return;
+    lastClientXRef.current = e.clientX;
+    const deltaX = e.clientX - mouseStartXRef.current;
+    const deltaY = e.clientY - mouseStartYRef.current;
+    const absX = Math.abs(deltaX);
+    const absY = Math.abs(deltaY);
+
+    if (absX > 10 && absX > absY) {
+      isSwipingRef.current = true;
+      didMouseDragRef.current = true;
+    }
+  };
+
+  const handleMouseUp = (e) => {
+    if (!isMouseDownRef.current) return;
+    isMouseDownRef.current = false;
+
+    if (!hasMultiplePhotos || mouseStartXRef.current === null) {
+      mouseStartXRef.current = null;
+      mouseStartYRef.current = null;
+      lastClientXRef.current = null;
+      return;
+    }
+
+    const endX = typeof e?.clientX === 'number' && e.clientX !== 0
+      ? e.clientX
+      : (lastClientXRef.current ?? mouseStartXRef.current);
+    const deltaX = endX - mouseStartXRef.current;
+    mouseStartXRef.current = null;
+    mouseStartYRef.current = null;
+    lastClientXRef.current = null;
+
+    if (Math.abs(deltaX) >= 35) {
+      isSwipingRef.current = true;
+      didMouseDragRef.current = true;
+      if (deltaX > 0) {
+        handlePrev(e, 'swipe');
+      } else {
+        handleNext(e, 'swipe');
+      }
+      setTimeout(() => {
+        isSwipingRef.current = false;
+        didMouseDragRef.current = false;
+      }, 150);
+    } else {
+      setTimeout(() => {
+        isSwipingRef.current = false;
+        didMouseDragRef.current = false;
+      }, 50);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    if (isMouseDownRef.current) {
+      isMouseDownRef.current = false;
+      mouseStartXRef.current = null;
+      mouseStartYRef.current = null;
+      setTimeout(() => {
+        isSwipingRef.current = false;
+        didMouseDragRef.current = false;
+      }, 50);
+    }
+  };
+
   const handleMainPhotoClick = () => {
-    if (isSwipingRef.current) {
+    if (isSwipingRef.current || didMouseDragRef.current) {
       isSwipingRef.current = false;
+      didMouseDragRef.current = false;
       return;
     }
     if (activePhoto) {
@@ -180,7 +261,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
   return (
     <>
       <div className="flex h-full flex-col gap-2.5 sm:gap-4">
-        {/* Imagen principal con swipe táctil y clic directo para abrir pantalla completa */}
+        {/* Imagen principal con swipe táctil, arrastre con ratón en desktop y clic directo para abrir pantalla completa */}
         <div
           ref={mainImageRef}
           role="button"
@@ -192,10 +273,16 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
               setIsLightboxOpen(true);
             }
           }}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseLeave}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="group relative cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl lg:rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y aspect-[4/3] w-full"
+          className={`group relative cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl lg:rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y aspect-[4/3] w-full ${
+            hasMultiplePhotos ? 'md:cursor-grab md:active:cursor-grabbing' : ''
+          }`}
           style={{ touchAction: 'pan-y' }}
         >
           <AnimatePresence initial={false} custom={slideDirection}>

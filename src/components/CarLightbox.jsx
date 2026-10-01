@@ -51,6 +51,12 @@ export default function CarLightbox({
     startPanY: 0,
   });
 
+  // Referencias para arrastre y paneo con ratón en PC (desktop UX)
+  const isMouseDownRef = useRef(false);
+  const mouseStartPosRef = useRef({ x: 0, y: 0 });
+  const mouseStartPanRef = useRef({ x: 0, y: 0 });
+  const didMouseDragRef = useRef(false);
+
   // Transformaciones derivadas en GPU durante el arrastre vertical de cierre
   const backdropOpacity = useTransform(y, [0, 240], [1, 0.35]);
   const dismissScale = useTransform(y, [0, 240], [1, 0.82]);
@@ -60,6 +66,8 @@ export default function CarLightbox({
     scale.set(1);
     panX.set(0);
     panY.set(0);
+    isMouseDownRef.current = false;
+    didMouseDragRef.current = false;
     setIsZoomed(false);
   }, [scale, panX, panY]);
 
@@ -167,9 +175,83 @@ export default function CarLightbox({
     }
   };
 
+  // Paneo y arrastre con ratón en desktop cuando la imagen está ampliada
+  const handleMouseDown = (e) => {
+    if (e.button !== 0) return;
+    if (scale.get() > 1.05) {
+      isMouseDownRef.current = true;
+      mouseStartPosRef.current = { x: e.clientX, y: e.clientY };
+      mouseStartPanRef.current = { x: panX.get(), y: panY.get() };
+      didMouseDragRef.current = false;
+    }
+  };
+
+  const handleMouseMove = (e) => {
+    if (!isMouseDownRef.current || scale.get() <= 1.05) return;
+    const dx = e.clientX - mouseStartPosRef.current.x;
+    const dy = e.clientY - mouseStartPosRef.current.y;
+
+    if (!didMouseDragRef.current && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+      didMouseDragRef.current = true;
+    }
+
+    if (didMouseDragRef.current) {
+      const maxPan = (scale.get() - 1) * 200;
+      panX.set(Math.min(Math.max(mouseStartPanRef.current.x + dx, -maxPan), maxPan));
+      panY.set(Math.min(Math.max(mouseStartPanRef.current.y + dy, -maxPan), maxPan));
+    }
+  };
+
+  const handleMouseUp = () => {
+    if (isMouseDownRef.current) {
+      isMouseDownRef.current = false;
+      if (didMouseDragRef.current) {
+        setTimeout(() => {
+          didMouseDragRef.current = false;
+        }, 120);
+      }
+    }
+  };
+
+  const handleMouseLeave = () => {
+    if (isMouseDownRef.current) {
+      isMouseDownRef.current = false;
+      if (didMouseDragRef.current) {
+        setTimeout(() => {
+          didMouseDragRef.current = false;
+        }, 120);
+      }
+    }
+  };
+
+  // Zoom progresivo con rueda de ratón en PC
+  const handleWheel = (e) => {
+    if (Math.abs(e.deltaY) < 1) return;
+    const currentScale = scale.get();
+    const factor = e.deltaY < 0 ? 1.15 : 0.88;
+    const targetScale = Math.min(Math.max(currentScale * factor, 1), 4);
+
+    if (targetScale <= 1.04) {
+      animate(scale, 1, { type: 'spring', damping: 26, stiffness: 280 });
+      animate(panX, 0, { type: 'spring', damping: 26, stiffness: 280 });
+      animate(panY, 0, { type: 'spring', damping: 26, stiffness: 280 });
+      setIsZoomed(false);
+    } else {
+      scale.set(targetScale);
+      const maxPan = (targetScale - 1) * 200;
+      panX.set(Math.min(Math.max(panX.get(), -maxPan), maxPan));
+      panY.set(Math.min(Math.max(panY.get(), -maxPan), maxPan));
+      if (!isZoomed) setIsZoomed(true);
+    }
+  };
+
   // Doble toque para zoom fluido 1x <-> 2.2x
   const handleDoubleTap = (e) => {
     e.stopPropagation();
+    if (didMouseDragRef.current) {
+      didMouseDragRef.current = false;
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
       if (scale.get() > 1.05) {
@@ -339,13 +421,16 @@ export default function CarLightbox({
                   }
                 }
               }}
+              onWheel={handleWheel}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseLeave}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
               onClick={handleDoubleTap}
-              className={`cursor-grab active:cursor-grabbing relative flex items-center justify-center max-h-[calc(100vh-13rem)] sm:max-h-[calc(100vh-12rem)] max-w-[min(96vw,1100px)] w-full touch-none select-none ${
-                isZoomed ? 'cursor-zoom-out' : ''
-              }`}
+              className="cursor-grab active:cursor-grabbing relative flex items-center justify-center max-h-[calc(100vh-13rem)] sm:max-h-[calc(100vh-12rem)] max-w-[min(96vw,1100px)] w-full touch-none select-none"
             >
               {/* Capa de escala reactiva al tirón hacia abajo (GPU compositor) */}
               <motion.div

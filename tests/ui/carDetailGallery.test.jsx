@@ -180,4 +180,40 @@ describe('CarDetailGallery Component', () => {
     expect(screen.getByText('1/3')).toBeDefined();
     expect(onIndexChange).toHaveBeenCalledWith(0);
   });
+
+  it('handles desktop mouse drag to slide photos horizontally without opening lightbox', () => {
+    const onIndexChange = vi.fn();
+    const { container } = render(
+      <CarDetailGallery
+        photos={samplePhotos}
+        marca="Toyota"
+        modelo="Corolla"
+        fotosTotal={3}
+        onIndexChange={onIndexChange}
+      />
+    );
+
+    const swipeContainer = container.querySelector('.touch-pan-y');
+    expect(swipeContainer).not.toBeNull();
+
+    // Mouse drag left (next photo: deltaX = -70px)
+    fireEvent.mouseDown(swipeContainer, { button: 0, clientX: 200, clientY: 100 });
+    fireEvent.mouseMove(swipeContainer, { clientX: 130, clientY: 100 });
+    fireEvent.mouseUp(swipeContainer, { clientX: 130, clientY: 100 });
+
+    expect(screen.getByText('2/3')).toBeDefined();
+    expect(onIndexChange).toHaveBeenCalledWith(1);
+
+    // After drag, clicking the container should not open the lightbox
+    fireEvent.click(swipeContainer);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // Mouse drag right (prev photo: deltaX = +70px)
+    fireEvent.mouseDown(swipeContainer, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(swipeContainer, { clientX: 170, clientY: 100 });
+    fireEvent.mouseUp(swipeContainer, { clientX: 170, clientY: 100 });
+
+    expect(screen.getByText('1/3')).toBeDefined();
+    expect(onIndexChange).toHaveBeenCalledWith(0);
+  });
 });
