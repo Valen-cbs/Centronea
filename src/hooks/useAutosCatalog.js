@@ -60,11 +60,16 @@ export function useAutosCatalog(filters = {}) {
   const lastKnownVersionRef = useRef(activeVersion);
 
   useEffect(() => {
-    if (activeVersion && lastKnownVersionRef.current && String(activeVersion) !== String(lastKnownVersionRef.current)) {
+    if (!activeVersion) return;
+    if (!lastKnownVersionRef.current) {
+      // Primera vez que el hook conoce la versión: registrar sin refetchear.
+      // El fetch inicial de useVehiclesQuery ya está en curso.
+      lastKnownVersionRef.current = activeVersion;
+      return;
+    }
+    if (String(activeVersion) !== String(lastKnownVersionRef.current)) {
       lastKnownVersionRef.current = activeVersion;
       refetch();
-    } else if (activeVersion && !lastKnownVersionRef.current) {
-      lastKnownVersionRef.current = activeVersion;
     }
   }, [activeVersion, refetch]);
 
@@ -72,7 +77,13 @@ export function useAutosCatalog(filters = {}) {
     if (typeof window === 'undefined') return;
     const handleVersionEvent = (e) => {
       const newVersion = e.detail?.version;
-      if (newVersion && String(newVersion) !== String(lastKnownVersionRef.current)) {
+      if (!newVersion) return;
+      if (!lastKnownVersionRef.current) {
+        // Primera vez que se entera de la versión: registrar sin refetchear.
+        lastKnownVersionRef.current = newVersion;
+        return;
+      }
+      if (String(newVersion) !== String(lastKnownVersionRef.current)) {
         lastKnownVersionRef.current = newVersion;
         refetch();
       }
