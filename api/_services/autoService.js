@@ -4,6 +4,8 @@ import { updateConfig } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
 import { invalidateData, rememberData } from '../_lib/dataCache.js';
 import * as cleanupRepository from '../_repositories/mediaCleanupRepository.js';
+import { waitUntil } from '@vercel/functions';
+import { scanCarForFinancing } from './flyerAnalysisService.js';
 
 export async function getCatalog(query, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
@@ -66,10 +68,21 @@ async function bumpCatalogVersion() {
   return version;
 }
 
+function dispatchBackgroundFlyerScan(autoId, fotos) {
+  if (!autoId || !Array.isArray(fotos) || fotos.length === 0) return;
+  const task = scanCarForFinancing(autoId, fotos);
+  try {
+    waitUntil(task);
+  } catch {
+    task.catch((err) => console.error('[Flyer Scan Background Error]:', err?.message));
+  }
+}
+
 export async function createAuto(data) {
   const id = await repository.createAuto(data);
   invalidateData('vehicles');
   const version = await bumpCatalogVersion();
+  dispatchBackgroundFlyerScan(id, data.fotos);
   return { ok: true, id, version };
 }
 export async function updateAuto(id, data) {
@@ -78,6 +91,11 @@ export async function updateAuto(id, data) {
   invalidateData('vehicles');
   const cleanupPending = await cleanupPhotos(updated);
   const version = await bumpCatalogVersion();
+  const photosChanged = (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||
+                        (Array.isArray(updated.cleanup_urls) && updated.cleanup_urls.length > 0);
+  if (photosChanged) {
+    dispatchBackgroundFlyerScan(id, data.fotos);
+  }
   return { ok: true, cleanupPending, version };
 }
 export async function deleteAuto(id) {

@@ -87,6 +87,22 @@ describe('agentPrompt - Generación de System Prompt y Control de Integridad', (
     expect(prompt).toContain('¿Qué auto es este?');
   });
 
+  it('buildAgentSystemPrompt inyecta financiacion_detalle y directiva específica cuando currentCar lo posee', () => {
+    const currentCar = {
+      id: 'car-test-koleos',
+      marca: 'Renault',
+      modelo: 'Koleos',
+      anio: 2024,
+      precio_ars: 54000000,
+      financiacion_detalle: '• Entrega mínima para retirar: $ 25.680.000\n• 12 cuotas: Fijas $ 3.498.842',
+    };
+
+    const prompt = buildAgentSystemPrompt([], null, { currentCar });
+    expect(prompt).toContain('CONDICIONES OFICIALES DE FINANCIACIÓN Y ENTREGA MÍNIMA');
+    expect(prompt).toContain('Entrega mínima para retirar: $ 25.680.000');
+    expect(prompt).toContain('DIRECTIVA PRIORITARIA DE FINANCIACIÓN');
+  });
+
   it('auditResponseIntegrity detecta frases sospechosas o alucinaciones de descuentos', () => {
     const cleanResponse = 'Tenemos un Toyota Corolla 2022 en excelente estado.';
     expect(auditResponseIntegrity(cleanResponse).riskFlag).toBe(false);

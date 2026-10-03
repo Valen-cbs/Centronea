@@ -8,7 +8,7 @@ import { cleanChatMarkdown } from '../../lib/chatMarkdownCleaner.js';
  * Renderizador de Markdown simple para links, WhatsApp y negrita.
  * Función pura y reutilizable para el contenido de los mensajes.
  */
-export const renderMessageContent = (content, setIsOpen) => {
+export const renderMessageContent = (content, setIsOpen, messages = null, activeCar = null) => {
   if (!content) return null;
 
   const sanitizedContent = cleanChatMarkdown(content);
@@ -68,6 +68,8 @@ export const renderMessageContent = (content, setIsOpen) => {
             customUrl={customUrl}
             explicitRef={explicitRef}
             customText={!isGenericLabel ? linkText : undefined}
+            messages={messages}
+            activeCar={activeCar}
           />
         );
       } else if (isInternalCar) {
@@ -142,6 +144,8 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
   messagesLength,
   onRegenerate,
   onCloseChat,
+  activeCar = null,
+  messages = null,
 }) {
   if (!isUser && !message.content) return null;
 
@@ -157,7 +161,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
               : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
           }`}
         >
-          {renderMessageContent(message.content, onCloseChat)}
+          {renderMessageContent(message.content, onCloseChat, messages, activeCar)}
         </div>
 
         {/* Botón para volver a generar la respuesta o reintentar consulta */}

@@ -9,10 +9,11 @@
  */
 
 import { readCatalogSnapshot } from './catalogCache.js';
+import { resolveActiveCar } from './activeCarContext.js';
 
 export const CHAT_STORAGE_KEY = 'centronea_chat_session_v1';
 export const DEFAULT_MIGUEL_MESSAGE =
-  'Hola Miguel, estuve consultando con CentroAI en la web de Centronea y me gustaría hacerte una consulta directa.';
+  'Hola Miguel, te escribo desde la web de Centronea para hacerte una consulta.';
 
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -24,9 +25,14 @@ function escapeRegex(str) {
 const GENERIC_VEHICLE_STOP_WORDS = new Set([
   'auto', 'autos', 'coche', 'coches', 'vehiculo', 'vehiculos', 'vehículo', 'vehículos',
   'usado', 'usados', 'unidad', 'unidades', 'modelo', 'modelos', 'mio', 'mío', 'mi',
-  'un', 'una', 'el', 'la', 'este', 'esta', 'parte', 'pago', 'permuta', 'permutar',
-  'financiacion', 'financiación', 'cuota', 'cuotas', 'precio', 'valor', 'ficha', 'info',
-  'informacion', 'información', 'visita',
+  'un', 'una', 'el', 'la', 'los', 'las', 'este', 'esta', 'estos', 'estas', 'ese', 'esa',
+  'parte', 'pago', 'permuta', 'permutas', 'permutar',
+  'financiacion', 'financiación', 'cuota', 'cuotas', 'precio', 'precios', 'valor', 'valores',
+  'ficha', 'info', 'informacion', 'información', 'visita', 'visitas',
+  'contado', 'efectivo', 'descuento', 'descuentos', 'pesos', 'dolares', 'dólares', 'usd', 'ars',
+  'tiene', 'tienen', 'cuanto', 'cuánto', 'sale', 'cuesta', 'cuestan', 'vale', 'valen',
+  'entrega', 'anticipo', 'saldo', 'interesa', 'interesan', 'consulta', 'consultar',
+  'pregunta', 'preguntar', 'contacto', 'contactar', 'agencia', 'local',
 ]);
 
 /**
@@ -93,7 +99,7 @@ function formatModelName(modelStr) {
     .map((word) => {
       if (/^\d+$/.test(word)) return word;
       if (/^[a-z]{1,2}\d+$/i.test(word)) return word.toUpperCase();
-      if (/^(4x4|4x2|awd|fwd|rwd|cvt|at|mt)$/i.test(word)) return word.toUpperCase();
+      if (/^(4x4|4x2|awd|fwd|rwd|cvt|at|mt|xei|gli|tsi|tdi|hdi|gti|ltz|lt|rs|xls|xlt|glx|slx)$/i.test(word)) return word.toUpperCase();
       return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     })
     .join(' ');
@@ -181,7 +187,7 @@ function extractUserTradeInCar(userTexts, targetCar = null) {
  * @param {string|null} excludeCar
  * @returns {string|null} Nombre oficial completo del modelo (ej: "Captur Intens CVT", "Corolla 2022").
  */
-function extractTargetCatalogCar(messages, extraText = '', excludeCar = null) {
+function extractTargetCatalogCar(messages, extraText = '', excludeCar = null, activeCar = null) {
   const allTexts = (messages || []).map((m) => m.content || '');
   if (extraText) {
     allTexts.push(extraText);
@@ -269,6 +275,14 @@ function extractTargetCatalogCar(messages, extraText = '', excludeCar = null) {
         }
         return candidate;
       }
+    }
+  }
+
+  // 4. Si no se detectó ningún auto por texto o enlace, pero tenemos un auto activo en pantalla
+  if (activeCar && activeCar.modelo) {
+    const candidate = formatModelName(activeCar.modelo);
+    if (candidate && (!excludeLower || !candidate.toLowerCase().includes(excludeLower))) {
+      return candidate;
     }
   }
 
@@ -373,19 +387,34 @@ function detectIntent(userTexts) {
 
 /**
  * Genera el mensaje ultraconciso y altamente profesional para WhatsApp (Miguel Cabás).
- * Longitud objetivo: 90 - 130 caracteres (máximo estricto: ~135).
+ * Longitud objetivo: 70 - 125 caracteres (máximo estricto: ~135).
  *
  * @param {Array<{role: string, content: string}>} [messages]
  * @param {string} [explicitRef] - Parámetro opcional pasado en la URL (ej: whatsapp:miguel?ref=...)
+ * @param {Object|null} [activeCar] - Entidad del vehículo activo en pantalla
  * @returns {string} Mensaje contextualizado listo para wa.me.
  */
-export function buildConciseWhatsAppMessage(messages = null, explicitRef = '') {
+export function buildConciseWhatsAppMessage(messages = null, explicitRef = '', activeCar = null) {
   const msgs = messages || getChatSessionMessages() || [];
   const cleanRef = explicitRef ? decodeURIComponent(explicitRef).replace(/_/g, ' ').trim() : '';
+
+  let resolvedActive = activeCar;
+  if (!resolvedActive && typeof window !== 'undefined' && window.location?.pathname) {
+    try {
+      resolvedActive = resolveActiveCar(window.location.pathname);
+    } catch {}
+  }
+
+  // 1. Extraer primero el vehículo de catálogo objetivo (Information Expert)
+  const targetCar = extractTargetCatalogCar(msgs, cleanRef, null, resolvedActive);
 
   // Si no hay mensajes y tampoco explicitRef
   const hasUserInteraction = Array.isArray(msgs) && msgs.some((m) => m.role === 'user' && m.content?.trim());
   if (!hasUserInteraction && !cleanRef) {
+    if (targetCar) {
+      const grammar = getCarGrammar(targetCar);
+      return `Hola Miguel, te escribo desde la web de Centronea: me interesa consultar por ${grammar.article} ${targetCar}.`;
+    }
     return DEFAULT_MIGUEL_MESSAGE;
   }
 
@@ -394,8 +423,6 @@ export function buildConciseWhatsAppMessage(messages = null, explicitRef = '') {
     userMessages.push(cleanRef);
   }
 
-  // 1. Extraer primero el vehículo de catálogo objetivo (Information Expert)
-  const targetCar = extractTargetCatalogCar(msgs, cleanRef);
   // 2. Extraer el vehículo de permuta propio del usuario, pasando targetCar para evitar colisiones
   const tradeInCar = extractUserTradeInCar(userMessages, targetCar);
   const intent = detectIntent(userMessages);
@@ -408,52 +435,51 @@ export function buildConciseWhatsAppMessage(messages = null, explicitRef = '') {
   if (intent === 'permuta') {
     // A. El usuario ofreció un vehículo propio Y hay auto de catálogo objetivo
     if (tradeInCar && targetCar && targetCar.toLowerCase() !== tradeInCar.toLowerCase()) {
-      return `Hola Miguel, estuve hablando con CentroAI y me gustaría permutar mi ${tradeInCar} por ${grammar.article} ${targetCar}.`;
+      return `Hola Miguel, te escribo desde la web: me gustaría permutar mi ${tradeInCar} por ${grammar.article} ${targetCar}.`;
     }
 
     // B. Hay auto de catálogo pero el usuario no detalló su propio auto aún
-    // (Ej: "Captur Intens CVT" -> "Hola Miguel, estuve hablando con CentroAI y me gustaría entregar mi auto en permuta por la Captur Intens CVT.")
     if (targetCar) {
-      return `Hola Miguel, estuve hablando con CentroAI y me gustaría entregar mi auto en permuta por ${grammar.article} ${targetCar}.`;
+      return `Hola Miguel, te consulto desde la web por ${grammar.article} ${targetCar}: quería consultar si toman mi usado en permuta.`;
     }
 
     // C. Solo se detectó el auto propio a entregar
     if (tradeInCar) {
-      return `Hola Miguel, estuve consultando con CentroAI en la web y me gustaría entregar en permuta mi ${tradeInCar}.`;
+      return `Hola Miguel, te escribo desde la web de Centronea: me gustaría entregar mi ${tradeInCar} en permuta.`;
     }
 
-    // D. Intención de permuta genérica
-    return 'Hola Miguel, estuve hablando con CentroAI y me gustaría consultar para entregar mi usado en permuta.';
+    // D. Intención de permuta genérica ("¿Aceptan permutas?")
+    return 'Hola Miguel, te escribo desde la web de Centronea: quería consultar si toman usados en permuta.';
   }
 
   // 2. Caso Financiación con auto de catálogo
   if (intent === 'financiacion' && targetCar) {
-    return `Hola Miguel, estuve hablando con CentroAI sobre la financiación ${grammar.prepArticle} ${targetCar} y consultar cuotas.`;
+    return `Hola Miguel, te consulto desde la web sobre la financiación ${grammar.prepArticle} ${targetCar} y cuotas.`;
   }
 
   // 3. Caso Visita / Coordinación presencial con auto de catálogo
   if (intent === 'visita' && targetCar) {
-    return `Hola Miguel, estuve hablando con CentroAI sobre ${grammar.article} ${targetCar} y quería coordinar para ir a ${grammar.pronoun}.`;
+    return `Hola Miguel, te escribo desde la web por ${grammar.article} ${targetCar}: quería coordinar para ir a ${grammar.pronoun} a la agencia.`;
   }
 
   // 4. Caso Auto de catálogo detectado (consulta general sobre el vehículo)
   if (targetCar) {
-    return `Hola Miguel, estuve viendo ${grammar.article} ${targetCar} con CentroAI y quería hacerte unas preguntas.`;
+    return `Hola Miguel, te escribo desde la web de Centronea: me interesa consultar por ${grammar.article} ${targetCar}.`;
   }
 
   // 5. Caso intención identificada sin auto específico
   if (intent === 'financiacion') {
-    return 'Hola Miguel, estuve hablando con CentroAI sobre opciones de financiación y quería consultarte cuotas.';
+    return 'Hola Miguel, te escribo desde la web de Centronea: quería consultar sobre las opciones de financiación y cuotas.';
   }
   if (intent === 'visita') {
-    return 'Hola Miguel, estuve hablando con CentroAI y quería coordinar una visita a la agencia para ver vehículos.';
+    return 'Hola Miguel, te escribo desde la web de Centronea: quería coordinar una visita a la agencia para ver vehículos.';
   }
 
   // 6. Si viene cleanRef pero no cayó en los casos anteriores, formatear elegantemente
   if (cleanRef) {
-    return `Hola Miguel, estuve hablando con CentroAI y quería consultarte por ${cleanRef}.`;
+    return `Hola Miguel, te escribo desde la web de Centronea para consultarte por ${cleanRef}.`;
   }
 
-  // 7. Fallback clásico de 111 caracteres
+  // 7. Fallback clásico limpio y conciso
   return DEFAULT_MIGUEL_MESSAGE;
 }

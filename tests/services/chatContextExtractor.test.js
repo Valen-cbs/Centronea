@@ -20,14 +20,14 @@ describe('chatContextExtractor Unit Tests', () => {
   });
 
   describe('DEFAULT_MIGUEL_MESSAGE Invariants', () => {
-    it('matches the official default message and character length constraint (~109 chars)', () => {
+    it('matches the official default message and character length constraint (~71 chars)', () => {
       expect(DEFAULT_MIGUEL_MESSAGE).toBe(
-        'Hola Miguel, estuve consultando con CentroAI en la web de Centronea y me gustaría hacerte una consulta directa.'
+        'Hola Miguel, te escribo desde la web de Centronea para hacerte una consulta.'
       );
-      expect(DEFAULT_MIGUEL_MESSAGE.length).toBe(111);
+      expect(DEFAULT_MIGUEL_MESSAGE.length).toBe(76);
     });
 
-    it('returns DEFAULT_MIGUEL_MESSAGE when no messages or only initial message are present', () => {
+    it('returns DEFAULT_MIGUEL_MESSAGE when no messages or only initial message are present and no activeCar', () => {
       expect(buildConciseWhatsAppMessage([])).toBe(DEFAULT_MIGUEL_MESSAGE);
       expect(buildConciseWhatsAppMessage(null)).toBe(DEFAULT_MIGUEL_MESSAGE);
       expect(
@@ -35,6 +35,12 @@ describe('chatContextExtractor Unit Tests', () => {
           { role: 'assistant', content: '¡Hola! Soy CentroAI 🚗🤖 ¿En qué te puedo orientar?' },
         ])
       ).toBe(DEFAULT_MIGUEL_MESSAGE);
+    });
+
+    it('uses activeCar when provided even if messages are empty or initial', () => {
+      const activeCar = { marca: 'Toyota', modelo: 'Corolla XEI', anio: 2022 };
+      const result = buildConciseWhatsAppMessage([], '', activeCar);
+      expect(result).toBe('Hola Miguel, te escribo desde la web de Centronea: me interesa consultar por el Corolla XEI.');
     });
   });
 
@@ -88,8 +94,18 @@ describe('chatContextExtractor Unit Tests', () => {
       ];
 
       const result = buildConciseWhatsAppMessage(messages);
-      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría permutar mi Corsa 2012 por el Corolla.');
+      expect(result).toBe('Hola Miguel, te escribo desde la web: me gustaría permutar mi Corsa 2012 por el Corolla.');
       expect(result.length).toBeLessThanOrEqual(130);
+    });
+
+    it('handles generic "¿Aceptan permutas?" inquiry without capturing "Permutas" as a car', () => {
+      const messages = [
+        { role: 'user', content: 'Hola, ¿aceptan permutas?' },
+      ];
+
+      const result = buildConciseWhatsAppMessage(messages);
+      expect(result).not.toContain('mi Permutas');
+      expect(result).toBe('Hola Miguel, te escribo desde la web de Centronea: quería consultar si toman usados en permuta.');
     });
   });
 
@@ -115,6 +131,27 @@ describe('chatContextExtractor Unit Tests', () => {
       expect(result).toContain('ir a verlo');
       expect(result.length).toBeLessThanOrEqual(130);
     });
+
+    it('handles "¿Qué precio tiene el Cruze?" without capturing "Tiene Cruze"', () => {
+      const messages = [
+        { role: 'user', content: '¿Qué precio tiene el Cruze?' },
+      ];
+
+      const result = buildConciseWhatsAppMessage(messages);
+      expect(result).not.toContain('Tiene Cruze');
+      expect(result).toContain('el Cruze');
+    });
+
+    it('handles "¿Hacen algún descuento de contado por la Tracker?" without capturing "Contado"', () => {
+      saveCatalogSnapshot([{ id: 'c-tracker', marca: 'Chevrolet', modelo: 'Tracker Premier', anio: 2021 }], 1);
+      const messages = [
+        { role: 'user', content: '¿Hacen algún descuento de contado por la Tracker?' },
+      ];
+
+      const result = buildConciseWhatsAppMessage(messages);
+      expect(result).not.toContain('el Contado');
+      expect(result).toContain('Tracker');
+    });
   });
 
   describe('Explicit Ref Parameter Support', () => {
@@ -135,7 +172,7 @@ describe('chatContextExtractor Unit Tests', () => {
       ];
 
       const result = buildConciseWhatsAppMessage(messages);
-      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría entregar mi auto en permuta por la Captur Intens CVT.');
+      expect(result).toBe('Hola Miguel, te consulto desde la web por la Captur Intens CVT: quería consultar si toman mi usado en permuta.');
       expect(result.length).toBeLessThanOrEqual(130);
     });
 
@@ -146,14 +183,14 @@ describe('chatContextExtractor Unit Tests', () => {
       ];
 
       const result = buildConciseWhatsAppMessage(messages);
-      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría permutar mi 208 por la Captur Intens CVT.');
+      expect(result).toBe('Hola Miguel, te escribo desde la web: me gustaría permutar mi 208 por la Captur Intens CVT.');
       expect(result.length).toBeLessThanOrEqual(130);
     });
 
     it('resolves full catalog name even when passed through explicit ref', () => {
       saveCatalogSnapshot([{ id: 'c-captur', marca: 'Renault', modelo: 'Captur Intens CVT', descripcion: 'Hermosa SUV familiar', anio: 2021 }], 1);
       const result = buildConciseWhatsAppMessage([], 'permuta_captur');
-      expect(result).toBe('Hola Miguel, estuve hablando con CentroAI y me gustaría entregar mi auto en permuta por la Captur Intens CVT.');
+      expect(result).toBe('Hola Miguel, te consulto desde la web por la Captur Intens CVT: quería consultar si toman mi usado en permuta.');
       expect(result.length).toBeLessThanOrEqual(130);
     });
   });

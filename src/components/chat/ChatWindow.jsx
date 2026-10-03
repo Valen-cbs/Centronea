@@ -279,6 +279,8 @@ export default function ChatWindow({ isOpen, onClose }) {
                       messagesLength={messages.length}
                       onRegenerate={regenerateLastResponse}
                       onCloseChat={onClose}
+                      activeCar={activeCar}
+                      messages={messages}
                     />
                   ))}
 
@@ -306,7 +308,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                         <AlertCircle className="w-4 h-4 shrink-0 text-amber-500" />
                         <span className="font-medium">¿Preferís atención personalizada directa con el titular?</span>
                       </div>
-                      <MiguelWhatsAppButton messages={messages} />
+                      <MiguelWhatsAppButton messages={messages} activeCar={activeCar} />
                     </div>
                   )}
 

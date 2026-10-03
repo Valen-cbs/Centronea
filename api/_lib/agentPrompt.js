@@ -1,4 +1,17 @@
-export function getDefaultBusinessGuide() {
+export function getDefaultBusinessGuide(hasCarFlyer = false) {
+  if (hasCarFlyer) {
+    return `
+[POLÍTICAS DE FINANCIACIÓN]
+- Para el vehículo en pantalla rigen con prioridad las condiciones oficiales de su placa gráfica informadas en <user_current_context>. Para autos sin placa o consultas generales de crédito, las condiciones se evalúan caso por caso en la agencia.
+
+[GARANTÍAS Y ESTADO]
+- El estado, la documentación y las condiciones de garantía de cada vehículo se confirman en la agencia. No afirmes revisiones ni coberturas específicas sin información verificada.
+
+[PERMUTAS]
+- Se toman usados en parte de pago. Tasación presencial en agencia.
+    `.trim();
+  }
+
   return `
 [POLÍTICAS DE FINANCIACIÓN]
 - La financiación, sus plazos, anticipos y tasas se evalúan caso por caso en la agencia. No prometas cuotas fijas ni aprobaciones.
@@ -53,7 +66,8 @@ export function formatInventoryForPrompt(availableCars = [], isLive = false) {
 export function buildAgentSystemPrompt(availableCars = [], businessGuide = null, options = {}) {
   const isLive = Boolean(options.isLive);
   const currentCar = options.currentCar || null;
-  const rawGuide = (businessGuide && businessGuide.trim()) ? businessGuide.trim() : getDefaultBusinessGuide();
+  const hasCarFlyer = Boolean(currentCar?.financiacion_detalle);
+  const rawGuide = (businessGuide && businessGuide.trim()) ? businessGuide.trim() : getDefaultBusinessGuide(hasCarFlyer);
   const effectiveGuide = sanitizePromptText(rawGuide);
   const inventoryFormatted = formatInventoryForPrompt(availableCars, isLive);
 
@@ -77,15 +91,25 @@ export function buildAgentSystemPrompt(availableCars = [], businessGuide = null,
     ].filter(Boolean).join(' | ');
     const specsLine = specs ? `\n- Ficha técnica: ${specs}` : '';
     const desc = currentCar.descripcion ? `\n- Descripción: "${sanitizePromptText(currentCar.descripcion)}"` : '';
+    const financiacionLine = currentCar.financiacion_detalle
+      ? `\n- CONDICIONES OFICIALES DE FINANCIACIÓN Y ENTREGA MÍNIMA (Placa gráfica del vehículo):\n${sanitizePromptText(currentCar.financiacion_detalle)}`
+      : '';
+    const directivaFinanciacion = currentCar.financiacion_detalle
+      ? `\n- DIRECTIVA PRIORITARIA DE FINANCIACIÓN (PREVALECE SOBRE LAS POLÍTICAS GENERALES):
+Para este vehículo específico disponés de la placa gráfica oficial con montos de entrega mínima, cuotas fijas o variables y gastos de transferencia.
+1. Si el usuario pregunta por entrega mínima para retirar, anticipo, cuotas fijas/variables o cómo financiar este auto: INFORMÁ VOS MISMO con total claridad y detalle los números de la placa detallada arriba.
+2. Aclará siempre cordialmente que son las condiciones oficiales de la línea de crédito publicada y que la confirmación definitiva de la carpeta se gestiona con DNI vía WhatsApp con Miguel o en la agencia.
+3. NUNCA respondas diciendo "no tenemos cuotas fijas" o evadas los números, ya que contás con los datos oficiales verificados de la agencia para este auto.`
+      : '';
 
     currentCarContextXml = `
 <user_current_context>
 CONTEXTO DE NAVEGACIÓN ACTIVA DEL USUARIO:
 El usuario se encuentra actualmente observando la ficha del siguiente vehículo en pantalla:
-- Auto en pantalla: [${marca} ${modelo}${anio ? ` ${anio}` : ''}](/auto/${currentCar.id}) | Precio: ${precio} | Km: ${km} | Estado: ${estado}.${specsLine}${desc}
+- Auto en pantalla: [${marca} ${modelo}${anio ? ` ${anio}` : ''}](/auto/${currentCar.id}) | Precio: ${precio} | Km: ${km} | Estado: ${estado}.${specsLine}${desc}${financiacionLine}
 DIRECTIVA VITAL DE CONTEXTO:
 - Si el usuario pregunta "¿Qué auto es este?", "¿Qué auto estoy viendo?", "¿Cuánto vale este?", "¿Qué kilometraje tiene?", "¿Tiene detalles?", o habla de "este auto" / "este vehículo", se está refiriendo EXACTAMENTE a este auto en pantalla.
-- Respondé de forma directa, cálida y experta detallando este modelo específico sin pedirle que aclare de qué auto habla.
+- Respondé de forma directa, cálida y experta detallando este modelo específico sin pedirle que aclare de qué auto habla.${directivaFinanciacion}
 </user_current_context>
 `;
   }

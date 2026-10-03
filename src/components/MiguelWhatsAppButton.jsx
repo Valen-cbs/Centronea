@@ -4,13 +4,13 @@ import { buildWhatsAppUrl } from '../../shared/constants.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import { buildConciseWhatsAppMessage } from '../lib/chatContextExtractor.js';
 
-export default function MiguelWhatsAppButton({ customText, customUrl, messages = null, explicitRef = '' }) {
+export default function MiguelWhatsAppButton({ customText, customUrl, messages = null, explicitRef = '', activeCar = null }) {
   const { whatsappPhone } = useConfig();
 
   const text = useMemo(() => {
     if (customText) return customText;
-    return buildConciseWhatsAppMessage(messages, explicitRef);
-  }, [customText, messages, explicitRef]);
+    return buildConciseWhatsAppMessage(messages, explicitRef, activeCar);
+  }, [customText, messages, explicitRef, activeCar]);
 
   const href = customUrl || buildWhatsAppUrl({ phone: whatsappPhone, text });
 

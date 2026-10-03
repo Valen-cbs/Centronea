@@ -33,6 +33,7 @@ const carFields = {
   descripcion: z.string().max(10000).optional().default(''),
   estado: z.enum(CAR_STATES).optional().default('Usado'),
   tipo_vehiculo: z.enum(VEHICLE_TYPES).optional(),
+  financiacion_detalle: z.string().max(10000).nullable().optional(),
 };
 
 function requirePrice(car, ctx) {
