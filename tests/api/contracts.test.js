@@ -82,6 +82,8 @@ describe('HTTP contracts through services and repository', () => {
       .mockResolvedValueOnce([{ url: car.fotos[0] }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     await call(detail, { method: 'PUT', query: { id }, body: car, auth: true });
     expect(storage).toHaveBeenCalledWith([]);
+    const updateSql = sql.mock.calls[0][0].join(' ');
+    expect(updateSql).toContain('EXCEPT SELECT unnest(previous.fotos) AS url FROM previous');
   });
   it('does not expose internal errors, advertises allowed methods', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});

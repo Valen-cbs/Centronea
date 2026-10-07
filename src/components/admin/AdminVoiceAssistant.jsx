@@ -21,6 +21,8 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const tickerContainerRef = useRef(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [isManualTyping, setIsManualTyping] = useState(false);
+  const [manualText, setManualText] = useState('');
 
   // Detección de desbordamiento horizontal sin auto-scroll forzado que expulse el texto fuera de vista.
   // Mantiene visible el inicio de la locución y cumple estrictamente con la Regla 3 (sin tocar window.scrollY).
@@ -83,7 +85,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
 
   useEffect(() => {
     if (voiceError) {
-      showFeedback('Error de micrófono');
+      showFeedback(voiceError);
     }
   }, [voiceError]);
 
@@ -332,7 +334,62 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     );
   }
 
-  // 3. Estado: Feedback transitorio (Error o sin datos detectados)
+  // 3. Estado: Entrada manual por texto para la IA (alternativa si el micrófono no está disponible)
+  if (isManualTyping) {
+    return (
+      <div className={`flex items-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-xs w-full sm:w-auto sm:max-w-md min-w-0 ${className}`}>
+        <input
+          type="text"
+          value={manualText}
+          onChange={(e) => setManualText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (manualText.trim()) {
+                const text = manualText.trim();
+                setIsManualTyping(false);
+                setManualText('');
+                processVoice(text);
+              }
+            } else if (e.key === 'Escape') {
+              setIsManualTyping(false);
+            }
+          }}
+          autoFocus
+          placeholder="Escribí los cambios para la IA..."
+          className="w-full bg-transparent text-xs text-slate-800 dark:text-dm-100 outline-none min-w-0 placeholder:text-slate-400 dark:placeholder:text-dm-400"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (manualText.trim()) {
+              const text = manualText.trim();
+              setIsManualTyping(false);
+              setManualText('');
+              processVoice(text);
+            }
+          }}
+          className="inline-flex items-center gap-1 rounded-lg bg-accent-500 hover:bg-accent-600 text-white px-2 py-1 text-xs font-semibold shadow-xs cursor-pointer transition active:scale-95 shrink-0"
+          title="Enviar orden a la IA"
+          aria-label="Cargar orden"
+        >
+          <ArrowRight className="w-3.5 h-3.5" />
+          <span>Cargar</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setIsManualTyping(false); }}
+          className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-dm-200 transition cursor-pointer shrink-0"
+          title="Cancelar escritura manual"
+          aria-label="Cancelar"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  }
+
+  // 4. Estado: Feedback transitorio (Error o sin datos detectados)
   if (feedbackStatus) {
     return (
       <button
@@ -347,16 +404,27 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     );
   }
 
-  // 4. Estado: Inactivo (Idle)
+  // 5. Estado: Inactivo (Idle con micrófono principal y acceso alternativo a texto)
   return (
-    <button
-      type="button"
-      onClick={handleClickStart}
-      className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs shrink-0 ${className}`}
-      title="Cargar o modificar datos por voz con IA"
-    >
-      <Mic className="w-4 h-4 text-accent-500 shrink-0" />
-      <span>{label}</span>
-    </button>
+    <div className={`inline-flex items-center gap-1.5 w-full sm:w-auto ${className}`}>
+      <button
+        type="button"
+        onClick={handleClickStart}
+        className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs flex-1 sm:flex-initial"
+        title="Cargar o modificar datos por voz con IA"
+      >
+        <Mic className="w-4 h-4 text-accent-500 shrink-0" />
+        <span>{label}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => { setIsManualTyping(true); }}
+        className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-slate-500 hover:text-slate-800 dark:text-dm-300 dark:hover:text-white hover:border-slate-300 dark:hover:border-dm-600 shadow-xs transition cursor-pointer shrink-0"
+        title="Escribir orden para la IA por texto"
+        aria-label="Escribir orden para la IA"
+      >
+        <Edit2 className="w-3.5 h-3.5" />
+      </button>
+    </div>
   );
 }

@@ -37,7 +37,11 @@ export class GeminiTranscriptionProvider {
       try {
         const formData = new FormData();
         const audioBlob = new Blob([audioBuffer], { type: mimeType || 'audio/webm' });
-        formData.append('file', audioBlob, 'audio.webm');
+        let filename = 'audio.webm';
+        if (mimeType?.includes('mp4') || mimeType?.includes('m4a')) filename = 'audio.mp4';
+        else if (mimeType?.includes('wav')) filename = 'audio.wav';
+        else if (mimeType?.includes('ogg')) filename = 'audio.ogg';
+        formData.append('file', audioBlob, filename);
         formData.append('model', 'whisper-large-v3-turbo');
         formData.append('language', 'es');
         formData.append('response_format', 'json');
@@ -52,9 +56,12 @@ export class GeminiTranscriptionProvider {
         if (groqRes.ok) {
           const groqData = await groqRes.json();
           const groqText = (groqData.text || '').trim();
-          if (groqText && !groqText.toUpperCase().includes('SILENCE') && groqText !== '.') {
+          const isWhisperSilence = /^(?:gracias(?:\.|\s*por\s*ver)?|subt[ií]tulos(?:\s*realizados)?.*|\.)$/i.test(groqText);
+          if (groqText && !groqText.toUpperCase().includes('SILENCE') && !isWhisperSilence) {
             return groqText;
           }
+          // Si Groq procesó el audio exitosamente y determinó silencio o ruido, retornar vacío sin sobrecargar Gemini
+          return '';
         }
       } catch (groqErr) {
         console.warn('[Transcription] Groq Whisper fallback a Gemini:', groqErr?.message);
@@ -68,10 +75,11 @@ export class GeminiTranscriptionProvider {
 
     const google = createGoogleGenerativeAI({ apiKey: activeKey });
     const candidateModels = [
+      process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite',
+      process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash',
       this.modelName,
-      'gemini-3.6-flash',
-      'gemini-3.5-flash-lite',
     ].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i);
+
 
     const defaultPrompt = (
       'Sos un transcriptor de voz preciso para Centronea Concesionaria. ' +

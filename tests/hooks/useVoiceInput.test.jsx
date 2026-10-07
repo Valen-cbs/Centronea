@@ -146,4 +146,142 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
     expect(mockSpeechStrategy.abortListening).toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledWith('texto previo');
   });
+
+  it('hace fallback a transcriptionService con el audio grabado si WebSpeech no produce texto', async () => {
+    const onTranscript = vi.fn();
+    const fakeAudioBlob = new Blob([new Uint8Array(1024)], { type: 'audio/webm' });
+    const mockRecorder = {
+      isRecording: vi.fn().mockReturnValue(true),
+      start: vi.fn().mockResolvedValue(null),
+      stop: vi.fn().mockResolvedValue(fakeAudioBlob),
+      releaseHardware: vi.fn(),
+      cancel: vi.fn(),
+    };
+
+    mockTranscriptionService.transcribe.mockResolvedValueOnce('Toyota Hilux 2024 4x4');
+
+    const { result } = renderHook(() =>
+      useVoiceInput({
+        recorder: mockRecorder,
+        transcriptionService: mockTranscriptionService,
+        onTranscript,
+      })
+    );
+
+    await act(async () => {
+      await result.current.startListening('');
+    });
+
+    expect(result.current.isListening).toBe(true);
+    expect(mockRecorder.start).toHaveBeenCalled();
+
+    // Esperar al menos 450ms para superar el umbral de click accidental
+    await new Promise((resolve) => setTimeout(resolve, 450));
+
+    await act(async () => {
+      await result.current.stopListening(true);
+    });
+
+    expect(mockRecorder.stop).toHaveBeenCalled();
+    expect(mockTranscriptionService.transcribe).toHaveBeenCalledWith(fakeAudioBlob);
+    expect(onTranscript).toHaveBeenCalledWith('Toyota Hilux 2024 4x4', true);
+    expect(result.current.isListening).toBe(false);
+    expect(result.current.errorMessage).toBe('');
+  });
+
+  it('muestra mensaje descriptivo de bloqueo si el micrófono es denegado y WebSpeech no está disponible', async () => {
+    const mockRecorder = {
+      isRecording: vi.fn().mockReturnValue(false),
+      start: vi.fn().mockRejectedValue(new Error('Permission denied (NotAllowedError)')),
+      stop: vi.fn().mockResolvedValue(null),
+      releaseHardware: vi.fn(),
+      cancel: vi.fn(),
+    };
+
+    const serviceWithoutWebSpeech = {
+      getWebSpeech: () => null,
+      transcribe: vi.fn(),
+    };
+
+    const { result } = renderHook(() =>
+      useVoiceInput({
+        recorder: mockRecorder,
+        transcriptionService: serviceWithoutWebSpeech,
+      })
+    );
+
+    await act(async () => {
+      await result.current.startListening('');
+    });
+
+    expect(result.current.isListening).toBe(false);
+    expect(result.current.errorMessage).toContain('bloqueado');
+  });
+
+  it('muestra mensaje de reintento si la transcripción de IA detecta solo silencio', async () => {
+    const fakeAudioBlob = new Blob([new Uint8Array(1024)], { type: 'audio/webm' });
+    const mockRecorder = {
+      isRecording: vi.fn().mockReturnValue(true),
+      start: vi.fn().mockResolvedValue(null),
+      stop: vi.fn().mockResolvedValue(fakeAudioBlob),
+      releaseHardware: vi.fn(),
+      cancel: vi.fn(),
+    };
+
+    mockTranscriptionService.transcribe.mockResolvedValueOnce('SILENCE');
+
+    const { result } = renderHook(() =>
+      useVoiceInput({
+        recorder: mockRecorder,
+        transcriptionService: mockTranscriptionService,
+      })
+    );
+
+    await act(async () => {
+      await result.current.startListening('');
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 450));
+
+    await act(async () => {
+      await result.current.stopListening(true);
+    });
+
+    expect(result.current.isListening).toBe(false);
+    expect(result.current.errorMessage).toBe('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
+  });
+
+  it('muestra mensaje amigable si el servicio de transcripción falla con error de red o servidor', async () => {
+    const fakeAudioBlob = new Blob([new Uint8Array(1024)], { type: 'audio/webm' });
+    const mockRecorder = {
+      isRecording: vi.fn().mockReturnValue(true),
+      start: vi.fn().mockResolvedValue(null),
+      stop: vi.fn().mockResolvedValue(fakeAudioBlob),
+      releaseHardware: vi.fn(),
+      cancel: vi.fn(),
+    };
+
+    mockTranscriptionService.transcribe.mockRejectedValueOnce(new Error('Network error 503'));
+
+    const { result } = renderHook(() =>
+      useVoiceInput({
+        recorder: mockRecorder,
+        transcriptionService: mockTranscriptionService,
+      })
+    );
+
+    await act(async () => {
+      await result.current.startListening('');
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 450));
+
+    await act(async () => {
+      await result.current.stopListening(true);
+    });
+
+    expect(result.current.isListening).toBe(false);
+    expect(result.current.errorMessage).toBe('No pudimos procesar el audio. Por favor intentá de nuevo.');
+  });
 });
+

@@ -169,14 +169,47 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     expect(screen.getByText(/Navegador no compatible/i)).toBeDefined();
   });
 
-  it('muestra feedback "Error de micrófono" si se produce un error en useVoiceInput', () => {
-    mockVoiceState.errorMessage = 'Permission denied';
+  it('muestra feedback con el error descriptivo si se produce un error en useVoiceInput', () => {
+    mockVoiceState.errorMessage = 'Permiso de micrófono denegado';
     const onApplyDraft = vi.fn();
 
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
-    expect(screen.getByText(/Error de micrófono/i)).toBeDefined();
+    expect(screen.getByText(/Permiso de micrófono denegado/i)).toBeDefined();
   });
+
+  it('permite alternar al modo de escritura manual y enviar instrucciones de texto a la IA', async () => {
+    mockRequestCarDraft.mockResolvedValueOnce({
+      changes: { precio: 22000 },
+    });
+    const onApplyDraft = vi.fn();
+
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
+
+    // Clic en el botón de escribir orden para la IA
+    const manualBtn = screen.getByRole('button', { name: /escribir orden para la ia/i });
+    fireEvent.click(manualBtn);
+
+    // Escribir en el input
+    const input = screen.getByPlaceholderText(/escribí los cambios/i);
+    fireEvent.change(input, { target: { value: 'Bajar precio a 22000' } });
+
+    // Cargar orden
+    const submitBtn = screen.getByRole('button', { name: /cargar orden/i });
+    fireEvent.click(submitBtn);
+
+    expect(mockRequestCarDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: 'Bajar precio a 22000',
+      }),
+      expect.any(Object)
+    );
+
+    await waitFor(() => {
+      expect(onApplyDraft).toHaveBeenCalledWith({ precio: 22000 });
+    });
+  });
+
 
   it('al pulsar Cargar con transcripción vacía mientras escucha, solicita detener escucha para procesar audio nativo', () => {
     mockVoiceState.isListening = true;

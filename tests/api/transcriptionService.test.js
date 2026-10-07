@@ -66,4 +66,88 @@ describe('api/_services/transcriptionService.js', () => {
       });
     });
   });
+
+  describe('GeminiTranscriptionProvider', () => {
+    it('returns empty string if audioBuffer is smaller than 2000 bytes', async () => {
+      const provider = new GeminiTranscriptionProvider();
+      const result = await provider.transcribe({
+        audioBuffer: Buffer.alloc(1500),
+        mimeType: 'audio/webm',
+      });
+      expect(result).toBe('');
+    });
+
+    it('uses Groq Whisper when GROQ_API_KEY is present and maps mimeType to proper filename', async () => {
+      const originalGroqKey = process.env.GROQ_API_KEY;
+      process.env.GROQ_API_KEY = 'mock-groq-key';
+
+      let capturedFormData = null;
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn().mockImplementation(async (url, options) => {
+        if (typeof url === 'string' && url.includes('groq.com')) {
+          capturedFormData = options.body;
+          return {
+            ok: true,
+            json: async () => ({ text: 'Fiat Cronos 2023 1.3 Drive' }),
+          };
+        }
+        return { ok: false };
+      });
+
+      try {
+        const provider = new GeminiTranscriptionProvider();
+        const buffer = Buffer.alloc(3000, 1);
+        const result = await provider.transcribe({
+          audioBuffer: buffer,
+          mimeType: 'audio/mp4',
+        });
+
+        expect(result).toBe('Fiat Cronos 2023 1.3 Drive');
+        const fileEntry = capturedFormData?.get('file');
+        expect(fileEntry?.name).toBe('audio.mp4');
+      } finally {
+        if (originalGroqKey) {
+          process.env.GROQ_API_KEY = originalGroqKey;
+        } else {
+          delete process.env.GROQ_API_KEY;
+        }
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it('filters out Whisper silence hallucinations like "Gracias." or "Subtítulos" returning empty string', async () => {
+      const originalGroqKey = process.env.GROQ_API_KEY;
+      process.env.GROQ_API_KEY = 'mock-groq-key';
+
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn().mockImplementation(async (url) => {
+        if (typeof url === 'string' && url.includes('groq.com')) {
+          return {
+            ok: true,
+            json: async () => ({ text: 'Gracias.' }),
+          };
+        }
+        return { ok: false };
+      });
+
+      try {
+        const provider = new GeminiTranscriptionProvider({ apiKey: '' });
+        const buffer = Buffer.alloc(3000, 1);
+        const result = await provider.transcribe({
+          audioBuffer: buffer,
+          mimeType: 'audio/webm',
+        });
+        expect(result).toBe('');
+      } finally {
+        if (originalGroqKey) {
+          process.env.GROQ_API_KEY = originalGroqKey;
+        } else {
+          delete process.env.GROQ_API_KEY;
+        }
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+  });
 });
+

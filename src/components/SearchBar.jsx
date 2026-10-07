@@ -71,7 +71,7 @@ export default function SearchBar({
   const {
     isListening,
     isProcessing: isVoiceProcessing,
-    isSupported: isVoiceSupported,
+    errorMessage: voiceError,
     startListening,
     stopListening,
     cancelListening,
@@ -122,6 +122,8 @@ export default function SearchBar({
     ? 'Escuchando voz...'
     : isVoiceProcessing
     ? 'Buscando...'
+    : voiceError
+    ? voiceError
     : isMobile
     ? placeholderMobile
     : placeholder;
@@ -181,7 +183,7 @@ export default function SearchBar({
     }
   };
 
-  const showVoice = Boolean(enableVoice && isVoiceSupported);
+  const showVoice = Boolean(enableVoice);
 
   return (
     <form

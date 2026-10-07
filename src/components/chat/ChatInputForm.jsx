@@ -13,7 +13,7 @@ export default function ChatInputForm({
   isLoading,
   isListening,
   isVoiceProcessing,
-  isVoiceSupported,
+  _isVoiceSupported,
   placeholder,
   onSubmit,
   onCancelResponse,
@@ -83,22 +83,21 @@ export default function ChatInputForm({
       )}
 
       {/* Botón de Micrófono (A la derecha del input, a la izquierda de enviar/live, tal cual ChatGPT) */}
-      {isVoiceSupported && (
-        <button
-          type="button"
-          onClick={onToggleVoice}
-          disabled={isLoading || isVoiceProcessing}
-          title={isListening ? 'Tocá para enviar lo grabado' : 'Hablar por micrófono'}
-          aria-label={isListening ? 'Tocá para enviar lo grabado' : 'Hablar por micrófono'}
-          className={`relative w-[38px] h-[38px] sm:w-10 sm:h-10 rounded-xl transition-all flex items-center justify-center shrink-0 select-none cursor-pointer active:scale-95 touch-manipulation ${
-            isListening
-              ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 ring-2 ring-rose-400/50 animate-pulse'
-              : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-          } disabled:opacity-40`}
-        >
-          <Mic className="w-4 h-4" />
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onToggleVoice}
+        disabled={isLoading || isVoiceProcessing}
+        title={isListening ? 'Tocá para enviar lo grabado' : 'Hablar por micrófono'}
+        aria-label={isListening ? 'Tocá para enviar lo grabado' : 'Hablar por micrófono'}
+        className={`relative w-[38px] h-[38px] sm:w-10 sm:h-10 rounded-xl transition-all flex items-center justify-center shrink-0 select-none cursor-pointer active:scale-95 touch-manipulation ${
+          isListening
+            ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 ring-2 ring-rose-400/50 animate-pulse'
+            : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+        } disabled:opacity-40`}
+      >
+        <Mic className="w-4 h-4" />
+      </button>
+
 
       {/* Botón de Acción a la derecha del todo:
           1. Si está respondiendo (isLoading): Detener respuesta

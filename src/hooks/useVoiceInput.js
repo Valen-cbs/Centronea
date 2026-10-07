@@ -119,7 +119,7 @@ export function useVoiceInput({
       return;
     }
 
-    // 3. Si no hubo texto en vivo, detener grabador para obtener Blob de audio y procesar con IA
+    // 3. Si no hubo texto en vivo (ej. WebSpeech no emitió o falló), detener grabador para obtener Blob de audio y procesar con IA
     let audioBlob = null;
     if (recorder.isRecording()) {
       try {
@@ -134,11 +134,11 @@ export function useVoiceInput({
     setIsListening(false);
 
     // 4. Detección de click accidental o silencio sin voz
-    if (duration < 600 || !audioBlob || audioBlob.size < 1800) {
+    if (duration < 400 || !audioBlob || audioBlob.size < 800) {
       liveTextRef.current = '';
       baseTextRef.current = '';
       setIsProcessing(false);
-      if (duration >= 600) {
+      if (duration >= 400) {
         setErrorMessage('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
       }
       onStopRef.current?.();
@@ -154,19 +154,20 @@ export function useVoiceInput({
 
       const isSilence = !transcribedText || 
         transcribedText.toUpperCase().includes('SILENCE') || 
-        transcribedText.toUpperCase() === 'NO_SPEECH';
+        transcribedText.toUpperCase() === 'NO_SPEECH' ||
+        transcribedText === '.';
 
       if (!isSilence) {
         const combined = base ? `${base} ${transcribedText}` : transcribedText;
         onTranscriptRef.current?.(combined, willAutoSend);
         scrollToActiveEnd();
       } else {
-        setErrorMessage('No se detectaron palabras en el audio. Por favor intentá de nuevo.');
+        setErrorMessage('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
       }
     } catch (transcribeErr) {
       if (isCancelledRef.current) return;
       console.warn('[useVoiceInput] Transcripción no completada:', transcribeErr?.message);
-      setErrorMessage('No pudimos entender el audio. Por favor intentá de nuevo.');
+      setErrorMessage('No pudimos procesar el audio. Por favor intentá de nuevo.');
     } finally {
       if (!isCancelledRef.current) {
         liveTextRef.current = '';
@@ -220,6 +221,16 @@ export function useVoiceInput({
       return;
     }
 
+    if (!isSupported) {
+      const isHttpsIssue = typeof window !== 'undefined' && !window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+      setErrorMessage(
+        isHttpsIssue
+          ? 'El micrófono requiere HTTPS en la red local.'
+          : 'Tu navegador no soporta captura de micrófono.'
+      );
+      return;
+    }
+
     isCancelledRef.current = false;
     setErrorMessage('');
     liveTextRef.current = '';
@@ -227,7 +238,20 @@ export function useVoiceInput({
     startTimeRef.current = Date.now();
     baseTextRef.current = currentInputText ? currentInputText.trim() : '';
 
-    // 1. Iniciar dictado en vivo de forma sincrónica con el gesto del usuario (User Activation)
+    setIsListening(true);
+
+
+    // 1. Iniciar hardware de grabación de forma sincrónica con el gesto del usuario (User Activation)
+    const recorder = recorderRef.current;
+    let recorderError = null;
+    try {
+      await recorder.start();
+    } catch (err) {
+      recorderError = err;
+      console.warn('[useVoiceInput] Grabador de audio no iniciado:', err?.message);
+    }
+
+    // 2. Iniciar WebSpeech concurrentemente si está soportado para previsualización o reconocimiento
     let webSpeechActive = false;
     if (transcriptionService.getWebSpeech && WebSpeechTranscriptionStrategy.isSupported()) {
       try {
@@ -236,63 +260,66 @@ export function useVoiceInput({
           webSpeechRef.current = null;
         }
 
-        const speechStrategy = transcriptionService.getWebSpeech();
-        webSpeechRef.current = speechStrategy;
+        const speechStrategy = transcriptionService.getWebSpeech?.();
+        if (speechStrategy) {
+          webSpeechRef.current = speechStrategy;
 
-        speechStrategy.startListening({
-          onTranscript: (speechPart) => {
-            if (isCancelledRef.current) return;
-            const cleanPart = (speechPart || '').trim();
-            if (!cleanPart) return;
+          speechStrategy.startListening({
+            onTranscript: (speechPart) => {
+              if (isCancelledRef.current) return;
+              const cleanPart = (speechPart || '').trim();
+              if (!cleanPart) return;
 
-            liveTextRef.current = cleanPart;
-            const base = baseTextRef.current;
-            const combined = base ? `${base} ${cleanPart}` : cleanPart;
-            onTranscriptRef.current?.(combined, false);
-            scrollToActiveEnd();
+              liveTextRef.current = cleanPart;
+              const base = baseTextRef.current;
+              const combined = base ? `${base} ${cleanPart}` : cleanPart;
+              onTranscriptRef.current?.(combined, false);
+              scrollToActiveEnd();
 
-            // Timeout de seguridad generoso (60s) para no cortar al usuario mientras habla o piensa
-            clearSilenceTimer();
-            silenceTimerRef.current = setTimeout(() => {
-              stopListening(false);
-            }, 60000);
-          },
-          onError: async (speechError) => {
-            console.warn('[useVoiceInput] Web Speech info:', speechError?.error || speechError);
-            const errType = speechError?.error;
-            if (errType === 'not-allowed') {
-              setErrorMessage('El micrófono está bloqueado en tu navegador.');
-              setIsListening(false);
-              return;
-            }
-            // Si WebSpeech falla por red u otra causa, activar grabador como fallback
-            if (!liveTextRef.current && !recorderRef.current.isRecording()) {
-              try {
-                await recorderRef.current.start();
-              } catch (_) {}
-            }
-          },
-        });
-        webSpeechActive = true;
+              // Timeout de seguridad generoso (60s) para no cortar al usuario mientras habla o piensa
+              clearSilenceTimer();
+              silenceTimerRef.current = setTimeout(() => {
+                stopListening(false);
+              }, 60000);
+            },
+            onError: (speechError) => {
+              console.warn('[useVoiceInput] Web Speech info:', speechError?.error || speechError);
+              const errType = speechError?.error;
+              if (errType === 'not-allowed') {
+                setErrorMessage('El micrófono está bloqueado en tu navegador.');
+                setIsListening(false);
+              }
+            },
+          });
+          webSpeechActive = true;
+        }
       } catch (speechErr) {
-        console.warn('[useVoiceInput] WebSpeech error al iniciar:', speechErr);
+        console.warn('[useVoiceInput] WebSpeech no disponible para previsualización:', speechErr);
       }
     }
 
-    setIsListening(true);
+    // Si ni el hardware ni WebSpeech pudieron iniciar, reportar error y abortar
+    if (recorderError && !webSpeechActive) {
+      const errName = recorderError?.name || '';
+      const errMsg = (recorderError?.message || '').toLowerCase();
+      const isPermissionDenied =
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        errMsg.includes('denied') ||
+        errMsg.includes('bloqueado') ||
+        errMsg.includes('permiso');
 
-    // 2. Iniciar hardware de grabación de respaldo exclusivamente si WebSpeech no está activo
-    if (!webSpeechActive) {
-      const recorder = recorderRef.current;
-      try {
-        await recorder.start();
-      } catch (err) {
-        console.warn('[useVoiceInput] Grabador de audio no iniciado:', err?.message);
-        setErrorMessage(err.message || 'Error al iniciar el micrófono.');
-        setIsListening(false);
+      if (isPermissionDenied) {
+        setErrorMessage('El micrófono está bloqueado en tu navegador.');
+      } else if (errMsg.includes('https') || errMsg.includes('segura')) {
+        setErrorMessage('El micrófono requiere conexión segura (HTTPS).');
+      } else {
+        setErrorMessage(recorderError?.message || 'Error al iniciar el micrófono.');
       }
+      setIsListening(false);
+      return;
     }
-  }, [isListening, scrollToActiveEnd, stopListening, transcriptionService]);
+  }, [isListening, isSupported, scrollToActiveEnd, stopListening, transcriptionService]);
 
   // Limpieza al desmontar el componente (evita que el micrófono quede abierto)
   useEffect(() => {

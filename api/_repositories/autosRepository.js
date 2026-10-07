@@ -175,7 +175,7 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
     ), added AS (
       SELECT COALESCE(array_agg(url), ARRAY[]::text[]) AS urls
       FROM (SELECT unnest(${fotos}::text[]) AS url
-            EXCEPT SELECT unnest(previous.fotos) AS url) difference
+            EXCEPT SELECT unnest(previous.fotos) AS url FROM previous) difference
     ), queued AS (
       INSERT INTO media_cleanup_jobs (urls)
       SELECT removed.urls FROM removed, updated WHERE cardinality(removed.urls) > 0
