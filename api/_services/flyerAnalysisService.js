@@ -176,6 +176,14 @@ export async function scanCarForFinancing(autoId, fotos = []) {
       if (analysis.isFlyer && analysis.summary) {
         await updateFinanciacionDetalle(autoId, analysis.summary);
         invalidateData('vehicles');
+        try {
+          const sql = getSql();
+          await sql`
+            UPDATE flyer_analysis_jobs 
+            SET status = 'completed', processed_at = NOW() 
+            WHERE auto_id = ${autoId} AND status = 'pending'
+          `;
+        } catch (_) {}
         return analysis.summary;
       }
     } catch (err) {
@@ -187,6 +195,12 @@ export async function scanCarForFinancing(autoId, fotos = []) {
   try {
     await updateFinanciacionDetalle(autoId, null);
     invalidateData('vehicles');
+    const sql = getSql();
+    await sql`
+      UPDATE flyer_analysis_jobs 
+      SET status = 'completed', processed_at = NOW() 
+      WHERE auto_id = ${autoId} AND status = 'pending'
+    `;
   } catch (dbErr) {
     console.warn(`[FlyerAnalysis] Error al limpiar financiacion_detalle para auto ${autoId}:`, dbErr?.message);
   }

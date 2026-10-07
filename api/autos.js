@@ -1,5 +1,6 @@
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { getCatalog, createAuto, emptyTrash, purgeExpiredTrash, retryPendingMediaCleanup } from './_services/autoService.js';
+import { processPendingFlyerJobs } from './_services/flyerAnalysisService.js';
 import { verifyToken } from './_lib/auth.js';
 import { HttpError } from './_lib/httpError.js';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.js';
@@ -10,6 +11,7 @@ export default createRouter({
     if (req.headers['x-vercel-cron']) {
       const purge = await purgeExpiredTrash(30);
       if (!purge.purged) await retryPendingMediaCleanup();
+      await processPendingFlyerJobs(10).catch(() => {});
     }
 
     const isAdmin = req.query.photos === 'all' || req.query.trash === 'only';

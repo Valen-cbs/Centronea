@@ -174,7 +174,9 @@ describe('HTTP contracts through services and repository', () => {
     expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at IS NULL');
   });
   it('executes purge and cleanup when invoked by cron header', async () => {
-    sql.mockResolvedValueOnce([{ count: 0 }]).mockResolvedValueOnce([])
+    sql.mockResolvedValueOnce([{ count: 0 }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
       .mockResolvedValueOnce([{ total: 0, data: [] }]);
     const result = await call(autos, { headers: { 'x-vercel-cron': '1' } });
