@@ -66,6 +66,13 @@ export function apiHandler(optionsOrFn, maybeFn) {
         return res.status(err.status).json({ error: err.message });
       }
 
+      // Errores de base de datos (PostgreSQL / Neon)
+      if (err?.code && typeof err.code === 'string' && /^\d{5}$/.test(err.code)) {
+        console.error(`[API DB Error] ${req.method} ${req.url || ''}:`, err);
+        const dbError = mapDatabaseError(err);
+        return res.status(dbError.status).json({ error: dbError.message });
+      }
+
       // Errores no controlados
       console.error(`[API Error] ${req.method} ${req.url || ''}:`, err);
       return res.status(500).json({
@@ -73,6 +80,32 @@ export function apiHandler(optionsOrFn, maybeFn) {
       });
     }
   };
+}
+
+/**
+ * Traduce códigos de error SQL de PostgreSQL a mensajes claros para el operador,
+ * evitando exponer datos sensibles o cadenas de conexión.
+ */
+function mapDatabaseError(err) {
+  switch (err.code) {
+    case '23503': // foreign_key_violation
+      return { status: 409, message: 'No se pudo completar la operación: un recurso relacionado no existe o fue eliminado.' };
+    case '23505': // unique_violation
+      return { status: 409, message: 'Ya existe un registro con esos datos. Verificá que no esté duplicado.' };
+    case '23502': // not_null_violation
+      return { status: 400, message: `Falta un dato obligatorio${err.column ? ` (${err.column})` : ''}.` };
+    case '23514': // check_violation
+      return { status: 400, message: 'Uno de los valores enviados no cumple las restricciones permitidas.' };
+    case '08000':
+    case '08001':
+    case '08003':
+    case '08006': // connection errors
+      return { status: 503, message: 'La base de datos no está disponible en este momento. Intentá de nuevo en unos segundos.' };
+    case '57014': // query_canceled (timeout)
+      return { status: 504, message: 'La consulta tardó demasiado tiempo. Intentá de nuevo.' };
+    default:
+      return { status: 500, message: 'Error en la base de datos al procesar la solicitud. Si el problema persiste, contactá a soporte.' };
+  }
 }
 
 /**

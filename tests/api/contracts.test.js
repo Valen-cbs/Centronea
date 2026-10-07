@@ -94,6 +94,52 @@ describe('HTTP contracts through services and repository', () => {
     expect(unsupported.headers.Allow).toBe('GET, POST');
     log.mockRestore();
   });
+  it('maps PostgreSQL database errors to informative client errors without exposing internals', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // FK error
+    const fkHandler = apiHandler(() => {
+      const err = new Error('FK violation internal details');
+      err.code = '23503';
+      throw err;
+    });
+    const fkRes = await call(fkHandler);
+    expect(fkRes.statusCode).toBe(409);
+    expect(fkRes.body.error).toContain('un recurso relacionado no existe');
+
+    // Unique violation error
+    const uniqueHandler = apiHandler(() => {
+      const err = new Error('Unique violation internal');
+      err.code = '23505';
+      throw err;
+    });
+    const uniqueRes = await call(uniqueHandler);
+    expect(uniqueRes.statusCode).toBe(409);
+    expect(uniqueRes.body.error).toContain('Ya existe un registro con esos datos');
+
+    // Not null violation error
+    const notNullHandler = apiHandler(() => {
+      const err = new Error('Not null violation');
+      err.code = '23502';
+      err.column = 'marca';
+      throw err;
+    });
+    const notNullRes = await call(notNullHandler);
+    expect(notNullRes.statusCode).toBe(400);
+    expect(notNullRes.body.error).toBe('Falta un dato obligatorio (marca).');
+
+    // Connection error
+    const connHandler = apiHandler(() => {
+      const err = new Error('Connection refused');
+      err.code = '08006';
+      throw err;
+    });
+    const connRes = await call(connHandler);
+    expect(connRes.statusCode).toBe(503);
+    expect(connRes.body.error).toContain('base de datos no está disponible');
+
+    log.mockRestore();
+  });
   it('uses current configuration for each catalog query and ignores client rate', async () => {
     sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
       .mockResolvedValueOnce([{ total: 1, data: [car] }])
