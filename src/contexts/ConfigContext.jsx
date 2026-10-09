@@ -89,9 +89,12 @@ export function ConfigProvider({ children }) {
           clearAutoDetailCache();
           clearCatalogQueryCache();
           clearPhotosCache();
+          saveCatalogVersion(incomingVersion);
+          setCatalogVersion(incomingVersion);
+        } else if (!storedVersion) {
+          saveCatalogVersion(incomingVersion);
+          setCatalogVersion(incomingVersion);
         }
-        saveCatalogVersion(incomingVersion);
-        setCatalogVersion(incomingVersion);
       }
     } finally {
       setConfigReady(true);

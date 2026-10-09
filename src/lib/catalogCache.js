@@ -28,6 +28,10 @@ export function getStoredCatalogVersion() {
 export function saveCatalogVersion(version) {
   if (!version) return;
   const str = String(version);
+  const current = getStoredCatalogVersion();
+  if (current === str) {
+    return;
+  }
   const storages = getAvailableStorages();
   for (const storage of storages) {
     try {

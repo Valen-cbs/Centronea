@@ -58,9 +58,13 @@ export function useCarPhotosState(initialPhotos = []) {
         file.id = fileId;
         file.preview = preview;
       } catch {
-        // Fallback seguro
+        try {
+          Object.assign(file, { id: fileId, preview });
+        } catch {
+          // Fallback seguro
+        }
       }
-      return Object.assign(file, { id: fileId, preview });
+      return file;
     });
 
     setNewFiles((previous) => [...previous, ...preparedFiles]);

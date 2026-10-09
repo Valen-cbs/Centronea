@@ -23,7 +23,7 @@ export default function AutoForm({
   const kmInputRef = useRef(null);
   const precioInputRef = useRef(null);
 
-  const currentAutoId = currentAuto?.id ?? null;
+  const currentAutoId = currentAuto?.id != null ? String(currentAuto.id) : null;
   const prevAutoIdRef = useRef(currentAutoId);
 
   const [values, setValues] = useState(() => createCarFormValues(currentAuto));

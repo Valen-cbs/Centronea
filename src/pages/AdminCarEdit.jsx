@@ -42,7 +42,7 @@ export default function AdminCarEdit() {
     }
   };
 
-  if (loading) {
+  if (loading && !auto) {
     return (
       <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-10 flex min-h-[50vh] items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-accent-500" />

@@ -317,7 +317,7 @@ export default function ImageManager({
           }
           event.target.value = '';
         }}
-        className="sr-only pointer-events-none"
+        className="sr-only"
       />
 
       {/* Sección de archivos nuevos (recién subidos) con Drag & Drop completo */}

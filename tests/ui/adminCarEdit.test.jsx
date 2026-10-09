@@ -176,4 +176,24 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
     scrollToSpy.mockRestore();
   });
+
+  it('no desmonta el formulario ni salta al inicio si ocurre una revalidación en segundo plano (loading con auto ya cargado)', () => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
+      auto: mockCar,
+      loading: true,
+      error: '',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/editar/car-123']}>
+        <Routes>
+          <Route path="/admin/editar/:id" element={<AdminCarEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Debe seguir mostrando el formulario intacto y NO la pantalla en blanco o spinner
+    expect(screen.getByDisplayValue('Toyota')).toBeTruthy();
+    expect(screen.getByDisplayValue('Corolla')).toBeTruthy();
+  });
 });

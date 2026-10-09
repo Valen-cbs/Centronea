@@ -67,6 +67,10 @@ export function useAutoDetail(id) {
   // Escuchar cambios de versión del catálogo para revalidar el detalle automáticamente
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    // En sesión de administración (panel y edición de vehículos), no revalidar por cambios
+    // globales de versión para no interrumpir formularios que el usuario está editando activamente.
+    if (getAdminSession()?.token) return;
+
     const handleVersionChange = () => {
       clearAutoDetailCache();
       setVersionTrigger((v) => v + 1);
@@ -91,8 +95,8 @@ export function useAutoDetail(id) {
     const initialData = resolveInitialAuto(currentTargetId);
 
     const fetchAuto = async () => {
-      // Solo mostramos skeleton si no disponemos de datos previos para este auto específico
-      if (!initialData) {
+      // Solo mostramos skeleton/loading si no disponemos de datos previos para este auto específico (ni en estado ni en snapshot inicial)
+      if (!auto && !initialData) {
         setLoading(true);
       }
       setError('');

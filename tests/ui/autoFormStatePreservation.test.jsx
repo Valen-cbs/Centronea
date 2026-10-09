@@ -128,4 +128,53 @@ describe('AutoForm State & Photo Upload Integrity', () => {
     const result = await readPromise;
     expect(typeof result).toBe('string');
   });
+
+  it('preserves existing photos and adds new photos when editing an existing vehicle', async () => {
+    const existingAuto = {
+      id: 88,
+      marca: 'Ford',
+      modelo: 'Focus',
+      anio: 2020,
+      kilometros: 45000,
+      precio: 16000,
+      fotos: ['https://r2.centronea.com/focus1.webp', 'https://r2.centronea.com/focus2.webp'],
+    };
+
+    const { container, rerender } = renderAutoForm({ currentAuto: existingAuto });
+
+    // Verificar que las fotos existentes están presentes
+    expect(screen.getByText(/2 cargadas/i)).toBeTruthy();
+
+    // Seleccionar una foto nueva
+    const fileInput = container.querySelector('input#car-photos-upload-input');
+    const newPhotoFile = new File(['new-photo-bytes'], 'focus-extra.jpg', { type: 'image/jpeg' });
+    fireEvent.change(fileInput, { target: { files: [newPhotoFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/1 pendientes/i)).toBeTruthy();
+      expect(screen.getByText(/2 cargadas/i)).toBeTruthy();
+    });
+
+    // Modificar un campo
+    const modeloInput = container.querySelectorAll('input.admin-input')[1];
+    fireEvent.change(modeloInput, { target: { value: 'Focus Titanium' } });
+    expect(modeloInput.value).toBe('Focus Titanium');
+
+    // Simular re-render del padre con el mismo vehículo (mismo ID pero nueva referencia)
+    rerender(
+      <ToastProvider>
+        <AutoForm
+          currentAuto={{ ...existingAuto }}
+          onSubmit={vi.fn()}
+          onCancel={vi.fn()}
+          saving={false}
+        />
+      </ToastProvider>
+    );
+
+    // Los datos modificados y la foto nueva deben seguir presentes
+    expect(modeloInput.value).toBe('Focus Titanium');
+    expect(screen.getByText(/1 pendientes/i)).toBeTruthy();
+    expect(screen.getByText(/2 cargadas/i)).toBeTruthy();
+  });
 });
