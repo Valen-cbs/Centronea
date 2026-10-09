@@ -5,6 +5,7 @@ import CarFieldsGrid from './CarFieldsGrid.jsx';
 import AdminVoiceAssistant from './AdminVoiceAssistant.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
+import { saveCarFormDraft, loadCarFormDraft, clearCarFormDraft } from '../../lib/carFormDraft.js';
 import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
 
 export default function AutoForm({
@@ -23,7 +24,16 @@ export default function AutoForm({
   const kmInputRef = useRef(null);
   const precioInputRef = useRef(null);
 
-  const [values, setValues] = useState(createCarFormValues);
+  const currentAutoId = currentAuto?.id;
+
+  const [values, setValues] = useState(() => {
+    const draft = loadCarFormDraft(currentAutoId);
+    if (draft && typeof draft === 'object' && Object.keys(draft).length > 0) {
+      return { ...createCarFormValues(currentAuto), ...draft };
+    }
+    return createCarFormValues(currentAuto);
+  });
+
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
 
@@ -38,21 +48,36 @@ export default function AutoForm({
     handleReorderExistingPhotos,
     handleReorderNewFiles,
     resetPhotos,
-  } = useCarPhotosState(currentAuto?.fotos);
+  } = useCarPhotosState(currentAuto?.fotos, currentAutoId);
 
-  const currentAutoId = currentAuto?.id;
+  const isInitialMount = useRef(true);
 
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+
     setFieldErrors({});
     setServerError('');
 
     if (!currentAuto) {
-      setValues(createCarFormValues());
+      const draft = loadCarFormDraft(null);
+      if (draft && typeof draft === 'object' && Object.keys(draft).length > 0) {
+        setValues({ ...createCarFormValues(), ...draft });
+      } else {
+        setValues(createCarFormValues());
+      }
       resetPhotos([]);
       return;
     }
 
-    setValues(createCarFormValues(currentAuto));
+    const draft = loadCarFormDraft(currentAuto.id);
+    if (draft && typeof draft === 'object' && Object.keys(draft).length > 0) {
+      setValues({ ...createCarFormValues(currentAuto), ...draft });
+    } else {
+      setValues(createCarFormValues(currentAuto));
+    }
     resetPhotos(currentAuto.fotos);
   }, [currentAutoId, resetPhotos]);
 
@@ -62,7 +87,11 @@ export default function AutoForm({
   );
 
   const handleFieldChange = (field, nextValue) => {
-    setValues((previous) => changeCarField(previous, field, nextValue));
+    setValues((previous) => {
+      const next = changeCarField(previous, field, nextValue);
+      saveCarFormDraft(currentAutoId, next);
+      return next;
+    });
     if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
       setFieldErrors((previous) => clearCarFieldError(previous, field));
     }
@@ -80,10 +109,16 @@ export default function AutoForm({
   };
 
   const resetForm = () => {
+    clearCarFormDraft(currentAutoId);
     setValues(createCarFormValues());
     resetPhotos([]);
     setFieldErrors({});
     setServerError('');
+  };
+
+  const handleCancel = () => {
+    clearCarFormDraft(currentAutoId);
+    onCancel?.();
   };
 
   const handleSubmit = async (event) => {
@@ -113,6 +148,8 @@ export default function AutoForm({
         newFiles,
       });
 
+      clearCarFormDraft(currentAutoId);
+
       if (!currentAuto) {
         resetForm();
       }
@@ -122,7 +159,11 @@ export default function AutoForm({
   };
 
   const handleApplyAiDraft = (changes) => {
-    setValues((prev) => ({ ...prev, ...changes }));
+    setValues((prev) => {
+      const next = { ...prev, ...changes };
+      saveCarFormDraft(currentAutoId, next);
+      return next;
+    });
     setFieldErrors((prev) => {
       const next = { ...prev };
       Object.keys(changes).forEach((key) => {
@@ -155,7 +196,7 @@ export default function AutoForm({
           {currentAuto && !hideTopCancel && (
             <button
               type="button"
-              onClick={onCancel}
+              onClick={handleCancel}
               className="btn-secondary w-full sm:w-auto shrink-0"
             >
               Cancelar edición
@@ -214,7 +255,7 @@ export default function AutoForm({
           </button>
           <button
             type="button"
-            onClick={currentAuto ? onCancel : resetForm}
+            onClick={currentAuto ? handleCancel : resetForm}
             className="btn-secondary"
           >
             {currentAuto ? 'Cancelar edición' : 'Limpiar formulario'}

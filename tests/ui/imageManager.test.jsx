@@ -122,7 +122,7 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     expect(moveHandle.classList.contains('touch-none')).toBe(true);
   });
 
-  it('connects accessible label with file input and isolates click propagation', () => {
+  it('provides accessible dropzone label and decoupled sibling file input', () => {
     const { container } = render(
       <ImageManager
         newFiles={[]}
@@ -134,20 +134,18 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
       />
     );
 
-    const label = container.querySelector('label[for="car-photos-upload-input"]');
-    expect(label).toBeTruthy();
-    expect(label.getAttribute('tabindex')).toBe('0');
+    const dropzone = container.querySelector('label[for="car-photos-upload-input"]');
+    expect(dropzone).toBeTruthy();
+    expect(dropzone.getAttribute('tabindex')).toBe('0');
 
     const input = container.querySelector('input#car-photos-upload-input');
     expect(input).toBeTruthy();
     expect(input.type).toBe('file');
     expect(input.classList.contains('sr-only')).toBe(true);
+    expect(input.accept).toContain('image/jpeg');
 
-    // Al hacer click directo sobre el input, no debe burbujear al padre
-    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
-    const stopPropagationSpy = vi.spyOn(clickEvent, 'stopPropagation');
-    input.dispatchEvent(clickEvent);
-    expect(stopPropagationSpy).toHaveBeenCalled();
+    // El input debe ser un elemento hermano independiente, NO un hijo del dropzone
+    expect(dropzone.contains(input)).toBe(false);
   });
 
   it('accepts gallery photos with empty or generic MIME types based on file extension', () => {

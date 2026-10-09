@@ -174,7 +174,11 @@ function isImageFile(file) {
     return true;
   }
   const fileName = typeof file.name === 'string' ? file.name : '';
-  return /\.(jpe?g|png|webp|avif|heic|heif|gif|bmp)$/i.test(fileName);
+  if (/\.(jpe?g|png|webp|avif|heic|heif|gif|bmp)$/i.test(fileName)) {
+    return true;
+  }
+  // Soporte para archivos de galería móvil que omiten extensión o usan MIME genérico
+  return (!file.type || file.type === 'application/octet-stream') && Number(file.size) > 0;
 }
 
 export default function ImageManager({
@@ -272,6 +276,8 @@ export default function ImageManager({
       {/* Dropzone de selección y carga de imágenes */}
       <label
         htmlFor="car-photos-upload-input"
+        tabIndex={0}
+        aria-label="Seleccionar o subir imágenes del vehículo"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -283,7 +289,6 @@ export default function ImageManager({
             inputRef.current?.click();
           }
         }}
-        tabIndex={0}
         className="block rounded-2xl border border-dashed border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 p-4 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-8 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
       >
         <div className="mx-auto mb-2.5 sm:mb-4 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-2xl sm:rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 shadow-sm pointer-events-none">
@@ -292,25 +297,26 @@ export default function ImageManager({
         <span className="block text-sm sm:text-base font-semibold text-slate-900 dark:text-white pointer-events-none">
           Subir imágenes
         </span>
-
-        <input
-          ref={inputRef}
-          id="car-photos-upload-input"
-          type="file"
-          accept="image/*"
-          multiple
-          onClick={(event) => {
-            event.stopPropagation();
-            event.target.value = '';
-          }}
-          onChange={(event) => {
-            const files = Array.from(event.target.files || []);
-            event.target.value = '';
-            handleFiles(files);
-          }}
-          className="sr-only"
-        />
+        <span className="mt-1 block text-xs text-slate-500 dark:text-dm-400 pointer-events-none">
+          Tocá para elegir desde tu galería o arrastrá fotos aquí
+        </span>
       </label>
+
+      <input
+        ref={inputRef}
+        id="car-photos-upload-input"
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/*"
+        multiple
+        onChange={(event) => {
+          const files = Array.from(event.target.files || []);
+          if (files.length) {
+            handleFiles(files);
+          }
+          event.target.value = '';
+        }}
+        className="sr-only"
+      />
 
       {/* Sección de archivos nuevos (recién subidos) con Drag & Drop completo */}
       {newFiles.length > 0 && (

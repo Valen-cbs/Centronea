@@ -1,20 +1,21 @@
 /** Estado editable: conserva cadenas vacías hasta la validación del envío. */
 export function createCarFormValues(car = {}) {
-  const estado = car.estado ?? 'Usado';
+  const safeCar = car || {};
+  const estado = safeCar.estado ?? 'Usado';
   return {
-    marca: car.marca ?? '',
-    modelo: car.modelo ?? '',
-    color: car.color ?? '',
-    combustible: car.combustible ?? '',
-    transmision: car.transmision ?? '',
-    ubicacion: car.ubicacion ?? 'Resistencia, Chaco',
-    anio: car.anio ?? '',
-    kilometros: car.kilometros ?? (estado === 'Nuevo' ? 0 : ''),
-    precio: car.precio ?? '',
-    precio_ars: car.precio_ars ?? '',
-    descripcion: car.descripcion ?? '',
+    marca: safeCar.marca ?? '',
+    modelo: safeCar.modelo ?? '',
+    color: safeCar.color ?? '',
+    combustible: safeCar.combustible ?? '',
+    transmision: safeCar.transmision ?? '',
+    ubicacion: safeCar.ubicacion ?? 'Resistencia, Chaco',
+    anio: safeCar.anio ?? '',
+    kilometros: safeCar.kilometros ?? (estado === 'Nuevo' ? 0 : ''),
+    precio: safeCar.precio ?? '',
+    precio_ars: safeCar.precio_ars ?? '',
+    descripcion: safeCar.descripcion ?? '',
     estado,
-    tipo_vehiculo: car.tipo_vehiculo ?? 'auto',
+    tipo_vehiculo: safeCar.tipo_vehiculo ?? 'auto',
   };
 }
 
