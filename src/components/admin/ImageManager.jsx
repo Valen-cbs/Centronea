@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -168,6 +168,15 @@ function PhotoOverlayCard({ url, isCover, removeLabel = 'Eliminar' }) {
   );
 }
 
+function isImageFile(file) {
+  if (!file) return false;
+  if (typeof file.type === 'string' && file.type.startsWith('image/')) {
+    return true;
+  }
+  const fileName = typeof file.name === 'string' ? file.name : '';
+  return /\.(jpe?g|png|webp|avif|heic|heif|gif|bmp)$/i.test(fileName);
+}
+
 export default function ImageManager({
   newFiles = [],
   onFilesSelected,
@@ -179,10 +188,7 @@ export default function ImageManager({
 }) {
   const inputRef = useRef(null);
 
-  const [orderedExistingPhotos, setOrderedExistingPhotos] = useState(existingPhotos);
   const [activeExistingId, setActiveExistingId] = useState(null);
-
-  const [orderedNewFiles, setOrderedNewFiles] = useState(newFiles);
   const [activeNewId, setActiveNewId] = useState(null);
 
   const sensors = useSensors(
@@ -197,16 +203,9 @@ export default function ImageManager({
     }),
   );
 
-  useEffect(() => {
-    setOrderedExistingPhotos(existingPhotos);
-  }, [existingPhotos]);
-
-  useEffect(() => {
-    setOrderedNewFiles(newFiles);
-  }, [newFiles]);
-
   const handleFiles = (fileList) => {
-    const validFiles = Array.from(fileList).filter((file) => file.type.startsWith('image/'));
+    if (!fileList || !fileList.length) return;
+    const validFiles = Array.from(fileList).filter(isImageFile);
     if (validFiles.length) {
       onFilesSelected(validFiles);
     }
@@ -221,11 +220,10 @@ export default function ImageManager({
     setActiveExistingId(null);
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    const oldIndex = orderedExistingPhotos.findIndex((photo) => photo.id === active.id);
-    const newIndex = orderedExistingPhotos.findIndex((photo) => photo.id === over.id);
+    const oldIndex = existingPhotos.findIndex((photo) => photo.id === active.id);
+    const newIndex = existingPhotos.findIndex((photo) => photo.id === over.id);
     if (oldIndex === -1 || newIndex === -1) return;
-    const nextOrder = arrayMove(orderedExistingPhotos, oldIndex, newIndex);
-    setOrderedExistingPhotos(nextOrder);
+    const nextOrder = arrayMove(existingPhotos, oldIndex, newIndex);
     onReorderExistingPhotos?.(nextOrder);
   };
 
@@ -234,7 +232,6 @@ export default function ImageManager({
   };
 
   const handleRemoveExisting = (photo) => {
-    setOrderedExistingPhotos((prev) => prev.filter((item) => item.id !== photo.id));
     onRemoveExistingPhoto(photo);
   };
 
@@ -247,11 +244,10 @@ export default function ImageManager({
     setActiveNewId(null);
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    const oldIndex = orderedNewFiles.findIndex((file) => getFileId(file) === active.id);
-    const newIndex = orderedNewFiles.findIndex((file) => getFileId(file) === over.id);
+    const oldIndex = newFiles.findIndex((file) => getFileId(file) === active.id);
+    const newIndex = newFiles.findIndex((file) => getFileId(file) === over.id);
     if (oldIndex === -1 || newIndex === -1) return;
-    const nextOrder = arrayMove(orderedNewFiles, oldIndex, newIndex);
-    setOrderedNewFiles(nextOrder);
+    const nextOrder = arrayMove(newFiles, oldIndex, newIndex);
     onReorderNewFiles?.(nextOrder);
   };
 
@@ -260,25 +256,22 @@ export default function ImageManager({
   };
 
   const handleRemoveNew = (file) => {
-    setOrderedNewFiles((prev) => prev.filter((item) => getFileId(item) !== getFileId(file)));
     onRemoveNewFile(file.preview || file);
   };
 
   const activeExistingPhoto = activeExistingId
-    ? orderedExistingPhotos.find((photo) => photo.id === activeExistingId)
+    ? existingPhotos.find((photo) => photo.id === activeExistingId)
     : null;
 
   const activeNewFile = activeNewId
-    ? orderedNewFiles.find((file) => getFileId(file) === activeNewId)
+    ? newFiles.find((file) => getFileId(file) === activeNewId)
     : null;
 
   return (
     <section className="space-y-4 sm:space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-3 sm:p-5 shadow-inner">
       {/* Dropzone de selección y carga de imágenes */}
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => inputRef.current?.click()}
+      <label
+        htmlFor="car-photos-upload-input"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -290,37 +283,44 @@ export default function ImageManager({
             inputRef.current?.click();
           }
         }}
-        className="rounded-2xl border border-dashed border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 p-4 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-8 cursor-pointer"
+        tabIndex={0}
+        className="block rounded-2xl border border-dashed border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 p-4 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-8 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
       >
-        <div className="mx-auto mb-2.5 sm:mb-4 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-2xl sm:rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 shadow-sm">
+        <div className="mx-auto mb-2.5 sm:mb-4 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-2xl sm:rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 shadow-sm pointer-events-none">
           <Upload className="h-5 w-5 sm:h-7 sm:w-7" />
         </div>
-        <p className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+        <span className="block text-sm sm:text-base font-semibold text-slate-900 dark:text-white pointer-events-none">
           Subir imágenes
-        </p>
+        </span>
 
         <input
           ref={inputRef}
+          id="car-photos-upload-input"
           type="file"
           accept="image/*"
           multiple
-          onChange={(event) => {
-            handleFiles(event.target.files);
+          onClick={(event) => {
+            event.stopPropagation();
             event.target.value = '';
           }}
-          className="hidden"
+          onChange={(event) => {
+            const files = Array.from(event.target.files || []);
+            event.target.value = '';
+            handleFiles(files);
+          }}
+          className="sr-only"
         />
-      </div>
+      </label>
 
       {/* Sección de archivos nuevos (recién subidos) con Drag & Drop completo */}
-      {orderedNewFiles.length > 0 && (
+      {newFiles.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">Archivos nuevos</p>
             </div>
             <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
-              {orderedNewFiles.length} pendientes
+              {newFiles.length} pendientes
             </span>
           </div>
 
@@ -333,13 +333,13 @@ export default function ImageManager({
             onDragCancel={handleNewDragCancel}
           >
             <SortableContext
-              items={orderedNewFiles.map(getFileId)}
+              items={newFiles.map(getFileId)}
               strategy={rectSortingStrategy}
             >
               <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 min-[1920px]:grid-cols-6">
-                {orderedNewFiles.map((file, index) => {
+                {newFiles.map((file, index) => {
                   const id = getFileId(file);
-                  const isCover = orderedExistingPhotos.length === 0 && index === 0;
+                  const isCover = existingPhotos.length === 0 && index === 0;
                   return (
                     <SortablePhotoCard
                       key={id}
@@ -363,7 +363,7 @@ export default function ImageManager({
                     {activeNewFile ? (
                       <PhotoOverlayCard
                         url={activeNewFile.preview}
-                        isCover={orderedExistingPhotos.length === 0 && orderedNewFiles.findIndex((f) => getFileId(f) === getFileId(activeNewFile)) === 0}
+                        isCover={existingPhotos.length === 0 && newFiles.findIndex((f) => getFileId(f) === getFileId(activeNewFile)) === 0}
                         removeLabel="Quitar"
                       />
                     ) : null}
@@ -376,14 +376,14 @@ export default function ImageManager({
       )}
 
       {/* Sección de fotos existentes con Drag & Drop completo */}
-      {orderedExistingPhotos.length > 0 && (
+      {existingPhotos.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">Fotos existentes</p>
             </div>
             <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
-              {orderedExistingPhotos.length} cargadas
+              {existingPhotos.length} cargadas
             </span>
           </div>
 
@@ -396,11 +396,11 @@ export default function ImageManager({
             onDragCancel={handleExistingDragCancel}
           >
             <SortableContext
-              items={orderedExistingPhotos.map((photo) => photo.id)}
+              items={existingPhotos.map((photo) => photo.id)}
               strategy={rectSortingStrategy}
             >
               <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 min-[1920px]:grid-cols-6">
-                {orderedExistingPhotos.map((photo, index) => {
+                {existingPhotos.map((photo, index) => {
                   const isCover = index === 0;
                   return (
                     <SortablePhotoCard
@@ -424,7 +424,7 @@ export default function ImageManager({
                     {activeExistingPhoto ? (
                       <PhotoOverlayCard
                         url={activeExistingPhoto.url}
-                        isCover={orderedExistingPhotos.findIndex((p) => p.id === activeExistingPhoto.id) === 0}
+                        isCover={existingPhotos.findIndex((p) => p.id === activeExistingPhoto.id) === 0}
                         removeLabel="Eliminar"
                       />
                     ) : null}

@@ -7,7 +7,6 @@ import AutoForm from '../components/admin/AutoForm.jsx';
 import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import EmptyTrashModal from '../components/admin/EmptyTrashModal.jsx';
 import RateConfigModal from '../components/admin/RateConfigModal.jsx';
-import AgentPromptModal from '../components/admin/AgentPromptModal.jsx';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
@@ -41,7 +40,6 @@ export default function AdminPanel() {
   const { showToast } = useToast();
 
   const [configModalOpen, setConfigModalOpen] = useState(false);
-  const [agentModalOpen, setAgentModalOpen] = useState(false);
 
   const welcomeName = useMemo(() => session?.username ?? 'Administrador', [session]);
 
@@ -218,13 +216,6 @@ export default function AdminPanel() {
       {/* ===== MODAL: Cotización del Dólar ===== */}
       {configModalOpen && (
         <RateConfigModal onClose={() => setConfigModalOpen(false)} />
-      )}
-
-      {/* ===== MODAL: Asesor Virtual (IA) ===== */}
-      {agentModalOpen && (
-        <AgentPromptModal
-          onClose={() => setAgentModalOpen(false)}
-        />
       )}
 
       {/* ===== MODAL: Confirmación de Eliminación ===== */}

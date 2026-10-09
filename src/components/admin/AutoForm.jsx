@@ -40,6 +40,8 @@ export default function AutoForm({
     resetPhotos,
   } = useCarPhotosState(currentAuto?.fotos);
 
+  const currentAutoId = currentAuto?.id;
+
   useEffect(() => {
     setFieldErrors({});
     setServerError('');
@@ -52,7 +54,7 @@ export default function AutoForm({
 
     setValues(createCarFormValues(currentAuto));
     resetPhotos(currentAuto.fotos);
-  }, [currentAuto, resetPhotos]);
+  }, [currentAutoId, resetPhotos]);
 
   const title = useMemo(
     () => (currentAuto ? 'Editar vehículo' : 'Publicar nuevo vehículo'),

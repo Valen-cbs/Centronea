@@ -121,6 +121,69 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     expect(moveHandle).toBeTruthy();
     expect(moveHandle.classList.contains('touch-none')).toBe(true);
   });
+
+  it('connects accessible label with file input and isolates click propagation', () => {
+    const { container } = render(
+      <ImageManager
+        newFiles={[]}
+        onFilesSelected={vi.fn()}
+        onRemoveNewFile={vi.fn()}
+        existingPhotos={[]}
+        onRemoveExistingPhoto={vi.fn()}
+        onReorderExistingPhotos={vi.fn()}
+      />
+    );
+
+    const label = container.querySelector('label[for="car-photos-upload-input"]');
+    expect(label).toBeTruthy();
+    expect(label.getAttribute('tabindex')).toBe('0');
+
+    const input = container.querySelector('input#car-photos-upload-input');
+    expect(input).toBeTruthy();
+    expect(input.type).toBe('file');
+    expect(input.classList.contains('sr-only')).toBe(true);
+
+    // Al hacer click directo sobre el input, no debe burbujear al padre
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+    const stopPropagationSpy = vi.spyOn(clickEvent, 'stopPropagation');
+    input.dispatchEvent(clickEvent);
+    expect(stopPropagationSpy).toHaveBeenCalled();
+  });
+
+  it('accepts gallery photos with empty or generic MIME types based on file extension', () => {
+    const onFilesSelectedMock = vi.fn();
+    const { container } = render(
+      <ImageManager
+        newFiles={[]}
+        onFilesSelected={onFilesSelectedMock}
+        onRemoveNewFile={vi.fn()}
+        existingPhotos={[]}
+        onRemoveExistingPhoto={vi.fn()}
+        onReorderExistingPhotos={vi.fn()}
+      />
+    );
+
+    const input = container.querySelector('input#car-photos-upload-input');
+    expect(input).toBeTruthy();
+
+    // Simula archivos de galería móvil (Android / iOS) con MIME vacío o genérico
+    const mobileGalleryPhoto1 = new File(['binary'], 'IMG_20261008_123456.jpg', { type: '' });
+    const mobileGalleryPhoto2 = new File(['binary'], 'camera_photo.heic', { type: 'application/octet-stream' });
+    const nonImageFile = new File(['text'], 'documento.pdf', { type: 'application/pdf' });
+
+    fireEvent.change(input, {
+      target: {
+        files: [mobileGalleryPhoto1, mobileGalleryPhoto2, nonImageFile],
+      },
+    });
+
+    expect(onFilesSelectedMock).toHaveBeenCalledTimes(1);
+    const selectedFiles = onFilesSelectedMock.mock.calls[0][0];
+    expect(selectedFiles).toHaveLength(2);
+    expect(selectedFiles[0].name).toBe('IMG_20261008_123456.jpg');
+    expect(selectedFiles[1].name).toBe('camera_photo.heic');
+  });
 });
+
 
 
