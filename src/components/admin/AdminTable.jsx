@@ -19,7 +19,6 @@ const ADMIN_ESTADO_TABS = [
   { value: 'Todos', label: 'Todos' },
   { value: 'Nuevo', label: '0km' },
   { value: 'Usado', label: 'Usados' },
-  { value: 'Reservado', label: 'Reservados' },
 ];
 
 function AdminDescription({ description }) {

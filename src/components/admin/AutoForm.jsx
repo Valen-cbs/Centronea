@@ -5,7 +5,6 @@ import CarFieldsGrid from './CarFieldsGrid.jsx';
 import AdminVoiceAssistant from './AdminVoiceAssistant.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
-import { saveCarFormDraft, loadCarFormDraft, clearCarFormDraft } from '../../lib/carFormDraft.js';
 import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
 
 export default function AutoForm({
@@ -24,16 +23,10 @@ export default function AutoForm({
   const kmInputRef = useRef(null);
   const precioInputRef = useRef(null);
 
-  const currentAutoId = currentAuto?.id;
+  const currentAutoId = currentAuto?.id ?? null;
+  const prevAutoIdRef = useRef(currentAutoId);
 
-  const [values, setValues] = useState(() => {
-    const draft = loadCarFormDraft(currentAutoId);
-    if (draft && typeof draft === 'object' && Object.keys(draft).length > 0) {
-      return { ...createCarFormValues(currentAuto), ...draft };
-    }
-    return createCarFormValues(currentAuto);
-  });
-
+  const [values, setValues] = useState(() => createCarFormValues(currentAuto));
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
 
@@ -48,18 +41,11 @@ export default function AutoForm({
     handleReorderExistingPhotos,
     handleReorderNewFiles,
     resetPhotos,
-  } = useCarPhotosState(currentAuto?.fotos, currentAutoId);
-
-  const isInitialMount = useRef(true);
-  const prevAutoIdRef = useRef(currentAutoId);
+  } = useCarPhotosState(currentAuto?.fotos);
 
   useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      return;
-    }
-
-    // Solo reaccionar si el ID del vehículo realmente cambió (ej: navegación entre diferentes autos)
+    // Si el ID del vehículo no cambió, NO resetear el formulario bajo ninguna circunstancia.
+    // Esto previene que re-renders del componente o la selección de fotos borren los datos.
     if (prevAutoIdRef.current === currentAutoId) {
       return;
     }
@@ -67,26 +53,9 @@ export default function AutoForm({
 
     setFieldErrors({});
     setServerError('');
-
-    if (!currentAuto) {
-      const draft = loadCarFormDraft(null);
-      if (draft && typeof draft === 'object' && Object.keys(draft).length > 0) {
-        setValues({ ...createCarFormValues(), ...draft });
-      } else {
-        setValues(createCarFormValues());
-      }
-      resetPhotos([]);
-      return;
-    }
-
-    const draft = loadCarFormDraft(currentAuto.id);
-    if (draft && typeof draft === 'object' && Object.keys(draft).length > 0) {
-      setValues({ ...createCarFormValues(currentAuto), ...draft });
-    } else {
-      setValues(createCarFormValues(currentAuto));
-    }
-    resetPhotos(currentAuto.fotos);
-  }, [currentAutoId, resetPhotos, currentAuto]);
+    setValues(createCarFormValues(currentAuto));
+    resetPhotos(currentAuto?.fotos);
+  }, [currentAutoId, currentAuto, resetPhotos]);
 
   const title = useMemo(
     () => (currentAuto ? 'Editar vehículo' : 'Publicar nuevo vehículo'),
@@ -94,11 +63,7 @@ export default function AutoForm({
   );
 
   const handleFieldChange = (field, nextValue) => {
-    setValues((previous) => {
-      const next = changeCarField(previous, field, nextValue);
-      saveCarFormDraft(currentAutoId, next);
-      return next;
-    });
+    setValues((previous) => changeCarField(previous, field, nextValue));
     if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
       setFieldErrors((previous) => clearCarFieldError(previous, field));
     }
@@ -116,7 +81,6 @@ export default function AutoForm({
   };
 
   const resetForm = () => {
-    clearCarFormDraft(currentAutoId);
     setValues(createCarFormValues());
     resetPhotos([]);
     setFieldErrors({});
@@ -124,7 +88,6 @@ export default function AutoForm({
   };
 
   const handleCancel = () => {
-    clearCarFormDraft(currentAutoId);
     onCancel?.();
   };
 
@@ -155,8 +118,6 @@ export default function AutoForm({
         newFiles,
       });
 
-      clearCarFormDraft(currentAutoId);
-
       if (!currentAuto) {
         resetForm();
       }
@@ -166,11 +127,7 @@ export default function AutoForm({
   };
 
   const handleApplyAiDraft = (changes) => {
-    setValues((prev) => {
-      const next = { ...prev, ...changes };
-      saveCarFormDraft(currentAutoId, next);
-      return next;
-    });
+    setValues((prev) => ({ ...prev, ...changes }));
     setFieldErrors((prev) => {
       const next = { ...prev };
       Object.keys(changes).forEach((key) => {

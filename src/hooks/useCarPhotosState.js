@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { clearDraftFiles, loadDraftFiles, saveDraftFiles } from '../lib/photoDraftStorage.js';
 
 export function normalizeExistingPhotos(photos = []) {
   if (!Array.isArray(photos)) return [];
@@ -15,9 +14,9 @@ export function normalizeExistingPhotos(photos = []) {
 /**
  * useCarPhotosState - Gestión del estado de fotos y ciclo de vida de URLs temporales (SOLID: SRP).
  * Aísla la creación y revocación de object URLs de los componentes visuales del formulario.
- * Integra persistencia local con IndexedDB para evitar pérdidas por recarga involuntaria en móviles.
+ * Mantiene objetos File nativos 100% compatibles con FileReader, Canvas y FormData sin envoltorios Proxy.
  */
-export function useCarPhotosState(initialPhotos = [], autoId = null) {
+export function useCarPhotosState(initialPhotos = []) {
   const [existingPhotos, setExistingPhotos] = useState(() => normalizeExistingPhotos(initialPhotos));
   const [removedPhotos, setRemovedPhotos] = useState([]);
   const [newFiles, setNewFiles] = useState([]);
@@ -40,12 +39,13 @@ export function useCarPhotosState(initialPhotos = [], autoId = null) {
     setExistingPhotos(normalizeExistingPhotos(nextRawPhotos));
     setRemovedPhotos([]);
     setNewFiles([]);
-    clearDraftFiles(autoId);
-  }, [autoId]);
+  }, []);
 
   const handleFilesSelected = useCallback((files) => {
+    if (!files || !files.length) return;
     const timestamp = Date.now();
-    const preparedFiles = files.map((file, index) => {
+    const preparedFiles = Array.from(files).map((file, index) => {
+      const fileId = file.id || `new-file-${timestamp}-${index}-${Math.random().toString(36).slice(2, 7)}`;
       let preview = '';
       try {
         preview = file.preview || (file instanceof Blob ? URL.createObjectURL(file) : '');
@@ -53,83 +53,18 @@ export function useCarPhotosState(initialPhotos = [], autoId = null) {
         preview = '';
       }
 
-      const fileId = file.id || `new-file-${timestamp}-${index}-${Math.random().toString(36).slice(2, 7)}`;
-
+      // Asignar propiedades directamente sobre el objeto File nativo sin envolver en Proxy
       try {
         file.id = fileId;
         file.preview = preview;
       } catch {
-        // Fallback seguro en navegadores donde el objeto File es sellado o no extensible
+        // Fallback seguro
       }
-
-      // Si las propiedades no pudieron escribirse en file, creamos un proxy transparente
-      if (file.id !== fileId || file.preview !== preview) {
-        return new Proxy(file, {
-          get(target, prop) {
-            if (prop === 'id') return fileId;
-            if (prop === 'preview') return preview;
-            const val = target[prop];
-            return typeof val === 'function' ? val.bind(target) : val;
-          },
-        });
-      }
-
-      return file;
+      return Object.assign(file, { id: fileId, preview });
     });
 
-    setNewFiles((previous) => {
-      const next = [...previous, ...preparedFiles];
-      saveDraftFiles(autoId, next);
-      return next;
-    });
-  }, [autoId]);
-
-  // Cargar fotos de borrador previamente guardadas en IndexedDB estrictamente una sola vez al montar
-  const hasLoadedDraftRef = useRef(false);
-
-  useEffect(() => {
-    if (hasLoadedDraftRef.current) return;
-    hasLoadedDraftRef.current = true;
-
-    let isMounted = true;
-    loadDraftFiles(autoId).then((draftFiles) => {
-      if (isMounted && Array.isArray(draftFiles) && draftFiles.length > 0) {
-        setNewFiles((previous) => {
-          if (previous.length > 0) return previous;
-          const timestamp = Date.now();
-          const restoredFiles = draftFiles.map((file, index) => {
-            let preview = '';
-            try {
-              preview = file.preview || (file instanceof Blob ? URL.createObjectURL(file) : '');
-            } catch {
-              preview = '';
-            }
-            const fileId = file.id || `draft-file-${timestamp}-${index}-${Math.random().toString(36).slice(2, 7)}`;
-            try {
-              file.id = fileId;
-              file.preview = preview;
-            } catch {}
-            if (file.id !== fileId || file.preview !== preview) {
-              return new Proxy(file, {
-                get(target, prop) {
-                  if (prop === 'id') return fileId;
-                  if (prop === 'preview') return preview;
-                  const val = target[prop];
-                  return typeof val === 'function' ? val.bind(target) : val;
-                },
-              });
-            }
-            return file;
-          });
-          return restoredFiles;
-        });
-      }
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [autoId]);
+    setNewFiles((previous) => [...previous, ...preparedFiles]);
+  }, []);
 
   const handleRemoveNewFile = useCallback((fileOrPreview) => {
     const preview = typeof fileOrPreview === 'string' ? fileOrPreview : fileOrPreview?.preview;
@@ -141,11 +76,9 @@ export function useCarPhotosState(initialPhotos = [], autoId = null) {
       if (targetFile?.preview) {
         URL.revokeObjectURL(targetFile.preview);
       }
-      const next = previous.filter((file) => file !== targetFile && file.preview !== preview);
-      saveDraftFiles(autoId, next);
-      return next;
+      return previous.filter((file) => file !== targetFile && file.preview !== preview);
     });
-  }, [autoId]);
+  }, []);
 
   const handleRemoveExistingPhoto = useCallback((photoToRemove) => {
     setExistingPhotos((previous) => previous.filter((photo) => photo.id !== photoToRemove.id));
@@ -160,8 +93,7 @@ export function useCarPhotosState(initialPhotos = [], autoId = null) {
 
   const handleReorderNewFiles = useCallback((reorderedFiles) => {
     setNewFiles(reorderedFiles);
-    saveDraftFiles(autoId, reorderedFiles);
-  }, [autoId]);
+  }, []);
 
   const totalPhotosCount = existingPhotos.length + newFiles.length;
 

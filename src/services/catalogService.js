@@ -117,7 +117,6 @@ export async function fetchAdminAutosRows(filters) {
     maxPrice: filters.maxPrice,
     photos: 'all',
   };
-  if (filters.tipo_vehiculo) params.tipo_vehiculo = filters.tipo_vehiculo;
   if (filters.trash) params.trash = filters.trash;
   return api.get('/api/autos', params);
 }

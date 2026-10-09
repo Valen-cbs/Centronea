@@ -278,12 +278,6 @@ export default function ImageManager({
         htmlFor="car-photos-upload-input"
         tabIndex={0}
         aria-label="Seleccionar o subir imágenes del vehículo"
-        onClick={(event) => {
-          if (event.target !== inputRef.current) {
-            event.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -323,7 +317,7 @@ export default function ImageManager({
           }
           event.target.value = '';
         }}
-        className="sr-only"
+        className="sr-only pointer-events-none"
       />
 
       {/* Sección de archivos nuevos (recién subidos) con Drag & Drop completo */}
