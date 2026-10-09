@@ -8,6 +8,7 @@ import detail from '../../api/autos/[id].js';
 import config from '../../api/config.js';
 import { apiHandler } from '../../api/_lib/apiHandler.js';
 import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
+import { getAllAvailableCarsForAgent, getSitemapCars, getCarSummariesByIds } from '../../api/_repositories/autosRepository.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const car = { marca: 'Ford', modelo: 'Ranger', anio: 2023, kilometros: 100, precio: 10000, precio_ars: null,
@@ -165,13 +166,13 @@ describe('HTTP contracts through services and repository', () => {
     expect(result.statusCode).toBe(200);
     expect(result.body).toEqual({ fotos: car.fotos });
     expect(result.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
-    expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at IS NULL');
+    expect(sql.unsafe).toHaveBeenCalledWith("AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')");
   });
   it('returns 404 for photos of a vehicle in the trash', async () => {
     sql.mockResolvedValueOnce([]);
     const result = await call(detail, { query: { id, fotosOnly: '1' } });
     expect(result.statusCode).toBe(404);
-    expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at IS NULL');
+    expect(sql.unsafe).toHaveBeenCalledWith("AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')");
   });
   it('executes purge and cleanup when invoked by cron header', async () => {
     sql.mockResolvedValueOnce([{ count: 0 }])
@@ -226,4 +227,122 @@ it('resolves carousel selections from current rows and drops deleted selections'
   const carousel = JSON.parse(result.body.centronea_carousel_config);
   expect(carousel.initialCars).toHaveLength(1);
   expect(carousel.initialCars[0].precio).toBe(30000);
+});
+
+describe('sold vehicles and archive transitions', () => {
+  const soldAt = '2026-10-09T12:00:00.000Z';
+
+  it('requires authentication for sold lists and all section changes', async () => {
+    expect((await call(autos, { query: { sold: 'only' } })).statusCode).toBe(401);
+    for (const action of ['sell', 'unsell', 'permanent-delete']) {
+      expect((await call(detail, { method: 'POST', query: { id, action } })).statusCode).toBe(401);
+    }
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it('lists sold vehicles privately and rejects mixed archive filters', async () => {
+    sql.mockResolvedValueOnce([{ total: 1, data: [{ ...car, id, sold_at: soldAt }] }]);
+    const result = await call(autos, { query: { sold: 'only', sortBy: 'published_desc' }, auth: true });
+    expect(result.body.total).toBe(1);
+    expect(result.headers['Cache-Control']).toContain('no-store');
+    expect(sql.unsafe).toHaveBeenCalledWith('deleted_at IS NULL AND sold_at IS NOT NULL');
+    expect((await call(autos, { query: { sold: 'only', trash: 'only' }, auth: true })).statusCode).toBe(400);
+  });
+
+  it('excludes sold records from public catalog rows and totals', async () => {
+    sql.mockResolvedValueOnce([{ total: 0, data: [] }]);
+    const result = await call(autos, { query: { sortBy: 'published_desc' } });
+    expect(result.body).toEqual({ total: 0, data: [] });
+    expect(sql.unsafe).toHaveBeenCalledWith("deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')");
+    expect(result.headers['Cache-Control']).toContain('stale-while-revalidate=86400');
+  });
+
+  it('marks sold without changing condition or removing photos, preserving the timestamp on retries', async () => {
+    sql.mockResolvedValue([{ id, sold_at: soldAt }]);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await call(detail, { method: 'POST', query: { id, action: 'sell' }, auth: true });
+      expect(result.body).toMatchObject({ ok: true, id, sold_at: soldAt });
+    }
+    const statement = sql.mock.calls[0][0].join(' ');
+    expect(statement).toContain('sold_at = COALESCE(sold_at, NOW())');
+    expect(statement).toContain('AND deleted_at IS NULL');
+    expect(statement).not.toContain('estado =');
+    expect(statement).not.toContain('fotos =');
+    expect(storage).not.toHaveBeenCalled();
+  });
+
+  it('unmarks sold without changing condition or deleting images', async () => {
+    sql.mockResolvedValueOnce([{ id, sold_at: null }]);
+    const result = await call(detail, { method: 'POST', query: { id, action: 'unsell' }, auth: true });
+    expect(result.body).toMatchObject({ ok: true, sold_at: null });
+    expect(sql.mock.calls[0][0].join(' ')).toContain('sold_at = NULL');
+    expect(storage).not.toHaveBeenCalled();
+  });
+
+  it.each(['sell', 'unsell'])('rejects %s while the vehicle is in trash', async (action) => {
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...car, id, deleted_at: soldAt }]);
+    const result = await call(detail, { method: 'POST', query: { id, action }, auth: true });
+    expect(result.statusCode).toBe(409);
+    expect(storage).not.toHaveBeenCalled();
+  });
+
+  it('restores a sold vehicle to the sold archive and preserves its date', async () => {
+    sql.mockResolvedValueOnce([{ id, sold_at: soldAt }]);
+    const result = await call(detail, { method: 'POST', query: { id, action: 'restore' }, auth: true });
+    expect(result.body).toMatchObject({ ok: true, id, sold_at: soldAt });
+    expect(sql.mock.calls[0][0].join(' ')).not.toContain('sold_at =');
+  });
+
+  it('moves a sold vehicle to trash without resetting its sale timestamp', async () => {
+    sql.mockResolvedValueOnce([{ id }]);
+    await call(detail, { method: 'DELETE', query: { id }, auth: true });
+    expect(sql.mock.calls[0][0].join(' ')).not.toContain('sold_at =');
+    expect(storage).not.toHaveBeenCalled();
+  });
+
+  it('only permanently deletes a vehicle already in trash and processes durable photo cleanup', async () => {
+    sql.mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 8, urls: car.fotos }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const result = await call(detail, { method: 'POST', query: { id, action: 'permanent-delete' }, auth: true });
+    expect(result.body).toMatchObject({ ok: true, id, cleanupPending: false });
+    expect(sql.mock.calls[0][0].join(' ')).toContain('AND deleted_at IS NOT NULL');
+    expect(storage).toHaveBeenCalledWith(car.fotos);
+  });
+
+  it('rejects permanent deletion of a sold vehicle outside trash', async () => {
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...car, id, sold_at: soldAt, deleted_at: null }]);
+    expect((await call(detail, { method: 'POST', query: { id, action: 'permanent-delete' }, auth: true })).statusCode).toBe(409);
+    expect(storage).not.toHaveBeenCalled();
+  });
+
+  it('hides sold detail publicly while allowing an authenticated administrator to read it', async () => {
+    sql.mockResolvedValue([{ ...car, id, sold_at: soldAt }]);
+    expect((await call(detail, { query: { id } })).statusCode).toBe(404);
+    const admin = await call(detail, { query: { id }, auth: true });
+    expect(admin.statusCode).toBe(200);
+    expect(admin.headers['Cache-Control']).toContain('no-store');
+    expect(admin.body.sold_at).toBe(soldAt);
+  });
+
+  it('does not reuse an authenticated photo response for a public request', async () => {
+    sql.mockResolvedValueOnce([{ fotos: car.fotos }]).mockResolvedValueOnce([]);
+    const admin = await call(detail, { query: { id, fotosOnly: '1' }, auth: true });
+    expect(admin.body.fotos).toEqual(car.fotos);
+    expect(admin.headers['Cache-Control']).toContain('no-store');
+    expect((await call(detail, { query: { id, fotosOnly: '1' } })).statusCode).toBe(404);
+  });
+
+  it('excludes sold vehicles from agent inventory, sitemap and manual carousel selections', async () => {
+    sql.mockResolvedValue([]);
+    await getAllAvailableCarsForAgent();
+    await getSitemapCars();
+    await getCarSummariesByIds([id]);
+    for (const query of sql.mock.calls) expect(query[0].join(' ')).toContain('sold_at IS NULL');
+  });
+
+  it('rejects the old sold condition in ordinary form writes', async () => {
+    const result = await call(autos, { method: 'POST', body: { ...car, estado: 'Vendido' }, auth: true });
+    expect(result.statusCode).toBe(400);
+    expect(sql).not.toHaveBeenCalled();
+  });
 });

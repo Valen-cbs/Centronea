@@ -61,6 +61,28 @@ const renderAdminCarousel = (ui = <AdminCarousel />) =>
   );
 
 describe('AdminCarousel View & Filter Features', () => {
+  it('asks before changing tools with unsaved selections and keeps the selected navigation destination', () => {
+    renderAdminCarousel();
+    const checkbox = screen.getAllByRole('checkbox').find(input => !input.checked);
+    fireEvent.click(checkbox);
+    mockNavigate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'CentroAI (Asesor IA)', exact: true }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar', exact: true }));
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/asesor');
+  });
+
+  it('protects pending carousel selections before opening the exchange-rate tool', () => {
+    renderAdminCarousel();
+    fireEvent.click(screen.getAllByRole('checkbox').find(input => !input.checked));
+    mockNavigate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Cotización del Dólar', exact: true }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar', exact: true }));
+    expect(mockNavigate).toHaveBeenCalledWith('/admin', { state: { openRateConfig: true } });
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -200,13 +222,12 @@ describe('AdminCarousel View & Filter Features', () => {
     const { container } = renderAdminCarousel();
 
     // Localizar la cabecera móvil con clase sm:hidden sticky
-    const mobileHeader = container.querySelector('header.sm\\:hidden');
+    const mobileHeader = container.querySelector('header.admin-page-heading');
     expect(mobileHeader).not.toBeNull();
-    expect(mobileHeader.className).toContain('sticky');
+    expect(mobileHeader.querySelector('.admin-page-toolbar')).not.toBeNull();
 
     // Botón Guardar en mobile
-    const mobileButtons = mobileHeader.querySelectorAll('button');
-    const mobileSaveBtn = mobileButtons[mobileButtons.length - 1];
+    const mobileSaveBtn = mobileHeader.querySelector('.admin-dashboard-page-actions .btn-primary');
     expect(mobileSaveBtn).not.toBeNull();
     expect(mobileSaveBtn.textContent).toContain('Guardar');
 
@@ -286,8 +307,7 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(filterSelect).not.toBeNull();
 
     // Barra de filtros en móvil en 2 columnas al 50% (Ordenamiento + Botón Marcados)
-    const halfColumns = container.querySelectorAll('.w-1\\/2');
-    expect(halfColumns.length).toBe(2);
+    expect(filterSelect.getAttribute('aria-label')).toBe('Ordenar vehículos');
 
     // Botón para filtrar solo marcados
     const markedBtn = screen.getByRole('button', { name: /marcados/i });
@@ -381,14 +401,14 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(screen.queryByRole('button', { name: /restablecer a automático/i })).toBeNull();
   });
 
-  it('navega a la pestaña de ayuda y modo de prueba desde las pestañas y no tiene botón en la cabecera', () => {
+  it('navega a la vista previa y conserva los controles de prueba dentro de la pestaña', () => {
     renderAdminCarousel();
 
     // Comprobar que en la cabecera ya NO existe el botón ¿Cómo funciona?
     expect(screen.queryByRole('button', { name: /¿cómo funciona/i })).toBeNull();
 
     // Navegar a la pestaña de Ayuda desde la barra de pestañas
-    const helpTabBtn = screen.getByRole('button', { name: /ayuda/i });
+    const helpTabBtn = screen.getByRole('button', { name: /vista previa/i });
     fireEvent.click(helpTabBtn);
 
     // Verificar contenido de la sección de ayuda (no es un diálogo modal flotante)
@@ -527,7 +547,7 @@ describe('AdminCarousel View & Filter Features', () => {
     }
 
     // Ir a pestaña de ayuda y verificar que los botones de prueba ocupan 5 columnas fluidas (sin botones huérfanos)
-    const helpTabBtn = screen.getByRole('button', { name: /ayuda/i });
+    const helpTabBtn = screen.getByRole('button', { name: /vista previa/i });
     fireEvent.click(helpTabBtn);
 
     const testGrid = container.querySelector('.grid.grid-cols-5');
@@ -536,5 +556,3 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(testButtons.length).toBe(5);
   });
 });
-
-

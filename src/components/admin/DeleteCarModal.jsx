@@ -18,7 +18,7 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-dialog-title"
@@ -30,7 +30,7 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-md rounded-3xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-6 sm:p-7 shadow-2xl transition-all animate-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-md max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-3xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-4 sm:p-7 shadow-2xl transition-all animate-in zoom-in-95 duration-150">
         
         {/* Top bar with Danger Icon and Close Button */}
         <div className="flex items-start justify-between gap-4">
@@ -42,7 +42,7 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
             type="button"
             onClick={onClose}
             disabled={isDeleting}
-            className="rounded-full p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-dm-800 dark:text-dm-400 dark:hover:text-white transition focus:outline-none disabled:opacity-50"
+            className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-full p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-dm-800 dark:text-dm-400 dark:hover:text-white transition focus:outline-none touch-manipulation disabled:opacity-50"
             aria-label="Cerrar ventana"
           >
             <X className="h-5 w-5" />
@@ -63,11 +63,17 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
 
         {/* Vehicle Preview Card */}
         <div className="my-5 flex items-center gap-3.5 rounded-2xl border border-slate-200/80 dark:border-dm-800 bg-slate-50 dark:bg-dm-900/60 p-3">
-          <img
-            src={photo}
-            alt={`${car.marca} ${car.modelo}`}
-            className="h-14 w-20 rounded-xl object-cover border border-slate-200/80 dark:border-dm-700 shrink-0 bg-slate-100 dark:bg-dm-800"
-          />
+          {photo ? (
+            <img
+              src={photo}
+              alt={`${car.marca} ${car.modelo}`}
+              className="h-14 w-20 rounded-xl object-cover border border-slate-200/80 dark:border-dm-700 shrink-0 bg-slate-100 dark:bg-dm-800"
+            />
+          ) : (
+            <div className="flex h-14 w-20 items-center justify-center rounded-xl border border-slate-200/80 dark:border-dm-700 text-[10px] text-slate-400 bg-slate-100 dark:bg-dm-800 shrink-0">
+              Sin foto
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-wider text-accent-600 dark:text-accent-400">
               {car.marca}
@@ -82,12 +88,12 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-3 pt-2">
+        <div className="flex flex-col sm:flex-row items-stretch gap-2 sm:gap-3 pt-2">
           <button
             type="button"
             onClick={onClose}
             disabled={isDeleting}
-            className="flex-1 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 py-2.5 px-4 text-sm font-semibold text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800 transition disabled:opacity-50"
+            className="flex-1 min-h-10 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 py-2.5 px-4 text-sm font-semibold text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800 transition touch-manipulation disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -96,7 +102,7 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
             type="button"
             onClick={onConfirm}
             disabled={isDeleting}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 hover:bg-rose-700 py-2.5 px-4 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-rose-200 dark:focus:ring-rose-900/40 disabled:opacity-50"
+            className="flex-1 min-h-10 inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 hover:bg-rose-700 py-2.5 px-4 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-rose-200 dark:focus:ring-rose-900/40 touch-manipulation disabled:opacity-50"
           >
             {isDeleting ? (
               <>

@@ -19,6 +19,9 @@ export const autoQuerySchema = z.object({
   currency: z.enum(['USD', 'ARS']).optional(),
   photos: z.enum(['', 'all']).optional().default(''),
   trash: z.enum(['exclude', 'only']).optional().default('exclude'),
+  sold: z.enum(['exclude', 'only']).optional().default('exclude'),
+}).refine((q) => !(q.trash === 'only' && q.sold === 'only'), {
+  path: ['sold'], message: 'Seleccioná vendidos o papelera, no ambos.',
 }).refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
   path: ['maxPrice'], message: 'El precio máximo debe ser mayor o igual al mínimo.',
 });

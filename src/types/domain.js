@@ -31,6 +31,7 @@
  * @property {boolean} hasMultiplePhotos - Indica si cuenta con más de una fotografía.
  * @property {string|undefined} primaryPhoto - URL de la foto principal de portada.
  * @property {string|null} [deleted_at] - Fecha y hora ISO en que el vehículo fue enviado a la papelera.
+ * @property {string|null} [sold_at] - Fecha y hora ISO en que el vehículo fue marcado como vendido.
  */
 
 /**

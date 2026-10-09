@@ -46,7 +46,7 @@ export default function RateConfigModal({ onClose }) {
         className="fixed inset-0 bg-black/50 backdrop-blur-sm"
         onClick={() => !updatingRate && onClose?.()}
       />
-      <div className="relative w-full max-w-sm rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-6 shadow-xl">
+      <div className="admin-modal-card relative w-full max-w-sm rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-5 sm:p-6 shadow-xl">
         <h3 id="rate-config-title" className="text-lg font-semibold text-slate-900 dark:text-white mb-1">
           Cotización del Dólar
         </h3>
@@ -85,7 +85,7 @@ export default function RateConfigModal({ onClose }) {
             />
           </div>
 
-          <div className="flex justify-end gap-3">
+          <div className="grid grid-cols-2 gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}

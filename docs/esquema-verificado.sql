@@ -1,4 +1,4 @@
--- Referencia obtenida con SELECT de information_schema/pg_indexes actualizada el 23/09/2026.
+-- Referencia de information_schema/pg_indexes del 09/10/2026 + migración 007.
 -- No es una migración: no ejecutar sobre una base existente para reconciliarla.
 CREATE TABLE autos (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -17,7 +17,11 @@ CREATE TABLE autos (
   precio_ars numeric,
   kilometros bigint,
   updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  deleted_at timestamptz DEFAULT NULL
+  deleted_at timestamptz DEFAULT NULL,
+  tipo_vehiculo text NOT NULL DEFAULT 'auto'
+    CHECK (tipo_vehiculo IN ('auto', 'moto', 'camioneta', 'utilitario')),
+  financiacion_detalle text DEFAULT NULL,
+  sold_at timestamptz DEFAULT NULL
 );
 
 CREATE TABLE configuracion (
@@ -117,8 +121,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Índices verificados en PostgreSQL/Neon:
--- idx_autos_estado, idx_autos_precio, idx_autos_precio_ars, idx_autos_anio,
--- idx_autos_search_trgm, idx_autos_estado_id, idx_autos_available_agent,
--- idx_autos_deleted_at, idx_autos_active_catalog, idx_chat_logs_creado_en
--- y media_cleanup_jobs_pending_idx.
+-- Índices de autos verificados en PostgreSQL/Neon:
+-- autos_v2_pkey, idx_autos_deleted_at, idx_autos_active_catalog.
+-- No se requieren índices adicionales para vendidos en este inventario.

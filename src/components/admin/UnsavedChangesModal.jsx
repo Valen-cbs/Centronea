@@ -36,10 +36,11 @@ export default function UnsavedChangesModal({
       />
 
       {/* Modal Dialog Compacto */}
-      <div className="relative w-full max-w-sm sm:max-w-md rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-3 sm:p-4 shadow-xl transition-all animate-in zoom-in-95 duration-150">
-        <h2 id="unsaved-dialog-title" className="sr-only">
-          Cambios sin guardar
+      <div className="admin-modal-card relative w-full max-w-sm sm:max-w-md rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-5 sm:p-6 shadow-xl transition-all animate-in zoom-in-95 duration-150">
+        <h2 id="unsaved-dialog-title" className="text-lg font-semibold text-slate-900 dark:text-white">
+          ¿Guardar antes de salir?
         </h2>
+        <p className="mt-2 mb-5 text-sm text-slate-500 dark:text-dm-400">Tenés cambios sin guardar. Elegí cómo querés continuar.</p>
         {/* Botones de acción compactos alineados al estándar del admin */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center sm:justify-end gap-2">
           <button
@@ -60,7 +61,7 @@ export default function UnsavedChangesModal({
             Continuar editando
           </button>
 
-          <button
+          {onSaveAndExit && <button
             type="button"
             onClick={onSaveAndExit}
             disabled={isSaving}
@@ -77,7 +78,7 @@ export default function UnsavedChangesModal({
                 <span>Guardar y salir</span>
               </>
             )}
-          </button>
+          </button>}
         </div>
       </div>
     </div>

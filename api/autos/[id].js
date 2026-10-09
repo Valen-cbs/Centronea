@@ -1,5 +1,5 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { getAutoDetail, getAutoPhotos, updateAuto, deleteAuto, restoreAuto } from '../_services/autoService.js';
+import { getAutoDetail, getAutoPhotos, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 import { verifyToken } from '../_lib/auth.js';
 
@@ -18,7 +18,7 @@ export default createRouter({
     }
 
     if (fotosOnly || action === 'fotos') {
-      const fotos = await getAutoPhotos(id);
+      const fotos = await getAutoPhotos(id, isAdmin);
       if (fotos === null) throw new HttpError(404, 'Vehículo no encontrado');
       if (isAdmin) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -29,7 +29,7 @@ export default createRouter({
     }
 
     const auto = await getAutoDetail(id, isAdmin);
-    if (!auto || (auto.deleted_at && !isAdmin)) {
+    if (!auto || (!isAdmin && (auto.deleted_at || auto.sold_at || auto.estado === 'Vendido'))) {
       throw new HttpError(404, 'Vehículo no encontrado');
     }
 
@@ -41,7 +41,7 @@ export default createRouter({
     return res.status(200).json(auto);
   }),
 
-  // POST: Restaurar vehículo desde la papelera (Protegido)
+  // POST: Cambios de sección y eliminación definitiva (Protegido)
   POST: apiHandler({ auth: true, query: autoIdQuerySchema }, async (req, res) => {
     const { id, action } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
@@ -49,6 +49,11 @@ export default createRouter({
     if (action === 'restore') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.json(await restoreAuto(id));
+    }
+    const operations = { sell: markAutoSold, unsell: unmarkAutoSold, 'permanent-delete': permanentlyDeleteAuto };
+    if (Object.hasOwn(operations, action)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.json(await operations[action](id));
     }
     throw new HttpError(400, 'Acción no válida');
   }),

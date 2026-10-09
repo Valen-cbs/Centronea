@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
-  Bot,
   Save,
   Loader2,
   Sparkles,
@@ -10,6 +8,7 @@ import {
 import { api } from '../lib/apiClient.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
+import AdminWorkspace from '../components/admin/AdminWorkspace.jsx';
 
 const DEFAULT_GUIDE = `# ==============================================================================
 # GUÍA DE NEGOCIO, FINANCIACIÓN Y ATENCIÓN - CENTRONEA AUTOMOTORES
@@ -87,17 +86,21 @@ export default function AdminAgent() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isDirty]);
 
-  const handleBack = () => {
+  const [pendingNavigation, setPendingNavigation] = useState({ path: '/admin', options: null });
+  const requestNavigation = (path, options = null) => {
     if (isDirty) {
+      setPendingNavigation({ path, options });
       setShowUnsavedModal(true);
-    } else {
-      navigate('/admin');
-    }
+    } else if (options) navigate(path, options);
+    else navigate(path);
   };
-
+  const handleBack = () => requestNavigation('/admin');
+  const navigatePending = () => pendingNavigation.options
+    ? navigate(pendingNavigation.path, pendingNavigation.options)
+    : navigate(pendingNavigation.path);
   const handleDiscardAndExit = () => {
     setShowUnsavedModal(false);
-    navigate('/admin');
+    navigatePending();
   };
 
   const handleSave = async (e) => {
@@ -127,128 +130,18 @@ export default function AdminAgent() {
     const isSuccess = await handleSave();
     if (isSuccess) {
       setShowUnsavedModal(false);
-      navigate('/admin');
+      navigatePending();
     }
   };
 
   return (
-    <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2 sm:py-8 space-y-2.5 sm:space-y-6 xl:space-y-5 flex flex-col min-h-[calc(100dvh-1rem)] sm:min-h-0">
-      {/* 
-        ============================================================
-        CABECERA MÓVIL (sm:hidden)
-        Sticky en la parte superior: Botón Volver, Título y Guardar.
-        Garantiza que la acción Guardar esté siempre arriba y accesible,
-        sin importar la extensión del texto ni el scroll.
-        ============================================================
-      */}
-      <header className="sm:hidden sticky top-2 z-20 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/95 dark:bg-dm-900/90 border border-slate-200/80 dark:border-white/10 shadow-sm backdrop-blur">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-dm-200 shadow-xs hover:bg-slate-100 dark:hover:bg-dm-700 active:scale-95 transition cursor-pointer"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 text-slate-500 dark:text-dm-400" />
-          <span>Volver</span>
-        </button>
-
-        <div className="flex items-center gap-1.5 min-w-0">
-          <h1 className="text-xs font-bold text-slate-900 dark:text-white truncate">
-            CentroAI (Asesor IA)
-          </h1>
-          {isDirty && (
-            <span
-              title="Tenés cambios sin guardar"
-              className="inline-flex h-2 w-2 rounded-full bg-amber-500 animate-pulse shrink-0"
-            />
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving || loading || !guideText.trim()}
-          className="inline-flex items-center gap-1 rounded-lg bg-accent-500 hover:bg-accent-600 px-3 py-1 text-xs font-semibold text-white dark:text-dm-950 shadow-xs active:scale-95 transition disabled:opacity-50 cursor-pointer"
-        >
-          {saving ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Save className="w-3.5 h-3.5" />
-          )}
-          <span>{saving ? 'Guardando' : 'Guardar'}</span>
-        </button>
-      </header>
-
-      {/* 
-        ============================================================
-        CABECERA DESKTOP (PC)
-        Limpia, directa, con diseño modular glass-panel y botones arriba.
-        ============================================================
-      */}
-      <section className="hidden sm:flex glass-panel flex-col gap-4 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="btn-secondary inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-            title="Volver al panel"
-            aria-label="Volver al panel"
-          >
-            <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-dm-400" />
-            <span>Volver</span>
-          </button>
-
-          <div className="h-7 w-px bg-slate-200 dark:bg-dm-700 shrink-0" />
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white truncate">
-                CentroAI (Asesor de IA)
-              </h1>
-              <span className="p-2 rounded-xl bg-accent-500/10 text-accent-600 dark:text-accent-400 shrink-0">
-                <Bot className="w-5 h-5" />
-              </span>
-              {isDirty && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  Cambios sin guardar
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-sm text-slate-600 dark:text-dm-400 truncate">
-              Editá las directivas comerciales, políticas de financiación y tono de atención del asesor inteligente.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || loading || !guideText.trim()}
-            className="inline-flex items-center gap-2 rounded-xl bg-accent-500 hover:bg-accent-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white dark:text-dm-950 shadow-md shadow-accent-500/20 active:scale-95 transition disabled:opacity-50 cursor-pointer"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Guardando...</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-3.5 h-3.5" />
-                <span>Guardar</span>
-              </>
-            )}
-          </button>
-        </div>
-      </section>
-
-      {/* 
-        ============================================================
-        CONTENEDOR DEL EDITOR SOBRE LA PANTALLA (Sin doble anidamiento)
-        Un único cajón unificado que maximiza la altura y el ancho.
-        ============================================================
-      */}
-      <section className="glass-panel overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)] sm:min-h-[580px] xl:h-[calc(100dvh-11rem)] xl:min-h-[560px]">
+    <AdminWorkspace title="CentroAI (Asesor de IA)" mobileTitle="CentroAI" description="Directivas comerciales y tono de atención del asesor." activeTool="agent" onNavigate={requestNavigation} onBack={handleBack} isDirty={isDirty} saving={saving} actions={
+      <button type="button" onClick={handleSave} disabled={saving || loading || !guideText.trim()} className="btn-primary gap-2">
+        {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+        <span>{saving ? 'Guardando...' : 'Guardar'}</span>
+      </button>
+    }>
+      <section className="glass-panel admin-editor flex flex-col min-w-0">
         {/* Barra Superior Integrada de Formato */}
         <div className="border-b border-slate-100 dark:border-dm-800 bg-accent-500/5 dark:bg-accent-500/10 px-3.5 sm:px-5 py-2 sm:py-2.5 flex items-start sm:items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-dm-300">
           <div className="flex items-start sm:items-center gap-2 min-w-0">
@@ -293,6 +186,6 @@ export default function AdminAgent() {
         onDiscard={handleDiscardAndExit}
         onSaveAndExit={handleSaveAndExit}
       />
-    </main>
+    </AdminWorkspace>
   );
 }

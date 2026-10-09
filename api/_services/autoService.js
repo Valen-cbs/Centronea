@@ -16,11 +16,12 @@ export async function getCatalog(query, isAdmin = false) {
 }
 
 export async function getAutoDetail(id, isAdmin = false) {
-  if (isAdmin) return repository.getAutoById(id);
+  if (isAdmin) return repository.getAutoById(id, true);
   return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id));
 }
 
-export async function getAutoPhotos(id) {
+export async function getAutoPhotos(id, isAdmin = false) {
+  if (isAdmin) return repository.getFotosByAutoId(id, true);
   return rememberData('vehicles', { type: 'photos', id }, () => repository.getFotosByAutoId(id));
 }
 
@@ -113,7 +114,38 @@ export async function restoreAuto(id) {
   if (!restored) throw new HttpError(404, 'Vehículo no encontrado en la papelera');
   invalidateData('vehicles');
   const version = await bumpCatalogVersion();
-  return { ok: true, id: restored.id, version };
+  return { ok: true, id: restored.id, sold_at: restored.sold_at || null, version };
+}
+
+async function finishArchivedMutation(id, result) {
+  if (!result) {
+    const existing = await repository.getAutoById(id, true);
+    if (!existing) throw new HttpError(404, 'Vehículo no encontrado');
+    throw new HttpError(409, 'El vehículo cambió de sección. Actualizá el listado y reintentá.');
+  }
+  invalidateData('vehicles');
+  const version = await bumpCatalogVersion();
+  return { ok: true, ...result, version };
+}
+
+export async function markAutoSold(id) {
+  return finishArchivedMutation(id, await repository.markAutoSold(id));
+}
+
+export async function unmarkAutoSold(id) {
+  return finishArchivedMutation(id, await repository.unmarkAutoSold(id));
+}
+
+export async function permanentlyDeleteAuto(id) {
+  const result = await finishArchivedMutation(id, await repository.permanentlyDeleteAuto(id));
+  try {
+    const cleanup = await retryPendingMediaCleanup();
+    return { ...result, cleanupPending: cleanup.pending > 0 };
+  } catch (error) {
+    // El borrado ya se confirmó y el trigger dejó el trabajo durable en outbox.
+    console.error('[media cleanup] Limpieza definitiva pendiente:', error.message);
+    return { ...result, cleanupPending: true };
+  }
 }
 
 export async function emptyTrash() {
@@ -133,4 +165,3 @@ export async function purgeExpiredTrash(retentionDays = 30) {
   }
   return { ok: true, purged: count };
 }
-

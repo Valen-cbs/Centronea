@@ -118,5 +118,6 @@ export async function fetchAdminAutosRows(filters) {
     photos: 'all',
   };
   if (filters.trash) params.trash = filters.trash;
+  if (filters.sold) params.sold = filters.sold;
   return api.get('/api/autos', params);
 }

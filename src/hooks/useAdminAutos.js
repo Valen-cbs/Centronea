@@ -22,6 +22,9 @@ export function useAdminAutos(filters = {}) {
     deleteAuto,
     restoreAuto,
     emptyTrash,
+    markSold,
+    unmarkSold,
+    permanentlyDelete,
   } = useAutosMutations(refetch);
 
   const error = queryError || mutationError;
@@ -38,5 +41,8 @@ export function useAdminAutos(filters = {}) {
     deleteAuto,
     restoreAuto,
     emptyTrash,
+    markSold,
+    unmarkSold,
+    permanentlyDelete,
   };
 }

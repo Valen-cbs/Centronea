@@ -52,7 +52,7 @@ export default function CarouselSelectionTab({
   }, [cyclesCars, activeSlot]);
 
   return (
-    <div className="space-y-2.5 sm:space-y-4 p-2 sm:p-5 sm:p-6">
+    <div className="space-y-4 sm:space-y-5 p-3 sm:p-6">
       {/* Selector de los 4 Ciclos */}
       <div className="flex flex-col gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-1.5 sm:p-2.5 border border-slate-200/80 dark:border-dm-800 shadow-xs">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-1 sm:gap-1.5 w-full">
@@ -64,9 +64,9 @@ export default function CarouselSelectionTab({
                 key={slot.id}
                 type="button"
                 onClick={() => onSlotChange(slot.id)}
-                className={`inline-flex items-center justify-between gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition cursor-pointer min-w-0 ${
+                className={`min-h-10 inline-flex items-center justify-between gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition cursor-pointer min-w-0 ${
                   isSelected
-                    ? 'bg-accent-500 text-white shadow-xs'
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-dm-950 shadow-xs'
                     : 'bg-white text-slate-700 dark:bg-dm-800 dark:text-dm-200 hover:bg-slate-100 dark:hover:bg-dm-700 border border-slate-200/60 dark:border-dm-700/60'
                 }`}
               >
@@ -77,7 +77,7 @@ export default function CarouselSelectionTab({
                 <span
                   className={`px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold shrink-0 ${
                     isSelected
-                      ? 'bg-black/20 text-white'
+                      ? 'bg-white/15 text-white dark:bg-black/10 dark:text-dm-950'
                       : count > 0
                       ? 'bg-accent-500/15 text-accent-700 dark:text-accent-300'
                       : 'bg-slate-200/80 dark:bg-dm-700 text-slate-500 dark:text-dm-400'
@@ -106,9 +106,9 @@ export default function CarouselSelectionTab({
         </div>
 
         {/* Fila 2: Ordenamiento por precio, filtro de marcados y restablecer filtros */}
-        <div className="flex flex-row items-center gap-1.5 sm:gap-2 w-full">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full">
           {/* Desplegable de Ordenamiento (por defecto Mayor a menor precio) */}
-          <div className="w-1/2 sm:w-48 shrink-0">
+          <div className="w-full sm:w-48 min-w-0">
             <SortSelect
               value={sortBy}
               onChange={onSortChange}
@@ -120,11 +120,11 @@ export default function CarouselSelectionTab({
           </div>
 
           {/* Botón Marcados y Botón Redondo de Limpiar Filtros */}
-          <div className="w-1/2 sm:w-auto flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="w-full sm:w-auto flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => onOnlySelectedChange(!onlySelected)}
-              className={`h-9 sm:h-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer shadow-xs min-w-0 ${
+              className={`min-h-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer shadow-xs min-w-0 ${
                 onlySelected
                   ? 'bg-accent-500 text-white border-accent-500 shadow-sm'
                   : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600'
@@ -147,7 +147,7 @@ export default function CarouselSelectionTab({
                 onClick={onResetFilters}
                 aria-label="Limpiar filtros"
                 title="Limpiar filtros"
-                className="h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 active:scale-95 transition cursor-pointer shrink-0 shadow-xs"
+                className="h-10 w-10 rounded-xl flex items-center justify-center border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 text-slate-500 dark:text-dm-400 hover:bg-slate-50 dark:hover:bg-dm-800 transition cursor-pointer shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
               </button>
@@ -232,13 +232,13 @@ export default function CarouselSelectionTab({
                 )}
 
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white truncate leading-tight">
+                  <p className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white break-words leading-snug">
                     {car.marca} {car.modelo}{' '}
                     <span className="font-normal text-slate-500 dark:text-dm-400 text-[10px] sm:text-xs">
                       ({car.anio})
                     </span>
                   </p>
-                  <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-1">
                     <span className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-dm-300">
                       {car.precio_ars
                         ? `$ ${formatPrice(car.precio_ars)} ARS`
@@ -251,14 +251,13 @@ export default function CarouselSelectionTab({
                         {car.estado}
                       </span>
                     )}
+                    {isAssignedElsewhere && (
+                      <span className="text-[9px] sm:text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-dm-800 text-slate-600 dark:text-dm-300">
+                        Ciclo {otherCycleId}
+                      </span>
+                    )}
                   </div>
                 </div>
-
-                {isAssignedElsewhere && (
-                  <span className="text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-300/80 dark:bg-dm-800 text-slate-700 dark:text-dm-300 border border-slate-300/90 dark:border-dm-700 shrink-0">
-                    Ciclo {otherCycleId}
-                  </span>
-                )}
 
                 {isSelected && (
                   <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent-500 shrink-0" />

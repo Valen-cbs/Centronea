@@ -6,6 +6,7 @@ import AdminVoiceAssistant from './AdminVoiceAssistant.jsx';
 import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
 import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
+import { normalizeCarPhotos } from '../../lib/carNormalizer.js';
 
 export default function AutoForm({
   currentAuto,
@@ -15,6 +16,7 @@ export default function AutoForm({
   hideHeaderTitle = false,
   hideTopCancel = false,
   formId = 'car-form',
+  onDirtyChange,
 }) {
   const formTopRef = useRef(null);
   const marcaInputRef = useRef(null);
@@ -42,6 +44,16 @@ export default function AutoForm({
     handleReorderNewFiles,
     resetPhotos,
   } = useCarPhotosState(currentAuto?.fotos);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  useEffect(() => {
+    if (!onDirtyChange) return;
+    const initial = createCarFormValues(currentAuto);
+    const fieldsChanged = Object.keys(values).some(key => String(values[key] ?? '') !== String(initial[key] ?? ''));
+    const photosChanged = normalizeCarPhotos(existingPhotos).join('\n') !== normalizeCarPhotos(currentAuto?.fotos).join('\n');
+    onDirtyChange(fieldsChanged || photosChanged || newFiles.length > 0 || removedPhotos.length > 0);
+  }, [currentAuto, values, existingPhotos, newFiles, removedPhotos, onDirtyChange]);
 
   useEffect(() => {
     // Si el ID del vehículo no cambió, NO resetear el formulario bajo ninguna circunstancia.
@@ -154,7 +166,7 @@ export default function AutoForm({
             currentState={values}
             onApplyDraft={handleApplyAiDraft}
             label={currentAuto ? 'Editar con voz' : 'Cargar con voz'}
-            className="w-full sm:w-auto"
+            className="admin-voice-controls w-full sm:w-auto"
           />
 
           {currentAuto && !hideTopCancel && (
@@ -169,7 +181,8 @@ export default function AutoForm({
         </div>
       </div>
 
-      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-6">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+        <h3 className="admin-form-section-label">Ficha del vehículo</h3>
         <CarFieldsGrid
           values={values}
           errors={fieldErrors}
@@ -184,7 +197,7 @@ export default function AutoForm({
         />
 
         {/* Administrador de Fotos */}
-        <div className="space-y-2">
+        <div className="space-y-3 border-t border-slate-100 dark:border-dm-800 pt-5 sm:pt-6">
           <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">
             Fotos del vehículo <span className="text-rose-500">*</span>
           </label>
@@ -213,7 +226,7 @@ export default function AutoForm({
           </div>
         )}
 
-        <div className="flex flex-col gap-2 sm:flex-row pt-1">
+        <div className="admin-form-footer">
           <button type="submit" disabled={saving} className="btn-primary">
             {saving ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
           </button>

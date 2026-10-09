@@ -36,6 +36,16 @@ describe('useAutoDetail Hook', () => {
     </MemoryRouter>
   );
 
+  it('does not show an archived administrator detail from public cache before revalidation', async () => {
+    const archived = { id: '123', marca: 'Toyota', modelo: 'Corolla', sold_at: '2026-10-09T12:00:00Z' };
+    vi.spyOn(catalogCache, 'getCachedDetail').mockReturnValueOnce(archived).mockReturnValueOnce(archived);
+    api.get.mockRejectedValueOnce(Object.assign(new Error('Vehículo no encontrado.'), { status: 404 }));
+    const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+    expect(result.current.auto).toBeNull();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.auto).toBeNull();
+  });
+
   it('fetches car data from API when not available in cache or location state', async () => {
     const fakeRawCar = {
       id: '123',
@@ -239,4 +249,3 @@ describe('useAutoDetail Hook', () => {
     expect(api.get).toHaveBeenCalledTimes(2);
   });
 });
-

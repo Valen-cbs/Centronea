@@ -39,6 +39,20 @@ const renderAdminAgent = () =>
   );
 
 describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () => {
+  it('keeps pending edits when switching tools and navigates to the selected tool after discarding', async () => {
+    renderAdminAgent();
+    await waitFor(() => expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined());
+    fireEvent.change(screen.getByRole('textbox', { name: /Directivas comerciales/i }), { target: { value: 'Directivas sin guardar.' } });
+    mockNavigate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Configurar Carrusel', exact: true }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar editando', exact: true }));
+    expect(screen.getByDisplayValue('Directivas sin guardar.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Configurar Carrusel', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar', exact: true }));
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/carrusel');
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockApiGet.mockResolvedValue({
@@ -52,9 +66,9 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     expect(container.querySelector('main').className).toContain('admin-desktop-wide');
 
     // 1. Cabecera móvil (sm:hidden) con clase sticky
-    const mobileHeader = container.querySelector('header.sm\\:hidden');
+    const mobileHeader = container.querySelector('header.admin-page-heading');
     expect(mobileHeader).not.toBeNull();
-    expect(mobileHeader.className).toContain('sticky');
+    expect(mobileHeader.querySelector('.admin-page-toolbar')).not.toBeNull();
 
     // Botón Volver en móvil
     const mobileVolverBtn = mobileHeader.querySelector('button:first-of-type');
@@ -63,15 +77,15 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     expect(mockNavigate).toHaveBeenCalledWith('/admin');
 
     // Título en cabecera móvil
-    expect(mobileHeader.textContent).toContain('CentroAI (Asesor IA)');
+    expect(mobileHeader.textContent).toContain('CentroAI (Asesor de IA)');
 
     // Botón Guardar en cabecera móvil (arriba)
-    const mobileSaveBtn = mobileHeader.querySelector('button:last-of-type');
+    const mobileSaveBtn = mobileHeader.querySelectorAll('button')[1];
     expect(mobileSaveBtn).not.toBeNull();
     expect(mobileSaveBtn.textContent).toContain('Guardar');
 
     // 2. Cabecera desktop (hidden sm:flex glass-panel)
-    const desktopHeader = container.querySelector('section.hidden.sm\\:flex');
+    const desktopHeader = container.querySelector('header.admin-page-heading');
     expect(desktopHeader).not.toBeNull();
     expect(desktopHeader.textContent).toContain('CentroAI (Asesor de IA)');
     expect(desktopHeader.textContent).toContain('Volver');
@@ -91,8 +105,8 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
       expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
     });
 
-    const mobileHeader = container.querySelector('header.sm\\:hidden');
-    const mobileSaveBtn = mobileHeader.querySelector('button:last-of-type');
+    const mobileHeader = container.querySelector('header.admin-page-heading');
+    const mobileSaveBtn = mobileHeader.querySelectorAll('button')[1];
 
     fireEvent.click(mobileSaveBtn);
 
@@ -113,7 +127,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
       expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
     });
 
-    const desktopHeader = container.querySelector('section.hidden.sm\\:flex');
+    const desktopHeader = container.querySelector('header.admin-page-heading');
     const desktopSaveBtn = desktopHeader.querySelectorAll('button')[1];
     fireEvent.click(desktopSaveBtn);
 
@@ -192,7 +206,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
       expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
     });
 
-    const desktopHeader = container.querySelector('section.hidden.sm\\:flex');
+    const desktopHeader = container.querySelector('header.admin-page-heading');
     const desktopSaveBtn = desktopHeader.querySelectorAll('button')[1];
     fireEvent.click(desktopSaveBtn);
 
@@ -231,7 +245,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     });
 
     // Sin cambios, hacer click en volver debe navegar directamente
-    const mobileHeader = container.querySelector('header.sm\\:hidden');
+    const mobileHeader = container.querySelector('header.admin-page-heading');
     const mobileVolverBtn = mobileHeader.querySelector('button:first-of-type');
     fireEvent.click(mobileVolverBtn);
     expect(mockNavigate).toHaveBeenCalledWith('/admin');
@@ -277,7 +291,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     fireEvent.change(textarea, { target: { value: 'Texto cambiado para guardar y salir.' } });
 
     // Click en volver abre modal
-    const desktopHeader = container.querySelector('section.hidden.sm\\:flex');
+    const desktopHeader = container.querySelector('header.admin-page-heading');
     const desktopVolverBtn = desktopHeader.querySelector('button:first-of-type');
     fireEvent.click(desktopVolverBtn);
 

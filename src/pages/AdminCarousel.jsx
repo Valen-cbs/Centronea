@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { SlidersHorizontal, Clock, Save, Loader2, HelpCircle } from 'lucide-react';
+import { SlidersHorizontal, Clock, Save, Loader2, Eye } from 'lucide-react';
 import { fetchAdminAutosRows } from '../services/catalogService.js';
 import { useVehiclesQuery } from '../hooks/useVehiclesQuery.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
@@ -10,7 +10,7 @@ import {
   getEffectiveCarPrice,
   DEFAULT_CAROUSEL_CONFIG,
 } from '../lib/carouselRotation.js';
-import AdminCarouselHeader from '../components/admin/AdminCarouselHeader.jsx';
+import AdminWorkspace from '../components/admin/AdminWorkspace.jsx';
 import CarouselSelectionTab from '../components/admin/CarouselSelectionTab.jsx';
 import CarouselScheduleTab from '../components/admin/CarouselScheduleTab.jsx';
 import CarouselHelpTab from '../components/admin/CarouselHelpTab.jsx';
@@ -245,17 +245,21 @@ export default function AdminCarousel() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isDirty]);
 
-  const handleBack = () => {
+  const [pendingNavigation, setPendingNavigation] = useState({ path: '/admin', options: null });
+  const requestNavigation = (path, options = null) => {
     if (isDirty) {
+      setPendingNavigation({ path, options });
       setShowUnsavedModal(true);
-    } else {
-      navigate('/admin');
-    }
+    } else if (options) navigate(path, options);
+    else navigate(path);
   };
-
+  const handleBack = () => requestNavigation('/admin');
+  const navigatePending = () => pendingNavigation.options
+    ? navigate(pendingNavigation.path, pendingNavigation.options)
+    : navigate(pendingNavigation.path);
   const handleDiscardAndExit = () => {
     setShowUnsavedModal(false);
-    navigate('/admin');
+    navigatePending();
   };
 
   const handleSave = async () => {
@@ -322,23 +326,21 @@ export default function AdminCarousel() {
     const isSuccess = await handleSave();
     if (isSuccess) {
       setShowUnsavedModal(false);
-      navigate('/admin');
+      navigatePending();
     }
   };
 
   return (
-    <main className="admin-desktop-wide mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8 py-2.5 sm:py-8 space-y-3 sm:space-y-6 xl:space-y-5">
-      <AdminCarouselHeader
-        handleBack={handleBack}
-        handleSave={handleSave}
-        isSaving={isSaving}
-        isDirty={isDirty}
-      />
-
+    <AdminWorkspace title="Configurar Carrusel" mobileTitle="Carrusel" description="Seleccioná los vehículos de cada ciclo y revisá su rotación." activeTool="carousel" onNavigate={requestNavigation} onBack={handleBack} isDirty={isDirty} saving={isSaving} actions={
+      <button type="button" onClick={handleSave} disabled={isSaving} className="btn-primary gap-2">
+        {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+        <span>{isSaving ? 'Guardando...' : 'Guardar'}</span>
+      </button>
+    }>
       {/* Panel Principal */}
       <section className="glass-panel overflow-hidden">
         {/* Pestañas de Navegación */}
-        <div className="flex items-center gap-1 sm:gap-2 px-1.5 sm:px-6 pt-2 sm:pt-3 pb-2 border-b border-slate-100 dark:border-dm-800 bg-slate-50/50 dark:bg-dm-900/40 w-full">
+        <div className="admin-tabs flex items-center gap-1 sm:gap-2 px-1.5 sm:px-6 pt-2 sm:pt-3 pb-2 border-b border-slate-100 dark:border-dm-800 bg-slate-50/50 dark:bg-dm-900/40 w-full">
           <button
             type="button"
             onClick={() => setActiveTab('selection')}
@@ -351,7 +353,7 @@ export default function AdminCarousel() {
             <SlidersHorizontal className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
             <span className="hidden sm:inline font-semibold">1. Selección de Autos</span>
             <span className="sm:hidden font-semibold truncate">Selección</span>
-            <span className="px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] bg-black/20 text-white font-bold shrink-0">
+            <span className="hidden sm:inline-flex px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] bg-black/20 text-white font-bold shrink-0">
               {(cyclesCars[0] || []).length}/5
             </span>
           </button>
@@ -379,11 +381,11 @@ export default function AdminCarousel() {
                 : 'text-slate-600 dark:text-dm-300 hover:bg-slate-200/60 dark:hover:bg-dm-800'
             }`}
           >
-            <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span className="hidden sm:inline font-semibold">3. Ayuda y Pruebas</span>
-            <span className="sm:hidden font-semibold truncate">Ayuda</span>
+            <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="hidden sm:inline font-semibold">3. Vista previa</span>
+            <span className="sm:hidden font-semibold">Vista previa</span>
             {testOverride !== null && (
-              <span className="px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] bg-amber-500 text-slate-950 font-bold shrink-0">
+              <span className="hidden sm:inline-flex px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] bg-amber-500 text-slate-950 font-bold shrink-0">
                 C{testOverride}
               </span>
             )}
@@ -428,7 +430,7 @@ export default function AdminCarousel() {
         )}
 
         {/* Barra Inferior (Desktop y Móvil) */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 border-t border-slate-100 dark:border-dm-800 px-3 py-2.5 sm:px-6 sm:py-3.5 bg-slate-50/50 dark:bg-dm-900/40">
+        <div className="admin-save-bar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 border-t border-slate-100 dark:border-dm-800 px-3 py-2.5 sm:px-6 sm:py-3.5 bg-slate-50/50 dark:bg-dm-900/40">
           <p className="text-[11px] sm:text-xs text-center sm:text-left text-slate-500 dark:text-dm-400">
             {(cyclesCars[0] || []).length < 3 && (
               <span className="text-amber-600 dark:text-amber-400 font-medium">
@@ -468,6 +470,6 @@ export default function AdminCarousel() {
         onDiscard={handleDiscardAndExit}
         onSaveAndExit={handleSaveAndExit}
       />
-    </main>
+    </AdminWorkspace>
   );
 }

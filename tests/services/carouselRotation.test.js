@@ -54,6 +54,19 @@ describe('carouselRotation - buildCarouselCycles', () => {
       precio_ars: (100 - i) * 1000000,
     }));
 
+  it('excludes archived cars from cached catalog and custom selections', () => {
+    const catalog = makeCars(25);
+    catalog[0].sold_at = '2026-10-09T12:00:00Z';
+    catalog[1].deleted_at = '2026-10-09T12:00:00Z';
+    catalog[2].estado = 'Vendido';
+    const cycles = buildCarouselCycles({ catalogCars: catalog, initialCars: catalog.slice(0, 5), cycle1Cars: catalog.slice(0, 4) });
+    const ids = cycles.flatMap(cycle => cycle.cars.map(car => car.id));
+    expect(ids).not.toContain('car-1');
+    expect(ids).not.toContain('car-2');
+    expect(ids).not.toContain('car-3');
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('builds 4 cycles without duplicate cars between cycle 0 and others', () => {
     const catalog = makeCars(25);
     const initialCars = catalog.slice(0, 5);
@@ -103,7 +116,7 @@ describe('carouselRotation - buildCarouselCycles', () => {
     expect(cycle0Ids.length).toBe(uniqueIds.size);
   });
 
-  it('ensures every cycle has at least 3 cars when catalog has between 3 and 19 cars', () => {
+  it('preserves four cycles without reusing vehicles when sales reduce the stock below 20', () => {
     const catalog = makeCars(8);
     const cycles = buildCarouselCycles({
       catalogCars: catalog,
@@ -113,12 +126,10 @@ describe('carouselRotation - buildCarouselCycles', () => {
       rate: 1500,
     });
 
-    for (const cycle of cycles) {
-      expect(cycle.cars.length).toBeGreaterThanOrEqual(3);
-      // En un mismo ciclo no debe haber autos duplicados
-      const ids = cycle.cars.map((c) => c.id);
-      expect(ids.length).toBe(new Set(ids).size);
-    }
+    expect(cycles).toHaveLength(4);
+    const ids = cycles.flatMap(cycle => cycle.cars.map(car => car.id));
+    expect(ids).toHaveLength(catalog.length);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('handles empty catalog and empty initialCars safely', () => {

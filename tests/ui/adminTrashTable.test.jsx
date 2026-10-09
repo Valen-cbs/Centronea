@@ -193,11 +193,11 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     const { container } = render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
 
     // Miniaturas móviles: h-16 w-20
-    const mobileThumbContainers = container.querySelectorAll('.md\\:hidden .h-16.w-20');
+    const mobileThumbContainers = container.querySelectorAll('.lg\\:hidden .h-16.w-20');
     expect(mobileThumbContainers.length).toBeGreaterThanOrEqual(2);
 
     // Miniaturas desktop: h-12 w-16
-    const desktopThumbContainers = container.querySelectorAll('.hidden.md\\:block .h-12.w-16');
+    const desktopThumbContainers = container.querySelectorAll('.hidden.lg\\:block .h-12.w-16');
     expect(desktopThumbContainers.length).toBeGreaterThanOrEqual(2);
 
     // Todas las imágenes deben tener object-cover para preservar proporción y llenar el contenedor
@@ -207,5 +207,66 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
       expect(img.className).toContain('object-cover');
     });
   });
-});
 
+  it('renderiza las pestañas de estado (Todos, 0km, Usados) y el selector de ordenamiento idénticos a autos publicados', () => {
+    const onEstadoChange = vi.fn();
+    const onSortChange = vi.fn();
+    render(
+      <AdminTrashTable
+        autos={sampleTrashCars}
+        estado="Todos"
+        onEstadoChange={onEstadoChange}
+        sortBy="published_desc"
+        onSortChange={onSortChange}
+      />
+    );
+
+    // SegmentedTabs presentes
+    expect(screen.getByRole('tab', { name: 'Todos' })).toBeDefined();
+    expect(screen.getByRole('tab', { name: '0km' })).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Usados' })).toBeDefined();
+
+    // SortSelect presente
+    const sortSelect = screen.getByRole('combobox', { name: /criterio de ordenamiento/i });
+    expect(sortSelect).toBeDefined();
+    expect(sortSelect.value).toBe('published_desc');
+
+    fireEvent.click(screen.getByRole('tab', { name: '0km' }));
+    expect(onEstadoChange).toHaveBeenCalledWith('Nuevo');
+
+    fireEvent.change(sortSelect, { target: { value: 'price_desc' } });
+    expect(onSortChange).toHaveBeenCalledWith('price_desc');
+  });
+
+  it('muestra mensaje informativo de filtros cuando no hay resultados en la papelera con búsqueda o estado activo', () => {
+    render(
+      <AdminTrashTable
+        autos={[]}
+        searchValue="Corolla"
+        estado="Nuevo"
+      />
+    );
+    expect(screen.getByText('No encontramos autos en la papelera')).toBeDefined();
+    expect(screen.getByText('Probá con otra marca, modelo, año o estado.')).toBeDefined();
+  });
+
+  it('renderiza SearchBar en la barra si showSearch es true y dispara onSearch al enviar', () => {
+    const onSearchMock = vi.fn();
+    render(
+      <AdminTrashTable
+        autos={sampleTrashCars}
+        showSearch={true}
+        searchValue="Golf"
+        onSearch={onSearchMock}
+      />
+    );
+
+    const searchInput = screen.getByRole('textbox', { name: /buscar autos/i });
+    expect(searchInput).toBeDefined();
+    expect(searchInput.value).toBe('Golf');
+
+    fireEvent.change(searchInput, { target: { value: 'Toyota' } });
+    fireEvent.submit(searchInput.closest('form'));
+    expect(onSearchMock).toHaveBeenCalledWith('Toyota');
+  });
+});

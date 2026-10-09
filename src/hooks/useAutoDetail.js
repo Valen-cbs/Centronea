@@ -13,16 +13,18 @@ import { getCachedPhotos } from '../services/catalogService.js';
 
 export { clearAutoDetailCache };
 
+const isPublished = row => row && !row.deleted_at && !row.sold_at && row.estado !== 'Vendido';
+
 function findAutoInLocalCache(targetId) {
   const snapshot = readCatalogSnapshot();
   const row = snapshot?.data?.find(item => String(item.id) === String(targetId));
-  if (row) {
+  if (isPublished(row)) {
     saveCachedDetail(targetId, row);
     return normalizeAutoRow(row);
   }
 
   const cached = getCachedDetail(targetId);
-  if (cached) return normalizeAutoRow(cached);
+  if (isPublished(cached)) return normalizeAutoRow(cached);
 
   return null;
 }
@@ -40,6 +42,7 @@ export function useAutoDetail(id) {
     const cachedPhotos = getCachedPhotos(targetId);
     const stateAuto = location.state?.auto;
     if (stateAuto && String(stateAuto.id) === String(targetId)) {
+      if (!isPublished(stateAuto)) return null;
       const normalized = normalizeAutoRow(stateAuto);
       if (cachedPhotos && Array.isArray(cachedPhotos) && cachedPhotos.length > (normalized.fotos?.length || 0)) {
         normalized.fotos = cachedPhotos;
@@ -113,7 +116,7 @@ export function useAutoDetail(id) {
         }
 
         if (row) {
-          saveCachedDetail(currentTargetId, row);
+          if (!isAdmin) saveCachedDetail(currentTargetId, row);
           setAuto(normalizeAutoRow(row));
         } else {
           setAuto(null);
@@ -149,4 +152,3 @@ export function useAutoDetail(id) {
     error,
   };
 }
-

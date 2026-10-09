@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { fetchAutosRows } from '../services/catalogService.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import { readCatalogSnapshot } from '../lib/catalogCache.js';
@@ -11,7 +11,9 @@ import {
 
 const STORAGE_KEY = 'centronea_carousel_config';
 export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, forceUnfiltered = false } = {}) {
-  const { carouselConfig: contextConfig, usdToArsRate, configReady } = useConfig();
+  const { carouselConfig: contextConfig, usdToArsRate, configReady, catalogVersion } = useConfig();
+  const loadedVersionRef = useRef(catalogVersion);
+  const catalogTotalRef = useRef(null);
   
   const [topCatalogCars, setTopCatalogCars] = useState(() => {
     if (Array.isArray(initialCatalog) && initialCatalog.length >= 20) return initialCatalog;
@@ -64,14 +66,16 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
   // Sincronizar catálogo inicial tan pronto useAutosCatalog lo entregue
   useEffect(() => {
     if (Array.isArray(initialCatalog) && initialCatalog.length > 0) {
-      setTopCatalogCars((prev) => (prev.length < initialCatalog.length ? initialCatalog : prev));
+      setTopCatalogCars((prev) => (prev.length <= initialCatalog.length || (totalAutos > 0 && totalAutos < prev.length) ? initialCatalog : prev));
     }
-  }, [initialCatalog]);
+  }, [initialCatalog, totalAutos]);
 
   // Carga diferida en tiempo ocioso para ciclos secundarios, garantizando 25-30 autos para los 4 ciclos
   useEffect(() => {
     if (!configReady) return;
-    if (topCatalogCars.length >= 25 || (totalAutos > 0 && topCatalogCars.length >= totalAutos)) return;
+    const versionChanged = loadedVersionRef.current !== catalogVersion;
+    const knownTotal = catalogTotalRef.current ?? (totalAutos > 0 ? totalAutos : null);
+    if (!versionChanged && (topCatalogCars.length >= 25 || (knownTotal !== null && topCatalogCars.length >= knownTotal))) return;
 
     let active = true;
     // Si el ciclo activo no es Ciclo 0 o el catalogo actual tiene menos de 20 autos necesarios,
@@ -80,7 +84,9 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     const timer = setTimeout(async () => {
       try {
         const result = await fetchAutosRows({ pageSize: 30, sortBy: 'price_desc' });
-        if (active && result?.data && result.data.length > 0) {
+        if (active && Array.isArray(result?.data)) {
+          loadedVersionRef.current = catalogVersion;
+          catalogTotalRef.current = Number.isFinite(result.total) ? result.total : null;
           setTopCatalogCars(result.data);
         }
       } catch (error) {
@@ -92,7 +98,7 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
       active = false;
       clearTimeout(timer);
     };
-  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos, activeCycleInfo.activeCycleIndex]);
+  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos, activeCycleInfo.activeCycleIndex, catalogVersion]);
 
   // Construir los 4 ciclos dinámicos
   const cycles = useMemo(() => {
@@ -125,14 +131,8 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     const cycle = cycles[activeCycleInfo.activeCycleIndex] || cycles[0];
     const cars = cycle?.cars || [];
 
-    // Si aún no hay autos calculados pero initialCatalog tiene algo, fallback de seguridad
-    const effectiveCars =
-      cars.length < 3 && Array.isArray(initialCatalog) && initialCatalog.length >= 3
-        ? initialCatalog.slice(0, 5)
-        : cars;
-
-    return shuffleCarsByHour(effectiveCars, currentHour * 3600 * 1000);
-  }, [cycles, activeCycleInfo.activeCycleIndex, initialCatalog, currentHour]);
+    return shuffleCarsByHour(cars, currentHour * 3600 * 1000);
+  }, [cycles, activeCycleInfo.activeCycleIndex, currentHour]);
 
 
   // Función para forzar o simular un ciclo en modo de prueba

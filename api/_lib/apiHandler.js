@@ -104,7 +104,7 @@ function mapDatabaseError(err) {
     case '57014': // query_canceled (timeout)
       return { status: 504, message: 'La consulta tardó demasiado tiempo. Intentá de nuevo.' };
     default:
-      return { status: 500, message: 'Error en la base de datos al procesar la solicitud. Si el problema persiste, contactá a soporte.' };
+      return { status: 500, message: 'No se pudo completar la operación. Reintentá en unos instantes.' };
   }
 }
 

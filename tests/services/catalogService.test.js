@@ -32,6 +32,10 @@ it('keeps the administrative all-photos request contract', async () => {
   await fetchAdminAutosRows(filters);
   expect(get).toHaveBeenCalledWith('/api/autos', { ...filters, photos: 'all' });
 });
+it('transports the sold archive filter while retaining administrative authentication', async () => {
+  await fetchAdminAutosRows({ sold: 'only', trash: 'exclude' });
+  expect(get).toHaveBeenCalledWith('/api/autos', expect.objectContaining({ photos: 'all', sold: 'only', trash: 'exclude' }));
+});
 
 it('normalizes photos and reuses only populated cached results', async () => {
   get.mockResolvedValueOnce({ fotos: [' https://example.com/one.webp ', { url: 'https://example.com/two.webp' }] });

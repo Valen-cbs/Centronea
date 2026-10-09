@@ -7,7 +7,7 @@ export default function CarouselScheduleTab({
   activeCycleInfo = {},
 }) {
   return (
-    <div className="space-y-2.5 sm:space-y-3.5 p-2 sm:p-5 sm:p-6 overflow-y-auto max-h-[75vh] sm:max-h-[620px]">
+    <div className="space-y-4 p-3 sm:p-6 overflow-y-auto max-h-[75dvh] sm:max-h-[620px]">
       {/* Visualización de las 4 Tuplas */}
       <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2 sm:gap-2.5">
         <h4 className="text-[10px] sm:text-xs font-bold text-slate-400 dark:text-dm-400 uppercase tracking-wider flex items-center gap-1.5 px-0.5 2xl:col-span-2">
@@ -45,7 +45,7 @@ export default function CarouselScheduleTab({
                     </span>
                   )}
                   {isActive && (
-                    <span className="text-[8px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500 text-white animate-pulse">
+                    <span className="text-[8px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-accent-500/10 text-accent-700 dark:text-accent-400">
                       En Pantalla Ahora
                     </span>
                   )}

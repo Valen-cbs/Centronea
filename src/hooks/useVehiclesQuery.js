@@ -42,10 +42,11 @@ export function useVehiclesQuery({
   const [isNavigating, setIsNavigating] = useState(false);
   const [error, setError] = useState('');
 
-  const prevTrashRef = useRef(filters.trash);
+  const section = `${filters.trash || 'exclude'}:${filters.sold || 'exclude'}`;
+  const prevSectionRef = useRef(section);
   useEffect(() => {
-    if (prevTrashRef.current !== filters.trash) {
-      prevTrashRef.current = filters.trash;
+    if (prevSectionRef.current !== section) {
+      prevSectionRef.current = section;
       setAutos([]);
       setPagination({
         page: 1,
@@ -56,7 +57,7 @@ export function useVehiclesQuery({
       });
       setLoading(true);
     }
-  }, [filters.trash]);
+  }, [section]);
 
   const queryFilters = useMemo(
     () => ({
@@ -71,6 +72,7 @@ export function useVehiclesQuery({
       currency: filters.currency,
       ...(filters.photos ? { photos: filters.photos } : {}),
       ...(filters.trash ? { trash: filters.trash } : {}),
+      ...(filters.sold ? { sold: filters.sold } : {}),
     }),
     [
       filters.currency,
@@ -82,6 +84,7 @@ export function useVehiclesQuery({
       filters.pageSize,
       filters.photos,
       filters.trash,
+      filters.sold,
       filters.query,
       filters.sortBy,
       defaultSortBy,
@@ -131,8 +134,8 @@ export function useVehiclesQuery({
   }, [fetchAutos]);
 
   return {
-    autos,
-    loading,
+    autos: prevSectionRef.current === section ? autos : [],
+    loading: prevSectionRef.current !== section || loading,
     isNavigating,
     error,
     pagination,

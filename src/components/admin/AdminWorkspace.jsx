@@ -1,0 +1,30 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import AdminHeader from './AdminHeader.jsx';
+import RateConfigModal from './RateConfigModal.jsx';
+
+export default function AdminWorkspace({ title, mobileTitle, description, activeTool, onNavigate, onBack, isDirty = false, saving = false, actions, children }) {
+  const navigate = useNavigate();
+  const [rateOpen, setRateOpen] = useState(false);
+  const go = (path, options) => onNavigate ? onNavigate(path, options) : options ? navigate(path, options) : navigate(path);
+  const goToInventory = (view) => go('/admin', { state: { adminView: view } });
+  const headerActions = <>
+    <button type="button" onClick={onBack || (() => go('/admin'))} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al panel"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button>
+    {actions}
+  </>;
+  return (
+    <main className="admin-ui admin-dashboard admin-tool-workspace admin-desktop-wide">
+      <AdminHeader title={title} mobileTitle={mobileTitle} description={description} activeTool={activeTool} adminView={null} onViewChange={goToInventory} saving={saving} showSearch={false} showInventoryViews headerActions={headerActions}
+        onOpenCarouselConfig={() => go('/admin/carrusel')}
+        onOpenAgentConfig={() => go('/admin/asesor')}
+        onOpenReport={() => go('/admin/report')}
+        onOpenRateConfig={() => isDirty ? go('/admin', { state: { openRateConfig: true } }) : setRateOpen(true)} />
+      <div className="admin-dashboard-content">
+        {isDirty && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
+        {children}
+      </div>
+      {rateOpen && <RateConfigModal onClose={() => setRateOpen(false)} />}
+    </main>
+  );
+}

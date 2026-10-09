@@ -82,8 +82,13 @@ export function buildCarouselCycles({
   carsPerCycle = 5,
   rate = null,
 }) {
+  const published = (cars) => dedupeCarsById(cars).filter((car) => !car.deleted_at && !car.sold_at && car.estado !== 'Vendido');
+  initialCars = published(initialCars);
+  cycle1Cars = published(cycle1Cars);
+  cycle2Cars = published(cycle2Cars);
+  cycle3Cars = published(cycle3Cars);
   // 1. Ordenamos todo el catálogo dinámicamente por precio descendente
-  const sortedCatalog = sortCarsByPriceDesc(catalogCars, rate);
+  const sortedCatalog = sortCarsByPriceDesc(published(catalogCars), rate);
 
   // Registro global de IDs usados para garantizar que UN AUTO NO PUEDE ESTAR EN MÁS DE UN CICLO
   const usedCarIds = new Set();
@@ -160,13 +165,7 @@ export function buildCarouselCycles({
       }
     }
 
-    // Salvaguarda común: si el inventario total es menor a 20 autos y un lote tiene menos de 3 autos
-    // (solo ocurre si el catálogo completo tiene < 12 autos y ya se agotaron los autos únicos)
-    if (batch.length < 3 && sortedCatalog.length >= 3) {
-      const inBatchIds = new Set(batch.map((b) => b.id));
-      const fillers = sortedCatalog.filter((c) => !inBatchIds.has(c.id));
-      batch.push(...fillers.slice(0, 3 - batch.length));
-    }
+    // Al reducirse el stock por ventas, conservar los 4 ciclos sin reutilizar autos.
 
     const meta = slotMeta[i] || { name: `Ciclo ${i}`, timeWindow: `Franja ${i}` };
 

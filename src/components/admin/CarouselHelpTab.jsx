@@ -6,7 +6,7 @@ export default function CarouselHelpTab({
   onTestOverrideChange,
 }) {
   return (
-    <div className="space-y-3 sm:space-y-4 p-2 sm:p-5 sm:p-6 overflow-y-auto max-h-[75vh] sm:max-h-[620px]">
+    <div className="space-y-4 sm:space-y-5 p-3 sm:p-6 overflow-y-auto max-h-[75dvh] sm:max-h-[620px]">
       {/* 
         ============================================================
         SECCIÓN 1: MODO DE PRUEBA (TRASLADADO DESDE CRONOGRAMA)

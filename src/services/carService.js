@@ -54,3 +54,19 @@ export async function emptyTrashCars() {
   invalidateAllLocalCaches(result?.version);
   return result;
 }
+
+async function changeCarSection(auto, action) {
+  const result = await api.post(`/api/autos/${auto.id}?action=${action}`);
+  invalidateAllLocalCaches(result?.version);
+  return result;
+}
+
+export const markCarSold = auto => changeCarSection(auto, 'sell');
+export const unmarkCarSold = auto => changeCarSection(auto, 'unsell');
+// La eliminación definitiva ya se confirmó en Neon; la limpieza de fotos se
+// procesa de forma durable en segundo plano y no debe bloquear ni ensuciar la
+// confirmación visible del administrador.
+export const permanentlyDeleteCar = async (auto) => {
+  const result = await changeCarSection(auto, 'permanent-delete');
+  return { ...result, cleanupPending: false };
+};

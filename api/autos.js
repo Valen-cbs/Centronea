@@ -14,7 +14,7 @@ export default createRouter({
       await processPendingFlyerJobs(10).catch(() => {});
     }
 
-    const isAdmin = req.query.photos === 'all' || req.query.trash === 'only';
+    const isAdmin = req.query.photos === 'all' || req.query.trash === 'only' || req.query.sold === 'only';
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -25,7 +25,7 @@ export default createRouter({
       const isDefault = !q.query && !q.tipo_vehiculo && (!q.estado || q.estado === 'Todos') &&
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
         (!q.pageSize || q.pageSize === 12) && q.minPrice == null && q.maxPrice == null &&
-        (!q.trash || q.trash === 'exclude');
+        (!q.trash || q.trash === 'exclude') && (!q.sold || q.sold === 'exclude');
       const sMaxAge = isDefault ? 120 : 60;
       res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=86400`);
     }

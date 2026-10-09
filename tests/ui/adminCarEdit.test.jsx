@@ -44,6 +44,19 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     vi.clearAllMocks();
   });
 
+  it('asks before navigating to another tool with edits and preserves the form when continuing', () => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({ auto: mockCar, loading: false, error: '' });
+    const { container } = render(<MemoryRouter initialEntries={['/admin/editar/car-123']}><Routes><Route path="/admin/editar/:id" element={<AdminCarEdit />} /></Routes></MemoryRouter>);
+    const brand = container.querySelector('input[type="text"]');
+    fireEvent.change(brand, { target: { value: 'Toyota modificada' } });
+    mockNavigate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Configurar Carrusel', exact: true }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar editando', exact: true }));
+    expect(brand.value).toBe('Toyota modificada');
+  });
+
   it('muestra estado de carga mientras obtiene el vehículo', () => {
     vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
       auto: null,

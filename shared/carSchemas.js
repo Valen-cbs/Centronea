@@ -3,7 +3,7 @@ import { MAX_CAR_PHOTOS } from './constants.js';
 import { VEHICLE_TYPES } from './vehicleTypes.js';
 
 export const carIdSchema = z.string().uuid('ID de vehículo inválido');
-export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Vendido', 'Disponible'];
+export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Disponible'];
 export { VEHICLE_TYPES } from './vehicleTypes.js';
 const optionalNumber = (schema) => z.preprocess(
   (value) => value === '' || value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? null : (typeof value === 'string' || typeof value === 'number') ? value : NaN,

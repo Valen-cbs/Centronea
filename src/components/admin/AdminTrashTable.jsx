@@ -1,6 +1,10 @@
 import { RotateCcw, Trash2, Clock, AlertTriangle, ArrowLeft } from 'lucide-react';
 import PriceDisplay from '../PriceDisplay.jsx';
 import Pagination from '../Pagination.jsx';
+import SearchBar from '../SearchBar.jsx';
+import SegmentedTabs from '../SegmentedTabs.jsx';
+import SortSelect from '../SortSelect.jsx';
+import { ADMIN_SORT_OPTIONS, ADMIN_ESTADO_TABS } from './AdminTable.jsx';
 
 function getDaysRemaining(deletedAt, retentionDays = 30) {
   if (!deletedAt) return retentionDays;
@@ -39,363 +43,147 @@ export default function AdminTrashTable({
   onEmptyTrash,
   onBack,
   saving = false,
+  loading = false,
+  searchValue = '',
+  onSearch,
+  estado = 'Todos',
+  onEstadoChange,
+  sortBy = 'published_desc',
+  onSortChange,
   pagination,
   onPageChange,
+  showSearch = false,
 }) {
+  const totalAutos = pagination?.total ?? autos.length;
+  const hasFilters = searchValue.trim() || estado !== 'Todos';
+  const emptyTitle = hasFilters ? 'No encontramos autos en la papelera' : 'La papelera está vacía';
+  const emptyDescription = hasFilters ? 'Probá con otra marca, modelo, año o estado.' : 'No hay vehículos eliminados en este momento.';
+
+  const retention = (auto, compact = false) => {
+    const days = getDaysRemaining(auto.deleted_at);
+    const soon = days <= 5;
+    const Icon = soon ? AlertTriangle : Clock;
+    return <span className={soon ? 'admin-retention-badge border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400' : 'admin-retention-badge border-slate-200 bg-slate-50 text-slate-500 dark:border-dm-700 dark:bg-dm-800 dark:text-dm-400'}><Icon className="h-3 w-3 shrink-0" />{days === 0 ? 'Purga inminente' : compact ? days + 'd restantes' : days + ' día' + (days === 1 ? '' : 's') + ' restante' + (days === 1 ? '' : 's')}</span>;
+  };
+  const actions = (auto, mobile = false) => (
+    <div className={mobile ? 'admin-trash-actions' : 'flex items-center justify-end gap-2'}>
+      <button type="button" onClick={() => onRestore?.(auto)} disabled={saving || loading} className="admin-trash-restore min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 text-xs font-semibold text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800 disabled:opacity-50" title={auto.sold_at ? 'Restaurar a Autos vendidos' : 'Restaurar al catálogo activo'}><RotateCcw className="h-3.5 w-3.5 shrink-0" />Restaurar</button>
+      <button type="button" onClick={() => onPermanentDelete?.(auto)} disabled={saving || loading} className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/25 bg-rose-50/50 dark:bg-rose-500/5 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/10 disabled:opacity-50" title="Eliminar permanentemente de la base de datos"><Trash2 className="h-3.5 w-3.5 shrink-0" />Eliminar</button>
+    </div>
+  );
+  const photo = (auto, mobile) => (
+    <div className={mobile ? 'h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 dark:bg-dm-800' : 'h-12 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100 dark:bg-dm-800'}>
+      {auto.fotos?.[0] ? <img src={auto.fotos[0]} alt={auto.marca + ' ' + auto.modelo} className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-[10px] text-slate-400">Sin foto</div>}
+    </div>
+  );
   return (
-    <div className="glass-panel overflow-hidden">
-      {/* ===== CABECERA MÓVIL (< sm) ===== */}
-      <div className="sm:hidden border-b border-slate-100 dark:border-dm-800">
-        <div className="flex items-center justify-between gap-2 p-3 bg-white/95 dark:bg-dm-900/90">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-dm-200 shadow-xs hover:bg-slate-100 dark:hover:bg-dm-700 active:scale-95 transition cursor-pointer shrink-0"
-            title="Volver a autos publicados"
-            aria-label="Volver a autos publicados"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-slate-500 dark:text-dm-400" />
-            <span>Volver</span>
-          </button>
-
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              Papelera
-            </h2>
+    <section className="glass-panel">
+      <div className="admin-list-toolbar">
+        <div className="admin-list-title">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-slate-900 dark:text-white">Papelera</h2>
+              {autos.length > 0 && onEmptyTrash && (
+                <button
+                  type="button"
+                  onClick={onEmptyTrash}
+                  disabled={saving || loading}
+                  className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/25 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
+                  aria-label="Vaciar papelera"
+                  title="Vaciar papelera"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span className="sm:hidden">Vaciar</span>
+                  <span className="hidden sm:inline">Vaciar papelera</span>
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-dm-400">
+              {totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}
+            </p>
+            <p className="admin-trash-hint mt-1 text-[11px] text-slate-400 dark:text-dm-500 flex items-center gap-1">
+              <Clock className="h-3 w-3 shrink-0" />
+              Se eliminan a los 30 días.
+            </p>
           </div>
-
-          {autos.length > 0 && (
-            <button
-              type="button"
-              onClick={onEmptyTrash}
-              disabled={saving}
-              className="inline-flex items-center gap-1 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 px-2.5 py-1 text-xs font-semibold active:scale-95 transition disabled:opacity-50 cursor-pointer shrink-0"
-              title="Vaciar papelera"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Vaciar</span>
-            </button>
+          {onEstadoChange && (
+            <SegmentedTabs tabs={ADMIN_ESTADO_TABS} activeTab={estado} onChange={onEstadoChange} />
           )}
         </div>
-
-        {/* Banner informativo de retención móvil en 1 renglón */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/5 dark:bg-amber-500/10 border-t border-amber-500/15 text-[11px] text-amber-800 dark:text-amber-300">
-          <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-          <span className="truncate">
-            Se eliminan a los 30 días.
-          </span>
+        <div className="admin-list-filters">
+          {showSearch && onSearch && (
+            <SearchBar
+              id="admin-trash-search"
+              value={searchValue}
+              onSearch={onSearch}
+              label="Buscar autos"
+              placeholder="Buscar por marca, modelo, año..."
+              variant="admin"
+            />
+          )}
+          <SortSelect
+            value={sortBy}
+            onChange={onSortChange}
+            options={ADMIN_SORT_OPTIONS}
+            ariaLabel="Criterio de ordenamiento"
+            size="admin"
+          />
         </div>
       </div>
-
-      {/* ===== CABECERA DESKTOP (>= sm) ===== */}
-      <div className="hidden sm:block border-b border-slate-100 dark:border-dm-800 p-4 lg:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                className="btn-secondary inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                title="Volver a autos publicados"
-                aria-label="Volver a autos publicados"
-              >
-                <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-dm-400" />
-                <span>Volver</span>
-              </button>
-            )}
-
-            {onBack && <div className="h-7 w-px bg-slate-200 dark:bg-dm-700 shrink-0" />}
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-2.5">
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
-                  Papelera
-                </h2>
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                  <Trash2 className="h-4 w-4" />
-                </div>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-dm-400 truncate">
-                Se eliminan a los 30 días.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            {autos.length > 0 && (
-              <button
-                type="button"
-                onClick={onEmptyTrash}
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 shadow-xs active:scale-95 transition cursor-pointer disabled:opacity-50 shrink-0"
-                title="Vaciar papelera"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Vaciar papelera</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ===== CONTENIDO ===== */}
       {autos.length === 0 ? (
-        <div className="py-12 sm:py-16 text-center px-4">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-            <Trash2 className="h-6 w-6 stroke-[1.8]" />
-          </div>
-          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-            La papelera está vacía
-          </h3>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-dm-400 max-w-sm mx-auto">
-            No hay vehículos eliminados en este momento.
-          </p>
-          {onBack && (
-            <div className="mt-4">
-              <button
-                type="button"
-                onClick={onBack}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-dm-200 shadow-xs hover:bg-slate-50 dark:hover:bg-dm-700 transition cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-dm-400" />
-                <span>Volver a autos publicados</span>
-              </button>
-            </div>
-          )}
+        <div className="px-5 py-14 text-center">
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 dark:bg-dm-800 text-slate-400"><Trash2 className="h-5 w-5" /></div>
+          <h3 className="text-base font-semibold text-slate-900 dark:text-white">{emptyTitle}</h3>
+          <p className="mt-2 text-sm text-slate-500 dark:text-dm-400">{emptyDescription}</p>
+          {onBack && !hasFilters && <button type="button" onClick={onBack} className="btn-secondary mt-5 gap-2" aria-label="Volver a autos publicados"><ArrowLeft className="h-4 w-4" />Volver a autos publicados</button>}
         </div>
       ) : (
         <>
-          {/* ===== VISTA DESKTOP (Tabla >= md) ===== */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm min-w-[760px]">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-dm-800 text-xs font-semibold text-slate-500 dark:text-dm-400 uppercase tracking-[0.16em] bg-slate-50/80 dark:bg-dm-900/80">
-                  <th className="py-3.5 px-6">Vehículo</th>
-                  <th className="py-3.5 px-6">Precio</th>
-                  <th className="py-3.5 px-6">Eliminado el</th>
-                  <th className="py-3.5 px-6">Retención</th>
-                  <th className="py-3.5 px-6 text-right">Acciones</th>
-                </tr>
-              </thead>
+          <div className="admin-trash-mobile lg:hidden">
+            {autos.map(auto => (
+              <article key={auto.id} className="admin-vehicle-mobile">
+                <div className="admin-vehicle-summary">
+                  {photo(auto, true)}
+                  <div className="min-w-0 flex-1">
+                    <p className="admin-vehicle-name text-slate-900 dark:text-white">{auto.marca} {auto.modelo}</p>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-dm-400">Año {auto.anio}</p>
+                    <div className="mt-1"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="text-sm font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
+                  </div>
+                </div>
+                <div className="admin-trash-date-row">
+                  <span className="text-slate-400 dark:text-dm-500" title={'Eliminado el ' + formatDeletedDate(auto.deleted_at)}>Eliminado: {formatDeletedDate(auto.deleted_at, true)}</span>
+                  {retention(auto, true)}
+                </div>
+                {actions(auto, true)}
+              </article>
+            ))}
+          </div>
+          <div className="admin-trash-desktop hidden lg:block">
+            <table className="w-full table-fixed text-left text-sm">
+              <colgroup><col className="w-[28%]" /><col className="w-[17%]" /><col className="w-[13%]" /><col className="w-[16%]" /><col className="w-[26%]" /></colgroup>
+              <thead className="border-b border-slate-100 dark:border-dm-800 text-[10px] uppercase tracking-widest text-slate-400 dark:text-dm-500"><tr><th className="px-5 py-3 font-medium">Vehículo</th><th className="px-4 py-3 font-medium">Precio</th><th className="px-4 py-3 font-medium">Eliminado el</th><th className="px-4 py-3 font-medium">Retención</th><th className="px-5 py-3 font-medium text-right">Acciones</th></tr></thead>
               <tbody className="divide-y divide-slate-100 dark:divide-dm-800">
-                {autos.map((auto) => {
-                  const daysLeft = getDaysRemaining(auto.deleted_at);
-                  const isExpiringSoon = daysLeft <= 5;
-                  const photo = auto.fotos?.[0];
-
-                  return (
-                    <tr
-                      key={auto.id}
-                      className="hover:bg-slate-50/60 dark:hover:bg-dm-800/30 transition-colors"
-                    >
-                      {/* Vehículo: Solo marca, modelo y año */}
-                      <td className="py-3 px-6 align-middle">
-                        <div className="flex items-center gap-3">
-                          <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
-                            {photo ? (
-                              <img
-                                src={photo}
-                                alt={`${auto.marca} ${auto.modelo}`}
-                                className="h-full w-full object-cover"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <div className="h-full w-full flex items-center justify-center text-slate-400 text-xs">
-                                Sin foto
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-900 dark:text-white truncate max-w-[220px] lg:max-w-[280px] 2xl:max-w-[480px]">
-                              {auto.marca} {auto.modelo}
-                            </p>
-                            <p className="text-xs text-slate-500 dark:text-dm-400">
-                              Año {auto.anio}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Precio */}
-                      <td className="py-3 px-6 align-middle whitespace-nowrap">
-                        <PriceDisplay
-                          precioUSD={auto.precio}
-                          precioARS={auto.precio_ars}
-                          primaryClassName="text-sm font-bold text-accent-600 dark:text-accent-400"
-                          secondaryClassName="text-xs font-medium text-slate-500 dark:text-dm-400"
-                        />
-                      </td>
-
-                      {/* Fecha de eliminación (sin hora) */}
-                      <td className="py-3 px-6 align-middle whitespace-nowrap text-xs text-slate-600 dark:text-dm-300">
-                        {formatDeletedDate(auto.deleted_at)}
-                      </td>
-
-                      {/* Tiempo de retención restante */}
-                      <td className="py-3 px-6 align-middle whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                            isExpiringSoon
-                              ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                              : 'bg-slate-100 dark:bg-dm-800 text-slate-600 dark:text-dm-300 border-slate-200 dark:border-dm-700'
-                          }`}
-                        >
-                          {isExpiringSoon ? (
-                            <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                          ) : (
-                            <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                          )}
-                          {daysLeft === 0
-                            ? 'Purga inminente'
-                            : `${daysLeft} día${daysLeft === 1 ? '' : 's'} restante${daysLeft === 1 ? '' : 's'}`}
-                        </span>
-                      </td>
-
-                      {/* Acciones */}
-                      <td className="py-3 px-6 align-middle whitespace-nowrap text-right">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onRestore?.(auto)}
-                            disabled={saving}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-dm-200 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-dm-800 hover:bg-slate-200 dark:hover:bg-dm-700 border border-slate-200 dark:border-dm-700 transition cursor-pointer disabled:opacity-50"
-                            title="Restaurar al catálogo activo"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>Restaurar</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onPermanentDelete?.(auto)}
-                            disabled={saving}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50/50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 border border-rose-200/80 dark:border-rose-500/30 transition cursor-pointer disabled:opacity-50"
-                            title="Eliminar permanentemente de la base de datos"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Eliminar</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {autos.map(auto => <tr key={auto.id} className="hover:bg-slate-50/70 dark:hover:bg-dm-800/25 transition-colors">
+                  <td className="px-5 py-4"><div className="flex items-center gap-3">{photo(auto,false)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><p className="mt-1 text-xs text-slate-500 dark:text-dm-400">Año {auto.anio}</p></div></div></td>
+                  <td className="px-4 py-4"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="text-sm font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
+                  <td className="px-4 py-4 text-xs text-slate-500 dark:text-dm-400">{formatDeletedDate(auto.deleted_at)}</td>
+                  <td className="px-4 py-4">{retention(auto)}</td>
+                  <td className="px-5 py-4">{actions(auto)}</td>
+                </tr>)}
               </tbody>
             </table>
           </div>
-
-          {/* ===== VISTA MÓVIL (Tarjetas compactas < md) ===== */}
-          <div className="md:hidden divide-y divide-slate-100 dark:divide-dm-800">
-            {autos.map((auto) => {
-              const daysLeft = getDaysRemaining(auto.deleted_at);
-              const isExpiringSoon = daysLeft <= 5;
-              const photo = auto.fotos?.[0];
-
-              return (
-                <div key={auto.id} className="p-3 sm:p-3.5 space-y-2.5 transition-colors hover:bg-slate-50/50 dark:hover:bg-dm-800/20">
-                  {/* Fila 1: Miniatura + Info principal (Nombre, Año, Precio) + Días restantes arriba a la derecha */}
-                  <div className="flex gap-2.5 sm:gap-3 items-center justify-between">
-                    <div className="flex gap-2.5 sm:gap-3 items-center min-w-0 flex-1">
-                      <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 dark:border-dm-700 bg-slate-100 dark:bg-dm-800">
-                        {photo ? (
-                          <img
-                            src={photo}
-                            alt={`${auto.marca} ${auto.modelo}`}
-                            className="h-full w-full object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="h-full w-full flex items-center justify-center text-slate-400 dark:text-dm-500 text-xs">
-                            Sin foto
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="font-bold text-slate-900 dark:text-white truncate text-sm leading-tight">
-                          {auto.marca} {auto.modelo}
-                        </p>
-
-                        <p className="text-xs font-medium text-slate-500 dark:text-dm-400 leading-tight">
-                          Año {auto.anio}
-                        </p>
-
-                        <PriceDisplay
-                          precioUSD={auto.precio}
-                          precioARS={auto.precio_ars}
-                          primaryClassName="text-sm font-bold text-accent-600 dark:text-accent-400 whitespace-nowrap"
-                          secondaryClassName="text-xs font-medium text-slate-500 dark:text-dm-400 whitespace-nowrap"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Días restantes arriba a la derecha */}
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap ${
-                        isExpiringSoon
-                          ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                          : 'bg-slate-100 dark:bg-dm-800 text-slate-600 dark:text-dm-300 border-slate-200 dark:border-dm-700'
-                      }`}
-                    >
-                      {isExpiringSoon ? (
-                        <AlertTriangle className="h-3 w-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                      ) : (
-                        <Clock className="h-3 w-3 text-slate-400 shrink-0" />
-                      )}
-                      {daysLeft === 0
-                        ? 'Purga inminente'
-                        : `${daysLeft}d restantes`}
-                    </span>
-                  </div>
-
-                  {/* Fila 2: Metadata (Eliminado solo fecha) + Acciones compactas */}
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-dm-800/60">
-                    <span
-                      className="text-[11px] text-slate-500 dark:text-dm-400 font-medium shrink-0 whitespace-nowrap"
-                      title={auto.deleted_at ? `Eliminado el ${formatDeletedDate(auto.deleted_at)}` : undefined}
-                    >
-                      Eliminado: {formatDeletedDate(auto.deleted_at, true)}
-                    </span>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onRestore?.(auto)}
-                        disabled={saving}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-2 sm:px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-500 hover:text-slate-900 dark:hover:text-white active:scale-95 transition disabled:opacity-50 cursor-pointer"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>Restaurar</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onPermanentDelete?.(auto)}
-                        disabled={saving}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2 sm:px-2.5 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 active:scale-95 transition disabled:opacity-50 cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        <span>Eliminar</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* ===== PAGINACIÓN ===== */}
-          {pagination && pagination.totalPages > 1 && (
-            <div className="p-3.5 sm:p-5 border-t border-slate-100 dark:border-dm-800 flex justify-center">
-              <Pagination
-                page={pagination.page}
-                totalPages={pagination.totalPages}
-                onPageChange={onPageChange}
-              />
-            </div>
-          )}
         </>
       )}
-    </div>
+      <Pagination
+        page={pagination?.page ?? 1}
+        totalPages={pagination?.totalPages ?? 1}
+        hasMore={pagination?.hasMore}
+        loading={loading || Boolean(saving)}
+        onPageChange={onPageChange}
+        variant="table"
+      />
+      {autos.length > 0 && onBack && <div className="border-t border-slate-100 dark:border-dm-800 px-4 py-3"><button type="button" onClick={onBack} className="inline-flex min-h-10 items-center gap-2 text-xs font-medium text-slate-500 dark:text-dm-400" aria-label="Volver a autos publicados"><ArrowLeft className="h-3.5 w-3.5" />Volver a autos publicados</button></div>}
+    </section>
   );
 }

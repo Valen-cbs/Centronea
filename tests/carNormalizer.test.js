@@ -177,6 +177,7 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         hasMultiplePhotos: true,
         primaryPhoto: 'https://r2.dev/foto1.jpg',
         deleted_at: null,
+        sold_at: null,
       });
     });
 

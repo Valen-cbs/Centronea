@@ -1,6 +1,6 @@
 # Arquitectura y contratos actuales
 
-Actualizado el 18/09/2026. Esta es la referencia técnica vigente.
+Actualizado el 09/10/2026. Esta es la referencia técnica vigente.
 
 ## Responsabilidades
 
@@ -27,15 +27,19 @@ Estos límites aplican GRASP y SOLID a responsabilidades concretas; no se agrega
 
 | Ruta | Contrato |
 | --- | --- |
-| `GET /api/autos` | Catálogo público, portada y cantidad de fotos; búsqueda inteligente multi-token por marca, modelo, versión, año, transmisión (automática/CVT/manual) y descripción; excluye registros en papelera (`deleted_at IS NULL`); `{data,total}`. |
+| `GET /api/autos` | Catálogo público, portada y cantidad de fotos; búsqueda inteligente multi-token; excluye papelera y vendidos (`deleted_at IS NULL AND sold_at IS NULL`), también el valor legado `estado = 'Vendido'`; `{data,total}`. |
 | `GET /api/autos?photos=all` | JWT requerido; búsqueda administrativa y fotos completas. |
 | `GET /api/autos?trash=only` | JWT requerido; listado de vehículos en papelera de reciclaje (`deleted_at IS NOT NULL`). |
+| `GET /api/autos?sold=only` | JWT requerido y `no-store`; vendidos fuera de papelera (`deleted_at IS NULL AND sold_at IS NOT NULL`). No se admite combinar ambos archivos. |
 | `POST /api/autos` | JWT, vehículo validado; 201 con `{ok,id}`. Si incluye `?action=empty-trash` vacía la papelera; si incluye `?action=purge-expired` depura vehículos > 30 días. |
-| `POST /api/autos/:id?action=restore` | JWT; restaura un vehículo de la papelera al catálogo activo (`deleted_at = NULL`). |
-| `GET /api/autos/:id` | Detalle de vehículo activo; caché Edge CDN (`s-maxage=300, stale-while-revalidate=86400`); 404 si no existe o está en papelera. |
-| `GET /api/autos/:id/fotos` | Galería completa de fotos; caché Edge CDN (`s-maxage=300, stale-while-revalidate=86400`); 404 si no existe. |
+| `POST /api/autos/:id?action=restore` | JWT; limpia `deleted_at`, conserva `sold_at` y devuelve el auto a publicados o vendidos según corresponda. |
+| `POST /api/autos/:id?action=sell` | JWT; marca vendido con `COALESCE(sold_at, NOW())`, sin cambiar condición ni fotos. Idempotente; 409 si está en papelera. |
+| `POST /api/autos/:id?action=unsell` | JWT; limpia `sold_at` y vuelve a publicar. Idempotente; 409 si está en papelera. |
+| `POST /api/autos/:id?action=permanent-delete` | JWT; borrado físico únicamente si está en papelera, con limpieza durable de fotos mediante el trigger. |
+| `GET /api/autos/:id` | Detalle público (`s-maxage=60, stale-while-revalidate=86400`); 404 si está vendido o en papelera. Con JWT válido permite consultar archivados y responde `no-store`. |
+| `GET /api/autos/:id/fotos` | Galería pública (`s-maxage=300, stale-while-revalidate=86400`); 404 para archivados. Con JWT permite fotos de archivados y responde `no-store`. |
 | `PUT /api/autos/:id` | Reemplazo completo validado y JWT; 404 si no existe. |
-| `DELETE /api/autos/:id` | JWT; 404 si no existe. Mediante trigger en Neon: si está activo, pasa a papelera (`deleted_at = NOW()`); si ya estaba en papelera, ejecuta borrado físico definitivo y encola limpieza R2 en outbox. |
+| `DELETE /api/autos/:id` | JWT; 404 si no existe. Actualiza `deleted_at` para enviar publicados o vendidos a papelera. Repetir la solicitud conserva la fecha de eliminación y nunca borra físicamente. |
 | `GET /api/sitemap` | Generación dinámica de sitemap XML con publicaciones activas y URLs canónicas indexables. |
 | `GET /api/og-preview?id=:id` | Metadatos dinámicos OpenGraph (HTML con tags para WhatsApp y redes) y caché CDN. |
 | `GET /api/config` | Sólo cotización y configuración del carrusel. Las selecciones se resuelven desde vehículos actuales. |
@@ -58,6 +62,10 @@ La tasa se consulta en Neon. Se ignora cualquier `rate` enviado por el cliente. 
 Una única relación SQL filtrada alimenta el resultado y el recuento. La búsqueda admin incluye descripción, estado, kilometraje y precios también cuando la página pedida queda fuera de rango. Sólo los nombres de orden y proyecciones constantes usan `sql.unsafe`; los valores del cliente son parámetros SQL.
 
 ## Escrituras y fotos
+
+El panel separa Publicados, Vendidos y Papelera. `sold_at` registra cuándo se marcó la venta; `estado` conserva la condición del vehículo y ya no admite `Vendido` en escrituras ordinarias. Vendidos conserva ficha y fotos sin vencimiento. Al enviarlo a papelera se conserva la fecha de venta: restaurarlo lo devuelve a vendidos; volver a publicar requiere `unsell`.
+
+La migración incremental `007_car_sold_at.sql` agrega una columna nullable sin clasificar eliminaciones históricas como ventas. Aplicarla antes de publicar el código que consulta `sold_at`. No agrega funciones serverless ni crons. Las mutaciones invalidan las cachés locales y publican `catalog_version`; las visitas públicas conservan SWR y URLs limpias. El carrusel revalida su catálogo secundario al cambiar la versión y mantiene cuatro ciclos sin reutilizar unidades cuando se reduce el inventario.
 
 La escritura SQL se confirma antes de retirar fotos antiguas. El borrado espera al adaptador R2; si falla después de confirmar la escritura, responde `{ok:true,cleanupPending:true}` y registra el fallo. El panel informa que la limpieza sigue pendiente; no repite la escritura ni intenta deshacer un cambio confirmado.
 
@@ -93,4 +101,3 @@ El sistema de papelera implementa un esquema de dos fases mediante triggers en P
 3. **Purga Periódica vs Cuota de Cómputo de Neon:**
    - La purga de autos con más de 30 días (`DELETE FROM autos WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL '30 days'` o la función `purge_expired_trash_autos(30)`) se orquesta de forma programada una vez al día a través del cron matutino de Vercel (`0 10 * * *` = 07:00 AM ART).
    - **Diseño deliberado:** Se evita deliberadamente el uso de extensiones de background worker continuo en base de datos como `pg_cron` en Neon Serverless, ya que impedirían la suspensión de la base de datos agotando en días las 100 horas mensuales del plan gratuito.
-

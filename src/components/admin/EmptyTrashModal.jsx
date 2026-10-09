@@ -26,7 +26,7 @@ export default function EmptyTrashModal({ count = 0, isDeleting, onClose, onConf
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-md rounded-3xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-6 sm:p-7 shadow-2xl transition-all animate-in zoom-in-95 duration-150">
+      <div className="admin-modal-card relative w-full max-w-md rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-5 sm:p-6 shadow-2xl transition-all animate-in zoom-in-95 duration-150">
         {/* Top bar with Danger Icon and Close Button */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-500/20">
