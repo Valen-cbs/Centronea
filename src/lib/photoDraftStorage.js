@@ -34,13 +34,16 @@ export async function saveDraftFiles(autoId, files) {
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      const records = files.map((f) => ({
-        file: f,
-        name: f.name || 'foto.jpg',
-        type: f.type || 'image/jpeg',
-        size: f.size || 0,
-        lastModified: f.lastModified || Date.now(),
-      }));
+      const records = files.map((f) => {
+        const rawBlob = f instanceof Blob ? f : (f?.file instanceof Blob ? f.file : null);
+        return {
+          file: rawBlob || f,
+          name: f.name || 'foto.jpg',
+          type: f.type || 'image/jpeg',
+          size: f.size || 0,
+          lastModified: f.lastModified || Date.now(),
+        };
+      }).filter((r) => Boolean(r.file));
       store.put(records, key);
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);

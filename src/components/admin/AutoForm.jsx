@@ -51,12 +51,19 @@ export default function AutoForm({
   } = useCarPhotosState(currentAuto?.fotos, currentAutoId);
 
   const isInitialMount = useRef(true);
+  const prevAutoIdRef = useRef(currentAutoId);
 
   useEffect(() => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
       return;
     }
+
+    // Solo reaccionar si el ID del vehículo realmente cambió (ej: navegación entre diferentes autos)
+    if (prevAutoIdRef.current === currentAutoId) {
+      return;
+    }
+    prevAutoIdRef.current = currentAutoId;
 
     setFieldErrors({});
     setServerError('');
@@ -79,7 +86,7 @@ export default function AutoForm({
       setValues(createCarFormValues(currentAuto));
     }
     resetPhotos(currentAuto.fotos);
-  }, [currentAutoId, resetPhotos]);
+  }, [currentAutoId, resetPhotos, currentAuto]);
 
   const title = useMemo(
     () => (currentAuto ? 'Editar vehículo' : 'Publicar nuevo vehículo'),

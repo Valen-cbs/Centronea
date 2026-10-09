@@ -272,12 +272,18 @@ export default function ImageManager({
     : null;
 
   return (
-    <section className="space-y-4 sm:space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-3 sm:p-5 shadow-inner">
+    <section className="relative space-y-4 sm:space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-3 sm:p-5 shadow-inner">
       {/* Dropzone de selección y carga de imágenes */}
       <label
         htmlFor="car-photos-upload-input"
         tabIndex={0}
         aria-label="Seleccionar o subir imágenes del vehículo"
+        onClick={(event) => {
+          if (event.target !== inputRef.current) {
+            event.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -308,6 +314,8 @@ export default function ImageManager({
         type="file"
         accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/*"
         multiple
+        tabIndex={-1}
+        aria-hidden="true"
         onChange={(event) => {
           const files = Array.from(event.target.files || []);
           if (files.length) {

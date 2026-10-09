@@ -52,12 +52,28 @@ export function useCarPhotosState(initialPhotos = [], autoId = null) {
       } catch {
         preview = '';
       }
+
+      const fileId = file.id || `new-file-${timestamp}-${index}-${Math.random().toString(36).slice(2, 7)}`;
+
       try {
-        file.id = file.id || `new-file-${timestamp}-${index}-${Math.random().toString(36).slice(2, 7)}`;
+        file.id = fileId;
         file.preview = preview;
       } catch {
-        // Fallback seguro en caso de objeto File no extensible
+        // Fallback seguro en navegadores donde el objeto File es sellado o no extensible
       }
+
+      // Si las propiedades no pudieron escribirse en file, creamos un proxy transparente
+      if (file.id !== fileId || file.preview !== preview) {
+        return new Proxy(file, {
+          get(target, prop) {
+            if (prop === 'id') return fileId;
+            if (prop === 'preview') return preview;
+            const val = target[prop];
+            return typeof val === 'function' ? val.bind(target) : val;
+          },
+        });
+      }
+
       return file;
     });
 
@@ -68,18 +84,52 @@ export function useCarPhotosState(initialPhotos = [], autoId = null) {
     });
   }, [autoId]);
 
-  // Cargar fotos de borrador previamente guardadas en IndexedDB si el navegador se reinició
+  // Cargar fotos de borrador previamente guardadas en IndexedDB estrictamente una sola vez al montar
+  const hasLoadedDraftRef = useRef(false);
+
   useEffect(() => {
+    if (hasLoadedDraftRef.current) return;
+    hasLoadedDraftRef.current = true;
+
     let isMounted = true;
     loadDraftFiles(autoId).then((draftFiles) => {
       if (isMounted && Array.isArray(draftFiles) && draftFiles.length > 0) {
-        handleFilesSelected(draftFiles);
+        setNewFiles((previous) => {
+          if (previous.length > 0) return previous;
+          const timestamp = Date.now();
+          const restoredFiles = draftFiles.map((file, index) => {
+            let preview = '';
+            try {
+              preview = file.preview || (file instanceof Blob ? URL.createObjectURL(file) : '');
+            } catch {
+              preview = '';
+            }
+            const fileId = file.id || `draft-file-${timestamp}-${index}-${Math.random().toString(36).slice(2, 7)}`;
+            try {
+              file.id = fileId;
+              file.preview = preview;
+            } catch {}
+            if (file.id !== fileId || file.preview !== preview) {
+              return new Proxy(file, {
+                get(target, prop) {
+                  if (prop === 'id') return fileId;
+                  if (prop === 'preview') return preview;
+                  const val = target[prop];
+                  return typeof val === 'function' ? val.bind(target) : val;
+                },
+              });
+            }
+            return file;
+          });
+          return restoredFiles;
+        });
       }
     });
+
     return () => {
       isMounted = false;
     };
-  }, [autoId, handleFilesSelected]);
+  }, [autoId]);
 
   const handleRemoveNewFile = useCallback((fileOrPreview) => {
     const preview = typeof fileOrPreview === 'string' ? fileOrPreview : fileOrPreview?.preview;
