@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CAR_STATES } from '../../shared/carSchemas.js';
+import { CAR_STATES, VEHICLE_TYPES } from '../../shared/carSchemas.js';
 
 export const parseRequestSchema = z.object({
   text: z.string().trim().min(1, 'El texto es obligatorio').max(4000),
@@ -28,6 +28,11 @@ const coerceNullablePositive = z.preprocess((val) => {
 export const parsedCarSchema = z.object({
   marca: z.string().max(100).nullable().optional(),
   modelo: z.string().max(200).nullable().optional(),
+  color: z.string().max(50).nullable().optional(),
+  combustible: z.string().max(50).nullable().optional(),
+  transmision: z.string().max(50).nullable().optional(),
+  ubicacion: z.string().max(100).nullable().optional(),
+  tipo_vehiculo: z.enum(VEHICLE_TYPES).nullable().optional(),
   anio: coerceNullableInt.refine((val) => val === null || val === undefined || (val >= 1900 && val <= 2099), {
     message: 'Año inválido',
   }),
@@ -40,4 +45,3 @@ export const parsedCarSchema = z.object({
   descripcion: z.string().max(10000).nullable().optional(),
   respuestaAsistente: z.string().min(1).max(2000),
 });
-

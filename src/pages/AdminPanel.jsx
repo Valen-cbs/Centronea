@@ -198,7 +198,7 @@ export default function AdminPanel() {
   };
 
   return (
-    <main className={'admin-ui admin-dashboard' + (formExpanded ? ' admin-create-mode' : '')}>
+    <main className={'admin-ui admin-dashboard' + (formExpanded ? ' admin-tool-workspace admin-desktop-wide' : '')}>
       <AdminHeader
         welcomeName={welcomeName}
         title={formExpanded ? 'Nuevo vehículo' : 'Administración'}
@@ -207,22 +207,25 @@ export default function AdminPanel() {
         onOpenRateConfig={() => setConfigModalOpen(true)}
         onOpenAgentConfig={() => handleToolNavigation('/admin/asesor')}
         onOpenCarouselConfig={() => handleToolNavigation('/admin/carrusel')}
-        adminView={adminView}
+        adminView={formExpanded ? null : adminView}
         onViewChange={handleViewChange}
         onNewVehicle={formExpanded ? undefined : handleNewVehicle}
-        showInventoryViews={!formExpanded}
+        showInventoryViews
+        headerActions={formExpanded ? <button type="button" onClick={handleReturnHome} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button> : undefined}
         formExpanded={formExpanded}
         saving={saving}
         sectionTotal={!loading && !adminSearch.trim() && adminEstado === 'Todos' ? pagination.total : undefined}
         searchValue={adminSearch}
         onSearch={handleSearch}
         showSearch={!formExpanded}
-        onLogout={() => {
+        onLogout={formExpanded ? undefined : () => {
           logout('/');
         }}
       />
 
       <div className="admin-dashboard-content">
+
+      {formExpanded && draftDirty && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
 
       {error && (
         <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
@@ -233,7 +236,6 @@ export default function AdminPanel() {
       {adminView === 'catalog' && (
         <details id="admin-new-car-form" ref={formRef} className="admin-create admin-dashboard-create" open={formExpanded} onToggle={event => setFormExpanded(event.currentTarget.open)}>
           <summary>Nuevo vehículo</summary>
-          <div className="admin-create-heading"><button type="button" onClick={handleReturnHome} className="btn-secondary gap-2" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" />Volver al inicio</button><span className="hidden sm:inline">Ficha del vehículo</span></div>
           <AutoForm
             currentAuto={null}
             onSubmit={handleSubmit}

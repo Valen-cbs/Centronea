@@ -38,6 +38,11 @@ const renderPanel = () => render(<MemoryRouter><AdminPanel /></MemoryRouter>);
 describe('inventory sections and sale confirmations', () => {
   it('opens the new vehicle form from an archive and keeps it mounted when it is closed', async () => {
     const { container } = renderPanel();
+    const sidebar = container.querySelector('.admin-sidebar');
+    const sidebarButtons = [...sidebar.querySelectorAll('button')];
+    expect(screen.getAllByRole('button', { name: 'Nuevo vehículo', exact: true })).toHaveLength(1);
+    expect(sidebarButtons.indexOf(within(sidebar).getByRole('button', { name: 'Nuevo vehículo', exact: true })))
+      .toBeLessThan(sidebarButtons.indexOf(within(sidebar).getByRole('button', { name: 'Publicados', exact: true })));
     fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
     await waitFor(() => expect(container.querySelector('#admin-new-car-form').open).toBe(true));

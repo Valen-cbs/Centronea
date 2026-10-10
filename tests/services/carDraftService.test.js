@@ -38,3 +38,12 @@ it('propagates a failed request so the view keeps its existing draft', async () 
   post.mockRejectedValue(new Error('offline'));
   await expect(requestCarDraft({ text: 'Ford', currentState: {} })).rejects.toThrow('offline');
 });
+
+it('applies only actual differences and uses the unsaved description in the request', async () => {
+  const currentState = { marca: 'Toyota', modelo: 'Corolla', kilometros: '35000', descripcion: 'Buen estado' };
+  post.mockResolvedValue({ result: { ...currentState, kilometros: 35000,
+    descripcion: 'Unidad en buen estado.', respuestaAsistente: 'Listo' } });
+  const result = await requestCarDraft({ text: 'Mejorá la descripción', currentState });
+  expect(result.changes).toEqual({ descripcion: 'Unidad en buen estado.' });
+  expect(post.mock.calls[0][1].currentState.descripcion).toBe('Buen estado');
+});

@@ -28,7 +28,8 @@ export async function requestCarDraft({ text, currentState, rate }, options) {
   return {
     assistantMessage: respuestaAsistente,
     changes: Object.fromEntries(
-      Object.entries(changes).filter(([, value]) => value !== null && value !== undefined && value !== ''),
+      Object.entries(changes).filter(([field, value]) => value !== null && value !== undefined && value !== ''
+        && String(value) !== String(currentState?.[field] ?? '')),
     ),
   };
 }

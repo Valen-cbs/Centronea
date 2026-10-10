@@ -80,6 +80,7 @@ export default function AdminHeader({
       {menuOpen && <div className="admin-tools-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
       <aside className="admin-sidebar" ref={navRef}>
         <div className="admin-sidebar-brand"><span className="admin-brand-icon"><CarFront /></span><span>Centronea<small>Automotores</small></span></div>
+        {onNewVehicle && <button type="button" className="admin-sidebar-new" onClick={onNewVehicle} disabled={saving} aria-label="Nuevo vehículo" aria-controls="admin-new-car-form" aria-expanded={formExpanded}><Plus /><span>Nuevo vehículo</span></button>}
         {showInventoryViews && <><p className="admin-sidebar-label">Inventario</p>
         <nav className="admin-sidebar-views" aria-label="Secciones de vehículos">
           {VIEWS.map(({ value, label, icon: Icon }) => (
@@ -98,7 +99,6 @@ export default function AdminHeader({
             ))}
           </nav>
         </div>
-        {onNewVehicle && <button type="button" className="admin-sidebar-new" onClick={onNewVehicle} disabled={saving} aria-label="Publicar nuevo vehículo" aria-controls="admin-new-car-form" aria-expanded={formExpanded}><Plus /><span>Nuevo vehículo</span></button>}
       </aside>
       <header className={'admin-dashboard-topbar' + (headerActions ? ' admin-page-heading' : '')}>
         <div className="admin-dashboard-heading">
@@ -111,7 +111,6 @@ export default function AdminHeader({
         </div>
         {!headerActions && <div className="admin-mobile-controls">
           {toolsToggle}
-          {onNewVehicle && <button type="button" onClick={onNewVehicle} disabled={saving} className="admin-mobile-new" aria-label="Nuevo vehículo" aria-controls="admin-new-car-form" aria-expanded={formExpanded}><Plus /><span>Nuevo vehículo</span></button>}
         </div>}
         {showSearch && onSearch && <div className="admin-header-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
       </header>

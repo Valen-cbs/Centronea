@@ -3,6 +3,7 @@ import { getCandidateModels } from './aiModelRegistry.js';
 import { parsedCarSchema } from '../_schemas/carParsingSchemas.js';
 import { HttpError } from '../_lib/httpError.js';
 import { getExchangeRate } from './configService.js';
+import { requestedCarFields } from '../../shared/carDraftPolicy.js';
 
 export function hasDescriptionIntent(text) {
   if (!text || typeof text !== 'string') return false;
@@ -10,6 +11,7 @@ export function hasDescriptionIntent(text) {
 
   // Patrones explícitos sobre descripción, texto, redacción o detalles del auto
   const explicitDesc = [
+    /\b(?:mejorala|mejoramela|reescribila|reescribimela|rehacela|enriquecela)\b/,
     /descripci[oó]n/,
     /\btexto\b/,
     /\bredacci[oó]n\b/,
@@ -67,6 +69,7 @@ export function hasPriceIntent(text) {
 export function buildCarParsingPrompt({ text, currentState = {}, effectiveRate = 1500 }) {
   const currentDesc = typeof currentState?.descripcion === 'string' ? currentState.descripcion : '';
   const hasExistingDesc = currentDesc.trim().length > 0;
+  const requested = requestedCarFields(text);
 
   return `
 Sos el Asistente de Inteligencia Artificial de la concesionaria Centronea.
@@ -126,6 +129,12 @@ Reglas para el campo "estado":
 - Si el estado no fue mencionado: si el kilometraje es mayor a 0 o el año es anterior al año corriente, asigná "Usado"; si currentState ya tenía un estado válido, conservalo.
 
 Actualizá los campos de la ficha aplicando la instrucción de Miguel sobre el estado actual.
+REGLA DE EDICIÓN MÍNIMA:
+- Devolvé null en todo campo que no cambie. El estado actual es contexto, no una orden de volver a cargarlo.
+- Si se pide editar campos concretos, modificá exclusivamente esos campos: ${[...requested].join(', ') || 'interpretá la instrucción conservando los demás datos'}.
+- Una orden de mejorar, corregir o reescribir la descripción AUTORIZA reemplazarla aunque ya tenga contenido. "mejorala" o "reescribila" se refieren a la descripción; no cambies otros campos.
+- Conservá todos los hechos y detalles de la descripción existente salvo los que Miguel pida corregir o quitar. Mejorar redacción no autoriza eliminar información, inventar equipamiento, documentación, garantías o condiciones comerciales.
+- Si se pide corregir un campo sin dar el nuevo valor y no se puede deducir del borrador, pedí aclaración; no adivines.
 Si Miguel da datos nuevos, agregalos o sobreescribí los viejos.
 Si Miguel pide corregir algo, cambialo.
 
@@ -138,7 +147,7 @@ ${currentDesc.trim()}
   DEBES asignar obligatoriamente "descripcion": null en el JSON devuelto.
   PROHIBIDO alterar, reescribir o regenerar la descripción si Miguel no lo ordenó expresamente.
 - Si Miguel pide expresamente modificar o rehacer la descripción (ej: "cambiame la descripción", "no me gustó la descripción", "reescribila"):
-  Generá una nueva descripción técnica y concreta desde cero aplicando las reglas de estilo y formato técnico.
+  Mejorá la descripción existente conservando sus hechos y aplicando las correcciones solicitadas y las reglas de estilo.
 - Si Miguel dice que la descripción es muy corta o pide agregar datos específicos (ej: "la descripción es bastante poca", "agregale que tiene techo solar", "sumale más datos"):
   Tomá la descripción previa de currentState e incorporá los nuevos datos concretos solicitados manteniendo el formato estructurado.` : `REGLA PARA NUEVA DESCRIPCIÓN:
 - Como la ficha aún no tiene descripción cargada, redactá una ficha técnica con datos verídicos y concretos del modelo.`}
@@ -183,6 +192,11 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
 {
 "marca": "string o vacío",
 "modelo": "string o vacío",
+"color": "string o null si se preserva",
+"combustible": "string o null si se preserva",
+"transmision": "string o null si se preserva",
+"ubicacion": "string o null si se preserva",
+"tipo_vehiculo": "auto, moto, camioneta, utilitario o null si se preserva",
 "anio": number_o_null,
 "kilometros": number_o_null,
 "precio": number_o_null,
@@ -257,6 +271,19 @@ export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', curre
     }
   }
 
+  // En una ficha existente, una edición dirigida no puede reescribir campos vecinos,
+  // ni siquiera campos vacíos. La carga inicial sin identidad sigue admitiendo dictado completo.
+  const requested = requestedCarFields(text);
+  if (requested.size === 0 && hasDescriptionIntent(text)) requested.add('descripcion');
+  const explicitEdit = /(?:cambi|modific|correg|mejor|reescrib|rehac|reemplaz|actualiz|agreg|suma|sumá|incorpor)/i.test(text);
+  if (requested.size > 0 && ((currentState?.marca && currentState?.modelo) || explicitEdit)) {
+    for (const field of Object.keys(extractedData)) {
+      if (field !== 'respuestaAsistente' && !requested.has(field)) {
+        extractedData[field] = field === 'descripcion' ? null : currentState[field] ?? null;
+      }
+    }
+  }
+
   return extractedData;
 }
 
@@ -296,6 +323,14 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
       if (jsonMatch) {
         const rawJson = JSON.parse(jsonMatch[0]);
         extractedData = sanitizeParsedCarResult(rawJson, effectiveRate, text, currentState);
+        const changedFields = Object.keys(extractedData).filter(field => field !== 'respuestaAsistente'
+          && extractedData[field] != null && extractedData[field] !== ''
+          && String(extractedData[field]) !== String(currentState[field] ?? ''));
+        const proposedFields = Object.keys(rawJson).filter(field => field !== 'respuestaAsistente'
+          && rawJson[field] != null && rawJson[field] !== ''
+          && String(rawJson[field]) !== String(currentState[field] ?? ''));
+        console.info('[Car Draft Metrics]', { proposedChanges: proposedFields.length,
+          appliedChanges: changedFields.length, blockedChanges: proposedFields.filter(field => !changedFields.includes(field)).length });
         break;
       }
     } catch (err) {

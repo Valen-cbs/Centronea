@@ -505,7 +505,7 @@
 
 .admin-mobile-controls {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: 40px;
   gap: 8px;
 }
 
@@ -516,7 +516,6 @@
 }
 
 .admin-tools-toggle,
-.admin-mobile-new,
 .admin-sidebar-new {
   min-height: 40px;
   min-width: 0;
@@ -538,21 +537,18 @@
   color: #d4d4d8;
 }
 
-.admin-mobile-new,
 .admin-sidebar-new {
   border-color: rgb(217 153 38 / .25);
   color: #a46712;
   background: rgb(245 158 11 / .055);
 }
 
-.dark .admin-mobile-new,
 .dark .admin-sidebar-new {
   color: #e4b564;
   background: rgb(245 158 11 / .055);
 }
 
 .admin-tools-toggle > svg,
-.admin-mobile-new > svg,
 .admin-sidebar-new > svg {
   width: 16px;
   height: 16px;
@@ -570,9 +566,13 @@
 }
 
 .admin-sidebar-brand,
-.admin-sidebar > .admin-sidebar-label,
-.admin-sidebar-new {
+.admin-sidebar > .admin-sidebar-label {
   display: none;
+}
+
+.admin-sidebar-new {
+  width: 100%;
+  margin: 0 0 8px;
 }
 
 .admin-sidebar-views {
@@ -776,28 +776,6 @@
   display: none;
 }
 
-.admin-create-heading {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: white;
-  border-radius: 16px 16px 0 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--admin-line);
-  font-size: 14px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.dark .admin-create-heading {
-  color: #fafafa;
-  background: #141416;
-}
-
 .admin-workspace-dirty {
   display: flex;
   align-items: center;
@@ -930,9 +908,6 @@
   .admin-mobile-controls {
     display: grid;
   }
-  .admin-mobile-new {
-    padding-inline: 16px;
-  }
   .admin-dashboard .admin-table-mobile,
   .admin-dashboard .admin-trash-mobile {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -970,7 +945,7 @@
     display: flex;
     align-items: center;
     gap: 11px;
-    margin-bottom: 36px;
+    margin-bottom: 24px;
     padding-inline: 6px;
     font-size: 12px;
     font-weight: 700;
@@ -1109,7 +1084,7 @@
     display: flex;
     width: 100%;
     min-height: 44px;
-    margin-top: 24px;
+    margin: 0 0 12px;
   }
   .admin-mobile-controls {
     display: none;
@@ -1189,12 +1164,6 @@
   }
   .admin-sidebar-tools {
     overscroll-behavior: contain;
-  }
-  .admin-create-mode .admin-dashboard-topbar {
-    position: relative;
-  }
-  .admin-create-mode .admin-mobile-controls {
-    grid-template-columns: 40px;
   }
 }
 
