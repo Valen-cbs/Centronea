@@ -56,8 +56,9 @@ describe('AdminReport View - Responsive & Mobile Integration', () => {
     expect(screen.queryByText(/^informe$/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /recargar/i })).toBeNull();
 
-    // Cerrar sesión ya no debe estar presente ni en móvil ni en desktop
-    expect(screen.queryByRole('button', { name: /cerrar sesión/i })).toBeNull();
+    // Cerrar sesión vive al pie de la barra lateral, junto a la navegación común
+    expect(screen.getByRole('button', { name: /cerrar sesión/i }).closest('.admin-sidebar-footer')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Inicio', exact: true })).toBeDefined();
 
     // Título y contexto limpios sin badges ni textos redundantes estilo IA
     expect(screen.getByRole('heading', { level: 1, name: 'Informe Administrativo' })).toBeDefined();

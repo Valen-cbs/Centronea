@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertCircle, ChevronDown } from 'lucide-react';
+import React, { useId, useRef, useState } from 'react';
+import { AlertCircle, ChevronDown, GripHorizontal } from 'lucide-react';
 
 /**
  * CarFieldsGrid - Componente reutilizable para los campos del vehículo.
@@ -12,6 +12,32 @@ export default function CarFieldsGrid({
   onChange,
   refs = {},
 }) {
+  const formId = useId();
+  const fieldId = field => `${formId}-${field}`;
+  const descriptionRef = useRef(null);
+  const resizeStartRef = useRef(null);
+  const [descriptionHeight, setDescriptionHeight] = useState(112);
+
+  const clampDescriptionHeight = height => Math.max(96, Math.min(Math.round(window.innerHeight * 0.65), height));
+  const startDescriptionResize = event => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStartRef.current = { y: event.clientY, height: descriptionRef.current?.getBoundingClientRect().height ?? descriptionHeight };
+  };
+  const moveDescriptionResize = event => {
+    if (!resizeStartRef.current) return;
+    setDescriptionHeight(clampDescriptionHeight(resizeStartRef.current.height + event.clientY - resizeStartRef.current.y));
+  };
+  const stopDescriptionResize = event => {
+    resizeStartRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const adjustDescriptionHeight = event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    setDescriptionHeight(current => clampDescriptionHeight(current + (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 48 : 16)));
+  };
+
   const getFieldClass = (field) => {
     const isPrice = field === 'precio' || field === 'precio_ars';
     const isSelect = field === 'estado' || field === 'tipo_vehiculo' || field === 'combustible' || field === 'transmision';
@@ -21,7 +47,7 @@ export default function CarFieldsGrid({
       ? 'pl-3 sm:pl-3.5 pr-8 sm:pr-9'
       : 'px-3 sm:px-3.5';
 
-    const base = `admin-input w-full rounded-xl border bg-white dark:bg-dm-950 ${paddingX} py-1.5 sm:py-2 text-slate-900 dark:text-white transition shadow-sm outline-none`;
+    const base = `admin-input w-full rounded-xl border bg-white dark:bg-dm-950 ${paddingX} py-1.5 sm:py-2 text-slate-900 dark:text-white transition outline-none`;
     const isError = Boolean(errors[field]);
     if (isError) {
       return `${base} border-rose-500 focus:border-rose-600 focus:ring-2 focus:ring-rose-500/20 dark:border-rose-500 dark:focus:border-rose-400`;
@@ -47,13 +73,13 @@ export default function CarFieldsGrid({
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
         {/* Marca */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('marca')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Marca <span className="text-rose-500">*</span>
           </label>
-          <input
+          <input id={fieldId('marca')}
             ref={refs.marca}
             type="text"
             value={values.marca || ''}
@@ -71,10 +97,10 @@ export default function CarFieldsGrid({
 
         {/* Modelo */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('modelo')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Modelo y Versión <span className="text-rose-500">*</span>
           </label>
-          <input
+          <input id={fieldId('modelo')}
             ref={refs.modelo}
             type="text"
             value={values.modelo || ''}
@@ -92,10 +118,10 @@ export default function CarFieldsGrid({
 
         {/* Color */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('color')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Color <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
           </label>
-          <input
+          <input id={fieldId('color')}
             ref={refs.color}
             type="text"
             value={values.color || ''}
@@ -107,11 +133,11 @@ export default function CarFieldsGrid({
 
         {/* Combustible */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('combustible')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Combustible
           </label>
           <div className="relative">
-            <select
+            <select id={fieldId('combustible')}
               ref={refs.combustible}
               value={values.combustible || ''}
               onChange={(e) => onChange('combustible', e.target.value)}
@@ -130,11 +156,11 @@ export default function CarFieldsGrid({
 
         {/* Transmisión */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('transmision')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Transmisión
           </label>
           <div className="relative">
-            <select
+            <select id={fieldId('transmision')}
               ref={refs.transmision}
               value={values.transmision || ''}
               onChange={(e) => onChange('transmision', e.target.value)}
@@ -152,10 +178,10 @@ export default function CarFieldsGrid({
 
         {/* Ubicación */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('ubicacion')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Ubicación
           </label>
-          <input
+          <input id={fieldId('ubicacion')}
             ref={refs.ubicacion}
             type="text"
             value={values.ubicacion !== undefined && values.ubicacion !== null ? values.ubicacion : 'Resistencia, Chaco'}
@@ -167,10 +193,10 @@ export default function CarFieldsGrid({
 
         {/* Año */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('anio')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Año <span className="text-rose-500">*</span>
           </label>
-          <input
+          <input id={fieldId('anio')}
             ref={refs.anio}
             type="number"
             min="1900"
@@ -194,10 +220,10 @@ export default function CarFieldsGrid({
 
         {/* Kilómetros */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('kilometros')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Kilómetros <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
           </label>
-          <input
+          <input id={fieldId('kilometros')}
             ref={refs.kilometros}
             type="number"
             min="0"
@@ -220,12 +246,12 @@ export default function CarFieldsGrid({
 
         {/* Precio USD */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas ARS</span>
+          <label htmlFor={fieldId('precio')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">· Opcional</span>
           </label>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold select-none">$</span>
-            <input
+            <input id={fieldId('precio')}
               ref={refs.precio}
               type="number"
               min="0"
@@ -243,12 +269,12 @@ export default function CarFieldsGrid({
 
         {/* Precio ARS */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional si cargas USD</span>
+          <label htmlFor={fieldId('precio_ars')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Precio (ARS) <span className="font-normal text-slate-400 dark:text-dm-400">· Opcional</span>
           </label>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold select-none">$</span>
-            <input
+            <input id={fieldId('precio_ars')}
               type="number"
               min="0"
               step="1"
@@ -263,6 +289,8 @@ export default function CarFieldsGrid({
           </div>
         </div>
 
+        <p className="col-span-full text-xs text-slate-500 dark:text-dm-400">Podés publicar el precio en USD, ARS o ambas monedas.</p>
+
         {/* Error unificado de precio */}
         {errors.precio && (
           <div className="col-span-full -mt-2">
@@ -275,12 +303,11 @@ export default function CarFieldsGrid({
 
         {/* Tipo de vehículo: clasificación para los filtros de la landing */}
         <div>
-          <label htmlFor="tipo-vehiculo" className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+          <label htmlFor={fieldId('tipo_vehiculo')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Tipo de vehículo <span className="text-rose-500">*</span>
           </label>
           <div className="relative">
-            <select
-              id="tipo-vehiculo"
+            <select id={fieldId('tipo_vehiculo')}
               ref={refs.tipo_vehiculo}
               value={values.tipo_vehiculo || 'auto'}
               onChange={(e) => onChange('tipo_vehiculo', e.target.value)}
@@ -298,12 +325,12 @@ export default function CarFieldsGrid({
         </div>
 
         {/* Estado */}
-        <div className="sm:col-span-2 md:col-span-1 xl:col-span-1">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+        <div>
+          <label htmlFor={fieldId('estado')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Estado <span className="text-rose-500">*</span>
           </label>
           <div className="relative">
-            <select
+            <select id={fieldId('estado')}
               value={values.estado || 'Usado'}
               onChange={(e) => onChange('estado', e.target.value)}
               className={`${getFieldClass('estado')} appearance-none pr-8 cursor-pointer font-medium`}
@@ -317,16 +344,36 @@ export default function CarFieldsGrid({
         </div>
 
         {/* Descripción */}
-        <div className="sm:col-span-2 md:col-span-2 xl:col-span-3">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+        <div className="col-span-full">
+          <label htmlFor={fieldId('descripcion')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Descripción
           </label>
-          <textarea
-            rows={3}
-            value={values.descripcion || ''}
-            onChange={(e) => onChange('descripcion', e.target.value)}
-            className={`${getFieldClass('descripcion')} resize-y`}
-          />
+          <div className="admin-description-resize col-span-full" data-testid="admin-description-resize">
+            <textarea id={fieldId('descripcion')}
+              ref={descriptionRef}
+              value={values.descripcion || ''}
+              onChange={(e) => onChange('descripcion', e.target.value)}
+              className={`${getFieldClass('descripcion')} admin-description-textarea resize-none`}
+              style={{ height: descriptionHeight }}
+            />
+            <button
+              type="button"
+              role="slider"
+              tabIndex={0}
+              className="admin-description-resize-handle"
+              aria-label="Cambiar alto de la descripción"
+              aria-orientation="vertical"
+              aria-valuemin={96}
+              aria-valuemax={Math.round(window.innerHeight * 0.65)}
+              aria-valuenow={descriptionHeight}
+              title="Arrastrá para cambiar el alto"
+              onPointerDown={startDescriptionResize}
+              onPointerMove={moveDescriptionResize}
+              onPointerUp={stopDescriptionResize}
+              onPointerCancel={stopDescriptionResize}
+              onKeyDown={adjustDescriptionHeight}
+            ><GripHorizontal aria-hidden="true" /></button>
+          </div>
         </div>
       </div>
     </div>

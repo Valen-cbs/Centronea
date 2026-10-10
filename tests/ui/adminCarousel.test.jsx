@@ -120,7 +120,7 @@ describe('AdminCarousel View & Filter Features', () => {
     const selectionTabBtn = screen.getByRole('button', { name: /selección de autos/i });
     fireEvent.click(selectionTabBtn);
 
-    expect(screen.getByPlaceholderText('Buscar por marca, modelo o año...')).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Buscar vehículos para el carrusel' })).toBeDefined();
   });
 
   it('permite ordenar por precio o marcados, filtrar por seleccionados y buscar por texto en CarouselSelectionTab', () => {
@@ -148,7 +148,7 @@ describe('AdminCarousel View & Filter Features', () => {
     );
 
     // Búsqueda
-    const searchInput = screen.getByPlaceholderText('Buscar por marca, modelo o año...');
+    const searchInput = screen.getByRole('textbox', { name: 'Buscar vehículos para el carrusel' });
     fireEvent.change(searchInput, { target: { value: 'Hilux' } });
     expect(onSearchChange).toHaveBeenCalledWith('Hilux');
 

@@ -154,10 +154,10 @@ export default function AutoForm({
 
   return (
     <section ref={formTopRef} className="glass-panel admin-panel-body">
-      <div className={`mb-4 sm:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center ${hideHeaderTitle ? 'sm:justify-end' : 'sm:justify-between'}`}>
+      <div className={`mb-4 flex flex-col gap-3 sm:flex-row sm:items-center ${hideHeaderTitle ? 'sm:justify-end' : 'sm:justify-between'}`}>
         {!hideHeaderTitle && (
           <div>
-            <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white">{title}</h2>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
           </div>
         )}
 

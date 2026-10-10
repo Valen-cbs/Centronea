@@ -3,10 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import AdminHeader from './AdminHeader.jsx';
 import RateConfigModal from './RateConfigModal.jsx';
+import { useAdminAuth } from '../../hooks/useAdminAuth.js';
+import UnsavedChangesModal from './UnsavedChangesModal.jsx';
 
 export default function AdminWorkspace({ title, mobileTitle, description, activeTool, onNavigate, onBack, isDirty = false, saving = false, actions, children }) {
   const navigate = useNavigate();
+  const { logout } = useAdminAuth();
   const [rateOpen, setRateOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const go = (path, options) => onNavigate ? onNavigate(path, options) : options ? navigate(path, options) : navigate(path);
   const goToInventory = (view) => go('/admin', { state: { adminView: view } });
   const headerActions = <>
@@ -16,6 +20,8 @@ export default function AdminWorkspace({ title, mobileTitle, description, active
   return (
     <main className="admin-ui admin-dashboard admin-tool-workspace admin-desktop-wide">
       <AdminHeader title={title} mobileTitle={mobileTitle} description={description} activeTool={activeTool} adminView={null} onViewChange={goToInventory} saving={saving} showSearch={false} showInventoryViews headerActions={headerActions}
+        onHome={() => go('/admin')}
+        onLogout={() => isDirty ? setLogoutOpen(true) : logout('/')}
         onOpenCarouselConfig={() => go('/admin/carrusel')}
         onOpenAgentConfig={() => go('/admin/asesor')}
         onOpenReport={() => go('/admin/report')}
@@ -25,6 +31,7 @@ export default function AdminWorkspace({ title, mobileTitle, description, active
         {children}
       </div>
       {rateOpen && <RateConfigModal onClose={() => setRateOpen(false)} />}
+      <UnsavedChangesModal isOpen={logoutOpen} isSaving={saving} onClose={() => setLogoutOpen(false)} onDiscard={() => logout('/')} />
     </main>
   );
 }

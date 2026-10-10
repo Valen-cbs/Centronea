@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 import CarFieldsGrid from '../../src/components/admin/CarFieldsGrid.jsx';
@@ -53,6 +53,20 @@ describe('Admin Design Consistency & UI Invariants', () => {
     expect(select.className).toContain('admin-input');
   });
 
+  it('keeps the compact visible label synchronized with the accessible native select', () => {
+    const options = [{ value: 'recent', label: 'Recientes' }, { value: 'price', label: 'Mayor precio' }];
+    const onChange = vi.fn();
+    const { container, rerender } = render(<SortSelect size="admin" options={options} value="recent" onChange={onChange} />);
+    const select = screen.getByRole('combobox', { name: 'Ordenar resultados' });
+    expect(container.querySelector('.admin-sort-display').textContent).toBe('Recientes');
+    fireEvent.change(select, { target: { value: 'price' } });
+    expect(onChange).toHaveBeenCalledWith('price');
+    rerender(<SortSelect size="admin" options={options} value="price" onChange={onChange} />);
+    expect(select.value).toBe('price');
+    expect(container.querySelector('.admin-sort-display').textContent).toBe('Mayor precio');
+    expect(container.querySelector('.admin-sort-display').getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('src/index.css mantiene controles admin de 40px y fuentes legibles sin alterar los filtros públicos', () => {
     const css = fs.readFileSync(indexCssPath, 'utf-8');
 
@@ -60,11 +74,11 @@ describe('Admin Design Consistency & UI Invariants', () => {
     expect(css).toMatch(/select:not\(\.admin-input\)/);
     expect(css).toMatch(/input\[type='text'\]:not\(\.admin-input\)/);
 
-    // El catálogo mantiene sus métricas; el admin comparte 40px y usa 16px en mobile.
+    // El catálogo mantiene sus métricas; el admin comparte 40px y consume su escala tipográfica.
     expect(css).toContain('.admin-input');
-    expect(css).toMatch(/\.admin-input,[\s\S]*?font-size:\s*16px\s*!important/);
+    expect(css).toMatch(/\.admin-input,[\s\S]*?font-size:\s*var\(--admin-input-font-size, 16px\)\s*!important/);
     expect(css).toMatch(/height:\s*38px\s*!important/);
-    expect(css).toMatch(/font-size:\s*14px\s*!important/);
+    expect(css).toMatch(/font-size:\s*var\(--admin-input-font-size, 14px\)\s*!important/);
     expect(css).toMatch(/height:\s*40px\s*!important/);
   });
 

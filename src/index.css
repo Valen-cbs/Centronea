@@ -120,7 +120,7 @@ html.dark {
 /* Controles de administración: altura uniforme y texto sin zoom automático en iOS. */
 .admin-input,
 .admin-search-input {
-  font-size: 16px !important;
+  font-size: var(--admin-input-font-size, 16px) !important;
   height: 40px !important;
   line-height: normal !important;
   border-radius: 12px !important;
@@ -129,7 +129,7 @@ html.dark {
 @media (min-width: 640px) {
   .admin-input,
   .admin-search-input {
-    font-size: 14px !important;
+    font-size: var(--admin-input-font-size, 14px) !important;
   }
 }
 

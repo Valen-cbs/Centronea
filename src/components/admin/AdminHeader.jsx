@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, DollarSign, Bot, LayoutGrid, LogOut, CarFront, CircleCheck, Trash2, Plus, Menu, X } from 'lucide-react';
+import { FileText, DollarSign, Bot, LayoutGrid, LogOut, CarFront, CircleCheck, Trash2, Plus, Menu, X, House } from 'lucide-react';
 import SearchBar from '../SearchBar.jsx';
 import './admin.css';
 
@@ -12,7 +12,7 @@ const VIEWS = [
 
 export default function AdminHeader({
   welcomeName = 'Administrador', onOpenReport, onOpenRateConfig, onOpenAgentConfig,
-  onOpenCarouselConfig, onLogout, adminView = 'catalog', onViewChange, onNewVehicle,
+  onOpenCarouselConfig, onLogout, onHome, adminView = 'catalog', onViewChange, onNewVehicle,
   saving = false, sectionTotal, searchValue = '', onSearch, showSearch = true, formExpanded = false,
   title = 'Administración', mobileTitle, description, headerActions, activeTool, showInventoryViews = true,
 }) {
@@ -23,6 +23,7 @@ export default function AdminHeader({
   const drawerRef = useRef(null);
   const drawerCloseRef = useRef(null);
   const shortcuts = [
+    { value: 'home', label: 'Inicio', title: 'Inicio', icon: House, onClick: () => onHome ? onHome() : navigate('/admin') },
     { value: 'carousel', label: 'Carrusel', title: 'Configurar Carrusel', icon: LayoutGrid, onClick: () => onOpenCarouselConfig ? onOpenCarouselConfig() : navigate('/admin/carrusel') },
     { value: 'agent', label: 'CentroAI', title: 'CentroAI (Asesor IA)', icon: Bot, onClick: () => onOpenAgentConfig ? onOpenAgentConfig() : navigate('/admin/asesor') },
     { value: 'report', label: 'Informes', title: 'Ver Informe', icon: FileText, onClick: () => onOpenReport ? onOpenReport() : navigate('/admin/report') },
@@ -80,7 +81,6 @@ export default function AdminHeader({
       {menuOpen && <div className="admin-tools-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
       <aside className="admin-sidebar" ref={navRef}>
         <div className="admin-sidebar-brand"><span className="admin-brand-icon"><CarFront /></span><span>Centronea<small>Automotores</small></span></div>
-        {onNewVehicle && <button type="button" className="admin-sidebar-new" onClick={onNewVehicle} disabled={saving} aria-label="Nuevo vehículo" aria-controls="admin-new-car-form" aria-expanded={formExpanded}><Plus /><span>Nuevo vehículo</span></button>}
         {showInventoryViews && <><p className="admin-sidebar-label">Inventario</p>
         <nav className="admin-sidebar-views" aria-label="Secciones de vehículos">
           {VIEWS.map(({ value, label, icon: Icon }) => (
@@ -98,20 +98,19 @@ export default function AdminHeader({
               <button key={label} type="button" onClick={() => { setMenuOpen(false); if (!value || value !== activeTool) onClick(); }} aria-current={value && value === activeTool ? 'page' : undefined} aria-label={title} title={title}><Icon /><span>{label}</span></button>
             ))}
           </nav>
+          {onLogout && <div className="admin-sidebar-footer"><button type="button" onClick={() => { setMenuOpen(false); onLogout(); }} disabled={saving} className="admin-sidebar-logout" aria-label="Cerrar sesión"><LogOut /><span>Cerrar sesión</span></button></div>}
         </div>
       </aside>
       <header className={'admin-dashboard-topbar' + (headerActions ? ' admin-page-heading' : '')}>
         <div className="admin-dashboard-heading">
+          {toolsToggle}
           <div className="admin-dashboard-intro">
             <h1 className="text-slate-950 dark:text-white" aria-label={title}>{mobileTitle ? <><span className="sm:hidden">{mobileTitle}</span><span className="hidden sm:inline">{title}</span></> : title}</h1>
             <p className="text-xs text-slate-500 dark:text-dm-400">{description || 'Bienvenido, ' + welcomeName}</p>
           </div>
-          {onLogout && <button type="button" onClick={onLogout} className="btn-secondary admin-dashboard-logout gap-2" aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut className="h-4 w-4" /><span className="sm:hidden">Salir</span><span className="hidden sm:inline">Cerrar sesión</span></button>}
-          {headerActions && <div className="admin-page-toolbar admin-dashboard-page-actions">{toolsToggle}<div className="admin-heading-actions">{headerActions}</div></div>}
+          {onNewVehicle && <button type="button" className="admin-sidebar-new admin-header-new" onClick={onNewVehicle} disabled={saving} aria-label="Nuevo vehículo" title="Nuevo vehículo" aria-controls="admin-new-car-form" aria-expanded={formExpanded}><Plus /><span>Nuevo vehículo</span></button>}
+          {headerActions && <div className="admin-page-toolbar admin-dashboard-page-actions"><div className="admin-heading-actions">{headerActions}</div></div>}
         </div>
-        {!headerActions && <div className="admin-mobile-controls">
-          {toolsToggle}
-        </div>}
         {showSearch && onSearch && <div className="admin-header-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
       </header>
     </>

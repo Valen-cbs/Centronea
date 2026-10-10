@@ -202,6 +202,8 @@ export default function AdminPanel() {
       <AdminHeader
         welcomeName={welcomeName}
         title={formExpanded ? 'Nuevo vehículo' : 'Administración'}
+        mobileTitle={formExpanded ? 'Nuevo vehículo' : 'Panel'}
+        onHome={() => draftDirty ? setPendingDestination('/admin') : handleViewChange('catalog')}
         description={formExpanded ? 'Completá la ficha, las fotos y el precio.' : undefined}
         onOpenReport={() => handleToolNavigation('/admin/report')}
         onOpenRateConfig={() => setConfigModalOpen(true)}
@@ -215,12 +217,8 @@ export default function AdminPanel() {
         formExpanded={formExpanded}
         saving={saving}
         sectionTotal={!loading && !adminSearch.trim() && adminEstado === 'Todos' ? pagination.total : undefined}
-        searchValue={adminSearch}
-        onSearch={handleSearch}
-        showSearch={!formExpanded}
-        onLogout={formExpanded ? undefined : () => {
-          logout('/');
-        }}
+        showSearch={false}
+        onLogout={() => draftDirty ? setPendingDestination('/logout') : logout('/')}
       />
 
       <div className="admin-dashboard-content">
@@ -258,7 +256,7 @@ export default function AdminPanel() {
             onBack={() => handleViewChange('catalog')}
             saving={saving}
             loading={loading}
-            showSearch={false}
+            showSearch
             searchValue={adminSearch}
             onSearch={handleSearch}
             estado={adminEstado}
@@ -277,7 +275,7 @@ export default function AdminPanel() {
           onEdit={handleEdit}
           onDelete={handleDelete}
           saving={saving}
-          showSearch={false}
+          showSearch
           searchValue={adminSearch}
           onSearch={handleSearch}
           estado={adminEstado}
@@ -294,7 +292,7 @@ export default function AdminPanel() {
 
       </div>
 
-      <UnsavedChangesModal isOpen={Boolean(pendingDestination)} isSaving={saving} onClose={() => setPendingDestination(null)} onDiscard={() => { const destination = pendingDestination; setPendingDestination(null); navigate(destination); }} />
+      <UnsavedChangesModal isOpen={Boolean(pendingDestination)} isSaving={saving} onClose={() => setPendingDestination(null)} onDiscard={() => { const destination = pendingDestination; setPendingDestination(null); if (destination === '/logout') logout('/'); else if (destination === '/admin') handleViewChange('catalog'); else navigate(destination); }} />
 
       {carToSell && (
         <CarSaleModal car={carToSell} isSaving={saving} onClose={() => !saving && setCarToSell(null)} onConfirm={handleConfirmSale} />

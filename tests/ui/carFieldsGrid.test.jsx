@@ -25,13 +25,13 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
     const modeloInput = screen.getByDisplayValue('Ranger');
     const anioInput = screen.getByDisplayValue('2023');
 
-    expect(marcaInput).toBeDefined();
-    expect(modeloInput).toBeDefined();
-    expect(anioInput).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Marca *' })).toBe(marcaInput);
+    expect(screen.getByRole('textbox', { name: 'Modelo y Versión *' })).toBe(modeloInput);
+    expect(screen.getByRole('spinbutton', { name: 'Año *' })).toBe(anioInput);
 
     const fieldsGrid = container.querySelector('.grid');
-    expect(fieldsGrid.className).toContain('xl:grid-cols-5');
-    expect(container.querySelector('textarea').parentElement.className).toContain('xl:col-span-3');
+    expect(fieldsGrid.className).toContain('2xl:grid-cols-5');
+    expect(container.querySelector('textarea').parentElement.className).toContain('col-span-full');
   });
 
   it('STRICT RULE: does NOT render any placeholder with examples in any input', () => {
@@ -135,4 +135,45 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
 
     expect(onChange).toHaveBeenCalledWith('precio', '25000');
   });
+
+  it('asocia explícitamente las etiquetas de los campos con sus respectivos inputs mediante id y htmlFor', () => {
+    const { container } = render(<CarFieldsGrid values={defaultValues} errors={{}} onChange={vi.fn()} />);
+    const labels = container.querySelectorAll('label');
+
+    expect(labels.length).toBeGreaterThan(0);
+    labels.forEach((label) => {
+      const htmlFor = label.getAttribute('for');
+      expect(htmlFor).toBeTruthy();
+      const input = container.querySelector(`#${htmlFor}`);
+      expect(input).not.toBeNull();
+    });
+  });
+
+  it('permite redimensionar el alto del campo de descripción con el control deslizante y el teclado', () => {
+    render(<CarFieldsGrid values={defaultValues} errors={{}} onChange={vi.fn()} />);
+
+    const resizeHandle = screen.getByRole('slider', { name: 'Cambiar alto de la descripción' });
+    expect(resizeHandle).toBeDefined();
+    expect(resizeHandle.getAttribute('aria-orientation')).toBe('vertical');
+    expect(resizeHandle.getAttribute('aria-valuenow')).toBe('112');
+    expect(resizeHandle.getAttribute('aria-valuemin')).toBe('96');
+
+    // Aumentar alto con tecla ArrowUp (+16px)
+    fireEvent.keyDown(resizeHandle, { key: 'ArrowUp' });
+    expect(resizeHandle.getAttribute('aria-valuenow')).toBe('128');
+
+    // Disminuir alto con tecla ArrowDown (-16px)
+    fireEvent.keyDown(resizeHandle, { key: 'ArrowDown' });
+    expect(resizeHandle.getAttribute('aria-valuenow')).toBe('112');
+
+    // Redimensionar con Shift (+48px)
+    fireEvent.keyDown(resizeHandle, { key: 'ArrowUp', shiftKey: true });
+    expect(resizeHandle.getAttribute('aria-valuenow')).toBe('160');
+
+    // No debe reducirse por debajo del mínimo (96px)
+    fireEvent.keyDown(resizeHandle, { key: 'ArrowDown', shiftKey: true }); // 112
+    fireEvent.keyDown(resizeHandle, { key: 'ArrowDown', shiftKey: true }); // clamped to 96
+    expect(resizeHandle.getAttribute('aria-valuenow')).toBe('96');
+  });
 });
+

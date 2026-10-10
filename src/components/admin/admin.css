@@ -11,7 +11,18 @@
   --admin-control-radius: 12px;
   --admin-panel-radius: 16px;
   --admin-panel-padding: 16px;
-  --admin-title-size: 22px;
+  --admin-title-size: 18px;
+  --admin-section-size: 14px;
+  --admin-modal-title-size: 16px;
+  --admin-body-size: 12px;
+  --admin-control-size: 11px;
+  --admin-label-size: 11px;
+  --admin-meta-size: 11px;
+  --admin-price-size: 12px;
+  --admin-input-font-size: var(--admin-body-size);
+  --admin-editor-size: 12px;
+  --admin-drawer-item-size: 13px;
+  --admin-drawer-title-size: 13px;
 }
 
 .dark .admin-ui {
@@ -42,7 +53,7 @@
   min-height: var(--admin-control-height);
   height: auto;
   border-radius: var(--admin-control-radius);
-  font-size: 12px;
+  font-size: var(--admin-control-size);
   line-height: 1.4;
   flex-shrink: 0;
 }
@@ -60,7 +71,7 @@
 }
 
 .admin-eyebrow {
-  font-size: 10px;
+  font-size: var(--admin-meta-size);
   font-weight: 600;
   letter-spacing: .16em;
   text-transform: uppercase;
@@ -78,6 +89,7 @@
   border: 1px solid var(--admin-line);
   border-radius: 16px;
   background: white;
+  overflow: hidden;
 }
 
 .dark .admin-create {
@@ -128,8 +140,8 @@
 .admin-heading-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 .admin-page-heading .admin-back {
@@ -140,7 +152,7 @@
   align-items: center;
   gap: 7px;
   border: 1px solid var(--admin-line);
-  font-size: 12px;
+  font-size: var(--admin-control-size);
   font-weight: 550;
 }
 
@@ -154,7 +166,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
   color: #b7791f;
 }
 
@@ -178,7 +190,7 @@
 }
 
 .admin-list-title h2 {
-  font-size: 18px;
+  font-size: var(--admin-section-size);
   font-weight: 650;
   letter-spacing: -.025em;
 }
@@ -190,11 +202,17 @@
 }
 
 .admin-ui .admin-list-toolbar [role='tablist'] {
-  min-height: 40px;
+  min-height: 42px;
+  padding: 2px;
+  border-radius: var(--admin-control-radius);
+  box-shadow: none;
 }
 
 .admin-ui .admin-list-toolbar [role='tab'] {
-  min-height: var(--admin-control-height);
+  min-height: 38px;
+  padding-inline: 10px;
+  font-size: var(--admin-control-size);
+  font-weight: 500;
 }
 
 .admin-vehicle-mobile {
@@ -213,7 +231,7 @@
 }
 
 .admin-vehicle-mobile .admin-vehicle-name {
-  font-size: 13px;
+  font-size: var(--admin-body-size);
   font-weight: 650;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -225,12 +243,30 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 7px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
   color: #64748b;
 }
 
 .dark .admin-mobile-metadata {
   color: #a1a1aa;
+}
+
+.admin-sold-date {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: rgb(214 158 54 / .10);
+  color: #a56d08;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dark .admin-sold-date {
+  color: #f2bd55;
+  background: rgb(214 158 54 / .12);
 }
 
 .admin-vehicle-actions {
@@ -244,7 +280,7 @@
   min-width: 0;
   min-height: 40px;
   padding: 7px 6px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
   line-height: 1.3;
   border-radius: var(--admin-control-radius);
 }
@@ -266,7 +302,7 @@
 }
 
 .admin-trash-header h2 {
-  font-size: 18px;
+  font-size: var(--admin-modal-title-size);
   font-weight: 650;
   letter-spacing: -.025em;
 }
@@ -276,7 +312,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
   color: #64748b;
 }
 
@@ -291,7 +327,7 @@
   justify-content: space-between;
   gap: 6px;
   margin-top: 12px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
 }
 
 .admin-retention-badge {
@@ -301,7 +337,7 @@
   border-width: 1px;
   border-radius: 8px;
   padding: 4px 7px;
-  font-size: 10px;
+  font-size: var(--admin-meta-size);
   line-height: 1.3;
 }
 
@@ -318,7 +354,7 @@
   justify-content: center;
   gap: 6px;
   min-height: 40px;
-  font-size: 12px;
+  font-size: var(--admin-control-size);
 }
 
 .admin-form-footer {
@@ -336,7 +372,7 @@
 
 .admin-form-section-label {
   margin-bottom: 14px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
   font-weight: 650;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -344,8 +380,12 @@
 }
 
 .admin-ui .editor-textarea {
-  min-height: 400px;
+  min-height: 0;
   line-height: 1.8;
+}
+
+.admin-editor > .flex-1 {
+  min-height: 0;
 }
 
 .admin-ui .admin-editor {
@@ -381,7 +421,7 @@
 
 @media (min-width:640px) {
   .admin-ui {
-    --admin-panel-padding: 24px;
+    --admin-panel-padding: 20px;
   }
   .admin-ui.admin-shell {
     padding: 28px 24px 48px;
@@ -438,12 +478,12 @@
     flex-direction: row;
     align-items: center;
   }
-  .admin-vehicle-actions {
+  .admin-table-desktop .admin-vehicle-actions {
     display: flex;
     justify-content: flex-end;
     margin-top: 0;
   }
-  .admin-vehicle-actions button {
+  .admin-table-desktop .admin-vehicle-actions button {
     padding-inline: 12px;
   }
 }
@@ -470,7 +510,7 @@
   grid-template-columns: minmax(0, 1fr);
   justify-content: stretch;
   gap: 12px;
-  padding: max(18px, env(safe-area-inset-top)) 16px 14px;
+  padding: max(16px, env(safe-area-inset-top)) 16px 14px;
 }
 
 .admin-dashboard .admin-dashboard-heading {
@@ -503,12 +543,6 @@
   flex-shrink: 0;
 }
 
-.admin-mobile-controls {
-  display: grid;
-  grid-template-columns: 40px;
-  gap: 8px;
-}
-
 .admin-tools-toggle {
   width: 40px;
   height: 40px;
@@ -528,7 +562,7 @@
   border-radius: var(--admin-control-radius);
   background: white;
   color: #475569;
-  font-size: 12px;
+  font-size: var(--admin-control-size);
   font-weight: 600;
 }
 
@@ -598,7 +632,7 @@
   min-height: 40px;
   padding: 8px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
   font-weight: 600;
   color: #64748b;
 }
@@ -679,7 +713,7 @@
 }
 
 .admin-drawer-heading h2 {
-  font-size: 16px;
+  font-size: var(--admin-section-size);
   font-weight: 600;
 }
 
@@ -705,7 +739,7 @@
 
 .admin-sidebar-label {
   margin-bottom: 10px;
-  font-size: 10px;
+  font-size: var(--admin-meta-size);
   font-weight: 600;
   letter-spacing: .1em;
   text-transform: uppercase;
@@ -726,7 +760,7 @@
   min-width: 0;
   padding: 9px 10px;
   border-radius: var(--admin-control-radius);
-  font-size: 14px;
+  font-size: var(--admin-body-size);
   font-weight: 500;
   color: #475569;
 }
@@ -769,7 +803,7 @@
 }
 
 .admin-dashboard .admin-vehicle-actions button {
-  font-size: 12px;
+  font-size: var(--admin-control-size);
 }
 
 .admin-dashboard-create > summary {
@@ -780,7 +814,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
+  font-size: var(--admin-meta-size);
   color: #b7791f;
 }
 
@@ -800,7 +834,7 @@
 }
 
 .admin-dashboard-page-actions {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   order: unset;
   justify-content: flex-end;
   gap: 8px;
@@ -841,7 +875,11 @@
 
 @media (min-width: 1100px) {
   .admin-ui {
-    --admin-title-size: 28px;
+    --admin-title-size: 22px;
+    --admin-section-size: 15px;
+    --admin-body-size: 13px;
+    --admin-price-size: 13px;
+    --admin-editor-size: 13px;
   }
   .admin-tool-workspace .admin-dashboard-topbar {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -905,9 +943,6 @@
   .admin-dashboard-content {
     padding-inline: 24px;
   }
-  .admin-mobile-controls {
-    display: grid;
-  }
   .admin-dashboard .admin-table-mobile,
   .admin-dashboard .admin-trash-mobile {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -924,7 +959,7 @@
 @media (min-width: 1100px) {
   .admin-dashboard {
     display: grid;
-    grid-template-columns: 228px minmax(0, 1fr);
+    grid-template-columns: 208px minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
   .admin-sidebar {
@@ -934,7 +969,8 @@
     align-self: start;
     grid-column: 1;
     grid-row: 1 / span 2;
-    padding: 28px 16px;
+    padding: 24px 12px;
+    overflow-y: auto;
     border-right: 1px solid var(--admin-line);
     background: rgb(255 255 255 / .65);
   }
@@ -947,7 +983,7 @@
     gap: 11px;
     margin-bottom: 24px;
     padding-inline: 6px;
-    font-size: 12px;
+    font-size: var(--admin-control-size);
     font-weight: 700;
     letter-spacing: .07em;
     text-transform: uppercase;
@@ -959,7 +995,7 @@
   .admin-sidebar-brand small {
     display: block;
     margin-top: 3px;
-    font-size: 11px;
+    font-size: var(--admin-meta-size);
     font-weight: 500;
     letter-spacing: .09em;
     color: #94a3b8;
@@ -998,11 +1034,11 @@
     background: transparent;
   }
   .admin-sidebar-views > button {
-    min-height: 44px;
-    padding: 10px 12px;
+    min-height: 40px;
+    padding: 8px 12px;
     justify-content: flex-start;
     gap: 11px;
-    font-size: 13px;
+    font-size: var(--admin-body-size);
     font-weight: 500;
   }
   .admin-sidebar-views > button[aria-pressed='true'] {
@@ -1031,7 +1067,7 @@
     padding: 2px 6px;
     border: 1px solid var(--admin-line);
     border-radius: 7px;
-    font-size: 11px;
+    font-size: var(--admin-meta-size);
     background: rgb(255 255 255 / .65);
   }
   .dark .admin-nav-count {
@@ -1077,8 +1113,8 @@
   }
   .admin-sidebar-tools nav > button {
     padding-inline: 12px;
-    min-height: 44px;
-    font-size: 13px;
+    min-height: 40px;
+    font-size: var(--admin-body-size);
   }
   .admin-sidebar-new {
     display: flex;
@@ -1086,16 +1122,13 @@
     min-height: 44px;
     margin: 0 0 12px;
   }
-  .admin-mobile-controls {
-    display: none;
-  }
   .admin-dashboard-topbar {
     grid-column: 2;
     grid-row: 1;
     grid-template-columns: minmax(0, 1fr) minmax(250px, 370px) auto;
     align-items: center;
     gap: 16px;
-    padding: 28px 28px 24px;
+    padding: 24px 24px 20px;
   }
   .admin-dashboard .admin-dashboard-heading {
     display: contents;
@@ -1120,7 +1153,7 @@
   .admin-dashboard-content {
     grid-column: 2;
     grid-row: 2;
-    padding: 0 28px 40px;
+    padding: 0 24px 40px;
   }
 }
 
@@ -1180,14 +1213,116 @@
 
 @media (max-width: 1099px) {
   .admin-dashboard-heading > .admin-dashboard-page-actions {
-    grid-column: 1 / -1;
-    justify-content: space-between;
+    min-width: 0;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .admin-dashboard-page-actions .admin-heading-actions {
+    width: auto;
+    justify-content: flex-end;
   }
   .admin-dashboard .admin-dashboard-heading {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
   }
+}
+
+@media (max-width: 390px) {
+  .admin-dashboard .admin-dashboard-heading { gap: 6px; }
+  .admin-dashboard-page-actions { gap: 4px; }
+  .admin-dashboard-page-actions .admin-heading-actions { gap: 4px; }
+  .admin-dashboard-page-actions .btn-primary,
+  .admin-dashboard-page-actions .btn-secondary { padding-inline: 7px; }
+}
+
+.admin-trash-heading-row {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-trash-heading-row .admin-list-title {
+  min-width: 0;
+}
+
+.admin-trash-heading-row > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.admin-trash-toolbar .admin-inventory-search {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.admin-trash-toolbar .admin-inventory-controls {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+.admin-trash-toolbar:not(.has-search) .admin-inventory-controls {
+  grid-row: 2;
+}
+
+.admin-description-resize {
+  position: relative;
+}
+
+.admin-ui .admin-description-textarea {
+  display: block;
+  min-height: 96px;
+  max-height: 65dvh;
+  padding-bottom: 22px;
+}
+
+.admin-description-resize-handle {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  cursor: ns-resize;
+  color: #94a3b8;
+  border-radius: 0 0 8px 8px;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.admin-ui button.admin-description-resize-handle {
+  touch-action: none;
+}
+
+.dark .admin-description-resize-handle {
+  color: #a1a1aa;
+}
+
+.admin-description-resize-handle svg {
+  width: 22px;
+  height: 22px;
+  padding: 3px 8px;
+  box-sizing: content-box;
+  border-radius: 999px;
+  background: rgb(148 163 184 / .14);
+  pointer-events: none;
+}
+
+.admin-description-resize-handle:focus-visible {
+  outline: 2px solid #d69e36;
+  outline-offset: 1px;
+}
+
+@media (max-width: 639px) {
+  .admin-trash-heading-row { align-items: flex-start; }
+  .admin-trash-heading-row > button { min-height: 38px; }
 }
 
 .admin-ui .admin-modal-card {
@@ -1199,7 +1334,7 @@
 
 .admin-modal-card h2,
 .admin-modal-card h3 {
-  font-size: 18px;
+  font-size: var(--admin-modal-title-size);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -1207,7 +1342,7 @@
 .admin-modal-card button {
   min-height: var(--admin-control-height);
   border-radius: var(--admin-control-radius);
-  font-size: 12px;
+  font-size: var(--admin-control-size);
 }
 
 .admin-modal-card button[aria-label='Cerrar ventana'] {
@@ -1234,7 +1369,7 @@
 
 .admin-cycle-test-controls > button {
   min-height: var(--admin-control-height);
-  font-size: 12px;
+  font-size: var(--admin-control-size);
   border-radius: var(--admin-control-radius);
   white-space: normal;
 }
@@ -1249,10 +1384,204 @@
 .admin-ui .admin-tools-toggle { padding: 0; }
 
 @media (min-width: 1100px) {
-  .admin-dashboard-page-actions > .admin-tools-toggle { display: none; }
+  .admin-dashboard-heading > .admin-tools-toggle { display: none; }
 }
 
 .admin-ui [role='dialog']:not(.admin-sidebar-tools) {
   padding-top: max(16px, env(safe-area-inset-top));
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
+
+/* Inventario: búsqueda junto a los autos y controles compactos en una fila. */
+.admin-dashboard .admin-inventory-toolbar {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.admin-inventory-search,
+.admin-inventory-controls,
+.admin-inventory-controls > div { min-width: 0; }
+
+.admin-inventory-controls {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-inventory-controls-sort-only { grid-template-columns: minmax(0, 1fr); }
+
+.admin-inventory-controls select { padding-left: 10px; padding-right: 26px; }
+
+@media (max-width: 639px) {
+  .admin-dashboard:not(.admin-tool-workspace) .admin-dashboard-intro p { display: none; }
+  .admin-dashboard:not(.admin-tool-workspace) .admin-sidebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 12px;
+  }
+  .admin-dashboard .admin-sidebar-views { flex: 1; min-width: 0; padding: 2px; }
+  .admin-dashboard .admin-sidebar-views > button { padding-inline: 4px; min-height: 38px; }
+}
+
+@media (min-width: 640px) {
+  .admin-dashboard .admin-inventory-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-inventory-toolbar .admin-list-title { grid-column: 1; grid-row: 1; }
+  .admin-inventory-controls { grid-column: 2; grid-row: 1; grid-template-columns: auto minmax(140px, 170px); }
+  .admin-inventory-controls-sort-only { grid-template-columns: minmax(140px, 170px); }
+  .admin-inventory-search { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Acciones y herramientas comparten la escala de controles del inventario. */
+.admin-dashboard .admin-header-new {
+  grid-column: 3;
+  grid-row: 1;
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  white-space: nowrap;
+  padding: 8px 10px;
+}
+.admin-sidebar-tools,
+.admin-sidebar-tools.is-open { display: flex; flex-direction: column; }
+.admin-sidebar-tools nav { flex-shrink: 0; }
+.admin-sidebar-tools nav > button { min-height: 40px; font-size: var(--admin-drawer-item-size); }
+.admin-sidebar-footer { margin-top: auto; padding-top: 16px; }
+.admin-sidebar-logout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--admin-line);
+  font-size: var(--admin-drawer-item-size);
+  color: #64748b;
+}
+.dark .admin-sidebar-logout { color: #a1a1aa; }
+.admin-sidebar-logout svg { width: 16px; height: 16px; flex-shrink: 0; }
+.admin-dashboard-page-actions .btn-primary,
+.admin-dashboard-page-actions .btn-secondary { padding: 8px 10px; box-shadow: none; }
+.admin-tool-workspace .admin-tabs { padding: 6px; gap: 4px; }
+.admin-tool-workspace .admin-tabs > button { min-height: 38px; font-size: var(--admin-control-size); padding: 6px 8px; }
+.admin-carousel-cycles { padding: 3px; border-radius: 12px; background: #f1f5f9; }
+.dark .admin-carousel-cycles { background: #202023; }
+.admin-carousel-cycles button { flex-direction: column; justify-content: center; padding: 4px; gap: 2px; font-weight: 500; }
+.admin-carousel-filters { display: grid; gap: 8px; }
+.admin-carousel-filter-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 8px; }
+.admin-carousel-filter-row select { padding-left: 10px; padding-right: 26px; }
+.admin-carousel-filter-row button { font-size: var(--admin-control-size); padding-inline: 6px; border-radius: 12px; box-shadow: none; }
+.admin-carousel-filter-row button[aria-label='Limpiar filtros'] { width: 38px; height: 40px; }
+@media (min-width: 640px) {
+  .admin-carousel-cycles button { flex-direction: row; justify-content: space-between; padding: 6px 10px; }
+}
+@media (min-width: 1100px) {
+  .admin-sidebar { display: flex; flex-direction: column; }
+  .admin-sidebar-tools, .admin-sidebar-tools.is-open { flex: 1; }
+  .admin-tool-workspace .admin-dashboard-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+@media (max-width: 639px) {
+  .admin-carousel-filter-row button > svg { display: none; }
+}
+
+/* La versión compacta móvil revela filtros sin ocupar una fila al entrar. */
+.admin-mobile-filter-toggle { display: none; }
+.admin-inventory-filter-fields {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 170px);
+  gap: 8px;
+  align-items: center;
+}
+.admin-inventory-controls { display: block; }
+.admin-inventory-controls-sort-only .admin-inventory-filter-fields { grid-template-columns: minmax(140px, 170px); }
+.admin-filter-active { width: 5px; height: 5px; border-radius: 50%; background: #d69e36; }
+@media (min-width: 1100px) {
+  .admin-dashboard:not(.admin-tool-workspace) .admin-dashboard-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-dashboard .admin-header-new { grid-column: 2; justify-self: end; }
+}
+@media (max-width: 639px) {
+  .admin-dashboard .admin-inventory-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px; }
+  .admin-inventory-toolbar .admin-list-title { grid-column: 1 / -1; grid-row: 1; }
+  .admin-inventory-search { grid-column: 1; grid-row: 2; }
+  .admin-inventory-controls { display: contents; }
+  .admin-mobile-filter-toggle {
+    grid-column: 2; grid-row: 2;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    min-height: 38px; padding: 6px 8px;
+    border: 1px solid var(--admin-line); border-radius: 9px;
+    font-size: var(--admin-meta-size); font-weight: 500; color: #475569;
+  }
+  .dark .admin-mobile-filter-toggle { color: #d4d4d8; }
+  .admin-mobile-filter-toggle svg { width: 13px; height: 13px; }
+  .admin-inventory-filter-fields { display: none; }
+  .admin-inventory-filter-fields.is-open { display: grid; grid-column: 1 / -1; grid-row: 3; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+  .admin-inventory-controls-sort-only .admin-inventory-filter-fields { grid-template-columns: minmax(0, 1fr); }
+  .admin-inventory-search .admin-input { height: 38px !important; border-radius: 9px !important; }
+  .admin-inventory-search input::placeholder { font-size: var(--admin-body-size); }
+  .admin-dashboard .admin-vehicle-mobile { padding: 12px; }
+  .admin-dashboard .admin-vehicle-actions { gap: 6px; margin-top: 10px; }
+  .admin-dashboard .admin-vehicle-actions button,
+  .admin-dashboard .admin-trash-actions button { min-height: 38px; padding: 5px; font-size: var(--admin-meta-size); border-radius: 9px; }
+  .admin-tool-workspace .admin-dashboard-topbar { padding: max(12px, env(safe-area-inset-top)) 16px 12px; }
+  .admin-tool-workspace .admin-dashboard-heading { gap: 8px; }
+  .admin-dashboard-page-actions .btn-primary,
+  .admin-dashboard-page-actions .btn-secondary { min-height: 38px; padding: 6px 9px; border-radius: 9px; font-size: var(--admin-meta-size); }
+  .admin-sidebar-tools { width: min(260px, calc(100vw - 48px)); padding-inline: 12px; }
+  .admin-drawer-heading { margin-bottom: 12px; padding-bottom: 10px; }
+  .admin-drawer-heading h2 { font-size: var(--admin-drawer-title-size); }
+  .admin-sidebar-tools nav { gap: 4px; }
+  .admin-sidebar-tools nav > button { min-height: 38px; padding: 7px 9px; font-size: var(--admin-drawer-item-size); gap: 8px; }
+  .admin-sidebar-tools nav > button > svg { width: 15px; height: 15px; }
+  .admin-sidebar-logout { min-height: 38px; font-size: var(--admin-drawer-item-size); }
+}
+@media (max-width: 639px) {
+  .admin-ui .btn-primary,
+  .admin-ui .btn-secondary { min-height: 38px; font-size: var(--admin-meta-size); padding: 6px 9px; border-radius: 9px; }
+  .admin-inventory-filter-fields select,
+  .admin-carousel-filter-row select { height: 38px !important; border-radius: 9px !important; }
+  .admin-inventory-search button[aria-label='Buscar'] { left: 0; width: 38px; height: 38px; padding: 0; }
+  .admin-inventory-search button[aria-label='Borrar búsqueda'] { right: 0; width: 38px; height: 38px; }
+}
+
+/* Escala tipográfica compartida: inventario, herramientas, formularios y diálogos. */
+.admin-ui { font-size: var(--admin-body-size); line-height: 1.5; }
+.admin-ui :is(h2, h3) { font-size: var(--admin-section-size); font-weight: 600; line-height: 1.35; }
+.admin-ui :is(.text-sm, .text-base, .text-lg, .text-xl, .text-2xl) { font-size: var(--admin-body-size); }
+.admin-ui :is(h2, h3).text-base,
+.admin-ui :is(h2, h3).text-lg,
+.admin-ui :is(h2, h3).text-xl,
+.admin-ui :is(h2, h3).text-2xl { font-size: var(--admin-section-size); }
+.admin-ui :is(button, .btn-primary, .btn-secondary) { font-size: var(--admin-control-size); }
+.admin-ui label:not([tabindex]) { font-size: var(--admin-label-size); }
+.admin-ui .admin-vehicle-name { font-size: var(--admin-body-size); font-weight: 600; }
+.admin-ui .admin-price { font-size: var(--admin-price-size); font-weight: 600; }
+.admin-ui .editor-textarea { font-size: var(--admin-editor-size) !important; line-height: 1.55 !important; }
+.admin-sort-display {
+  display: flex; align-items: center; width: 100%; height: 40px;
+  border: 1px solid #e2e8f0; border-radius: 12px;
+  background: white; color: #1e293b;
+  font-size: var(--admin-input-font-size, 13px); font-weight: 400;
+  white-space: nowrap;
+}
+.dark .admin-sort-display { background: #09090b; color: #f4f4f5; border-color: #3f3f46; }
+.admin-sort-select:focus-within .admin-sort-display { border-color: #d69e36; box-shadow: 0 0 0 2px rgb(214 158 54 / .15); }
+.admin-sort-select .admin-sort-native {
+  position: absolute; inset: 0; opacity: 0;
+  font-size: 16px !important; cursor: pointer;
+}
+@media (max-width: 639px) {
+  .admin-sort-display { height: 38px; border-radius: 9px; }
+  .admin-ui :is(input.admin-input, textarea.admin-input, select.admin-input):focus { font-size: 16px !important; }
+}
+.admin-ui .text-xs { font-size: var(--admin-meta-size); }
+.admin-ui :is(button, .btn-primary, .btn-secondary) > span { font-size: inherit; }
+@media (min-width: 640px) {
+  .admin-ui :is(.sm\:text-sm, .sm\:text-base, .sm\:text-lg, .sm\:text-xl, .lg\:text-2xl) { font-size: var(--admin-body-size); }
+  .admin-ui :is(h2, h3).sm\:text-xl,
+  .admin-ui :is(h2, h3).lg\:text-2xl { font-size: var(--admin-section-size); }
+}
+.admin-ui h3 { font-size: var(--admin-body-size); }
+.admin-ui .admin-form-section-label { font-size: var(--admin-label-size); }
+.admin-ui .admin-modal-card :is(h2, h3) { font-size: var(--admin-modal-title-size); }

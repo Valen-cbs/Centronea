@@ -2,8 +2,7 @@ import { RotateCcw, Trash2, Clock, AlertTriangle, ArrowLeft } from 'lucide-react
 import PriceDisplay from '../PriceDisplay.jsx';
 import Pagination from '../Pagination.jsx';
 import SearchBar from '../SearchBar.jsx';
-import SegmentedTabs from '../SegmentedTabs.jsx';
-import SortSelect from '../SortSelect.jsx';
+import AdminInventoryControls from './AdminInventoryControls.jsx';
 import { ADMIN_SORT_OPTIONS, ADMIN_ESTADO_TABS } from './AdminTable.jsx';
 
 function getDaysRemaining(deletedAt, retentionDays = 30) {
@@ -78,57 +77,39 @@ export default function AdminTrashTable({
   );
   return (
     <section className="glass-panel">
-      <div className="admin-list-toolbar">
-        <div className="admin-list-title">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-slate-900 dark:text-white">Papelera</h2>
-              {autos.length > 0 && onEmptyTrash && (
-                <button
-                  type="button"
-                  onClick={onEmptyTrash}
-                  disabled={saving || loading}
-                  className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/25 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
-                  aria-label="Vaciar papelera"
-                  title="Vaciar papelera"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span className="sm:hidden">Vaciar</span>
-                  <span className="hidden sm:inline">Vaciar papelera</span>
-                </button>
-              )}
+      <div className={'admin-list-toolbar admin-inventory-toolbar admin-trash-toolbar' + (showSearch ? ' has-search' : '')}>
+        <div className="admin-trash-heading-row">
+          <div className="admin-list-title">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-slate-900 dark:text-white">Papelera</h2>
+                <span className="text-xs text-slate-500 dark:text-dm-400">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>
+              </div>
+              <p className="admin-trash-hint mt-1 text-[11px] text-slate-400 dark:text-dm-500 flex items-center gap-1">
+                <Clock className="h-3 w-3 shrink-0" />
+                Se eliminan a los 30 días.
+              </p>
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-dm-400">
-              {totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}
-            </p>
-            <p className="admin-trash-hint mt-1 text-[11px] text-slate-400 dark:text-dm-500 flex items-center gap-1">
-              <Clock className="h-3 w-3 shrink-0" />
-              Se eliminan a los 30 días.
-            </p>
           </div>
-          {onEstadoChange && (
-            <SegmentedTabs tabs={ADMIN_ESTADO_TABS} activeTab={estado} onChange={onEstadoChange} />
+          {autos.length > 0 && onEmptyTrash && (
+            <button
+              type="button"
+              onClick={onEmptyTrash}
+              disabled={saving || loading}
+              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/25 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
+              aria-label="Vaciar papelera"
+              title="Vaciar papelera"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span className="sm:hidden">Vaciar</span>
+              <span className="hidden sm:inline">Vaciar papelera</span>
+            </button>
           )}
         </div>
-        <div className="admin-list-filters">
-          {showSearch && onSearch && (
-            <SearchBar
-              id="admin-trash-search"
-              value={searchValue}
-              onSearch={onSearch}
-              label="Buscar autos"
-              placeholder="Buscar por marca, modelo, año..."
-              variant="admin"
-            />
-          )}
-          <SortSelect
-            value={sortBy}
-            onChange={onSortChange}
-            options={ADMIN_SORT_OPTIONS}
-            ariaLabel="Criterio de ordenamiento"
-            size="admin"
-          />
-        </div>
+        {showSearch && onSearch && <div className="admin-inventory-search">
+          <SearchBar id="admin-trash-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" />
+        </div>}
+        <AdminInventoryControls estado={estado} onEstadoChange={onEstadoChange} estadoOptions={ADMIN_ESTADO_TABS} sortBy={sortBy} onSortChange={onSortChange} sortOptions={ADMIN_SORT_OPTIONS} />
       </div>
       {autos.length === 0 ? (
         <div className="px-5 py-14 text-center">
@@ -147,11 +128,11 @@ export default function AdminTrashTable({
                   <div className="min-w-0 flex-1">
                     <p className="admin-vehicle-name text-slate-900 dark:text-white">{auto.marca} {auto.modelo}</p>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-dm-400">Año {auto.anio}</p>
-                    <div className="mt-1"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="text-sm font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
+                    <div className="mt-1"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
                   </div>
                 </div>
                 <div className="admin-trash-date-row">
-                  <span className="text-slate-400 dark:text-dm-500" title={'Eliminado el ' + formatDeletedDate(auto.deleted_at)}>Eliminado: {formatDeletedDate(auto.deleted_at, true)}</span>
+                  <span className="text-slate-500 dark:text-dm-400" title={'Eliminado el ' + formatDeletedDate(auto.deleted_at)}>Eliminado: {formatDeletedDate(auto.deleted_at, true)}</span>
                   {retention(auto, true)}
                 </div>
                 {actions(auto, true)}
@@ -165,7 +146,7 @@ export default function AdminTrashTable({
               <tbody className="divide-y divide-slate-100 dark:divide-dm-800">
                 {autos.map(auto => <tr key={auto.id} className="hover:bg-slate-50/70 dark:hover:bg-dm-800/25 transition-colors">
                   <td className="px-5 py-4"><div className="flex items-center gap-3">{photo(auto,false)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><p className="mt-1 text-xs text-slate-500 dark:text-dm-400">Año {auto.anio}</p></div></div></td>
-                  <td className="px-4 py-4"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="text-sm font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
+                  <td className="px-4 py-4"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
                   <td className="px-4 py-4 text-xs text-slate-500 dark:text-dm-400">{formatDeletedDate(auto.deleted_at)}</td>
                   <td className="px-4 py-4">{retention(auto)}</td>
                   <td className="px-5 py-4">{actions(auto)}</td>

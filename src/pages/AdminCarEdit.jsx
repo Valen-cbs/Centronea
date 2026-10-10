@@ -72,7 +72,7 @@ export default function AdminCarEdit() {
   }
 
   return (
-    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar vehículo" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation('/admin')} saving={saving} actions={
+    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar vehículo" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation('/admin')} isDirty={formDirty} saving={saving} actions={
       <button type="button" onClick={handleTriggerSubmit} disabled={saving} className="btn-primary gap-2" aria-label="Guardar">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>

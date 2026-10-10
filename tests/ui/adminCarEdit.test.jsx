@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AdminCarEdit from '../../src/pages/AdminCarEdit.jsx';
 import * as carService from '../../src/services/carService.js';
 import * as autoDetailHook from '../../src/hooks/useAutoDetail.js';
+import * as authHook from '../../src/hooks/useAdminAuth.js';
 
 const mockNavigate = vi.fn();
 const mockShowToast = vi.fn();
@@ -42,6 +43,26 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('protects unsaved edits when signing out from the sidebar', () => {
+    const logout = vi.fn();
+    const auth = vi.spyOn(authHook, 'useAdminAuth').mockReturnValue({ logout });
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({ auto: mockCar, loading: false, error: '' });
+    render(<MemoryRouter initialEntries={['/admin/editar/car-123']}><Routes><Route path="/admin/editar/:id" element={<AdminCarEdit />} /></Routes></MemoryRouter>);
+    const brand = screen.getByRole('textbox', { name: 'Marca *' });
+    fireEvent.change(brand, { target: { value: 'Toyota modificada' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Herramientas' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
+    expect(brand.value).toBe('Toyota modificada');
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
+    expect(logout).toHaveBeenCalledWith('/');
+    auth.mockRestore();
   });
 
   it('asks before navigating to another tool with edits and preserves the form when continuing', () => {

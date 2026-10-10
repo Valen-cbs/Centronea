@@ -36,13 +36,33 @@ beforeEach(() => {
 const renderPanel = () => render(<MemoryRouter><AdminPanel /></MemoryRouter>);
 
 describe('inventory sections and sale confirmations', () => {
+  it('keeps the sale date beside the vehicle details in desktop and mobile using the Argentine calendar day', () => {
+    const value = '2026-10-10T01:30:00.000Z';
+    const { container, rerender } = render(<AdminTable autos={[{ ...car, sold_at: value }]} isSold />);
+    expect(screen.queryByRole('columnheader', { name: 'Fecha de venta' })).toBeNull();
+    const dates = container.querySelectorAll('time');
+    expect(dates).toHaveLength(2);
+    dates.forEach(date => {
+      expect(date.textContent).toBe('09/10/2026');
+      expect(date.getAttribute('datetime')).toBe(value);
+    });
+    expect(container.querySelector('.admin-table-mobile .admin-sold-date').textContent.replace(/\s+/g, ' ').trim()).toBe('Vendido · 09/10/2026');
+    expect(container.querySelector('.admin-table-desktop time').closest('td').cellIndex).toBe(0);
+    rerender(<AdminTable autos={[car]} />);
+    expect(screen.queryByRole('columnheader', { name: 'Fecha de venta' })).toBeNull();
+    expect(container.querySelector('time')).toBeNull();
+  });
+
+  it.each([null, undefined, '', 'invalid-date'])('does not invent a sale date for %s', sold_at => {
+    const { container } = render(<AdminTable autos={[{ ...car, sold_at }]} isSold />);
+    expect(screen.getAllByText('Vendido · Sin fecha')).toHaveLength(2);
+    expect(container.querySelector('time')).toBeNull();
+  });
+
   it('opens the new vehicle form from an archive and keeps it mounted when it is closed', async () => {
     const { container } = renderPanel();
-    const sidebar = container.querySelector('.admin-sidebar');
-    const sidebarButtons = [...sidebar.querySelectorAll('button')];
     expect(screen.getAllByRole('button', { name: 'Nuevo vehículo', exact: true })).toHaveLength(1);
-    expect(sidebarButtons.indexOf(within(sidebar).getByRole('button', { name: 'Nuevo vehículo', exact: true })))
-      .toBeLessThan(sidebarButtons.indexOf(within(sidebar).getByRole('button', { name: 'Publicados', exact: true })));
+    expect(within(container.querySelector('.admin-dashboard-topbar')).getByRole('button', { name: 'Nuevo vehículo', exact: true })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
     await waitFor(() => expect(container.querySelector('#admin-new-car-form').open).toBe(true));
@@ -66,19 +86,47 @@ describe('inventory sections and sale confirmations', () => {
   });
 
   it('has a single inventory search and closes the tools menu with Escape', () => {
-    renderPanel();
-    expect(screen.getAllByRole('textbox', { name: 'Buscar autos', exact: true })).toHaveLength(1);
+    const { container } = renderPanel();
+    const searches = screen.getAllByRole('textbox', { name: 'Buscar autos', exact: true });
+    expect(searches).toHaveLength(1);
+    expect(searches[0].closest('.admin-inventory-toolbar')).not.toBeNull();
+    expect(container.querySelector('.admin-dashboard-topbar input')).toBeNull();
     const menuButton = screen.getByRole('button', { name: 'Abrir herramientas', exact: true });
     fireEvent.click(menuButton);
     expect(menuButton.getAttribute('aria-expanded')).toBe('true');
     const drawer = screen.getByRole('dialog', { name: 'Herramientas', exact: true });
-    for (const name of ['Configurar Carrusel', 'CentroAI (Asesor IA)', 'Ver Informe', 'Cotización del Dólar']) {
+    for (const name of ['Inicio', 'Configurar Carrusel', 'CentroAI (Asesor IA)', 'Ver Informe', 'Cotización del Dólar']) {
       expect(within(drawer).getByRole('button', { name, exact: true })).toBeDefined();
     }
     expect(within(drawer).getByRole('button', { name: 'Cerrar herramientas', exact: true })).toBeDefined();
+    expect(within(drawer).getByRole('button', { name: 'Cerrar sesión' }).closest('.admin-sidebar-footer')).not.toBeNull();
+    expect(container.querySelector('.admin-dashboard-topbar [aria-label="Cerrar sesión"]')).toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(menuButton.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('dialog', { name: 'Herramientas', exact: true })).toBeNull();
+  });
+
+  it('returns from sold vehicles to the main inventory through Inicio', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas', exact: true }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Herramientas' })).getByRole('button', { name: 'Inicio', exact: true }));
+    expect(screen.getByRole('heading', { name: 'Autos publicados' })).toBeDefined();
+    expect(screen.queryByRole('dialog', { name: 'Herramientas' })).toBeNull();
+  });
+
+  it('applies the compact mobile state and sort controls to the inventory query', () => {
+    renderPanel();
+    const filters = screen.getByRole('button', { name: 'Mostrar filtros' });
+    expect(filters.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(filters);
+    expect(filters.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Estado del vehículo' }), { target: { value: 'Usado' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Criterio de ordenamiento' }), { target: { value: 'price_asc' } });
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ estado: 'Usado', sortBy: 'price_asc', page: 1 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar filtros' }));
+    expect(filters.getAttribute('aria-expanded')).toBe('false');
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ estado: 'Usado', sortBy: 'price_asc', page: 1 }));
   });
 
   it('switches between published, sold and trash with exclusive filters and hides the creation form in archives', () => {

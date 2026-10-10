@@ -13,9 +13,9 @@ const SLOTS = [
 const ORDER_OPTIONS = [
   { value: 'price_desc', label: 'Mayor precio' },
   { value: 'price_asc', label: 'Menor precio' },
-  { value: 'selected_first', label: 'Marcados primero' },
-  { value: 'year_desc', label: 'Más recientes' },
-  { value: 'year_asc', label: 'Más antiguos' },
+  { value: 'selected_first', label: 'Marcados 1º' },
+  { value: 'year_desc', label: 'Recientes' },
+  { value: 'year_asc', label: 'Antiguos' },
 ];
 
 export default function CarouselSelectionTab({
@@ -52,27 +52,28 @@ export default function CarouselSelectionTab({
   }, [cyclesCars, activeSlot]);
 
   return (
-    <div className="space-y-4 sm:space-y-5 admin-panel-body">
+    <div className="space-y-3 admin-panel-body admin-carousel-selection">
       {/* Selector de los 4 Ciclos */}
-      <div className="flex flex-col gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-1.5 sm:p-2.5 border border-slate-200/80 dark:border-dm-800 shadow-xs">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1 sm:gap-1.5 w-full">
+      <div className="admin-carousel-cycles">
+        <div className="grid grid-cols-4 gap-1 w-full">
           {SLOTS.map((slot) => {
             const count = (cyclesCars[slot.id] || []).length;
             const isSelected = activeSlot === slot.id;
             return (
               <button
                 key={slot.id}
+                title={slot.label}
                 type="button"
                 onClick={() => onSlotChange(slot.id)}
                 className={`min-h-10 inline-flex items-center justify-between gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition cursor-pointer min-w-0 ${
                   isSelected
-                    ? 'bg-slate-900 text-white dark:bg-white dark:text-dm-950 shadow-xs'
+                    ? 'bg-slate-200 text-slate-900 dark:bg-dm-700 dark:text-white'
                     : 'bg-white text-slate-700 dark:bg-dm-800 dark:text-dm-200 hover:bg-slate-100 dark:hover:bg-dm-700 border border-slate-200/60 dark:border-dm-700/60'
                 }`}
               >
                 <span className="truncate">
                   <span className="sm:hidden">{slot.id === 0 ? 'Ciclo 0' : slot.name}</span>
-                  <span className="hidden sm:inline">{slot.label}</span>
+                  <span className="hidden sm:inline">{slot.name}</span>
                 </span>
                 <span
                   className={`px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-full text-[10px] sm:text-xs font-bold shrink-0 ${
@@ -92,13 +93,14 @@ export default function CarouselSelectionTab({
       </div>
 
       {/* Controles y Barra de Filtros */}
-      <div className="flex flex-col gap-2 sm:gap-2.5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-2 sm:p-3.5 border border-slate-200/80 dark:border-dm-800">
+      <div className="admin-carousel-filters">
         {/* Fila 1: Buscador de Texto (Sin ejemplos en el placeholder según Regla 1) */}
         <div className="relative">
           <Search className="absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 dark:text-dm-500 pointer-events-none" />
           <input
+            aria-label="Buscar vehículos para el carrusel"
             type="text"
-            placeholder="Buscar por marca, modelo o año..."
+            placeholder="Buscar vehículos"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             className="admin-input w-full rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 pl-8 sm:pl-10 pr-4 text-slate-800 dark:text-dm-100 placeholder:text-slate-400 dark:placeholder:text-dm-500 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 text-xs sm:text-sm"
@@ -106,21 +108,22 @@ export default function CarouselSelectionTab({
         </div>
 
         {/* Fila 2: Ordenamiento por precio, filtro de marcados y restablecer filtros */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full">
+        <div className="admin-carousel-filter-row">
           {/* Desplegable de Ordenamiento (por defecto Mayor a menor precio) */}
-          <div className="w-full sm:w-48 min-w-0">
+          <div className="min-w-0">
             <SortSelect
               value={sortBy}
               onChange={onSortChange}
               options={ORDER_OPTIONS}
               ariaLabel="Ordenar vehículos"
-              size="default"
+              size="admin"
+              icon={null}
               className="w-full"
             />
           </div>
 
           {/* Botón Marcados y Botón Redondo de Limpiar Filtros */}
-          <div className="w-full sm:w-auto flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => onOnlySelectedChange(!onlySelected)}
@@ -141,6 +144,13 @@ export default function CarouselSelectionTab({
               </span>
             </button>
 
+
+          </div>
+        </div>
+
+        {/* Resumen de conteo */}
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-dm-400 pt-1 border-t border-slate-200/60 dark:border-dm-800">
+          <span>{filteredAutos.length} {filteredAutos.length === 1 ? 'resultado' : 'resultados'}</span>
             {hasActiveFilters && (
               <button
                 type="button"
@@ -152,12 +162,6 @@ export default function CarouselSelectionTab({
                 <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
               </button>
             )}
-          </div>
-        </div>
-
-        {/* Resumen de conteo */}
-        <div className="text-[10px] sm:text-xs text-slate-500 dark:text-dm-400 px-1 pt-0.5 border-t border-slate-200/60 dark:border-dm-800 xl:col-span-full">
-          {filteredAutos.length} {filteredAutos.length === 1 ? 'resultado' : 'resultados'}
         </div>
       </div>
 
@@ -232,14 +236,14 @@ export default function CarouselSelectionTab({
                 )}
 
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white break-words leading-snug">
+                  <p className="admin-vehicle-name font-semibold text-slate-900 dark:text-white break-words leading-snug">
                     {car.marca} {car.modelo}{' '}
                     <span className="font-normal text-slate-500 dark:text-dm-400 text-[10px] sm:text-xs">
                       ({car.anio})
                     </span>
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-1">
-                    <span className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-dm-300">
+                    <span className="admin-price font-medium text-slate-600 dark:text-dm-300">
                       {car.precio_ars
                         ? `$ ${formatPrice(car.precio_ars)} ARS`
                         : car.precio

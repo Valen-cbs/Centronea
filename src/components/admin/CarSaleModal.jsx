@@ -54,7 +54,7 @@ export default function CarSaleModal({ car, isSaving = false, onClose, onConfirm
             <p className="mt-1 text-xs text-slate-500 dark:text-dm-400">Año {car.anio} · {car.estado}</p>
           </div>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="admin-modal-actions">
           <button type="button" onClick={onClose} disabled={isSaving} className="btn-secondary sm:flex-1 min-h-[38px] sm:min-h-10 shrink-0 touch-manipulation disabled:opacity-50">Cancelar</button>
           <button type="button" onClick={onConfirm} disabled={isSaving} className="btn-primary sm:flex-1 min-h-[38px] sm:min-h-10 shrink-0 inline-flex items-center justify-center gap-2 touch-manipulation disabled:opacity-50">
             {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}

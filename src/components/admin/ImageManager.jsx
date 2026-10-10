@@ -130,7 +130,7 @@ function SortablePhotoCard({
 
 function PhotoOverlayCard({ url, isCover, removeLabel = 'Eliminar' }) {
   return (
-    <figure className="relative overflow-hidden rounded-2xl border-2 border-accent-500 dark:border-accent-400 bg-white dark:bg-dm-900 shadow-2xl shadow-slate-900/25 cursor-grabbing pointer-events-none w-full h-full transform-gpu will-change-transform">
+    <figure className="admin-ui relative overflow-hidden rounded-2xl border-2 border-accent-500 dark:border-accent-400 bg-white dark:bg-dm-900 shadow-2xl shadow-slate-900/25 cursor-grabbing pointer-events-none w-full h-full transform-gpu will-change-transform">
       <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
         <img
           src={url}
@@ -272,12 +272,12 @@ export default function ImageManager({
     : null;
 
   return (
-    <section className="relative space-y-4 sm:space-y-6 rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50/80 dark:bg-dm-900/40 p-3 sm:p-5 shadow-inner">
+    <section className="relative space-y-4">
       {/* Dropzone de selección y carga de imágenes */}
       <label
         htmlFor="car-photos-upload-input"
         tabIndex={0}
-        aria-label="Seleccionar o subir imágenes del vehículo"
+        aria-label="Subir imágenes"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -289,16 +289,13 @@ export default function ImageManager({
             inputRef.current?.click();
           }
         }}
-        className="block rounded-2xl border border-dashed border-slate-300 dark:border-dm-700 bg-white dark:bg-dm-900 p-4 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-8 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+        className="block rounded-xl border border-dashed border-slate-300 dark:border-dm-700 bg-slate-50/50 dark:bg-dm-900/40 p-4 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-5 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
       >
-        <div className="mx-auto mb-2.5 sm:mb-4 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-2xl sm:rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 shadow-sm pointer-events-none">
-          <Upload className="h-5 w-5 sm:h-7 sm:w-7" />
+        <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 dark:bg-dm-800 text-slate-500 dark:text-dm-400 pointer-events-none">
+          <Upload className="h-4 w-4" />
         </div>
-        <span className="block text-sm sm:text-base font-semibold text-slate-900 dark:text-white pointer-events-none">
+        <span className="block text-sm font-medium text-slate-900 dark:text-white pointer-events-none">
           Subir imágenes
-        </span>
-        <span className="mt-1 block text-xs text-slate-500 dark:text-dm-400 pointer-events-none">
-          Tocá para elegir desde tu galería o arrastrá fotos aquí
         </span>
       </label>
 
