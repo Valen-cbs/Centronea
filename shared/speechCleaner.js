@@ -28,9 +28,9 @@ export function formatSpokenNumber(numStr) {
     if (remainder === 0) {
       return `${millions} millones`;
     }
-    const thousands = Math.round(remainder / 1000);
-    if (thousands === 0) return `${millions} millones`;
-    return `${millions} millones ${thousands} mil`;
+    const thousands = Math.floor(remainder / 1000);
+    const units = remainder % 1000;
+    return [`${millions} millones`, thousands ? `${thousands} mil` : '', units ? String(units) : ''].filter(Boolean).join(' ');
   }
   if (n >= 1000) {
     const thousands = Math.floor(n / 1000);
@@ -95,7 +95,7 @@ export function cleanTextForSpeech(text) {
     return `${formatSpokenNumber(num)} dólares`;
   });
 
-  cleaned = cleaned.replace(/(?:ARS\s*)?\$(\d{1,3}(?:\.\d{3})+|\d+)/gi, (_, num) => {
+  cleaned = cleaned.replace(/(?:ARS\s*)?\$\s*(\d{1,3}(?:\.\d{3})+|\d+)/gi, (_, num) => {
     const spoken = formatSpokenNumber(num);
     return `${spoken}${spoken.endsWith('millones') ? ' de pesos' : ' pesos'}`;
   });
@@ -128,7 +128,9 @@ export function cleanTextForSpeech(text) {
   cleaned = cleaned.replace(/[ \t]+/g, ' ');
   cleaned = cleaned.replace(/\s*,\s*,+/g, ',');
   cleaned = cleaned.replace(/\n+/g, '. ');
-  cleaned = cleaned.replace(/\s*([.,?!])\s*/g, '$1 ');
+  // No introducir pausas dentro de decimales (motor 1.8) o importes.
+  cleaned = cleaned.replace(/(?<!\d)[.,]|[.,](?!\d)|[?!]/g, '$& ');
+  cleaned = cleaned.replace(/[ \t]+/g, ' ');
   cleaned = cleaned.replace(/\s*[-–—]\s*$/g, '.');
   cleaned = cleaned.trim();
 

@@ -95,7 +95,7 @@ class NeuralSpeechPlayer {
 
   /**
    * Recibe un fragmento de texto parcial emitido por el streaming del LLM.
-   * Si detecta el cierre de una oración completa (. ! ? : \n), la envía de inmediato al prefetch de audio.
+   * Si detecta el cierre de una oración completa (. ! ? \n), la envía de inmediato al prefetch de audio.
    * @param {string} chunk
    */
   feedChunk(chunk) {
@@ -104,7 +104,9 @@ class NeuralSpeechPlayer {
     this.pendingText += chunk;
 
     // Delimitador de oraciones: punto, signo de exclamación o interrogación seguido de espacio, salto o fin
-    const sentenceRegex = /([.!?:]+(?:\s+|\n+)|(?:\n\n+))/;
+    // Los dos puntos introducen datos, no cierran una oración: 'Marca: Toyota'.
+    // Esperar el espacio tras el punto también preserva números partidos entre chunks.
+    const sentenceRegex = /([.!?]+\s+|(?:\n\n+))/;
     let match = this.pendingText.match(sentenceRegex);
 
     while (match) {
@@ -205,22 +207,21 @@ class NeuralSpeechPlayer {
   async processQueue() {
     if (this.isProcessingQueue) return;
     this.isProcessingQueue = true;
+    const signal = this.abortController?.signal;
 
     while (this.audioQueue.length > 0) {
-      if (!this.streamActive && this.abortController?.signal.aborted) {
-        break;
-      }
+      if (signal?.aborted) return;
 
       const item = this.audioQueue.shift();
       if (!item) break;
 
       try {
         const audioData = await item.audioPromise;
-        if (!audioData || this.abortController?.signal.aborted) {
-          continue;
-        }
+        if (signal?.aborted) return;
+        if (!audioData) continue;
 
         await this.playAudioItem(audioData);
+        if (signal?.aborted) return;
       } catch (err) {
         console.warn('[NeuralSpeechPlayer] Error en reproducción de fragmento:', err);
       }
@@ -230,10 +231,11 @@ class NeuralSpeechPlayer {
     this.isPlaying = false;
 
     // Si el streaming del LLM terminó y ya no quedan oraciones en cola (y no fue abortado)
-    if (!this.streamActive && this.audioQueue.length === 0 && this.hasStarted && !this.abortController?.signal.aborted) {
-      const onEnd = this.streamCallbacks.onEnd;
+    if (!this.streamActive && this.audioQueue.length === 0 && !signal?.aborted) {
+      const { onEnd, onError } = this.streamCallbacks;
       this.streamCallbacks = { onStart: null, onEnd: null, onError: null };
-      onEnd?.();
+      if (this.hasStarted) onEnd?.();
+      else onError?.(new Error('No se pudo sintetizar la respuesta.'));
     }
   }
 
@@ -282,8 +284,8 @@ class NeuralSpeechPlayer {
           resolved = true;
           if (this.currentSource === source) {
             this.currentSource = null;
+            this.isPlaying = false;
           }
-          this.isPlaying = false;
           resolve();
         };
 

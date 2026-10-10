@@ -52,7 +52,7 @@ export default function CarouselSelectionTab({
   }, [cyclesCars, activeSlot]);
 
   return (
-    <div className="space-y-4 sm:space-y-5 p-3 sm:p-6">
+    <div className="space-y-4 sm:space-y-5 admin-panel-body">
       {/* Selector de los 4 Ciclos */}
       <div className="flex flex-col gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl bg-slate-50/70 dark:bg-dm-900/60 p-1.5 sm:p-2.5 border border-slate-200/80 dark:border-dm-800 shadow-xs">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-1 sm:gap-1.5 w-full">
@@ -75,7 +75,7 @@ export default function CarouselSelectionTab({
                   <span className="hidden sm:inline">{slot.label}</span>
                 </span>
                 <span
-                  className={`px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold shrink-0 ${
+                  className={`px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-full text-[10px] sm:text-xs font-bold shrink-0 ${
                     isSelected
                       ? 'bg-white/15 text-white dark:bg-black/10 dark:text-dm-950'
                       : count > 0
@@ -252,7 +252,7 @@ export default function CarouselSelectionTab({
                       </span>
                     )}
                     {isAssignedElsewhere && (
-                      <span className="text-[9px] sm:text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-dm-800 text-slate-600 dark:text-dm-300">
+                      <span className="text-[10px] sm:text-xs font-medium px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-dm-800 text-slate-600 dark:text-dm-300">
                         Ciclo {otherCycleId}
                       </span>
                     )}

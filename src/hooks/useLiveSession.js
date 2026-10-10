@@ -5,6 +5,7 @@ import { runLiveAssistantTurn } from '../services/live/liveConversation.js';
 import { SessionTimerRegistry } from '../services/live/sessionTimerRegistry.js';
 import { isSilentTranscript, resolveUserTranscript, startLiveCapture } from '../services/live/liveAudioTurn.js';
 import { useLiveAudioMonitor } from './useLiveAudioMonitor.js';
+import { extractCarIdFromPath } from '../lib/activeCarContext.js';
 
 /**
  * useLiveSession - Custom Hook / GRASP Controller para la sesión en vivo de CentroAI.
@@ -189,6 +190,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
 
     await runLiveAssistantTurn({
       history: conversationHistoryRef.current,
+      currentCarId: extractCarIdFromPath(window.location.pathname) || undefined,
       userText: finalText,
       signal: controller.signal,
       player: neuralSpeechPlayer,

@@ -7,7 +7,7 @@ export default function CarouselScheduleTab({
   activeCycleInfo = {},
 }) {
   return (
-    <div className="space-y-4 p-3 sm:p-6 overflow-y-auto max-h-[75dvh] sm:max-h-[620px]">
+    <div className="space-y-4 admin-panel-body overflow-y-auto max-h-[75dvh] sm:max-h-[620px]">
       {/* Visualización de las 4 Tuplas */}
       <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2 sm:gap-2.5">
         <h4 className="text-[10px] sm:text-xs font-bold text-slate-400 dark:text-dm-400 uppercase tracking-wider flex items-center gap-1.5 px-0.5 2xl:col-span-2">
@@ -32,20 +32,20 @@ export default function CarouselScheduleTab({
                     {cycle.name}
                   </span>
                   {cycle.cycleIndex === 0 ? (
-                    <span className="text-[8px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-300 border border-sky-400/30">
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-300 border border-sky-400/30">
                       Selección Principal
                     </span>
                   ) : cycle.isCustom ? (
-                    <span className="text-[8px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-400/30">
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-400/30">
                       Personalizada
                     </span>
                   ) : (
-                    <span className="text-[8px] sm:text-[10px] font-medium uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-dm-800 dark:text-dm-300 border border-slate-200 dark:border-dm-700">
+                    <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-dm-800 dark:text-dm-300 border border-slate-200 dark:border-dm-700">
                       Automática por precio
                     </span>
                   )}
                   {isActive && (
-                    <span className="text-[8px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-accent-500/10 text-accent-700 dark:text-accent-400">
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-accent-500/10 text-accent-700 dark:text-accent-400">
                       En Pantalla Ahora
                     </span>
                   )}
@@ -61,7 +61,7 @@ export default function CarouselScheduleTab({
                     <span className="font-medium text-slate-800 dark:text-slate-100 truncate mr-2 leading-tight">
                       {cIdx + 1}. {car.marca} {car.modelo}
                     </span>
-                    <span className="text-[9px] sm:text-[11px] text-slate-500 dark:text-dm-400 shrink-0 font-medium">
+                    <span className="text-[11px] sm:text-xs text-slate-500 dark:text-dm-400 shrink-0 font-medium">
                       {car.precio_ars
                         ? `$ ${formatPrice(car.precio_ars)} ARS`
                         : car.precio

@@ -114,3 +114,39 @@ describe('agentPrompt - Generación de System Prompt y Control de Integridad', (
   });
 });
 
+
+
+describe('CentroAI - respuestas específicas y contexto de financiación', () => {
+  const car = {
+    id: 'financing-car', marca: 'Toyota', modelo: 'Corolla', anio: 2022,
+    descripcion: 'Motor 1.8, caja automática.',
+    financiacion_detalle: 'Entrega: $ 25.680.000. 12 cuotas fijas de $ 3.498.842.',
+  };
+
+  it.each([false, true])('conserva descripción y financiación de autos nombrados desde catálogo (live=%s)', (isLive) => {
+    const prompt = buildAgentSystemPrompt([car], 'Las condiciones se evalúan en agencia.', { isLive });
+    expect(prompt).toContain(car.descripcion);
+    expect(prompt).toContain(car.financiacion_detalle);
+    expect(prompt).toContain('No traslades condiciones de un auto a otro');
+    expect(prompt).toContain('solo cuando estén informados');
+  });
+
+  it('no introduce enlaces del auto activo ni obliga a recitar su ficha o hacer preguntas en live', () => {
+    const prompt = buildAgentSystemPrompt([car], null, { isLive: true, currentCar: car });
+    expect(prompt).not.toContain('/auto/financing-car');
+    expect(prompt).toContain('sin deletrear ni separar letras');
+    expect(prompt).toContain('Para una consulta puntual basta una oración');
+    expect(prompt).not.toContain('siempre con una pregunta');
+    expect(prompt).not.toContain('se gestiona con DNI');
+  });
+
+  it('no aplica financiación ajena al auto activo sin detalle publicado', () => {
+    const prompt = buildAgentSystemPrompt([car], null, {
+      currentCar: { id: 'other', marca: 'Ford', modelo: 'Focus' },
+    });
+    const context = prompt.split('<user_current_context>')[1].split('</user_current_context>')[0];
+    expect(context).not.toContain('25.680.000');
+    expect(context).not.toContain('DIRECTIVA PRIORITARIA DE FINANCIACIÓN');
+    expect(prompt).toContain('Sin detalle publicado');
+  });
+});

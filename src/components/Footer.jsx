@@ -23,29 +23,29 @@ export default function Footer() {
       id="contacto"
       className="relative z-10 bg-slate-50/80 dark:bg-dm-950 text-slate-900 dark:text-white"
     >
-      <div className="section-shell grid gap-10 py-14 lg:grid-cols-[1.2fr_1fr_22rem]">
+      <div className="section-shell catalog-desktop-wide grid gap-8 py-12 sm:gap-10 sm:py-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 xl:gap-12">
         
         {/* COLUMNA 1: Información Institucional */}
         <div className="space-y-4">
           <p className="text-sm font-semibold uppercase tracking-[0.32em] text-accent-600 dark:text-accent-400">
             Centronea
           </p>
-          <h2 className="font-['Fraunces'] text-3xl font-semibold leading-tight text-slate-950 dark:text-white">
+          <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight leading-tight text-slate-950 dark:text-white">
             Calidad y confianza
           </h2>
-          <p className="max-w-xl text-sm leading-7 text-slate-700 dark:text-dm-300">
+          <p className="max-w-xl text-base leading-7 text-slate-700 dark:text-dm-300">
             Seleccionamos cada vehículo con cuidado para ofrecerte opciones confiables y en buenas condiciones. Queremos que tengas toda la información que necesitás para elegir con tranquilidad y seguridad.
           </p>
         </div>
 
         {/* COLUMNA 2: Tarjeta de contacto y Redes */}
-        <div className="rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50 dark:bg-dm-900/50 p-6 text-sm text-slate-800 dark:text-dm-200 shadow-sm self-start">
-          <h3 className="mb-4 text-lg font-semibold text-slate-950 dark:text-white">Contáctenos</h3>
+        <div className="rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50 dark:bg-dm-900/50 p-5 sm:p-6 text-base leading-relaxed text-slate-800 dark:text-dm-200 shadow-sm self-start">
+          <h3 className="mb-4 text-xl font-semibold text-slate-950 dark:text-white">Contáctenos</h3>
           <div className="space-y-3">
             <p>Av. Alvear 599, Resistencia, Chaco</p>
             <p>+54 362 496-6677</p>
-            <p>miguel.cabas@yahoo.com.ar</p>
-            <p className="text-slate-500 dark:text-dm-400">Lunes a viernes: 8:00-12:00 | 16:00-20:00</p>
+            <p className="break-words">miguel.cabas@yahoo.com.ar</p>
+            <p className="text-sm leading-relaxed text-slate-500 dark:text-dm-400">Lunes a viernes: 8:00-12:00 | 16:00-20:00</p>
           </div>
 
           <div className="mt-6 flex items-center gap-3">
@@ -79,7 +79,7 @@ export default function Footer() {
               <MapPin className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-700 dark:text-white">Av. Alvear 599</p>
+              <p className="text-base font-medium text-slate-700 dark:text-white">Av. Alvear 599</p>
               <p className="mt-1 text-xs uppercase tracking-[0.22em] text-slate-400 dark:text-dm-400">Resistencia, Chaco</p>
             </div>
           </div>

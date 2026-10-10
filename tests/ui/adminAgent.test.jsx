@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { within, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import AdminAgent from '../../src/pages/AdminAgent.jsx';
 import { ToastProvider } from '../../src/contexts/ToastContext.jsx';
@@ -71,7 +71,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     expect(mobileHeader.querySelector('.admin-page-toolbar')).not.toBeNull();
 
     // Botón Volver en móvil
-    const mobileVolverBtn = mobileHeader.querySelector('button:first-of-type');
+    const mobileVolverBtn = within(mobileHeader).getByRole('button', { name: 'Volver al panel' });
     expect(mobileVolverBtn).not.toBeNull();
     fireEvent.click(mobileVolverBtn);
     expect(mockNavigate).toHaveBeenCalledWith('/admin');
@@ -80,7 +80,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     expect(mobileHeader.textContent).toContain('CentroAI (Asesor de IA)');
 
     // Botón Guardar en cabecera móvil (arriba)
-    const mobileSaveBtn = mobileHeader.querySelectorAll('button')[1];
+    const mobileSaveBtn = within(mobileHeader).getByRole('button', { name: 'Guardar', exact: true });
     expect(mobileSaveBtn).not.toBeNull();
     expect(mobileSaveBtn.textContent).toContain('Guardar');
 
@@ -106,7 +106,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     });
 
     const mobileHeader = container.querySelector('header.admin-page-heading');
-    const mobileSaveBtn = mobileHeader.querySelectorAll('button')[1];
+    const mobileSaveBtn = within(mobileHeader).getByRole('button', { name: 'Guardar', exact: true });
 
     fireEvent.click(mobileSaveBtn);
 
@@ -128,7 +128,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     });
 
     const desktopHeader = container.querySelector('header.admin-page-heading');
-    const desktopSaveBtn = desktopHeader.querySelectorAll('button')[1];
+    const desktopSaveBtn = within(desktopHeader).getByRole('button', { name: 'Guardar', exact: true });
     fireEvent.click(desktopSaveBtn);
 
     await waitFor(() => {
@@ -207,7 +207,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     });
 
     const desktopHeader = container.querySelector('header.admin-page-heading');
-    const desktopSaveBtn = desktopHeader.querySelectorAll('button')[1];
+    const desktopSaveBtn = within(desktopHeader).getByRole('button', { name: 'Guardar', exact: true });
     fireEvent.click(desktopSaveBtn);
 
     await waitFor(() => {
@@ -246,7 +246,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
 
     // Sin cambios, hacer click en volver debe navegar directamente
     const mobileHeader = container.querySelector('header.admin-page-heading');
-    const mobileVolverBtn = mobileHeader.querySelector('button:first-of-type');
+    const mobileVolverBtn = within(mobileHeader).getByRole('button', { name: 'Volver al panel' });
     fireEvent.click(mobileVolverBtn);
     expect(mockNavigate).toHaveBeenCalledWith('/admin');
 
@@ -292,7 +292,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
 
     // Click en volver abre modal
     const desktopHeader = container.querySelector('header.admin-page-heading');
-    const desktopVolverBtn = desktopHeader.querySelector('button:first-of-type');
+    const desktopVolverBtn = within(desktopHeader).getByRole('button', { name: 'Volver al panel' });
     fireEvent.click(desktopVolverBtn);
 
     // Click en Guardar y salir

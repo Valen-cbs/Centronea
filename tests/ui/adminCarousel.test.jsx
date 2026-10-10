@@ -546,11 +546,11 @@ describe('AdminCarousel View & Filter Features', () => {
       expect(btn.className).toContain('min-w-0');
     }
 
-    // Ir a pestaña de ayuda y verificar que los botones de prueba ocupan 5 columnas fluidas (sin botones huérfanos)
+    // La ayuda conserva el modo automático y los cuatro ciclos en su grilla responsive.
     const helpTabBtn = screen.getByRole('button', { name: /vista previa/i });
     fireEvent.click(helpTabBtn);
 
-    const testGrid = container.querySelector('.grid.grid-cols-5');
+    const testGrid = container.querySelector('.admin-cycle-test-controls');
     expect(testGrid).not.toBeNull();
     const testButtons = testGrid.querySelectorAll('button');
     expect(testButtons.length).toBe(5);

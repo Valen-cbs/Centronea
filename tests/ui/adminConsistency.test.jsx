@@ -53,16 +53,16 @@ describe('Admin Design Consistency & UI Invariants', () => {
     expect(select.className).toContain('admin-input');
   });
 
-  it('src/index.css define los tokens unificados para .admin-input y excluye admin-input del auto-zoom', () => {
+  it('src/index.css mantiene controles admin de 40px y fuentes legibles sin alterar los filtros públicos', () => {
     const css = fs.readFileSync(indexCssPath, 'utf-8');
 
     // Exclusión de la regla de 16px en mobile
     expect(css).toMatch(/select:not\(\.admin-input\)/);
     expect(css).toMatch(/input\[type='text'\]:not\(\.admin-input\)/);
 
-    // Tokens unificados de tamaño y fuente
+    // El catálogo mantiene sus métricas; el admin comparte 40px y usa 16px en mobile.
     expect(css).toContain('.admin-input');
-    expect(css).toMatch(/font-size:\s*13\.5px\s*!important/);
+    expect(css).toMatch(/\.admin-input,[\s\S]*?font-size:\s*16px\s*!important/);
     expect(css).toMatch(/height:\s*38px\s*!important/);
     expect(css).toMatch(/font-size:\s*14px\s*!important/);
     expect(css).toMatch(/height:\s*40px\s*!important/);

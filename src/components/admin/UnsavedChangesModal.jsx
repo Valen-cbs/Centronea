@@ -42,7 +42,7 @@ export default function UnsavedChangesModal({
         </h2>
         <p className="mt-2 mb-5 text-sm text-slate-500 dark:text-dm-400">Tenés cambios sin guardar. Elegí cómo querés continuar.</p>
         {/* Botones de acción compactos alineados al estándar del admin */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center sm:justify-end gap-2">
+        <div className="admin-modal-actions">
           <button
             type="button"
             onClick={onDiscard}

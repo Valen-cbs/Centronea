@@ -32,7 +32,7 @@ export default function CarSaleModal({ car, isSaving = false, onClose, onConfirm
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" role="dialog" aria-modal="true" aria-labelledby="sale-dialog-title" aria-describedby="sale-dialog-description">
       <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => !isSaving && onClose()} />
-      <div ref={dialogRef} className="relative w-full max-w-md max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-3xl border border-slate-200 dark:border-dm-800 bg-white dark:bg-dm-950 p-4 sm:p-6 shadow-2xl">
+      <div ref={dialogRef} className="admin-modal-card relative w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 dark:border-dm-800 bg-white dark:bg-dm-950 p-4 sm:p-6 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-accent-500/20 bg-accent-500/10 text-accent-600 dark:text-accent-400">
             <Icon className="h-5 w-5" />

@@ -102,8 +102,6 @@ html.dark {
    Unifica la altura, tipografía, tamaño de fuente y alineación de TODOS
    los inputs de formulario, selects (Estado, Marcas), buscadores y filtros.
    ========================================================================== */
-.admin-input,
-.admin-search-input,
 .filter-select {
   font-size: 13.5px !important;
   height: 38px !important;
@@ -112,12 +110,26 @@ html.dark {
 }
 
 @media (min-width: 640px) {
-  .admin-input,
-  .admin-search-input,
   .filter-select {
     font-size: 14px !important;
     height: 40px !important;
     line-height: inherit !important;
+  }
+}
+
+/* Controles de administración: altura uniforme y texto sin zoom automático en iOS. */
+.admin-input,
+.admin-search-input {
+  font-size: 16px !important;
+  height: 40px !important;
+  line-height: normal !important;
+  border-radius: 12px !important;
+}
+
+@media (min-width: 640px) {
+  .admin-input,
+  .admin-search-input {
+    font-size: 14px !important;
   }
 }
 

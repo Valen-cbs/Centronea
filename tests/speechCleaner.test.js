@@ -114,3 +114,15 @@ describe('speechCleaner - Normalizador Fonético y Filtro de Audio para Síntesi
   });
 });
 
+
+
+it('conserva los importes exactos de financiación sin redondear pesos', () => {
+  expect(formatSpokenNumber('3.498.842')).toBe('3 millones 498 mil 842');
+  expect(formatSpokenNumber('1.000.001')).toBe('1 millones 1');
+  expect(cleanTextForSpeech('12 cuotas fijas de $ 3.498.842')).toBe('12 cuotas fijas de 3 millones 498 mil 842 pesos');
+});
+
+it('mantiene decimales del motor sin pausas internas y nombres de marcas completos', () => {
+  expect(cleanTextForSpeech('Toyota Corolla con motor 1.8. Es automático.')).toBe('Toyota Corolla con motor 1.8. Es automático.');
+  expect(cleanTextForSpeech('Motor 1,8, nafta.')).toBe('Motor 1,8, nafta.');
+});

@@ -30,7 +30,7 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-md max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-3xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-4 sm:p-7 shadow-2xl transition-all animate-in zoom-in-95 duration-150">
+      <div className="admin-modal-card relative w-full max-w-md overflow-y-auto rounded-2xl bg-white dark:bg-dm-950 border border-slate-200 dark:border-dm-800 p-4 sm:p-7 shadow-2xl transition-all animate-in zoom-in-95 duration-150">
         
         {/* Top bar with Danger Icon and Close Button */}
         <div className="flex items-start justify-between gap-4">

@@ -153,7 +153,7 @@ export default function AutoForm({
   };
 
   return (
-    <section ref={formTopRef} className="glass-panel p-3.5 sm:p-6 lg:p-7">
+    <section ref={formTopRef} className="glass-panel admin-panel-body">
       <div className={`mb-4 sm:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center ${hideHeaderTitle ? 'sm:justify-end' : 'sm:justify-between'}`}>
         {!hideHeaderTitle && (
           <div>

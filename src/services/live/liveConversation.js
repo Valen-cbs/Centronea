@@ -2,12 +2,13 @@ import { chatApi } from '../../lib/apiClient.js';
 import { readTextStream } from '../textStream.js';
 
 /** Transporta un turno Live sin conocer React, el micrófono ni el reproductor. */
-export async function streamLiveConversation({ history, signal, onChunk,
+export async function streamLiveConversation({ history, currentCarId = undefined, signal, onChunk,
   streamChat = chatApi.streamChat }) {
   const response = await streamChat({
     messages: history,
     sessionId: 'live-voice-session',
     mode: 'live',
+    currentCarId,
     signal,
   });
   let text = '';
@@ -20,7 +21,7 @@ export async function streamLiveConversation({ history, signal, onChunk,
 }
 
 /** Coordina un turno de respuesta entre texto streaming y audio por oraciones. */
-export async function runLiveAssistantTurn({ history, userText, signal, player,
+export async function runLiveAssistantTurn({ history, currentCarId = undefined, userText, signal, player,
   isActive, canResume, schedule, onState, onText, onHistory, onProcessing, onError,
   streamConversation = streamLiveConversation }) {
   const resume = () => { if (canResume()) onState('listening-requested'); };
@@ -44,6 +45,7 @@ export async function runLiveAssistantTurn({ history, userText, signal, player,
   try {
     const result = await streamConversation({
       history: withUser,
+      currentCarId,
       signal,
       onChunk: (chunk, fullText) => {
         if (!isActive()) return;

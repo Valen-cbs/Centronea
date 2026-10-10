@@ -73,6 +73,8 @@ export default function AdminHeader({
     };
   }, [menuOpen]);
 
+  const toolsToggle = <button ref={menuRef} type="button" onClick={() => setMenuOpen(open => !open)} className="admin-tools-toggle" aria-label="Abrir herramientas" title="Herramientas" aria-controls="admin-tools-menu" aria-expanded={menuOpen}>{menuOpen ? <X /> : <Menu />}</button>;
+
   return (
     <>
       {menuOpen && <div className="admin-tools-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
@@ -104,13 +106,13 @@ export default function AdminHeader({
             <h1 className="text-slate-950 dark:text-white" aria-label={title}>{mobileTitle ? <><span className="sm:hidden">{mobileTitle}</span><span className="hidden sm:inline">{title}</span></> : title}</h1>
             <p className="text-xs text-slate-500 dark:text-dm-400">{description || 'Bienvenido, ' + welcomeName}</p>
           </div>
-          {onLogout && <button type="button" onClick={onLogout} className="btn-secondary admin-dashboard-logout gap-2" aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut className="h-4 w-4" /><span>Cerrar sesión</span></button>}
-          {headerActions && <div className="admin-page-toolbar admin-dashboard-page-actions">{headerActions}</div>}
+          {onLogout && <button type="button" onClick={onLogout} className="btn-secondary admin-dashboard-logout gap-2" aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut className="h-4 w-4" /><span className="sm:hidden">Salir</span><span className="hidden sm:inline">Cerrar sesión</span></button>}
+          {headerActions && <div className="admin-page-toolbar admin-dashboard-page-actions">{toolsToggle}<div className="admin-heading-actions">{headerActions}</div></div>}
         </div>
-        <div className="admin-mobile-controls">
-          <button ref={menuRef} type="button" onClick={() => setMenuOpen(open => !open)} className="admin-tools-toggle" aria-label="Abrir herramientas" title="Herramientas" aria-controls="admin-tools-menu" aria-expanded={menuOpen}>{menuOpen ? <X /> : <Menu />}</button>
+        {!headerActions && <div className="admin-mobile-controls">
+          {toolsToggle}
           {onNewVehicle && <button type="button" onClick={onNewVehicle} disabled={saving} className="admin-mobile-new" aria-label="Nuevo vehículo" aria-controls="admin-new-car-form" aria-expanded={formExpanded}><Plus /><span>Nuevo vehículo</span></button>}
-        </div>
+        </div>}
         {showSearch && onSearch && <div className="admin-header-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
       </header>
     </>

@@ -6,7 +6,7 @@ export default function CarouselHelpTab({
   onTestOverrideChange,
 }) {
   return (
-    <div className="space-y-4 sm:space-y-5 p-3 sm:p-6 overflow-y-auto max-h-[75dvh] sm:max-h-[620px]">
+    <div className="space-y-4 sm:space-y-5 admin-panel-body overflow-y-auto max-h-[75dvh] sm:max-h-[620px]">
       {/* 
         ============================================================
         SECCIÓN 1: MODO DE PRUEBA (TRASLADADO DESDE CRONOGRAMA)
@@ -27,11 +27,11 @@ export default function CarouselHelpTab({
           Seleccioná un ciclo específico para previsualizarlo de inmediato en la portada de la web sin esperar el cambio horario:
         </p>
 
-        <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full">
+        <div className="admin-cycle-test-controls">
           <button
             type="button"
             onClick={() => onTestOverrideChange(null)}
-            className={`px-1 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold transition text-center cursor-pointer min-w-0 truncate ${
+            className={`px-1 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold transition text-center cursor-pointer min-w-0 ${
               testOverride === null
                 ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs ring-2 ring-slate-900/20'
                 : 'bg-white dark:bg-dm-900 border border-slate-200 dark:border-dm-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dm-800'
@@ -45,7 +45,7 @@ export default function CarouselHelpTab({
               key={cIdx}
               type="button"
               onClick={() => onTestOverrideChange(cIdx)}
-              className={`px-1 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold transition flex items-center justify-center gap-0.5 cursor-pointer min-w-0 truncate ${
+              className={`px-1 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold transition flex items-center justify-center gap-0.5 cursor-pointer min-w-0 ${
                 testOverride === cIdx
                   ? 'bg-accent-500 text-white shadow-xs ring-2 ring-accent-400/40'
                   : 'bg-white dark:bg-dm-900 border border-slate-200 dark:border-dm-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dm-800'
