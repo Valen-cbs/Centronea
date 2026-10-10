@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   checkRateLimit,
   checkLoginRateLimit,
@@ -88,4 +88,20 @@ describe('Rate Limiter (In-Memory Fallback)', () => {
       expect(getClientIp({ headers: null, socket: null })).toBe('anonymous');
     });
   });
+});
+
+it('renueva una ventana expirada aunque todavía no corresponda el barrido general', async () => {
+  const now = Date.now();
+  const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+  try {
+    const ip = 'expiration-between-sweeps';
+    for (let i = 0; i < 5; i++) await checkLoginRateLimit(ip);
+    expect((await checkLoginRateLimit(ip)).success).toBe(false);
+    spy.mockReturnValue(now + 59999);
+    await checkRateLimit('trigger-cleanup-before-expiration');
+    spy.mockReturnValue(now + 60000);
+    expect(await checkLoginRateLimit(ip)).toMatchObject({ success: true, remaining: 4, reset: 60 });
+  } finally {
+    spy.mockRestore();
+  }
 });

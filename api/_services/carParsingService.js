@@ -295,11 +295,7 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
 
   let effectiveRate = Number(rate);
   if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) {
-    try {
-      effectiveRate = await getExchangeRate();
-    } catch {
-      effectiveRate = Number(process.env.USD_TO_ARS_RATE) || 1500;
-    }
+    effectiveRate = await getExchangeRate();
   }
 
   const systemPrompt = buildCarParsingPrompt({ text, currentState, effectiveRate });

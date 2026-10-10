@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
 import { fetchAutosRows, getCachedCatalogQuery } from '../services/catalogService.js';
@@ -19,7 +20,7 @@ export function useAutosCatalog(filters = {}) {
     !filters.tipo_vehiculo &&
     (!filters.sortBy || filters.sortBy === 'price_desc') &&
     (!filters.page || Number(filters.page) === 1) &&
-    (!filters.pageSize || Number(filters.pageSize) === 12) &&
+    (!filters.pageSize || Number(filters.pageSize) === DEFAULT_PAGE_SIZE) &&
     parseOptionalNumber(filters.minPrice) === null &&
     parseOptionalNumber(filters.maxPrice) === null &&
     !filters.currency;

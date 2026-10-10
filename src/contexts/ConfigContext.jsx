@@ -60,6 +60,9 @@ export function ConfigProvider({ children }) {
   const refreshConfig = useCallback(async () => {
     try {
       const data = await api.get('/api/config');
+      // El CDN puede devolver una versión anterior a una mutación ya confirmada.
+      if (data?.catalog_version &&
+          Number(data.catalog_version) < Number(getStoredCatalogVersion())) return;
       if (data && typeof data === 'object') {
         setConfigMap(data);
       }

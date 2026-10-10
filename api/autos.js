@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { getCatalog, createAuto, emptyTrash, purgeExpiredTrash, retryPendingMediaCleanup } from './_services/autoService.js';
 import { processPendingFlyerJobs } from './_services/flyerAnalysisService.js';
@@ -24,7 +25,7 @@ export default createRouter({
       const q = req.query;
       const isDefault = !q.query && !q.tipo_vehiculo && (!q.estado || q.estado === 'Todos') &&
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
-        (!q.pageSize || q.pageSize === 12) && q.minPrice == null && q.maxPrice == null &&
+        (!q.pageSize || q.pageSize === DEFAULT_PAGE_SIZE) && q.minPrice == null && q.maxPrice == null &&
         (!q.trash || q.trash === 'exclude') && (!q.sold || q.sold === 'exclude');
       const sMaxAge = isDefault ? 120 : 60;
       res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=86400`);

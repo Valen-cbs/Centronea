@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeAutoRow, parsePositiveInteger, parseOptionalNumber } from '../lib/carNormalizer.js';
 import { catalogPagination } from '../lib/catalogPagination.js';
@@ -33,9 +34,9 @@ export function useVehiclesQuery({
 
   const [pagination, setPagination] = useState(() => ({
     page: 1,
-    pageSize: 12,
+    pageSize: DEFAULT_PAGE_SIZE,
     total: initialSnapshot?.total ?? 0,
-    totalPages: initialSnapshot?.total ? Math.max(1, Math.ceil(initialSnapshot.total / 12)) : 1,
+    totalPages: initialSnapshot?.total ? Math.max(1, Math.ceil(initialSnapshot.total / DEFAULT_PAGE_SIZE)) : 1,
     hasMore: false,
   }));
   const [loading, setLoading] = useState(() => !initialSnapshot);
@@ -50,7 +51,7 @@ export function useVehiclesQuery({
       setAutos([]);
       setPagination({
         page: 1,
-        pageSize: 12,
+        pageSize: DEFAULT_PAGE_SIZE,
         total: 0,
         totalPages: 1,
         hasMore: false,
@@ -66,7 +67,7 @@ export function useVehiclesQuery({
       ...(filters.tipo_vehiculo ? { tipo_vehiculo: filters.tipo_vehiculo } : {}),
       sortBy: filters.sortBy ?? defaultSortBy,
       page: parsePositiveInteger(filters.page, 1, 100000),
-      pageSize: parsePositiveInteger(filters.pageSize, 12, 100),
+      pageSize: parsePositiveInteger(filters.pageSize, DEFAULT_PAGE_SIZE, 100),
       minPrice: parseOptionalNumber(filters.minPrice),
       maxPrice: parseOptionalNumber(filters.maxPrice),
       currency: filters.currency,

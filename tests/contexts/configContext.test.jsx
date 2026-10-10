@@ -159,3 +159,16 @@ describe('ConfigContext & WhatsApp Dynamic Integration', () => {
     expect(spyClearSnapshot).not.toHaveBeenCalled();
   });
 });
+
+it('ignora configuración antigua sin limpiar cachés ni retroceder la versión', async () => {
+  vi.spyOn(catalogCache, 'getStoredCatalogVersion').mockReturnValue('300');
+  const clear = vi.spyOn(catalogCache, 'clearCatalogSnapshot');
+  const save = vi.spyOn(catalogCache, 'saveCatalogVersion');
+  vi.spyOn(api, 'get').mockResolvedValue({ catalog_version: '200' });
+  render(<ConfigProvider><TestConsumer /></ConfigProvider>);
+  await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+  expect(clear).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  expect(catalogCache.getStoredCatalogVersion()).toBe('300');
+  vi.restoreAllMocks();
+});

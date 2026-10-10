@@ -89,8 +89,7 @@ npm run check:production-env  # Auditoría de consistencia de variables de entor
 
 ## Contratos y Documentación Técnica
 
-- [Arquitectura y Contratos de la API](docs/arquitectura.md): Contratos de endpoints, manejo de errores, outbox de fotos y papelera de reciclaje.
-- [Frescura, Rendimiento y Caché](docs/rendimiento_y_cache.md): Estrategia de Edge CDN SWR (RFC 9111), snapshot en navegador y prevención del cold-start de Neon.
+- [Arquitectura Técnica, Requerimientos y Memoria Maestra](docs/arquitectura_y_requerimientos.md): Documento oficial y exhaustivo con contratos de endpoints, tridente de caché, límites de infraestructura, ciclo de vida de vehículos (soft-delete, papelera de 30 días, vendidos), carrusel hero de 4 ciclos y ecosistema de CentroAI.
 - [Guía Maestra y Reglas Permanentes (AGENTS.md)](AGENTS.md): Reglas inviolables de UI, escala real del negocio (20–50 autos), política anti-sobreingeniería y directivas comerciales de CentroAI.
 - [Esquema de Base de Datos Verificado](docs/esquema-verificado.sql): DDL completo de PostgreSQL en Neon con triggers de soft-delete y outbox.
 

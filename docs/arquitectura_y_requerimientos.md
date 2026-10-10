@@ -1,0 +1,350 @@
+# Arquitectura Técnica, Requerimientos y Memoria Maestra de Centronea
+
+> **Documento Oficial Único y Fuente de Verdad Técnica de Centronea**
+> *Versión 3.0 — Octubre 2026*
+> Este documento consolida la arquitectura completa, contratos de API, especificaciones de base de datos, memoria de pedidos y directivas obligatorias para todos los desarrolladores y agentes de IA.
+
+---
+
+## 1. Visión y Realidad Comercial del Negocio
+
+### 1.1. Identidad de la Empresa
+- **Razón y Localización**: **Centronea Automotores** es una concesionaria física de vehículos usados seleccionados y 0km ubicada en **Av. Alvear 599, Resistencia, Chaco, Argentina**.
+- **Titular y Responsable**: El dueño y director comercial de la concesionaria es **Miguel Cabás** (`miguel.cabas@yahoo.com.ar`).
+- **Aclaración Crucial sobre el Nombre**: *"Centronea"* es el **nombre comercial de la empresa**, **NO** un apellido personal. Ninguna persona se apellida "Centrone" ni debe ser referenciada como tal.
+- **Canal de Conversión Primario**: El escaparate digital y el asesor virtual tienen como fin último calificar al visitante y derivarlo de forma fluida a una conversación directa por WhatsApp con Miguel Cabás (`+54 9 362 496-6677`) o coordinar una visita presencial a la agencia.
+
+### 1.2. Escala Real vs. La Trampa de la Sobreingeniería ("Enterprise Trap")
+Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio electrónico masivas (MercadoLibre o Amazon con cientos de miles de ítems) y proponen arquitecturas innecesarias y perjudiciales. En Centronea aplican las siguientes realidades:
+- **Volumen Habitual de Inventario**: El catálogo activo oscila entre **20 y 50 vehículos**, con un techo proyectado que difícilmente superará los **100 autos**.
+- **Peso de Datos**: El inventario completo comprimido (gzip) pesa entre **30 y 50 KB**.
+- **PROHIBIDO Paginación Pesada de Servidor con Cursores**: Filtrar, ordenar y paginar 40 vehículos en memoria en el cliente o mediante una única consulta SQL simple en PostgreSQL toma **menos de 1 milisegundo**. No agregar capas complejas de cursores ni microservicios de conteo.
+- **PROHIBIDO Virtualización de Listas (`react-window`, `tanstack-virtual`)**: Renderizar 30 a 50 tarjetas DOM con `content-visibility: auto` (ya integrado en CSS) corre a **120 FPS fluidos** en cualquier teléfono inteligente. Las librerías de virtualización desincronizan el scroll, rompen gestos táctiles en iOS y añaden deuda técnica sin beneficio medible.
+- **PROHIBIDO Micro-Optimización de Índices Complejos y Trigramas**: En tablas de menos de 100 filas, un escaneo secuencial en PostgreSQL toma **0.05 ms**. No crear árboles B-Tree redundantes o extensiones pesadas de trigramas.
+- **PROHIBIDO RAG con Bases Vectoriales (Pinecone, Chroma, Embeddings)**: El catálogo activo completo entra cómodamente en el prompt de contexto de CentroAI (apenas unos pocos miles de tokens). No requiere bases de datos vectoriales.
+
+---
+
+## 2. Restricciones Críticas de Infraestructura y Guardrails Inviolables
+
+### 2.1. Límite de 12 Funciones Serverless en Vercel Hobby
+- **Límite Estricto**: El plan Vercel Hobby permite un máximo de **12 Serverless Functions** (`api/*.js`).
+- **Estado Actual**: El proyecto cuenta con **11 funciones activas** consolidadas en `api/`:
+  1. `api/autos.js`: Catálogo público, búsqueda multi-token, paginación y cron de mantenimiento.
+  2. `api/autos/[id].js`: Detalle de vehículo, galería y mutaciones de estado (`sell`, `unsell`, `restore`, `permanent-delete`).
+  3. `api/chat.js`: Orquestación de streaming para CentroAI (chat web y modo live).
+  4. `api/config.js`: Cotización USD/ARS, carrusel y directivas comerciales del agente.
+  5. `api/login.js`: Autenticación administrativa segura con JWT HS256.
+  6. `api/og-preview.js`: Metadatos dinámicos OpenGraph para WhatsApp y redes sociales.
+  7. `api/parse-car.js`: Extracción asistida de fichas técnicas con IA para administración.
+  8. `api/sitemap.js`: Generación dinámica de sitemap XML canónico.
+  9. `api/transcribe.js`: Transcripción de audio a texto para búsqueda por voz y dictado.
+  10. `api/tts.js`: Síntesis de voz neural argentina con streaming y fallback.
+  11. `api/upload.js`: Carga, validación binaria y eliminación de imágenes en Cloudflare R2.
+- **Regla Inviolable**: **PROHIBIDO** crear archivos `.js` nuevos en `api/` para micro-rutas (ej: `api/autos/count.js`, `api/cron/warmup.js`). Toda nueva funcionalidad debe consolidarse mediante parámetros de acción en las rutas existentes (ej: `POST /api/autos?action=empty-trash`).
+- **Protección Automatizada**: La suite de pruebas en `tests/architecturalInvariants.test.js` audita el directorio `api/` y falla de inmediato si el conteo supera 12.
+
+### 2.2. Neon Serverless PostgreSQL: Cuota y Prevención de Cold Starts
+- **Cold Start**: Tras 5 minutos de inactividad, la instancia de cómputo serverless de Neon se suspende. Despertarla demora entre **2 y 3 segundos**.
+- **Cuota Mensual**: El plan gratuito de Neon cuenta con **100 horas mensuales de cómputo activo**.
+- **PROHIBIDO Crons de Warmup Continuos**: Tareas cron cada 2, 5 o 10 minutos agotarían las 100 horas en menos de una semana, tumbando la base de datos en producción.
+- **PROHIBIDO `pg_cron`**: Activar workers en segundo plano dentro de Neon impide que la base de datos se suspenda, consumiendo cómputo 24/7.
+- **Cron Único Matutino**: Existe un único cron configurado en `vercel.json` (`0 10 * * *` = 07:00 AM ART / 10:00 UTC) sobre `GET /api/autos`. Con la cabecera `x-vercel-cron`, ejecuta la purga de papelera de 30 días, el reintento de limpiezas pendientes de fotos y precalienta el catálogo en el Edge CDN matutino.
+
+### 2.3. Cloudflare R2: Almacenamiento Inmutable a Costo $0 Egress
+- **Cabeceras de Almacenamiento**: Las fotos se sirven con `Cache-Control: public, max-age=31536000, immutable`.
+- **Cero Costo de Transferencia**: R2 no cobra por ancho de banda saliente (egress).
+- **Configuración Dinámica**: Todas las credenciales (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`) provienen de variables de entorno de Vercel. Prohibido hardcodear nombres de bucket en el código.
+- **Carga en Lotes**: Las fotos se cargan en lotes concurrentes de 3 imágenes con compresión previa en el navegador.
+- **Limpieza Confiable Outbox**: La depuración de imágenes huérfanas se respalda de forma durable en la tabla `media_cleanup_jobs` en Neon con triggers PostgreSQL.
+
+---
+
+## 3. Reglas Permanentes de UI y Experiencia de Usuario (Inviolables)
+
+### Regla 1: PROHIBIDO Placeholders con Ejemplos en Vehículos
+- **NUNCA** agregar atributos `placeholder` con ejemplos aclaratorios (como `"Ej: Toyota"`, `"Ej: Corolla"`, `"Ej: 2022"`, `"Ej: 21000"`, `"0 si es nuevo"`, etc.) en formularios de vehículos (`CarFieldsGrid`, `AutoForm`, `AdminAICreator`, tasación, etc.).
+- Los campos de entrada deben ser visualmente limpios, sobrios y sin textos sugeridos por defecto.
+- Auditado automáticamente por `tests/architecturalInvariants.test.js`.
+
+### Regla 2: Control Estricto de Alcance y Protección del Footer/Mapa
+- Modificar única y exclusivamente los componentes solicitados por el usuario.
+- **NUNCA** modificar el Footer (`src/components/Footer.jsx`) ni alterar el iframe de Google Maps (`EMBED_MAP_URL`), coordenadas o estilos visuales.
+
+### Regla 3: CERO Auto-Scroll Vertical Involuntario (`scrollIntoView` PROHIBIDO)
+- **NUNCA** invocar `element.scrollIntoView()` en miniaturas, pestañas o carruseles.
+- `scrollIntoView()` altera involuntariamente el viewport vertical general del usuario (`window.scrollY`), provocando saltos bruscos en pantalla.
+- **Patrón Obligatorio**: Todo contenedor deslizable debe mover única y exclusivamente su propio eje horizontal interno:
+  ```javascript
+  container.scrollTo({
+    left: targetLeft,
+    behavior: 'smooth',
+  });
+  ```
+- Auditado estrictamente por `tests/architecturalInvariants.test.js` en todo `src/`.
+
+### Regla 4: Diseño FULL RESPONSIVE Mobile-First (320px a 4K)
+- Más del **80% de los usuarios** acceden desde dispositivos móviles (pantallas de 320px a 420px de ancho).
+- **PROHIBIDO recortar controles**: Nunca usar `overflow-hidden` rígidos sobre botones, numeración de páginas o barras de herramientas.
+- Usar tokens adaptativos: `h-8.5 sm:h-10`, `px-2.5 xs:px-3 sm:px-4`, `text-xs sm:text-sm`, `min-w-[34px] sm:min-w-[40px]`.
+- Utilizar `shrink-0` conscientemente para evitar compresión indeseada en flexbox.
+- Soportar unidades dinámicas `100dvh` y zonas seguras `env(safe-area-inset-top)` y `env(safe-area-inset-bottom)`.
+- Objetivos táctiles con altura mínima ≥ 38px y clase CSS `touch-manipulation`.
+
+### Regla 5: Arquitectura Intocable del Carrusel Hero (4 Ciclos y Exclusión Mutua)
+- 4 ciclos estrictos (Ciclo 0, 1, 2, 3) con hasta 5 autos cada uno.
+- **Exclusión Mutua Absoluta**: **UN AUTO NO PUEDE REPETIRSE ENTRE CICLOS**. Si un auto está en el Ciclo 0, no puede aparecer en el 1, 2 o 3. Al autocompletar cupos por precio descendente, se seleccionan exclusivamente autos no utilizados (`usedCarIds`).
+- **Preferencia Horaria del Ciclo 0**: El Ciclo 0 (selección destacada de Miguel) rota exclusivamente en **Mañana (06-12), Tarde (12-18) y Noche (18-24)**; **NUNCA se muestra en la Madrugada (00-06)**. La madrugada está reservada para los ciclos automáticos / secundarios.
+
+### Regla 6: Identidad Visual Sofisticada y Sistema de Toasts
+- Identidad estética sobria inspirada en Apple VisionOS / Linear / Vercel (tonos zinc, slate, acentos ámbar dorados sutiles).
+- **PROHIBIDO**: Cajas gigantes verde esmeralda brillante (`bg-emerald-50`) o bordes chillones.
+- **Sistema de Notificaciones**: Utilizar `ToastContext` (`useToast()`). Ubicado en la esquina **superior derecha en escritorio** (`top-5 right-5`) y **centrado superior en móviles**. Prohibido ubicar toasts abajo a la derecha (`bottom-5`).
+
+---
+
+## 4. Arquitectura de Caché y Rendimiento (Tridente 0–20 ms)
+
+Centronea opera a velocidades de **0 a 20 ms** mediante un tridente sincronizado de tres capas:
+
+```mermaid
+flowchart TD
+    User([Visitante]) --> L1{Caché L1: Navegador}
+    L1 -- Hit: 0 ms --> RenderInstant[Renderizado Instantáneo en Cliente]
+    L1 -- Miss / Background SWR --> L2{Caché L2: Vercel Edge CDN gru1}
+    L2 -- Hit: ~20 ms --> EdgeResponse[Entrega Perimetral São Paulo]
+    L2 -- Miss / Revalidación --> DB[(Neon Serverless DB)]
+    DB -- Consulta: 20-40 ms / Cold: 2s --> L2
+    User --> L3[Caché L3: Cloudflare R2 Fotos]
+    L3 -- Inmutable: max-age=1 año --> FotosDelivery[Entrega Perimetral R2 $0 Egress]
+```
+
+### 4.1. Nivel 1 — Navegador / Cliente (`src/lib/catalogCache.js`)
+- Almacena un snapshot del catálogo predeterminado en `localStorage` / `sessionStorage` (`centronea_default_catalog_cache_v3`, retención de 24 horas).
+- Al recargar la web o volver a ella, la interfaz se renderiza en **0 ms** sin pantallas en blanco ni spinners lentos, mientras valida en segundo plano mediante SWR.
+- Incluye caché en memoria para fichas individuales (`centronea_auto_detail_${id}`).
+- Sincronización entre pestañas mediante el evento de ventana `centronea:catalog-version-changed`.
+- **Invalidación Protegida**: La limpieza de caché (`clearCatalogSnapshot()`, `clearAutoDetailCache()`) está restringida **exclusivamente a las mutaciones administrativas** en `src/services/carService.js`.
+
+### 4.2. Nivel 2 — Edge CDN con SWR (`vercel.json` y `api/autos.js`)
+- Nodo de Edge en San Pablo, Brasil (`gru1`), con latencia mínima hacia Argentina.
+- Políticas de cabecera RFC 9111:
+  - **Catálogo por defecto (`GET /api/autos`)**: `public, max-age=0, s-maxage=120, stale-while-revalidate=86400`. Entrega en ~20 ms y revalida de forma asíncrona contra la base de datos tras 2 minutos.
+  - **Catálogo filtrado**: `s-maxage=60, stale-while-revalidate=86400`.
+  - **Detalle de auto (`GET /api/autos/:id`)**: `public, max-age=0, s-maxage=60, stale-while-revalidate=86400` (público) o `no-store` (admin).
+  - **Galería de fotos (`GET /api/autos/:id/fotos`)**: `public, max-age=0, s-maxage=300, stale-while-revalidate=86400`. TTL balanceado que previene imágenes rotas 404 al editar fotos.
+  - **Configuración pública (`GET /api/config`)**: `public, max-age=0, s-maxage=60, stale-while-revalidate=86400`.
+  - **Sitemap (`GET /api/sitemap`)**: `public, s-maxage=3600, stale-while-revalidate=86400`.
+  - **Previsualización OpenGraph (`GET /api/og-preview`)**: `public, s-maxage=300, stale-while-revalidate=3600`.
+- **PROHIBIDO Cache-Busting con Query Params (`?v=`, `?t=`, timestamps)**:
+  - Vercel Edge Cache indexa por la URL completa. Inyectar `?v=` destruye el Cache Hit Ratio, derivando cada petición al backend y despertando Neon en frío (**demora de 2 a 3 segundos innecesaria**). Las URLs públicas deben permanecer siempre limpias.
+
+### 4.3. Nivel 3 — Almacenamiento Inmutable (`Cloudflare R2`)
+- Fotos servidas con `Cache-Control: public, max-age=31536000, immutable`. Cero costo de transferencia saliente.
+- Los primeros 3 elementos de fotos (`fotos[1:3]`) se devuelven en la consulta pública del catálogo, eliminando viajes de red secundarios para las portadas.
+
+### 4.4. Deduplicación en Vuelo y Desacoplamiento de Tokens (`src/lib/apiClient.js`)
+- Deduplica llamadas GET idénticas concurrentes en el frontend compartiendo la misma promesa en memoria (`inFlightRequests`).
+- Desacopla el token de autenticación administrativa de las consultas públicas: no inyecta `Authorization` en llamadas públicas ordinarias para no provocar bypass involuntario de la caché perimetral en el CDN.
+
+---
+
+## 5. Contratos de la API Serverless
+
+| Ruta | Método | Autenticación | Cache-Control | Descripción y Comportamiento |
+| :--- | :---: | :---: | :--- | :--- |
+| `/api/autos` | GET | Opcional | `s-maxage=120` (def) / `s-maxage=60` (filtros) / `no-store` (admin) | Catálogo público y administrativo. Búsqueda inteligente multi-token. Excluye papelera y vendidos en público (`deleted_at IS NULL AND sold_at IS NULL`). Retorna `{data, total}`. Soporta cabecera `x-vercel-cron` para mantenimiento diario. |
+| `/api/autos` | POST | Requerida (JWT) | `no-store` | Crea un vehículo o ejecuta acciones de mantenimiento: `?action=empty-trash` (vaciar papelera) o `?action=purge-expired` (purgar vehículos > 30 días). Retorna `{ok, id, version}`. |
+| `/api/autos/:id` | GET | Opcional | `s-maxage=60` (público) / `no-store` (admin) | Ficha técnica individual. Si incluye `fotosOnly=1` o `action=fotos`, devuelve `{fotos}` con `s-maxage=300`. Retorna 404 si el auto no existe o está archivado/vendido (salvo con JWT admin). |
+| `/api/autos/:id` | PUT | Requerida (JWT) | `no-store` | Actualización completa del vehículo validada con Zod. Encola automáticamente fotos sustituidas en `media_cleanup_jobs` para R2. |
+| `/api/autos/:id` | DELETE | Requerida (JWT) | `no-store` | Envía el vehículo a la papelera (`deleted_at = NOW()`). Idempotente. Retorna `{ok: true, softDeleted: true, version}`. |
+| `/api/autos/:id` | POST | Requerida (JWT) | `no-store` | Operaciones administrativas de estado: `?action=sell` (marca vendido con `sold_at`), `?action=unsell` (vuelve a publicar), `?action=restore` (restaura de papelera respetando venta previa), `?action=permanent-delete` (borrado físico definitivo con trigger R2). |
+| `/api/config` | GET | Opcional | `s-maxage=60` (público) / `no-store` (admin) | Público: devuelve sólo `usd_to_ars_rate`, `centronea_carousel_config` y `catalog_version`. Admin (`?scope=admin` con JWT): configuración completa, incluyendo `agent_business_guide`. |
+| `/api/config` | PUT | Requerida (JWT) | `no-store` | Actualización de cotización, carrusel o guía comercial. Invalida inmediatamente la caché local en memoria. |
+| `/api/login` | POST | Pública | `no-store` | Comparación de credenciales en tiempo constante (`timingSafeEqual`) resistente a ataques de temporización. Rate limited (5 req/min). Retorna JWT HS256 con validez de 12 horas. |
+| `/api/chat` | POST | Pública | `no-store, no-transform` | Streaming HTTP de CentroAI. Recibe `messages`, `sessionId`, `mode` (`'live'`) y `currentCarId`. Inyecta `<user_current_context>` en el System Prompt. Registra auditoría asíncrona en `chat_logs`. |
+| `/api/transcribe` | POST | Pública | `no-store` | Convierte audio base64 (hasta 3 MiB) a texto mediante Google Gemini Flash. Rate limited (15 req/min). |
+| `/api/tts` | GET / POST | Pública | `s-maxage=604800` (GET < 500 chars) / `no-store` (POST) | Síntesis de voz neural argentina (Microsoft Edge TTS Tomás con fallback a Google TTS). Streaming de audio MPEG. |
+| `/api/parse-car` | POST | Requerida (JWT) | `no-store` | Extracción inteligente de ficha vehicular por IA (Gemini / Groq) a partir de texto libre o dictado por voz. |
+| `/api/upload` | POST | Requerida (JWT) | `no-store` | Carga de imágenes a Cloudflare R2 con validación binaria de magic bytes (JPEG, PNG, WebP) y nombres determinísticos. |
+| `/api/upload` | DELETE | Requerida (JWT) | `no-store` | Eliminación de URLs huérfanas en R2 sin referencias activas en vehículos. |
+| `/api/sitemap` | GET | Pública | `s-maxage=3600, stale-while-revalidate=86400` | Generación de XML Sitemap con URLs canónicas de vehículos activos. |
+| `/api/og-preview` | GET | Pública | `s-maxage=300, stale-while-revalidate=3600` | Metadatos HTML OpenGraph dinámicos para WhatsApp y redes sociales cuando detecta user-agents de bots (`whatsapp`, `facebookexternalhit`, etc.). |
+
+---
+
+## 6. Base de Datos, Triggers y Ciclo de Vida de Vehículos
+
+### 6.1. Esquema de Tablas (Neon PostgreSQL)
+El esquema verificado se conserva en `docs/esquema-verificado.sql`:
+- **`autos`**: `id uuid PRIMARY KEY`, `marca text`, `modelo text`, `color text`, `combustible text`, `transmision text`, `ubicacion text DEFAULT 'Resistencia, Chaco'`, `anio integer`, `precio numeric`, `precio_ars numeric`, `kilometros bigint`, `descripcion text`, `estado text`, `tipo_vehiculo text DEFAULT 'auto'` (CHECK `auto`, `moto`, `camioneta`, `utilitario`), `fotos text[]`, `financiacion_detalle text`, `fecha_agregacion timestamptz`, `updated_at timestamptz`, `deleted_at timestamptz`, `sold_at timestamptz`.
+- **`configuracion`**: `clave text PRIMARY KEY`, `valor text`, `actualizado_en timestamptz`. Claves comerciales: `usd_to_ars_rate`, `centronea_carousel_config`, `agent_business_guide`, `catalog_version`, `whatsapp_phone`.
+- **`chat_logs`**: `id serial PRIMARY KEY`, `ip_usuario text`, `session_id text`, `mensaje_usuario text`, `respuesta_ia text`, `modelo_usado text`, `flag_riesgo boolean DEFAULT false`, `metadata jsonb`, `creado_en timestamptz`.
+- **`media_cleanup_jobs`**: `id bigserial PRIMARY KEY`, `urls text[]`, `attempts integer DEFAULT 0`, `last_error text`, `created_at timestamptz`, `next_attempt_at timestamptz`, `processed_at timestamptz`.
+- **`flyer_analysis_jobs`**: outbox para análisis OCR multimodal en segundo plano.
+
+### 6.2. Papelera de Reciclaje y Soft-Delete en Dos Fases
+El sistema implementa dos triggers para garantizar que ninguna eliminación accidental borre fotos ni datos físicos:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Activo: Publicación inicial
+    Activo --> Vendido: Marcar como vendido (sold_at)
+    Vendido --> Activo: Volver a publicar (unsell)
+    Activo --> Papelera: DELETE (Trigger BEFORE DELETE: deleted_at = NOW)
+    Vendido --> Papelera: DELETE (Conserva sold_at y deleted_at)
+    Papelera --> Activo: Restaurar (si sold_at era null)
+    Papelera --> Vendido: Restaurar (si sold_at existía)
+    Papelera --> EliminadoDefinitivo: Hard Delete (Trigger AFTER DELETE: encola fotos en R2)
+    EliminadoDefinitivo --> [*]
+```
+
+1. **Trigger `BEFORE DELETE` (`trg_autos_before_delete`)**:
+   - Si el auto está activo (`deleted_at IS NULL`), asigna `deleted_at = NOW()` y cancela el `DELETE` físico retornando `NULL`. La fila permanece en la base de datos pero queda excluida del catálogo público, sitemap y CentroAI.
+   - Si el auto ya estaba en la papelera (`deleted_at IS NOT NULL`), retorna `OLD`, permitiendo el **hard delete** definitivo.
+2. **Trigger `AFTER DELETE` (`trg_autos_after_delete_cleanup`)**:
+   - Se dispara únicamente al concretarse un hard delete definitivo (vaciar papelera o purga programada).
+   - Inserta automáticamente las URLs de las fotos del vehículo en la tabla `media_cleanup_jobs` para su depuración en Cloudflare R2 sin dejar objetos huérfanos. Durante el período de papelera activa (30 días), las imágenes se preservan intactas en R2 para permitir su restauración completa.
+3. **Purga Automática de 30 Días**:
+   - Función SQL `purge_expired_trash_autos(30)`:
+     ```sql
+     DELETE FROM autos
+     WHERE deleted_at IS NOT NULL
+       AND deleted_at < NOW() - INTERVAL '30 days';
+     ```
+   - Orquestada diariamente por el cron matutino de Vercel (`0 10 * * *`) sobre `GET /api/autos`.
+
+### 6.3. Autos Vendidos (`sold_at`)
+- `sold_at`: Columna timestamp nullable que registra cuándo se concretó la venta.
+- `estado`: Conserva la condición física del vehículo (`Usado`, `Nuevo`, `Reservado`, `Disponible`). Ya **NO** admite el valor `'Vendido'` en escrituras ordinarias.
+- El panel de administración separa claramente **Publicados**, **Vendidos** y **Papelera**.
+- Los autos vendidos se preservan indefinidamente con sus fotos en la sección de ventas. Al enviarlos a la papelera, se conserva la fecha de venta: restaurarlos los devuelve a Vendidos; para volver a publicarlos se requiere la acción explícita `unsell`.
+
+---
+
+## 7. Carrusel Hero: 4 Ciclos y Rotación Horaria Determinística
+
+### 7.1. Reglas de Negocio del Carrusel
+- **4 Ciclos Estrictos (0, 1, 2, 3) con hasta 5 autos cada uno**:
+  - **Ciclo 0 (Selección Principal)**: Autos destacados seleccionados manualmente por Miguel Cabás (3 a 5 autos).
+  - **Ciclos 1, 2 y 3 (Automáticos o Personalizados)**: Si no se eligen manualmente, se autocompletan dinámicamente ordenando el inventario por precio efectivo descendente (`sortCarsByPriceDesc`).
+- **Exclusión Mutua Absoluta**: **CERO DUPLICADOS ENTRE CICLOS**. Un auto en el Ciclo 0 no puede estar en el Ciclo 1, 2 o 3. Al autocompletar cupos, se filtran exclusivamente los autos que no hayan sido utilizados en ningún ciclo previo (`usedCarIds`).
+- **Preferencia Horaria del Ciclo 0**: El Ciclo 0 rota día a día entre **Mañana (06-12), Tarde (12-18) y Noche (18-24)**; **NUNCA se muestra en la Madrugada (00-06)**.
+
+### 7.2. Matriz de Rotación Balanceada en el Cliente (`src/lib/carouselRotation.js`)
+Para no requerir funciones serverless ni consultas extra a Neon, el navegador calcula el ciclo activo de forma determinística según el día y la hora:
+
+| Franja Horaria | Patrón Día 0 | Patrón Día 1 | Patrón Día 2 |
+| :--- | :---: | :---: | :---: |
+| **Madrugada (00:00 a 06:00)** | Ciclo 1 | Ciclo 2 | Ciclo 3 |
+| **Mañana (06:00 a 12:00)** | **Ciclo 0 (Principal)** | Ciclo 3 | Ciclo 2 |
+| **Tarde (12:00 a 18:00)** | Ciclo 2 | **Ciclo 0 (Principal)** | Ciclo 1 |
+| **Noche (18:00 a 24:00)** | Ciclo 3 | Ciclo 1 | **Ciclo 0 (Principal)** |
+
+*Nota*: Nótese que el Ciclo 0 nunca coincide con la Madrugada en ningún patrón.
+
+---
+
+## 8. Ecosistema CentroAI: Asesor Virtual y Tecnologías de Voz
+
+### 8.1. Identidad y Políticas Comerciales
+- **Representación**: CentroAI es el asesor comercial digital de Centronea Automotores en Av. Alvear 599, Resistencia, Chaco, en representación de Miguel Cabás.
+- **Tono**: Rioplatense cordial, cercano, transparente y profesional (trato de *"vos"*).
+- **Políticas Comerciales Estrictas**:
+  - **Cero Garantías Mágicas**: La agencia entrega vehículos con documentación al día y verificación mecánica transparente; no inventar pólizas extendidas inexistentes.
+  - **Cero Promesas de Financiación Fija**: Toda financiación prendaria o toma de permuta se evalúa caso por caso en la agencia. Si el auto cuenta con placa publicitaria de financiación, rigen esas condiciones con prioridad.
+
+### 8.2. Inyección de Contexto Activo de Vehículo en 0 ms
+- En la ficha del vehículo (`/auto/:id`), `src/lib/activeCarContext.js` resuelve síncronamente en 0 ms la entidad del vehículo desde el estado de navegación de React Router o el snapshot de memoria de `catalogCache.js`, sin provocar llamadas de red.
+- **Saludo Personalizado**: *"¡Hola! Soy CentroAI 🚗🤖 ¿En qué te puedo orientar sobre este Toyota Corolla 2022?"*.
+- **Sugerencias Rápidas Dinámicas**: Botones de consulta frecuente contextualizados al auto en pantalla.
+- **Inyección en Servidor**: Al enviar una consulta, `api/chat.js` recibe `currentCarId`, localiza el vehículo en memoria e inyecta la etiqueta `<user_current_context>` en el System Prompt, permitiendo a la IA responder con total precisión a preguntas como *"¿Cuánto vale este auto?"* o *"¿Qué detalles tiene?"*.
+
+### 8.3. Modos de Audio y Voz
+1. **Búsqueda por Voz en Portada (`src/components/SearchBar.jsx` y `src/hooks/useVoiceInput.js`)**:
+   - Micrófono integrado en la barra de búsqueda principal.
+   - Utiliza Web Speech API nativa con fallback automático a grabación binaria (`AudioRecorder`) y transcripción con Google Gemini Flash (`/api/transcribe`).
+   - Desplazamiento horizontal automático mientras se dicta, respetando estrictamente la Regla 3 (sin alterar `window.scrollY`).
+2. **Modo Dictado en Widget de Chat (`src/components/chat/ChatInputForm.jsx`)**:
+   - Micrófono para dictar mensajes con auto-envío opcional al finalizar la locución.
+3. **Modo LIVE Conversacional Continuo (`src/components/CentroAILiveModal.jsx` y `src/hooks/useLiveSession.js`)**:
+   - Modal a pantalla completa con visualizador de orbe neural holográfico a 30 FPS.
+   - Bucle conversacional continuo: `listening -> thinking -> speaking -> listening`.
+   - **Aislamiento de Scroll (`useScrollIsolation`)**: Previene cualquier movimiento o rebote del scroll de la página de fondo durante la interacción por voz en dispositivos móviles y de escritorio.
+   - **Síntesis de Voz Neural Argentina**: Generada por Microsoft Edge TTS (voz rioplatense *"Tomás"*) con fallback a Google TTS.
+   - **Capacidad de Interrupción Inmediata (Barge-in)**: Si el usuario comienza a hablar mientras el asistente está reproduciendo audio, la reproducción se detiene instantáneamente y pasa a escuchar.
+
+### 8.4. Sanitización y Derivación a WhatsApp
+- **Erradicación de Tablas Markdown (`src/lib/chatMarkdownCleaner.js`)**: Las tablas con pipes (`|`) se desbordan en pantallas móviles (320px–420px). El limpiador las transforma determinísticamente en viñetas fluidas:
+  ```markdown
+  • **Motor**: 1.8 Nafta
+  • **Transmisión**: Automática CVT
+  ```
+- **Extracción de Intenciones para WhatsApp (`src/lib/chatContextExtractor.js`)**: Analiza la conversación y sintetiza la intención comercial en un mensaje de WhatsApp ultraconciso (entre 90 y 130 caracteres) para Miguel Cabás:
+  - *"Hola Miguel, te consulto por el Corolla 2022 y entregar mi Gol 2018 en permuta."*
+
+### 8.5. Analizador de Flyers Publicitarios de Financiación (`api/_services/flyerAnalysisService.js`)
+- Escanea las fotos del vehículo (priorizando la última y penúltima foto).
+- Detecta mediante OCR multimodal con Google Gemini si la imagen es una placa gráfica oficial con condiciones de financiación.
+- Extrae entrega mínima, cuotas fijas/variables y gastos de transferencia, guardándolos en la columna `financiacion_detalle` de la base de datos.
+- Se ejecuta en segundo plano con `waitUntil(task)` en Vercel al crear o actualizar un auto, y es auditado por el cron matutino diario.
+
+### 8.6. Auditoría y Métricas en Admin (`chat_logs`)
+- Cada interacción de chat se almacena asíncronamente en la tabla `chat_logs`.
+- Función `auditResponseIntegrity`: Evalúa si la respuesta prometió garantías inexistentes, inventó autos fuera de stock o fijó tasas de interés no autorizadas, activando la bandera `flag_riesgo: true` para su revisión en el panel de administración.
+
+---
+
+## 9. Gestión Administrativa y Bimonetaria
+
+### 9.1. Cotización USD/ARS Centralizada
+- La cotización oficial del dólar se administra centralizadamente desde `/api/config` (`usd_to_ars_rate`).
+- Se almacena en la tabla `configuracion` y se consume en el frontend mediante `ConfigContext` (`useConfig()`).
+- Actualizar la cotización en el panel actualiza al instante todos los cálculos de la web y el ordenamiento de precios.
+
+### 9.2. Filtros de Catálogo y Búsqueda Inteligente
+- **Búsqueda Multi-Token**: En `autosRepository.js`, las consultas de texto se normalizan sin acentos, eliminan stop-words en español y buscan coincidencias en marca, modelo, descripción, año, color y transmisión (detectando patrones como `CVT`, `AT`, `automática`, `manual`).
+- **Filtros Soportados**:
+  - Marca y modelo.
+  - Tipo de vehículo (`auto`, `moto`, `camioneta`, `utilitario`).
+  - Condición (`Usado`, `Nuevo`).
+  - Rango de precios en USD o ARS (con conversión dinámica según cotización).
+  - Ordenamiento (`price_desc`, `price_asc`, `year_desc`, `year_asc`, `published_desc`, `published_asc`).
+  - Exclusión estricta de papelera y vendidos en vistas públicas.
+
+### 9.3. Carga de Imágenes Optimizada
+- El cliente comprime las imágenes mediante Canvas (generando WebP/JPG) antes de subirlas a Cloudflare R2, reduciendo el ancho de banda y el tiempo de respuesta.
+- Sistema Drag-and-Drop accesible con `@dnd-kit` para reordenar las fotos del vehículo.
+- Las fotos antiguas reemplazadas se depuran de forma durable a través de la tabla `media_cleanup_jobs`.
+
+---
+
+## 10. Comandos de Validación y Control de Calidad
+
+Antes de realizar despliegues o considerar completada cualquier tarea técnica en el repositorio de Centronea, es **obligatorio** ejecutar y verificar la suite completa de calidad:
+
+1. **Pruebas Unitarias y de Integración**:
+   ```sh
+   npm test
+   ```
+   *Verificar que pasen las 100 suites y más de 770 pruebas unitarias con Vitest.*
+2. **Chequeo de Tipos TypeScript**:
+   ```sh
+   npm run check:types
+   ```
+   *Comprobar consistencia de tipos con `tsc -p tsconfig.json`.*
+3. **Control de Estilo y Linters**:
+   ```sh
+   npm run lint
+   ```
+   *Validar con ESLint asegurando `--max-warnings=0`.*
+4. **Presupuesto de Bundle y Rendimiento**:
+   ```sh
+   npm run check:performance
+   ```
+   *Comprobar que el bundle inicial permanezca optimizado (< 125 kB gzip) y que no se incluyan dependencias pesadas en la portada.*
+5. **Auditoría de Variables de Entorno**:
+   ```sh
+   npm run check:production-env
+   ```
+   *Validar la presencia y consistencia de todas las variables críticas de producción.*

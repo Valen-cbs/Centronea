@@ -1,8 +1,10 @@
+import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { api } from '../lib/apiClient.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
 import { saveCatalogSnapshot } from '../lib/catalogCache.js';
 
 const queryCache = new Map();
+let queryCacheGeneration = 0;
 const QUERY_CACHE_TTL_MS = 300_000; // 5 minutos (desalojado automáticamente en mutaciones o al cambiar de versión)
 
 export function getCachedCatalogQuery(filters = {}) {
@@ -26,6 +28,8 @@ function setCachedCatalogQuery(filters, data) {
 }
 
 export function clearCatalogQueryCache() {
+  queryCacheGeneration += 1;
+  api.invalidateCatalogRequests();
   queryCache.clear();
 }
 
@@ -42,7 +46,7 @@ export async function fetchAutosRows(filters = {}) {
   if (filters.tipo_vehiculo) cleanParams.tipo_vehiculo = filters.tipo_vehiculo;
   if (filters.sortBy && filters.sortBy !== 'price_desc') cleanParams.sortBy = filters.sortBy;
   if (filters.page && Number(filters.page) !== 1) cleanParams.page = filters.page;
-  if (filters.pageSize && Number(filters.pageSize) !== 12) cleanParams.pageSize = filters.pageSize;
+  if (filters.pageSize && Number(filters.pageSize) !== DEFAULT_PAGE_SIZE) cleanParams.pageSize = filters.pageSize;
   if (filters.minPrice !== undefined && filters.minPrice !== null) cleanParams.minPrice = filters.minPrice;
   if (filters.maxPrice !== undefined && filters.maxPrice !== null) cleanParams.maxPrice = filters.maxPrice;
   if (filters.currency) cleanParams.currency = filters.currency;
@@ -53,7 +57,10 @@ export async function fetchAutosRows(filters = {}) {
     return cached;
   }
 
+  const generation = queryCacheGeneration;
   const result = await api.get('/api/autos', cleanParams);
+  // Una mutación invalidó esta petición: revalidar antes de publicar o guardar su respuesta.
+  if (generation !== queryCacheGeneration) return fetchAutosRows(filters);
   if (result && Array.isArray(result.data)) {
     setCachedCatalogQuery(cleanParams, result);
     // Sincronizar el snapshot persistente si es la vista inicial por defecto
@@ -75,6 +82,7 @@ export async function fetchAutoPhotosById(id) {
 // Persiste durante toda la sesión sin necesidad de localStorage ni indexedDB.
 // Clave: auto.id (string UUID), Valor: string[] de URLs
 const photosCache = new Map();
+let photosCacheGeneration = 0;
 const inFlightPhotos = new Map();
 
 export function getCachedPhotos(id) {
@@ -82,6 +90,8 @@ export function getCachedPhotos(id) {
 }
 
 export function clearPhotosCache() {
+  photosCacheGeneration += 1;
+  api.invalidateCatalogRequests();
   photosCache.clear();
   inFlightPhotos.clear();
 }
@@ -90,15 +100,17 @@ export async function fetchAndCachePhotos(id) {
   if (photosCache.has(id)) return photosCache.get(id);
   if (inFlightPhotos.has(id)) return inFlightPhotos.get(id);
 
+  const generation = photosCacheGeneration;
   const request = fetchAutoPhotosById(id)
     .then((photos) => {
+      if (generation !== photosCacheGeneration) return fetchAndCachePhotos(id);
       if (Array.isArray(photos) && photos.length > 0) {
         photosCache.set(id, photos);
       }
       return photos;
     })
     .finally(() => {
-      inFlightPhotos.delete(id);
+      if (inFlightPhotos.get(id) === request) inFlightPhotos.delete(id);
     });
 
   inFlightPhotos.set(id, request);

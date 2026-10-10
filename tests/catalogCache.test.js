@@ -32,6 +32,14 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
     vi.unstubAllGlobals();
   });
 
+  it('conserva la versión más nueva ante una actualización tardía', () => {
+    saveCatalogVersion('300');
+    saveCatalogVersion('200');
+    expect(getStoredCatalogVersion()).toBe('300');
+    saveCatalogVersion('400');
+    expect(getStoredCatalogVersion()).toBe('400');
+  });
+
   it('retorna null si no hay snapshot almacenado', () => {
     expect(readCatalogSnapshot()).toBeNull();
   });

@@ -28,7 +28,7 @@ async function request(endpoint, options = {}) {
   // reutilizan la misma promesa de red en lugar de abrir peticiones duplicadas a Vercel
   const isDeduplicable = method === 'GET' && !attachToken;
   if (isDeduplicable && inFlightRequests.has(endpoint)) {
-    return inFlightRequests.get(endpoint);
+    return inFlightRequests.get(endpoint).promise;
   }
 
   const headers = {
@@ -37,6 +37,7 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
+  const entry = { promise: null };
   const executeRequest = async () => {
     try {
       const response = await fetch(endpoint, {
@@ -59,20 +60,24 @@ async function request(endpoint, options = {}) {
       return data;
     } finally {
       if (isDeduplicable) {
-        inFlightRequests.delete(endpoint);
+        if (inFlightRequests.get(endpoint) === entry) inFlightRequests.delete(endpoint);
       }
     }
   };
 
+  if (isDeduplicable) inFlightRequests.set(endpoint, entry);
   const promise = executeRequest();
-  if (isDeduplicable) {
-    inFlightRequests.set(endpoint, promise);
-  }
+  entry.promise = promise;
 
   return promise;
 }
 
 export const api = {
+  invalidateCatalogRequests() {
+    for (const endpoint of inFlightRequests.keys()) {
+      if (/^\/api\/autos(?:[/?]|$)/.test(endpoint)) inFlightRequests.delete(endpoint);
+    }
+  },
   get(path, queryParams = {}, options = {}) {
     const searchParams = new URLSearchParams();
     Object.entries(queryParams).forEach(([key, value]) => {

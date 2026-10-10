@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { apiMock } = vi.hoisted(() => ({
   apiMock: {
     get: vi.fn(),
+    invalidateCatalogRequests: vi.fn(),
   },
 }));
 
@@ -13,6 +14,8 @@ vi.mock('../../src/lib/apiClient.js', () => ({
 vi.mock('../../src/lib/catalogCache.js', () => ({
   saveCatalogSnapshot: vi.fn(),
 }));
+
+import { saveCatalogSnapshot } from '../../src/lib/catalogCache.js';
 
 import {
   fetchAutosRows,
@@ -139,4 +142,46 @@ describe('catalogServiceCache - Memoria, TTL, Desalojo y Concurrencia', () => {
       expect(getCachedPhotos(targetId)).toBeNull();
     });
   });
+});
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+it('revalida una respuesta de catálogo invalidada antes de guardar el snapshot', async () => {
+  clearCatalogQueryCache();
+  vi.clearAllMocks();
+  const old = deferred();
+  const fresh = { data: [{ id: 'fresh' }], total: 1 };
+  apiMock.get.mockReturnValueOnce(old.promise).mockResolvedValueOnce(fresh);
+  const pending = fetchAutosRows();
+  clearCatalogQueryCache();
+  old.resolve({ data: [{ id: 'old' }], total: 1 });
+  expect(await pending).toEqual(fresh);
+  expect(getCachedCatalogQuery()).toEqual(fresh);
+  expect(saveCatalogSnapshot).toHaveBeenCalledTimes(1);
+  expect(saveCatalogSnapshot).toHaveBeenCalledWith(fresh.data, 1);
+});
+
+it('una respuesta antigua de fotos no reemplaza ni elimina la petición nueva', async () => {
+  clearPhotosCache();
+  vi.clearAllMocks();
+  const old = deferred();
+  const fresh = deferred();
+  apiMock.get.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+  const first = fetchAndCachePhotos('race');
+  clearPhotosCache();
+  const second = fetchAndCachePhotos('race');
+  old.resolve({ fotos: ['https://example.com/old.webp'] });
+  await Promise.resolve();
+  await Promise.resolve();
+  const third = fetchAndCachePhotos('race');
+  expect(apiMock.get).toHaveBeenCalledTimes(2);
+  expect(getCachedPhotos('race')).toBeNull();
+  fresh.resolve({ fotos: ['https://example.com/fresh.webp'] });
+  const results = await Promise.all([first, second, third]);
+  expect(results).toEqual(Array(3).fill(['https://example.com/fresh.webp']));
+  expect(getCachedPhotos('race')).toEqual(['https://example.com/fresh.webp']);
 });

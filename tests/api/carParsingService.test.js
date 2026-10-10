@@ -462,3 +462,10 @@ describe('Preservación estricta de precios y descarte de valores negados', () =
   });
 });
 
+
+it('no inventa una cotización si falla la configuración central', async () => {
+  deps.getExchangeRate.mockRejectedValue(Object.assign(new Error('Cotización no disponible'), { status: 503 }));
+  await expect(parseCarInstruction({ text: 'convertí 30 millones a dólares' }))
+    .rejects.toMatchObject({ status: 503 });
+  expect(deps.generateText).not.toHaveBeenCalled();
+});

@@ -339,3 +339,29 @@ describe('src/lib/apiClient.js', () => {
     });
   });
 });
+
+it('separa peticiones de catálogo tras invalidar y conserva la deduplicación nueva', async () => {
+  vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue(null);
+  let resolveOld;
+  let resolveNew;
+  const old = new Promise(resolve => { resolveOld = resolve; });
+  const fresh = new Promise(resolve => { resolveNew = resolve; });
+  const fetchMock = vi.fn().mockReturnValueOnce(old).mockReturnValueOnce(fresh);
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const first = api.get('/api/autos');
+    api.invalidateCatalogRequests();
+    const second = api.get('/api/autos');
+    resolveOld({ ok: true, json: async () => ({ total: 1 }) });
+    await first;
+    const third = api.get('/api/autos');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/autos', '/api/autos']);
+    resolveNew({ ok: true, json: async () => ({ total: 2 }) });
+    expect(await second).toEqual({ total: 2 });
+    expect(await third).toEqual({ total: 2 });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});

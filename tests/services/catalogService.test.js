@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('../../src/lib/apiClient.js', () => ({ api: { get } }));
+vi.mock('../../src/lib/apiClient.js', () => ({ api: { get, invalidateCatalogRequests: vi.fn() } }));
 import { fetchAutosRows, fetchAdminAutosRows, fetchAutoPhotosById, fetchAndCachePhotos,
   getCachedPhotos } from '../../src/services/catalogService.js';
 

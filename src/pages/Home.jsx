@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
@@ -90,7 +91,7 @@ export default function Home() {
   );
 
   const databaseFilters = useMemo(
-    () => ({ ...filters, page, pageSize: 12 }),
+    () => ({ ...filters, page, pageSize: DEFAULT_PAGE_SIZE }),
     [filters, page],
   );
 

@@ -4,17 +4,26 @@ const LIMITS = { chat: 10, login: 5, transcribe: 15, tts: 120, parseCar: 15 };
 const memory = new Map();
 const WINDOW_MS = 60000;
 const MAX_MEMORY_KEYS = 10000;
+const CLEANUP_INTERVAL_MS = 1000;
+let nextCleanupAt = 0;
+
+// Barrido periódico por petición, sin timers ni consultas a Neon.
+function pruneExpired(now) {
+  for (const [key, record] of memory) if (record.until <= now) memory.delete(key);
+  nextCleanupAt = now + CLEANUP_INTERVAL_MS;
+}
 
 export async function checkLimit(scope, ip = 'anonymous') {
   const limit = LIMITS[scope];
   if (!limit) throw new Error('Unknown rate limit scope');
   const now = Date.now();
-  for (const [key, record] of memory) if (record.until <= now) memory.delete(key);
+  if (now >= nextCleanupAt) pruneExpired(now);
   const key = `${scope}:${ip}`;
   if (!memory.has(key) && memory.size >= MAX_MEMORY_KEYS) {
     throw new HttpError(503, 'El servicio está temporalmente ocupado.');
   }
-  const record = memory.get(key) || { count: 0, until: now + WINDOW_MS };
+  const previous = memory.get(key);
+  const record = previous?.until > now ? previous : { count: 0, until: now + WINDOW_MS };
   record.count += 1;
   memory.set(key, record);
   return {
@@ -26,15 +35,12 @@ export async function checkLimit(scope, ip = 'anonymous') {
 }
 
 /**
- * Extrae la dirección IP del cliente de forma segura contra spoofing de cabeceras.
- *
- * En Vercel:
- * 1. `x-real-ip` es asignado por el Edge CDN de Vercel con la IP directa de conexión (inmune a spoofing).
- * 2. Fallback `x-forwarded-for`: Si un atacante inyecta cabeceras `X-Forwarded-For` falsas ("spoofing"),
- *    el proxy confiable de borde siempre concatena la IP real al final de la cadena ("client, proxy1, real_edge_ip").
- *    Por tanto, `parts.pop()` toma la última IP agregada por la infraestructura confiable inmediata.
- * 3. Fallback `socket.remoteAddress` para entornos locales / pruebas.
- *
+ * En Vercel, x-real-ip identifica al cliente y equivale a x-forwarded-for.
+ * La plataforma sobrescribe x-forwarded-for para prevenir spoofing; no se
+ * presupone que concatene la IP del cliente al final de una cadena externa.
+ * La selección de la última dirección es sólo el fallback para otros proxies.
+ * Fuera de Vercel, confiar en estas cabeceras requiere un proxy confiable.
+ * https://vercel.com/docs/headers/request-headers
  * @param {import('http').IncomingMessage} req
  * @returns {string}
  */

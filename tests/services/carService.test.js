@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, expect, it, vi } from 'vitest';
-const deps = vi.hoisted(() => ({ api: {post:vi.fn(),put:vi.fn(),delete:vi.fn()}, upload:vi.fn(),remove:vi.fn() }));
+const deps = vi.hoisted(() => ({ api: {invalidateCatalogRequests:vi.fn(),post:vi.fn(),put:vi.fn(),delete:vi.fn()}, upload:vi.fn(),remove:vi.fn() }));
 vi.mock('../../src/lib/apiClient.js', () => ({api:deps.api}));
 vi.mock('../../src/lib/storage.js', () => ({uploadCarImages:deps.upload,removeCarImages:deps.remove}));
 import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarSold, permanentlyDeleteCar } from '../../src/services/carService.js';
