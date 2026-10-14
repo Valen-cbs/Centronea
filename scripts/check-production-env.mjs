@@ -34,3 +34,21 @@ if (missingRecommended.length) {
 } else {
   console.log(`✅ Variables recomendadas y de aceleración configuradas (${optionalRecommended.length}/${optionalRecommended.length}).`);
 }
+
+const loginRedisUrl = process.env.LOGIN_REDIS_REST_URL;
+const loginRedisToken = process.env.LOGIN_REDIS_REST_TOKEN;
+if (Boolean(loginRedisUrl) !== Boolean(loginRedisToken)) {
+  console.error('❌ Configurar ambas variables LOGIN_REDIS_REST_URL y LOGIN_REDIS_REST_TOKEN.');
+  process.exit(1);
+}
+if (loginRedisUrl && loginRedisToken) {
+  try {
+    if (new URL(loginRedisUrl).protocol !== 'https:') throw new Error('HTTPS required');
+  } catch {
+    console.error('❌ LOGIN_REDIS_REST_URL debe ser una URL HTTPS válida.');
+    process.exit(1);
+  }
+  console.log('✅ Protección compartida del login configurada (conectividad no verificada).');
+} else {
+  console.log('ℹ️ Login con bloqueo local por instancia. Configurar LOGIN_REDIS_REST_URL y LOGIN_REDIS_REST_TOKEN para compartir bloqueos en Vercel.');
+}

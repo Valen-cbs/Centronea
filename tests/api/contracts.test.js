@@ -346,3 +346,21 @@ describe('sold vehicles and archive transitions', () => {
     expect(sql).not.toHaveBeenCalled();
   });
 });
+
+it('omite fechas internas de catálogo y detalle públicos y las conserva para admin', async () => {
+  const internalCar = { ...car, id, sold_at: null, deleted_at: null };
+  sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
+    .mockResolvedValueOnce([{ data: [internalCar], total: 1 }]);
+  const catalog = await call(autos);
+  expect(catalog.statusCode).toBe(200);
+  expect(catalog.body.data[0]).not.toHaveProperty('sold_at');
+  expect(catalog.body.data[0]).not.toHaveProperty('deleted_at');
+  sql.mockResolvedValueOnce([internalCar]);
+  const publicDetail = await call(detail, { query: { id } });
+  expect(publicDetail.statusCode).toBe(200);
+  expect(publicDetail.body).not.toHaveProperty('sold_at');
+  expect(publicDetail.body).not.toHaveProperty('deleted_at');
+  sql.mockResolvedValueOnce([internalCar]);
+  const adminDetail = await call(detail, { query: { id }, auth: true });
+  expect(adminDetail.body).toMatchObject({ sold_at: null, deleted_at: null });
+});

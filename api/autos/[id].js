@@ -1,5 +1,5 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { getAutoDetail, getAutoPhotos, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto } from '../_services/autoService.js';
+import { toPublicAuto, getAutoDetail, getAutoPhotos, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 import { verifyToken } from '../_lib/auth.js';
 
@@ -38,7 +38,7 @@ export default createRouter({
     } else {
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
     }
-    return res.status(200).json(auto);
+    return res.status(200).json(isAdmin ? auto : toPublicAuto(auto));
   }),
 
   // POST: Cambios de sección y eliminación definitiva (Protegido)

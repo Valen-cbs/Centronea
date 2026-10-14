@@ -176,8 +176,6 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         fotos_total: 5,
         hasMultiplePhotos: true,
         primaryPhoto: 'https://r2.dev/foto1.jpg',
-        deleted_at: null,
-        sold_at: null,
       });
     });
 
@@ -234,7 +232,7 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
       expect(normalized.primaryPhoto).toBeUndefined();
     });
 
-    it('preserva deleted_at cuando está presente o asigna null cuando no lo está', () => {
+    it('preserva fechas administrativas sin agregarlas a los vehículos públicos', () => {
       const rowWithDeleted = {
         id: 'uuid-con-deleted',
         marca: 'Toyota',
@@ -254,7 +252,9 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         fotos: [],
       };
       const normalizedWithout = normalizeAutoRow(rowWithoutDeleted);
-      expect(normalizedWithout.deleted_at).toBeNull();
+      expect(normalizedWithout).not.toHaveProperty('deleted_at');
+      expect(normalizedWithout).not.toHaveProperty('sold_at');
+      expect(normalizeAutoRow({ ...rowWithoutDeleted, sold_at: '2026-10-01T12:00:00Z' }).sold_at).toBe('2026-10-01T12:00:00Z');
     });
 
     it('normaliza correctamente color, combustible, transmision y asigna fallback de ubicacion', () => {

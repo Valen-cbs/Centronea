@@ -7,12 +7,18 @@ import * as cleanupRepository from '../_repositories/mediaCleanupRepository.js';
 import { waitUntil } from '@vercel/functions';
 import { scanCarForFinancing } from './flyerAnalysisService.js';
 
+export function toPublicAuto(auto) {
+  const { sold_at: _soldAt, deleted_at: _deletedAt, ...publicAuto } = auto;
+  return publicAuto;
+}
+
 export async function getCatalog(query, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
   const rate = needsRate ? await getExchangeRate() : null;
   if (isAdmin) return repository.getPaginatedCatalog(query, true, rate);
-  return rememberData('vehicles', { type: 'catalog', query, rate },
+  const catalog = await rememberData('vehicles', { type: 'catalog', query, rate },
     () => repository.getPaginatedCatalog(query, false, rate), { ttlSeconds: 90 });
+  return { ...catalog, data: catalog.data.map(toPublicAuto) };
 }
 
 export async function getAutoDetail(id, isAdmin = false) {

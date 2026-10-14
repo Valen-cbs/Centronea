@@ -147,12 +147,14 @@ describe('api/login.js - Ruta de Autenticación, JWT, Rate Limiting y Resilienci
       expect(res.statusCode).toBe(401);
     }
 
+    // Incluso las credenciales correctas deben respetar el bloqueo de la IP.
+    req.body.password = process.env.ADMIN_PASSWORD;
     // El 6to intento debe recibir 429 inmediato
     const blockedRes = createMockResponse();
     await loginHandler(req, blockedRes);
 
     expect(blockedRes.statusCode).toBe(429);
     expect(blockedRes.body.error).toContain('Demasiadas solicitudes');
-    expect(Number(blockedRes.headers['Retry-After'])).toBeGreaterThan(0);
+    expect(Number(blockedRes.headers['Retry-After'])).toBeGreaterThan(890);
   });
 });

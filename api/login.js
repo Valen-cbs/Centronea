@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { SignJWT } from 'jose';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
 import { enforceRateLimit } from './_lib/rateLimiter.js';
+import { reserveLoginAttempt } from './_lib/loginProtection.js';
 import { loginSchema } from './_schemas/authSchemas.js';
 
 export function timingSafeEqualStrings(a, b) {
@@ -12,8 +13,10 @@ export function timingSafeEqualStrings(a, b) {
 }
 
 export default createRouter({
-  POST: apiHandler({ body: loginSchema }, async (req, res) => {
+  POST: apiHandler(async (req, res) => {
+    const releaseAttempt = await reserveLoginAttempt(req, res);
     await enforceRateLimit(req, res, 'login');
+    req.body = loginSchema.parse(req.body || {});
 
     const { username, password } = req.body;
 
@@ -36,8 +39,6 @@ export default createRouter({
     const passMatches = timingSafeEqualStrings(password, validPass);
 
     if (!userMatches || !passMatches) {
-      // Retardo defensivo contra bots automatizados
-      await new Promise((resolve) => setTimeout(resolve, 500));
       throw new HttpError(401, 'Usuario o contraseña incorrectos.');
     }
 
@@ -49,6 +50,7 @@ export default createRouter({
       .setExpirationTime('12h')
       .sign(secret);
 
+    await releaseAttempt();
     return res.status(200).json({ token, username: validUser });
   }),
 });
