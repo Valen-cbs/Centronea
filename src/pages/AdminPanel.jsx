@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import AdminHeader from '../components/admin/AdminHeader.jsx';
+import AdminHome from '../components/admin/AdminHome.jsx';
 import AdminTable from '../components/admin/AdminTable.jsx';
 import AdminTrashTable from '../components/admin/AdminTrashTable.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
@@ -21,7 +22,7 @@ export default function AdminPanel() {
   const navigate = useNavigate();
   const location = useLocation();
   const { session, logout } = useAdminAuth();
-  const [adminView, setAdminView] = useState(() => ['catalog', 'sold', 'trash'].includes(location.state?.adminView) ? location.state.adminView : 'catalog');
+  const [adminView, setAdminView] = useState(() => location.state?.newVehicle ? 'catalog' : ['catalog', 'sold', 'trash'].includes(location.state?.adminView) ? location.state.adminView : 'home');
   const [adminSearch, setAdminSearch] = useState('');
   const [adminEstado, setAdminEstado] = useState('Todos');
   const [adminSortBy, setAdminSortBy] = useState('published_desc');
@@ -35,13 +36,14 @@ export default function AdminPanel() {
     pageSize: ADMIN_PAGE_SIZE,
     trash: adminView === 'trash' ? 'only' : 'exclude',
     sold: adminView === 'sold' ? 'only' : 'exclude',
-  });
+  }, { enabled: adminView !== 'home' });
 
   const formRef = useRef(null);
   const [carToDelete, setCarToDelete] = useState(null);
   const [carToSell, setCarToSell] = useState(null);
   const [formExpanded, setFormExpanded] = useState(Boolean(location.state?.newVehicle));
   const [draftDirty, setDraftDirty] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const [pendingDestination, setPendingDestination] = useState(null);
   const [deletingAutoState, setDeletingAutoState] = useState(false);
   const [emptyTrashModalOpen, setEmptyTrashModalOpen] = useState(false);
@@ -59,7 +61,7 @@ export default function AdminPanel() {
   }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
-    if (!loading && pagination.total > 0 && adminPage > pagination.totalPages) {
+    if (!loading && adminPage > pagination.totalPages) {
       setAdminPage(pagination.totalPages);
     }
   }, [adminPage, loading, pagination.total, pagination.totalPages]);
@@ -101,12 +103,16 @@ export default function AdminPanel() {
   }, [adminPage, loading, pagination.totalPages]);
 
   const handleViewChange = useCallback((nextView) => {
+    if (draftDirty && formExpanded) {
+      setPendingDestination(`view:${nextView}`);
+      return;
+    }
     setFormExpanded(false);
     setAdminView(nextView);
     setAdminPage(1);
     setAdminSearch('');
     setAdminEstado('Todos');
-  }, []);
+  }, [draftDirty, formExpanded]);
 
   const handleNewVehicle = () => {
     handleViewChange('catalog');
@@ -115,7 +121,7 @@ export default function AdminPanel() {
   };
 
   const handleReturnHome = () => {
-    setFormExpanded(false);
+    handleViewChange('home');
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
@@ -134,7 +140,6 @@ export default function AdminPanel() {
     const isPermanent = adminView === 'trash';
     try {
       await (isPermanent ? permanentlyDelete : deleteAuto)(carToDelete);
-      if (autos.length === 1 && adminPage > 1) setAdminPage((p) => Math.max(1, p - 1));
       setCarToDelete(null);
       showToast(
         isPermanent ? 'Vehículo eliminado definitivamente' : 'Vehículo eliminado correctamente',
@@ -158,7 +163,6 @@ export default function AdminPanel() {
   const handleRestore = async (auto) => {
     try {
       const result = await restoreAuto(auto);
-      if (autos.length === 1 && adminPage > 1) setAdminPage((p) => Math.max(1, p - 1));
       showToast(result.sold_at ? 'Vehículo restaurado a Autos vendidos' : 'Vehículo restaurado correctamente', 'success');
     } catch (err) {
       console.error('Error al restaurar vehículo:', err);
@@ -171,7 +175,6 @@ export default function AdminPanel() {
     const isSold = Boolean(carToSell.sold_at);
     try {
       await (isSold ? unmarkSold : markSold)(carToSell);
-      if (autos.length === 1 && adminPage > 1) setAdminPage((page) => Math.max(1, page - 1));
       setCarToSell(null);
       showToast(isSold ? 'Vehículo publicado nuevamente' : 'Vehículo guardado como vendido', 'success', 5000, {
         label: isSold ? 'Ver publicados' : 'Ver vendidos',
@@ -201,9 +204,10 @@ export default function AdminPanel() {
     <main className={'admin-ui admin-dashboard' + (formExpanded ? ' admin-tool-workspace admin-desktop-wide' : '')}>
       <AdminHeader
         welcomeName={welcomeName}
-        title={formExpanded ? 'Nuevo vehículo' : 'Administración'}
-        mobileTitle={formExpanded ? 'Nuevo vehículo' : 'Panel'}
-        onHome={() => draftDirty ? setPendingDestination('/admin') : handleViewChange('catalog')}
+        title={formExpanded ? 'Nuevo vehículo' : adminView === 'home' ? 'Inicio' : 'Administración'}
+        mobileTitle={formExpanded ? 'Nuevo vehículo' : adminView === 'home' ? 'Inicio' : 'Panel'}
+        onHome={() => handleViewChange('home')}
+        activeTool={!formExpanded && adminView === 'home' ? 'home' : undefined}
         description={formExpanded ? 'Completá la ficha, las fotos y el precio.' : undefined}
         onOpenReport={() => handleToolNavigation('/admin/report')}
         onOpenRateConfig={() => setConfigModalOpen(true)}
@@ -213,10 +217,11 @@ export default function AdminPanel() {
         onViewChange={handleViewChange}
         onNewVehicle={formExpanded ? undefined : handleNewVehicle}
         showInventoryViews
-        headerActions={formExpanded ? <button type="button" onClick={handleReturnHome} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button> : undefined}
+        showThemeToggle={adminView === 'home' && !formExpanded}
+        headerActions={formExpanded || adminView !== 'home' ? <button type="button" onClick={handleReturnHome} disabled={saving} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button> : undefined}
         formExpanded={formExpanded}
         saving={saving}
-        sectionTotal={!loading && !adminSearch.trim() && adminEstado === 'Todos' ? pagination.total : undefined}
+        sectionTotal={adminView !== 'home' && !loading && !adminSearch.trim() && adminEstado === 'Todos' ? pagination.total : undefined}
         showSearch={false}
         onLogout={() => draftDirty ? setPendingDestination('/logout') : logout('/')}
       />
@@ -225,16 +230,19 @@ export default function AdminPanel() {
 
       {formExpanded && draftDirty && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
 
-      {error && (
+      {error && adminView !== 'home' && (
         <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
           {error}
         </div>
       )}
 
-      {adminView === 'catalog' && (
-        <details id="admin-new-car-form" ref={formRef} className="admin-create admin-dashboard-create" open={formExpanded} onToggle={event => setFormExpanded(event.currentTarget.open)}>
+      {!formExpanded && adminView === 'home' && <AdminHome onViewChange={handleViewChange} onOpenRateConfig={() => setConfigModalOpen(true)} onNavigate={handleToolNavigation} />}
+
+      {['catalog', 'home'].includes(adminView) && (
+        <details hidden={adminView === 'home'} id="admin-new-car-form" ref={formRef} className="admin-create admin-dashboard-create" open={formExpanded} onToggle={event => setFormExpanded(event.currentTarget.open)}>
           <summary>Nuevo vehículo</summary>
           <AutoForm
+            key={formKey}
             currentAuto={null}
             onSubmit={handleSubmit}
             saving={saving}
@@ -244,7 +252,7 @@ export default function AdminPanel() {
         </details>
       )}
 
-      {!formExpanded && (adminView === 'trash' ? (
+      {!formExpanded && adminView !== 'home' && (adminView === 'trash' ? (
         loading ? (
           <LoadingGrid items={3} />
         ) : (
@@ -292,7 +300,20 @@ export default function AdminPanel() {
 
       </div>
 
-      <UnsavedChangesModal isOpen={Boolean(pendingDestination)} isSaving={saving} onClose={() => setPendingDestination(null)} onDiscard={() => { const destination = pendingDestination; setPendingDestination(null); if (destination === '/logout') logout('/'); else if (destination === '/admin') handleViewChange('catalog'); else navigate(destination); }} />
+      <UnsavedChangesModal isOpen={Boolean(pendingDestination)} isSaving={saving} onClose={() => setPendingDestination(null)} onDiscard={() => {
+        const destination = pendingDestination;
+        setPendingDestination(null);
+        setDraftDirty(false);
+        setFormKey(value => value + 1);
+        if (destination === '/logout') logout('/');
+        else if (destination.startsWith('view:') || destination === '/admin') {
+          setFormExpanded(false);
+          setAdminView(destination === '/admin' ? 'home' : destination.slice(5));
+          setAdminPage(1);
+          setAdminSearch('');
+          setAdminEstado('Todos');
+        } else navigate(destination);
+      }} />
 
       {carToSell && (
         <CarSaleModal car={carToSell} isSaving={saving} onClose={() => !saving && setCarToSell(null)} onConfirm={handleConfirmSale} />

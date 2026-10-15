@@ -611,7 +611,7 @@
 
 .admin-sidebar-views {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--admin-line);
@@ -834,6 +834,8 @@
 }
 
 .admin-dashboard-page-actions {
+  grid-column: 2;
+  grid-row: 1;
   flex-wrap: nowrap;
   order: unset;
   justify-content: flex-end;
@@ -957,6 +959,7 @@
 }
 
 @media (min-width: 1100px) {
+  .admin-sidebar-tools nav > .admin-tool-home { display: none; }
   .admin-dashboard {
     display: grid;
     grid-template-columns: 208px minmax(0, 1fr);
@@ -1275,9 +1278,11 @@
   position: relative;
 }
 
-.admin-ui .admin-description-textarea {
+.admin-ui textarea.admin-description-textarea {
   display: block;
-  min-height: 96px;
+  /* La altura manual prevalece sobre textarea.admin-input (height: auto !important). */
+  height: var(--admin-description-height, 112px) !important;
+  min-height: 96px !important;
   max-height: 65dvh;
   padding-bottom: 22px;
 }
@@ -1323,6 +1328,9 @@
 @media (max-width: 639px) {
   .admin-trash-heading-row { align-items: flex-start; }
   .admin-trash-heading-row > button { min-height: 38px; }
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-header-new) { grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-header-new) > .admin-dashboard-page-actions { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+  .admin-dashboard-page-actions:has(.admin-header-new) .admin-heading-actions { width: 100%; justify-content: space-between; }
 }
 
 .admin-ui .admin-modal-card {
@@ -1521,7 +1529,10 @@
   .admin-inventory-search .admin-input { height: 38px !important; border-radius: 9px !important; }
   .admin-inventory-search input::placeholder { font-size: var(--admin-body-size); }
   .admin-dashboard .admin-vehicle-mobile { padding: 12px; }
-  .admin-dashboard .admin-vehicle-actions { gap: 6px; margin-top: 10px; }
+  .admin-dashboard .admin-vehicle-mobile { padding: 10px; }
+  .admin-dashboard .admin-vehicle-summary { gap: 9px; }
+  .admin-dashboard .admin-mobile-metadata { gap: 4px; margin-top: 5px; }
+  .admin-dashboard .admin-vehicle-actions { gap: 6px; margin-top: 8px; }
   .admin-dashboard .admin-vehicle-actions button,
   .admin-dashboard .admin-trash-actions button { min-height: 38px; padding: 5px; font-size: var(--admin-meta-size); border-radius: 9px; }
   .admin-tool-workspace .admin-dashboard-topbar { padding: max(12px, env(safe-area-inset-top)) 16px 12px; }
@@ -1585,3 +1596,55 @@
 .admin-ui h3 { font-size: var(--admin-body-size); }
 .admin-ui .admin-form-section-label { font-size: var(--admin-label-size); }
 .admin-ui .admin-modal-card :is(h2, h3) { font-size: var(--admin-modal-title-size); }
+
+/* El tema se ofrece sólo en Inicio, junto a Nuevo vehículo. */
+.admin-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 1px solid var(--admin-line);
+  background: #fff;
+}
+.dark .admin-theme-toggle { background: #141416; }
+.admin-dashboard-page-actions .admin-heading-actions:has(.admin-theme-toggle) { justify-content: flex-end; gap: 8px; }
+@media (max-width: 1099px) {
+  .admin-dashboard .admin-dashboard-heading { grid-template-columns: 40px minmax(0, 1fr); }
+  .admin-dashboard-heading > .admin-dashboard-page-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+  .admin-dashboard-page-actions .admin-heading-actions { width: 100%; justify-content: space-between; }
+  .admin-dashboard-page-actions .admin-heading-actions > :only-child { margin-left: auto; }
+}
+@media (min-width: 1100px) {
+  .admin-dashboard .admin-dashboard-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-dashboard-heading > .admin-dashboard-page-actions { grid-column: 2; grid-row: 1; }
+}
+/* En el inicio, mantener el título alineado con tema y alta en una misma fila. */
+@media (min-width: 400px) and (max-width: 1099px) {
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-header-new):has(.admin-theme-toggle) { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; }
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-header-new):has(.admin-theme-toggle) > .admin-dashboard-page-actions { grid-column: 3; grid-row: 1; width: auto; }
+  .admin-dashboard-page-actions:has(.admin-header-new):has(.admin-theme-toggle) .admin-heading-actions { width: auto; justify-content: flex-end; gap: 6px; }
+}
+@media (max-width: 639px) {
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-header-new):has(.admin-theme-toggle) { grid-template-columns: 36px minmax(40px, 1fr) auto; gap: 7px; }
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-header-new):has(.admin-theme-toggle) > .admin-dashboard-page-actions { grid-column: 3; grid-row: 1; width: auto; }
+  .admin-dashboard-page-actions:has(.admin-header-new):has(.admin-theme-toggle) .admin-heading-actions { width: auto; justify-content: flex-end; gap: 5px; }
+  .admin-dashboard-page-actions .admin-header-new { min-height: 38px; padding: 6px 8px; font-size: 11px; }
+  .admin-dashboard-page-actions .admin-header-new > svg { width: 14px; height: 14px; }
+}
+@media (max-width: 639px) {
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-tool-back):has(.admin-header-new) { grid-template-columns: 36px minmax(26px, 1fr) auto; align-items: center; gap: 7px; }
+  .admin-dashboard-heading:has(.admin-heading-actions > .admin-tool-back):has(.admin-header-new) > .admin-dashboard-page-actions { grid-column: 3; grid-row: 1; width: auto; }
+  .admin-dashboard-page-actions:has(.admin-tool-back):has(.admin-header-new) .admin-heading-actions { width: auto; justify-content: flex-end; gap: 5px; }
+  .admin-dashboard-page-actions .admin-tool-back { min-height: 38px; padding: 5px 7px; gap: 4px; font-size: 11px; }
+  .admin-dashboard-page-actions .admin-tool-back svg { width: 14px; height: 14px; }
+}
+@media (max-width: 360px) {
+  .admin-dashboard-page-actions:has(.admin-tool-back):has(.admin-header-new) .admin-tool-back { width: 38px; padding-inline: 5px; }
+  .admin-dashboard-page-actions:has(.admin-tool-back):has(.admin-header-new) .admin-tool-back > span { display: none; }
+}

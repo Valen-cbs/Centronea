@@ -61,8 +61,8 @@ export default function AdminTable({
     ? 'Los vehículos que marques como vendidos se conservarán acá con su ficha y sus fotos.'
     : 'Publicá el primer vehículo desde Nuevo vehículo para que aparezca en el catálogo público.';
   const actions = auto => <AdminCarActions auto={auto} onEdit={onEdit} onDelete={onDelete} onMarkSold={onMarkSold} onUnmarkSold={onUnmarkSold} isSold={isSold} disabled={loading || Boolean(saving)} />;
-  const photo = (auto, mobile) => (
-    <div className={mobile ? 'h-16 w-20 shrink-0 rounded-xl bg-slate-100 dark:bg-dm-800 overflow-hidden' : 'h-12 w-16 shrink-0 rounded-xl bg-slate-100 dark:bg-dm-800 overflow-hidden'}>
+  const photo = auto => (
+    <div className="h-12 w-16 shrink-0 rounded-xl bg-slate-100 dark:bg-dm-800 overflow-hidden">
       {auto.fotos?.[0] ? <img src={auto.fotos[0]} alt={auto.marca + ' ' + auto.modelo} className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-[10px] text-slate-400">Sin foto</div>}
     </div>
   );
@@ -93,7 +93,7 @@ export default function AdminTable({
             {autos.map(auto => (
               <article key={auto.id} className="admin-vehicle-mobile">
                 <div className="admin-vehicle-summary">
-                  {photo(auto, true)}
+                  {photo(auto)}
                   <div className="min-w-0 flex-1">
                     <p className="admin-vehicle-name text-slate-900 dark:text-white">{auto.marca} {auto.modelo}</p>
                     <div className="mt-1"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
@@ -114,7 +114,7 @@ export default function AdminTable({
               <tbody className="divide-y divide-slate-100 dark:divide-dm-800">
                 {autos.map(auto => (
                   <tr key={auto.id} className="hover:bg-slate-50/70 dark:hover:bg-dm-800/25 transition-colors">
-                    <td className="px-5 py-4"><div className="flex items-center gap-3">{photo(auto, false)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><p className="mt-1 text-xs text-slate-500 dark:text-dm-400">{auto.anio} · <MileageDisplay value={auto.kilometros} estado={auto.estado} /> · {auto.fotos?.length ?? 0} foto{auto.fotos?.length === 1 ? '' : 's'}</p>{isSold && <div className="mt-1"><SoldDate value={auto.sold_at} /></div>}<AdminDescription description={auto.descripcion} /></div></div></td>
+                    <td className="px-5 py-4"><div className="flex items-center gap-3">{photo(auto)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><p className="mt-1 text-xs text-slate-500 dark:text-dm-400">{auto.anio} · <MileageDisplay value={auto.kilometros} estado={auto.estado} /> · {auto.fotos?.length ?? 0} foto{auto.fotos?.length === 1 ? '' : 's'}</p>{isSold && <div className="mt-1"><SoldDate value={auto.sold_at} /></div>}<AdminDescription description={auto.descripcion} /></div></div></td>
                     <td className="px-4 py-4"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
                     <td className="px-4 py-4"><span className="rounded-lg bg-slate-100 dark:bg-dm-800 px-2 py-1 text-xs text-slate-600 dark:text-dm-300">{auto.estado}</span></td>
                     <td className="px-5 py-4">{actions(auto)}</td>

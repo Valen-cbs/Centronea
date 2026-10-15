@@ -189,11 +189,11 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     expect(screen.getByText('21/09/2026')).toBeDefined();
   });
 
-  it('aplica el tamaño preestablecido (h-16 w-20 en móvil, h-12 w-16 en desktop) y object-cover en miniaturas', () => {
+  it('usa miniaturas compactas y object-cover en las tarjetas móviles y de escritorio', () => {
     const { container } = render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
 
-    // Miniaturas móviles: h-16 w-20
-    const mobileThumbContainers = container.querySelectorAll('.lg\\:hidden .h-16.w-20');
+    // Miniaturas compactas en móvil y escritorio: h-12 w-16
+    const mobileThumbContainers = container.querySelectorAll('.lg\\:hidden .h-12.w-16');
     expect(mobileThumbContainers.length).toBeGreaterThanOrEqual(2);
 
     // Miniaturas desktop: h-12 w-16

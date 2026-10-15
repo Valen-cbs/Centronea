@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignJWT } from 'jose';
-const { sql, storage } = vi.hoisted(() => ({ sql: vi.fn(), storage: vi.fn() }));
+const { sql, storage, background } = vi.hoisted(() => ({ sql: vi.fn(), storage: vi.fn(), background: vi.fn() }));
+vi.mock('@vercel/functions', () => ({ waitUntil: background }));
+vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ scanCarForFinancing: vi.fn().mockResolvedValue(undefined), processPendingFlyerJobs: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => sql }));
 vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: storage, uploadImage: vi.fn() }));
 import autos from '../../api/autos.js';
@@ -24,12 +26,14 @@ async function call(handler, { method = 'GET', query = {}, body, auth = false, h
   return res;
 }
 beforeEach(async () => {
+  background.mockClear();
   resetDataCacheForTests();
   sql.mockReset(); sql.unsafe = vi.fn(value => value); storage.mockReset().mockResolvedValue(undefined);
   process.env.ADMIN_JWT_SECRET = 'test-secret-at-least-thirty-two-characters';
   token = await new SignJWT({ username: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
     .sign(new TextEncoder().encode(process.env.ADMIN_JWT_SECRET));
 });
+afterEach(async () => { await Promise.allSettled(background.mock.calls.map(([task]) => task)); });
 
 describe('HTTP contracts through services and repository', () => {
   it('requires auth for administrative listing and all writes before querying DB', async () => {
@@ -82,6 +86,7 @@ describe('HTTP contracts through services and repository', () => {
     sql.mockResolvedValueOnce([{ id, cleanup_urls: car.fotos, cleanup_job_id: 8 }])
       .mockResolvedValueOnce([{ url: car.fotos[0] }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     await call(detail, { method: 'PUT', query: { id }, body: car, auth: true });
+    await Promise.all(background.mock.calls.map(([task]) => task));
     expect(storage).toHaveBeenCalledWith([]);
     const updateSql = sql.mock.calls[0][0].join(' ');
     expect(updateSql).toContain('EXCEPT SELECT unnest(previous.fotos) AS url FROM previous');
@@ -176,7 +181,6 @@ describe('HTTP contracts through services and repository', () => {
   });
   it('executes purge and cleanup when invoked by cron header', async () => {
     sql.mockResolvedValueOnce([{ count: 0 }])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
       .mockResolvedValueOnce([{ total: 0, data: [] }]);
@@ -306,6 +310,7 @@ describe('sold vehicles and archive transitions', () => {
     const result = await call(detail, { method: 'POST', query: { id, action: 'permanent-delete' }, auth: true });
     expect(result.body).toMatchObject({ ok: true, id, cleanupPending: false });
     expect(sql.mock.calls[0][0].join(' ')).toContain('AND deleted_at IS NOT NULL');
+    await Promise.all(background.mock.calls.map(([task]) => task));
     expect(storage).toHaveBeenCalledWith(car.fotos);
   });
 

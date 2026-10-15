@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../src/hooks/useAdminAuth.js', () => ({ useAdminAuth: () => ({ session: { username: 'Administrador' }, logout: vi.fn() }) }));
 vi.mock('../../src/hooks/useAdminAutos.js', () => ({ useAdminAutos: filters => mocks.query(filters) }));
 vi.mock('../../src/contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: mocks.toast }) }));
+vi.mock('../../src/lib/apiClient.js', () => ({ api: { get: vi.fn(async (_path, params) => params.view === 'overview'
+  ? { total: 46, published: 31, sold: 12, trash: 3 }
+  : { google: { status: 'not_configured' }, vercel: { status: 'not_configured' } }) } }));
 vi.mock('../../src/components/admin/AutoForm.jsx', () => ({ default: ({ onSubmit }) => <div>Formulario de vehículo<button type="button" onClick={() => onSubmit({ values: {}, newFiles: [] })}>Publicar vehículo</button></div> }));
 import AdminPanel from '../../src/pages/AdminPanel.jsx';
 import AdminTable from '../../src/components/admin/AdminTable.jsx';
@@ -33,9 +36,30 @@ beforeEach(() => {
   }));
 });
 
-const renderPanel = () => render(<MemoryRouter><AdminPanel /></MemoryRouter>);
+const renderPanel = (view = 'catalog') => render(<MemoryRouter initialEntries={[{ pathname: '/admin', state: view ? { adminView: view } : null }]}><AdminPanel /></MemoryRouter>);
 
 describe('inventory sections and sale confirmations', () => {
+  it.each(['catalog', 'sold', 'trash'])('returns from %s to the dashboard using the header back button', view => {
+    const { container } = renderPanel(view);
+    const header = within(container.querySelector('.admin-dashboard-topbar'));
+    expect(header.getByRole('button', { name: 'Nuevo vehículo', exact: true })).toBeDefined();
+    fireEvent.click(header.getByRole('button', { name: 'Volver al inicio', exact: true }));
+    expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
+    expect(header.queryByRole('button', { name: 'Volver al inicio', exact: true })).toBeNull();
+    expect(mocks.deleteAuto).not.toHaveBeenCalled();
+  });
+
+  it('opens the real dashboard after login and keeps published vehicles one click away', async () => {
+    renderPanel(null);
+    expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Autos publicados' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Inicio del panel' }).getAttribute('aria-pressed')).toBe('true');
+    await screen.findByText('46');
+    fireEvent.click(screen.getByRole('button', { name: 'Publicados', exact: true }));
+    expect(screen.getByRole('heading', { name: 'Autos publicados' })).toBeDefined();
+    expect(screen.getAllByRole('button', { name: 'Marcar vendido' })).toHaveLength(2);
+  });
+
   it('keeps the sale date beside the vehicle details in desktop and mobile using the Argentine calendar day', () => {
     const value = '2026-10-10T01:30:00.000Z';
     const { container, rerender } = render(<AdminTable autos={[{ ...car, sold_at: value }]} isSold />);
@@ -82,7 +106,7 @@ describe('inventory sections and sale confirmations', () => {
     expect(screen.getByRole('button', { name: 'Volver al inicio', exact: true })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Autos publicados', exact: true })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Volver al inicio', exact: true }));
-    expect(screen.getByRole('heading', { name: 'Autos publicados', exact: true })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Resumen general', exact: true })).toBeDefined();
   });
 
   it('has a single inventory search and closes the tools menu with Escape', () => {
@@ -106,12 +130,12 @@ describe('inventory sections and sale confirmations', () => {
     expect(screen.queryByRole('dialog', { name: 'Herramientas', exact: true })).toBeNull();
   });
 
-  it('returns from sold vehicles to the main inventory through Inicio', () => {
+  it('returns from sold vehicles to the dashboard through Inicio', () => {
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas', exact: true }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Herramientas' })).getByRole('button', { name: 'Inicio', exact: true }));
-    expect(screen.getByRole('heading', { name: 'Autos publicados' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
     expect(screen.queryByRole('dialog', { name: 'Herramientas' })).toBeNull();
   });
 

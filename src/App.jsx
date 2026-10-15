@@ -22,6 +22,11 @@ const AdminCarousel = lazy(() => import('./pages/AdminCarousel.jsx'));
 const AdminAgent = lazy(() => import('./pages/AdminAgent.jsx'));
 const AdminCarEdit = lazy(() => import('./pages/AdminCarEdit.jsx'));
 
+function filterPrivatePageViews(event) {
+  const pathname = new URL(event.url, window.location.origin).pathname;
+  return pathname === '/login' || pathname.startsWith('/admin') ? null : event;
+}
+
 export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
@@ -100,7 +105,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <Analytics />
+      <Analytics beforeSend={filterPrivatePageViews} />
     </ToastProvider>
   </Suspense>
   );

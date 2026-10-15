@@ -175,5 +175,27 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
     fireEvent.keyDown(resizeHandle, { key: 'ArrowDown', shiftKey: true }); // clamped to 96
     expect(resizeHandle.getAttribute('aria-valuenow')).toBe('96');
   });
-});
 
+  it.each(['mouse', 'touch'])('agranda la descripción al arrastrar con %s y conserva el tamaño al editar', pointerType => {
+    const onChange = vi.fn();
+    const { rerender } = render(<CarFieldsGrid values={defaultValues} onChange={onChange} />);
+    const textarea = screen.getByRole('textbox', { name: 'Descripción' });
+    const handle = screen.getByRole('slider', { name: 'Cambiar alto de la descripción' });
+    handle.setPointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.releasePointerCapture = vi.fn();
+    vi.spyOn(textarea, 'getBoundingClientRect').mockReturnValue({ height: 112 });
+    fireEvent.pointerDown(handle, { pointerId: 1, pointerType, button: 0, clientY: 200 });
+    fireEvent.pointerMove(handle, { pointerId: 1, pointerType, clientY: 340 });
+    expect(handle.getAttribute('aria-valuenow')).toBe('252');
+    expect(textarea.style.getPropertyValue('--admin-description-height')).toBe('252px');
+    fireEvent.pointerUp(handle, { pointerId: 1, pointerType });
+    expect(handle.releasePointerCapture).toHaveBeenCalledWith(1);
+    fireEvent.pointerMove(handle, { pointerId: 1, pointerType, clientY: 400 });
+    expect(handle.getAttribute('aria-valuenow')).toBe('252');
+    rerender(<CarFieldsGrid values={{ ...defaultValues, descripcion: 'Descripción actualizada' }} onChange={onChange} />);
+    expect(textarea.value).toBe('Descripción actualizada');
+    expect(textarea.style.getPropertyValue('--admin-description-height')).toBe('252px');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

@@ -15,6 +15,18 @@ const SPANISH_STOP_WORDS = new Set([
   'por', 'para', 'caja', 'auto', 'autos', 'vehiculo', 'vehiculos',
 ]);
 
+// Resumen administrativo de todos los registros conservados, sin paginación ni fotos.
+export async function getAdminInventorySummary() {
+  const rows = await getSql()`
+    SELECT COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido'))::int AS published,
+      COUNT(*) FILTER (WHERE deleted_at IS NULL AND (sold_at IS NOT NULL OR estado = 'Vendido'))::int AS sold,
+      COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::int AS trash
+    FROM autos
+  `;
+  return rows[0];
+}
+
 export function parseSearchTokens(rawQuery) {
   const clean = (rawQuery || '')
     .toLowerCase()

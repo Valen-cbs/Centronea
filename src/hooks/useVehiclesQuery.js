@@ -14,6 +14,7 @@ import { catalogPagination } from '../lib/catalogPagination.js';
  * @param {Object|null} [params.initialSnapshot=null] - Snapshot inicial para renderizado instantáneo (caché).
  * @param {boolean} [params.isDefaultView=false] - Indica si es la vista pública principal por defecto.
  * @param {(result: { data: any[], total: number }) => void} [params.onDataFetched=null] - Callback ejecutado tras carga exitosa.
+ * @param {boolean} [params.enabled=true] - Permite suspender consultas de vistas administrativas ocultas.
  */
 export function useVehiclesQuery({
   filters = {},
@@ -22,8 +23,10 @@ export function useVehiclesQuery({
   initialSnapshot = null,
   isDefaultView = false,
   onDataFetched = null,
+  enabled = true,
 }) {
   const requestVersionRef = useRef(0);
+  const autosRef = useRef([]);
   const autosLengthRef = useRef(0);
   const isInitialMountRef = useRef(true);
 
@@ -31,6 +34,7 @@ export function useVehiclesQuery({
     initialSnapshot?.data ? initialSnapshot.data.map(normalizeAutoRow) : []
   );
   autosLengthRef.current = autos.length;
+  autosRef.current = autos;
 
   const [pagination, setPagination] = useState(() => ({
     page: 1,
@@ -39,7 +43,7 @@ export function useVehiclesQuery({
     totalPages: initialSnapshot?.total ? Math.max(1, Math.ceil(initialSnapshot.total / DEFAULT_PAGE_SIZE)) : 1,
     hasMore: false,
   }));
-  const [loading, setLoading] = useState(() => !initialSnapshot);
+  const [loading, setLoading] = useState(() => enabled && !initialSnapshot);
   const [isNavigating, setIsNavigating] = useState(false);
   const [error, setError] = useState('');
 
@@ -93,6 +97,7 @@ export function useVehiclesQuery({
   );
 
   const fetchAutos = useCallback(async () => {
+    if (!enabled) return;
     const requestVersion = ++requestVersionRef.current;
     const isFirstFetch = isInitialMountRef.current;
     isInitialMountRef.current = false;
@@ -127,12 +132,29 @@ export function useVehiclesQuery({
         setIsNavigating(false);
       }
     }
-  }, [fetcher, queryFilters, isDefaultView, onDataFetched]);
+  }, [fetcher, queryFilters, isDefaultView, onDataFetched, enabled]);
+
+  // Retirar únicamente filas cuya salida ya fue confirmada por el servidor.
+  // La reconsulta posterior completa la página y verifica filtros y totales.
+  const removeAutos = useCallback((ids) => {
+    const removed = ids == null ? autosRef.current : autosRef.current.filter(auto => ids.has(String(auto.id)));
+    if (!removed.length && ids != null) return;
+    const removedIds = new Set(removed.map(auto => String(auto.id)));
+    const remaining = autosRef.current.filter(auto => !removedIds.has(String(auto.id)));
+    autosRef.current = remaining;
+    setAutos(remaining);
+    setPagination(previous => catalogPagination(ids == null ? 0 : Math.max(0, previous.total - removed.length), previous));
+  }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      setIsNavigating(false);
+      return;
+    }
     fetchAutos();
     return () => { requestVersionRef.current += 1; };
-  }, [fetchAutos]);
+  }, [fetchAutos, enabled]);
 
   return {
     autos: prevSectionRef.current === section ? autos : [],
@@ -141,5 +163,6 @@ export function useVehiclesQuery({
     error,
     pagination,
     refetch: fetchAutos,
+    removeAutos,
   };
 }

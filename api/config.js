@@ -3,6 +3,8 @@ import { verifyToken } from './_lib/auth.js';
 import { HttpError } from './_lib/httpError.js';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { configUpdateSchema } from './_schemas/configSchemas.js';
+import { getAdminInventorySummary } from './_repositories/autosRepository.js';
+import { getAdminAnalytics, getAdminAnalyticsDay } from './_services/adminAnalyticsService.js';
 
 export default createRouter({
   // GET: devolver configuración pública
@@ -11,6 +13,10 @@ export default createRouter({
     const isAdmin = req.query?.scope === 'admin';
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
+      res.setHeader('Cache-Control', 'private, no-store');
+      if (req.query?.view === 'overview') return res.status(200).json(await getAdminInventorySummary());
+      if (req.query?.view === 'analytics') return res.status(200).json(await getAdminAnalytics());
+      if (req.query?.view === 'analytics-day') return res.status(200).json(await getAdminAnalyticsDay(req.query?.date));
     }
     const config = await (isAdmin ? getAllAdminConfig() : getPublicConfig());
     if (!isAdmin) {

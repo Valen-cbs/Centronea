@@ -1,18 +1,36 @@
 import { fetchAdminAutosRows } from '../services/catalogService.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useAutosMutations } from './useAutosMutations.js';
+import { useEffect } from 'react';
+import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
 
 /**
  * Hook especializado para la administración de vehículos.
  * Principio GRASP: Controlador de vista protegida que combina la consulta completa
  * de fotos con las capacidades de mutación.
  */
-export function useAdminAutos(filters = {}) {
-  const { autos, loading, error: queryError, pagination, refetch } = useVehiclesQuery({
+export function useAdminAutos(filters = {}, { enabled = true } = {}) {
+  const { autos, loading, error: queryError, pagination, refetch, removeAutos } = useVehiclesQuery({
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,
     defaultSortBy: 'published_desc',
+    enabled,
   });
+
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeToAdminInventory(({ action, id }) => {
+      const inTrash = filters.trash === 'only';
+      const inSold = filters.sold === 'only';
+      if (action === 'empty-trash' && inTrash) removeAutos(null);
+      else if (id && (action === 'permanent-delete' ||
+        (action === 'delete' && !inTrash) || (action === 'restore' && inTrash) ||
+        (action === 'sell' && !inTrash && !inSold) || (action === 'unsell' && inSold))) {
+        removeAutos(new Set([id]));
+      }
+      void refetch();
+    });
+  }, [enabled, filters.trash, filters.sold, refetch, removeAutos]);
 
   const {
     saving,
@@ -25,7 +43,7 @@ export function useAdminAutos(filters = {}) {
     markSold,
     unmarkSold,
     permanentlyDelete,
-  } = useAutosMutations(refetch);
+  } = useAutosMutations();
 
   const error = queryError || mutationError;
 

@@ -4,6 +4,7 @@ import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { clearCatalogSnapshot, clearAutoDetailCache, saveCatalogVersion } from '../lib/catalogCache.js';
 import { clearCatalogQueryCache, clearPhotosCache } from './catalogService.js';
+import { notifyAdminInventoryChange } from './adminInventoryEvents.js';
 
 function invalidateAllLocalCaches(version) {
   if (version) {
@@ -27,6 +28,7 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
     submitted = true;
     const result = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
     invalidateAllLocalCaches(result?.version);
+    notifyAdminInventoryChange(id ? 'update' : 'create', id || result?.id);
     return result;
   } catch (error) {
     // Una interrupción de red puede ocurrir después de confirmar la escritura.
@@ -40,24 +42,28 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
 export async function deleteCar(auto) {
   const result = await api.delete(`/api/autos/${auto.id}`);
   invalidateAllLocalCaches(result?.version);
+  notifyAdminInventoryChange('delete', auto.id);
   return result;
 }
 
 export async function restoreCar(auto) {
   const result = await api.post(`/api/autos/${auto.id}?action=restore`);
   invalidateAllLocalCaches(result?.version);
+  notifyAdminInventoryChange('restore', auto.id);
   return result;
 }
 
 export async function emptyTrashCars() {
   const result = await api.post('/api/autos?action=empty-trash');
   invalidateAllLocalCaches(result?.version);
+  notifyAdminInventoryChange('empty-trash');
   return result;
 }
 
 async function changeCarSection(auto, action) {
   const result = await api.post(`/api/autos/${auto.id}?action=${action}`);
   invalidateAllLocalCaches(result?.version);
+  notifyAdminInventoryChange(action, auto.id);
   return result;
 }
 

@@ -18,17 +18,20 @@ export default function CarFieldsGrid({
   const resizeStartRef = useRef(null);
   const [descriptionHeight, setDescriptionHeight] = useState(112);
 
-  const clampDescriptionHeight = height => Math.max(96, Math.min(Math.round(window.innerHeight * 0.65), height));
+  const maxDescriptionHeight = Math.max(96, Math.round(window.innerHeight * 0.65));
+  const clampDescriptionHeight = height => Math.max(96, Math.min(maxDescriptionHeight, height));
   const startDescriptionResize = event => {
+    if (event.button !== 0 || resizeStartRef.current) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    resizeStartRef.current = { y: event.clientY, height: descriptionRef.current?.getBoundingClientRect().height ?? descriptionHeight };
+    resizeStartRef.current = { pointerId: event.pointerId, y: event.clientY, height: descriptionRef.current?.getBoundingClientRect().height ?? descriptionHeight };
   };
   const moveDescriptionResize = event => {
-    if (!resizeStartRef.current) return;
+    if (!resizeStartRef.current || resizeStartRef.current.pointerId !== event.pointerId) return;
     setDescriptionHeight(clampDescriptionHeight(resizeStartRef.current.height + event.clientY - resizeStartRef.current.y));
   };
   const stopDescriptionResize = event => {
+    if (!resizeStartRef.current || resizeStartRef.current.pointerId !== event.pointerId) return;
     resizeStartRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
@@ -354,7 +357,7 @@ export default function CarFieldsGrid({
               value={values.descripcion || ''}
               onChange={(e) => onChange('descripcion', e.target.value)}
               className={`${getFieldClass('descripcion')} admin-description-textarea resize-none`}
-              style={{ height: descriptionHeight }}
+              style={{ '--admin-description-height': `${descriptionHeight}px` }}
             />
             <button
               type="button"
@@ -364,13 +367,15 @@ export default function CarFieldsGrid({
               aria-label="Cambiar alto de la descripción"
               aria-orientation="vertical"
               aria-valuemin={96}
-              aria-valuemax={Math.round(window.innerHeight * 0.65)}
+              aria-valuemax={maxDescriptionHeight}
               aria-valuenow={descriptionHeight}
+              aria-controls={fieldId('descripcion')}
               title="Arrastrá para cambiar el alto"
               onPointerDown={startDescriptionResize}
               onPointerMove={moveDescriptionResize}
               onPointerUp={stopDescriptionResize}
               onPointerCancel={stopDescriptionResize}
+              onLostPointerCapture={() => { resizeStartRef.current = null; }}
               onKeyDown={adjustDescriptionHeight}
             ><GripHorizontal aria-hidden="true" /></button>
           </div>

@@ -49,3 +49,30 @@ it('does not expose background photo cleanup as a failed permanent deletion', as
   const result = await permanentlyDeleteCar({ id: 'one' });
   expect(result).toMatchObject({ ok: true, cleanupPending: false });
 });
+
+it.each([
+  ['create', () => saveCar(input)],
+  ['update', () => saveCar({ ...input, id: 'one' })],
+  ['delete', () => deleteCar({ id: 'one' })],
+  ['restore', () => restoreCar({ id: 'one' })],
+  ['sell', () => markCarSold({ id: 'one' })],
+  ['unsell', () => unmarkCarSold({ id: 'one' })],
+  ['permanent-delete', () => permanentlyDeleteCar({ id: 'one' })],
+  ['empty-trash', () => emptyTrashCars()],
+])('announces %s only after the server confirms the write', async (action, operation) => {
+  let confirm;
+  const response = new Promise(resolve => { confirm = resolve; });
+  for (const method of ['post', 'put', 'delete']) deps.api[method].mockReturnValue(response);
+  const listener = vi.fn();
+  window.addEventListener('centronea:admin-inventory-changed', listener);
+  try {
+    const pending = operation();
+    expect(listener).not.toHaveBeenCalled();
+    confirm({ ok: true, id: 'one' });
+    await pending;
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener.mock.calls[0][0].detail).toMatchObject({ action, id: action === 'empty-trash' ? null : 'one' });
+    const signal = JSON.parse(localStorage.getItem('centronea_admin_inventory_change'));
+    expect(Object.keys(signal).sort()).toEqual(['action', 'id', 'nonce']);
+  } finally { window.removeEventListener('centronea:admin-inventory-changed', listener); }
+});

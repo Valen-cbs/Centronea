@@ -55,6 +55,15 @@ async function cleanupPhotos({ cleanup_job_id: jobId, cleanup_urls: urls = [] })
   }
 }
 
+// El cambio de inventario ya se confirmó en SQL y las fotos tienen un trabajo
+// durable en outbox. R2 no debe retrasar la respuesta administrativa.
+function scheduleMediaCleanup(task) {
+  const handled = task.catch(error => {
+    console.error('[media cleanup] Reintento durable pendiente:', error.message);
+  });
+  try { waitUntil(handled); } catch { /* El servidor local deja completar la promesa. */ }
+}
+
 export async function retryPendingMediaCleanup(limit = 25) {
   const jobs = await cleanupRepository.getPendingMediaCleanupJobs(limit);
   let completed = 0;
@@ -96,14 +105,14 @@ export async function updateAuto(id, data) {
   const updated = await repository.updateAuto(id, data);
   if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
-  const cleanupPending = await cleanupPhotos(updated);
+  scheduleMediaCleanup(cleanupPhotos(updated));
   const version = await bumpCatalogVersion();
   const photosChanged = (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||
                         (Array.isArray(updated.cleanup_urls) && updated.cleanup_urls.length > 0);
   if (photosChanged) {
     dispatchBackgroundFlyerScan(id, data.fotos);
   }
-  return { ok: true, cleanupPending, version };
+  return { ok: true, cleanupPending: false, version };
 }
 export async function deleteAuto(id) {
   const deleted = await repository.deleteAuto(id);
@@ -144,21 +153,15 @@ export async function unmarkAutoSold(id) {
 
 export async function permanentlyDeleteAuto(id) {
   const result = await finishArchivedMutation(id, await repository.permanentlyDeleteAuto(id));
-  try {
-    const cleanup = await retryPendingMediaCleanup();
-    return { ...result, cleanupPending: cleanup.pending > 0 };
-  } catch (error) {
-    // El borrado ya se confirmó y el trigger dejó el trabajo durable en outbox.
-    console.error('[media cleanup] Limpieza definitiva pendiente:', error.message);
-    return { ...result, cleanupPending: true };
-  }
+  scheduleMediaCleanup(retryPendingMediaCleanup());
+  return { ...result, cleanupPending: false };
 }
 
 export async function emptyTrash() {
   const result = await repository.emptyTrash();
   invalidateData('vehicles');
-  await retryPendingMediaCleanup();
   const version = await bumpCatalogVersion();
+  scheduleMediaCleanup(retryPendingMediaCleanup());
   return { ok: true, count: result.count, version };
 }
 
