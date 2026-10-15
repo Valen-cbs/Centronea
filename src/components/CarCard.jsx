@@ -1,4 +1,4 @@
-import { Gauge } from 'lucide-react';
+import { CalendarDays, ChevronRight, Gauge, Tag } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useState, memo } from 'react';
 import { Link } from 'react-router-dom';
 import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
@@ -30,7 +30,6 @@ function CarCard({ auto, priority = false }) {
   const [hasOpenedGallery, setHasOpenedGallery] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const cardRef = useTiltSpotlight({ maxTilt: 3.5 });
 
   // Solo reiniciar estado cuando cambia de vehículo
@@ -186,9 +185,9 @@ function CarCard({ auto, priority = false }) {
           transition: 'transform 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.3s ease',
           contain: 'layout style paint',
           contentVisibility: priority ? 'visible' : 'auto',
-          containIntrinsicSize: 'auto 440px',
+          containIntrinsicSize: 'auto 480px',
         }}
-        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-dm-900 shadow-md shadow-slate-900/5 dark:shadow-black/50 transition-[transform,box-shadow,border-color] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-2xl dark:hover:shadow-accent-500/10"
+        className="group relative flex h-full min-w-0 flex-col rounded-[24px] border border-slate-200/80 bg-white dark:border-white/[0.08] dark:bg-[#101214] p-3 shadow-xl shadow-slate-900/5 dark:shadow-black/20 transition-[box-shadow,border-color] duration-300 hover:border-slate-300 dark:hover:border-white/15 hover:shadow-2xl sm:rounded-[28px] sm:p-3.5"
       >
 
         {/* Spotlight especular que sigue al puntero */}
@@ -216,77 +215,56 @@ function CarCard({ auto, priority = false }) {
         />
 
         {/* Content */}
-        <div className="flex flex-1 flex-col gap-3 sm:gap-4 p-3.5 sm:p-5 lg:p-6">
-          <div className="flex items-start justify-between gap-3 sm:gap-4">
-            <div className="min-w-0">
-              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-slate-400 dark:text-dm-400">
-                {auto.marca}
-              </p>
-              <Link
-                to={detailPath}
-                viewTransition
-                state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
-                onMouseEnter={() => preloadCarDetail(auto.id)}
-                onTouchStart={() => preloadCarDetail(auto.id)}
-                className="mt-0.5 sm:mt-1 inline-flex text-lg xs:text-xl sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white transition hover:text-accent-600 dark:hover:text-accent-400 leading-snug"
-              >
-                {auto.modelo}
-              </Link>
-            </div>
-            <div className="rounded-xl sm:rounded-2xl bg-slate-100 dark:bg-dm-800 border border-slate-200/80 dark:border-dm-700 px-2.5 py-1 sm:px-3 sm:py-1.5 text-center flex-shrink-0">
-              <p className="text-[9px] sm:text-[10px] font-medium uppercase tracking-wider text-slate-400 dark:text-dm-400">Año</p>
-              <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-tight">{auto.anio}</p>
-            </div>
-          </div>
+        <div className="flex flex-1 flex-col px-1 pb-1 pt-4 sm:px-1.5 sm:pb-1.5 sm:pt-5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-zinc-400 sm:text-[11px]">
+            {auto.marca}
+          </p>
+          <Link
+            to={detailPath}
+            viewTransition
+            state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
+            onMouseEnter={() => preloadCarDetail(auto.id)}
+            onTouchStart={() => preloadCarDetail(auto.id)}
+            className="mt-1 text-lg font-bold leading-tight tracking-tight text-slate-900 dark:text-white transition-colors hover:text-accent-700 dark:hover:text-accent-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-500 sm:text-xl"
+          >
+            {auto.modelo}
+          </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-slate-200/80 dark:border-dm-700 bg-slate-100 dark:bg-dm-800 px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-dm-200">
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-zinc-100 sm:text-xs">
+            <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 dark:border-white/20 dark:bg-white/[0.025] px-2.5 py-1">
+              <Tag aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               {auto.estado}
             </span>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800/60 px-2.5 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-dm-300">
-              <Gauge className="h-3.5 w-3.5 text-slate-500 dark:text-dm-400" />
+            <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 dark:border-white/20 dark:bg-white/[0.025] px-2.5 py-1">
+              <Gauge aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               <MileageDisplay value={auto.kilometros} estado={auto.estado} />
-            </div>
+            </span>
+            <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 dark:border-white/20 dark:bg-white/[0.025] px-2.5 py-1">
+              <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              {auto.anio}
+            </span>
           </div>
 
-          <div className="space-y-0.5 sm:space-y-1">
-            <p className={`text-xs sm:text-sm leading-relaxed text-slate-500 dark:text-dm-400 transition-all ${isDescriptionExpanded ? '' : 'line-clamp-2'}`}>
-              {auto.descripcion || 'Sin descripción detallada.'}
-            </p>
-            {auto.descripcion && auto.descripcion.length > 90 && (
-              <button
-                type="button"
-                onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
-                className="text-xs font-semibold text-accent-600 dark:text-accent-400 hover:underline focus:outline-none"
-              >
-                {isDescriptionExpanded ? 'Ver menos' : 'Leer más...'}
-              </button>
-            )}
-          </div>
-
-          <div className="mt-auto border-t border-slate-100 dark:border-dm-800 pt-3 sm:pt-4">
-            <div className="flex items-center justify-between gap-2.5 sm:gap-3 xl:flex-col xl:items-stretch">
-              <div className="min-w-0">
-                <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:text-dm-500">
-                  Precio
-                </p>
-                <PriceDisplay
-                  precioUSD={auto.precio}
-                  precioARS={auto.precio_ars}
-                  primaryClassName="text-base sm:text-lg lg:text-xl font-extrabold text-accent-600 dark:text-accent-400 truncate"
-                  secondaryClassName="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-dm-400 truncate"
-                />
-              </div>
-
+          <div className="mt-auto pt-3 sm:pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 border-t border-slate-200 pt-3 dark:border-white/15 sm:pt-4">
+              <PriceDisplay
+                className="min-w-0"
+                precioUSD={auto.precio}
+                precioARS={auto.precio_ars}
+                primaryClassName="text-lg sm:text-xl font-extrabold leading-tight tracking-tight text-accent-700 dark:text-accent-500 break-words"
+                secondaryClassName="text-xs font-medium text-slate-500 dark:text-zinc-400"
+                emptyClassName="text-lg sm:text-xl font-bold text-accent-700 dark:text-accent-500"
+              />
               <Link
                 to={detailPath}
                 viewTransition
                 state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
                 onMouseEnter={() => preloadCarDetail(auto.id)}
                 onTouchStart={() => preloadCarDetail(auto.id)}
-                className="btn-secondary shrink-0 text-center px-3.5 sm:px-4 xl:w-full"
+                className="ml-auto inline-flex min-h-10 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-accent-500 bg-accent-500 px-3 py-2 text-sm font-semibold leading-5 text-slate-950 transition-colors hover:border-accent-600 hover:bg-accent-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
               >
                 Ver detalle
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </Link>
             </div>
           </div>

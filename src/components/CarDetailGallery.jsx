@@ -241,13 +241,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
               className={
                 isScrollable
                   ? 'relative flex gap-1.5 sm:gap-3 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
-                  : `grid gap-1.5 sm:gap-3 ${
-                      effectiveTotalPhotos === 2
-                        ? 'grid-cols-2'
-                        : effectiveTotalPhotos === 3
-                        ? 'grid-cols-3'
-                        : 'grid-cols-4'
-                    }`
+                  : 'grid grid-cols-4 gap-1.5 sm:gap-3'
               }
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >

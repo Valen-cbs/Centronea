@@ -23,6 +23,7 @@ export default function CarCardSlider({
   const trackRef = useRef(null);
   const rafIdRef = useRef(null);
   const isDraggingRef = useRef(false);
+  const dragOffsetRef = useRef(0);
   const [hasInteracted, setHasInteracted] = useState(false);
 
   const startXRef = useRef(null);
@@ -95,24 +96,26 @@ export default function CarCardSlider({
 
       // Actualización directa del carril en el compositor GPU (0 re-renders de React)
       if (trackRef.current) {
-        if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+        dragOffsetRef.current = appliedOffset;
+        if (rafIdRef.current !== null) return;
         rafIdRef.current = requestAnimationFrame(() => {
+          rafIdRef.current = null;
           if (trackRef.current) {
             trackRef.current.style.transition = 'none';
             trackRef.current.style.willChange = 'transform';
-            trackRef.current.style.transform = `translate3d(calc(-${safeActiveIndex * 100}% + ${appliedOffset}px), 0, 0)`;
+            trackRef.current.style.transform = `translate3d(calc(-${safeActiveIndex * 100}% + ${dragOffsetRef.current}px), 0, 0)`;
           }
         });
       }
     }
   };
 
-  const resetTrackPosition = () => {
-    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+  const resetTrackPosition = (targetIndex = safeActiveIndex) => {
+    if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current);
+    rafIdRef.current = null;
     if (trackRef.current) {
       trackRef.current.style.transition = 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)';
-      trackRef.current.style.willChange = 'auto';
-      trackRef.current.style.transform = `translate3d(-${safeActiveIndex * 100}%, 0, 0)`;
+      trackRef.current.style.transform = `translate3d(-${targetIndex * 100}%, 0, 0)`;
     }
   };
 
@@ -131,15 +134,18 @@ export default function CarCardSlider({
     startXRef.current = null;
     startYRef.current = null;
     isDraggingRef.current = false;
-    resetTrackPosition();
 
     if (hasMovedRef.current && movedEnough) {
       didDragRef.current = true;
       if (deltaX > 0) {
+        resetTrackPosition(safeActiveIndex === 0 ? renderedTotal - 1 : safeActiveIndex - 1);
         onPrev(event, 'swipe');
       } else {
+        resetTrackPosition(safeActiveIndex === renderedTotal - 1 ? 0 : safeActiveIndex + 1);
         onNext(event, 'swipe');
       }
+    } else {
+      resetTrackPosition();
     }
 
     setTimeout(() => {
@@ -214,7 +220,7 @@ export default function CarCardSlider({
 
   return (
     <div
-      className="relative overflow-hidden bg-slate-100 dark:bg-dm-800 touch-pan-y select-none cursor-grab active:cursor-grabbing"
+      className="relative shrink-0 overflow-hidden rounded-[16px] sm:rounded-[20px] bg-slate-100 dark:bg-dm-800 touch-pan-y select-none cursor-grab active:cursor-grabbing"
       style={{ touchAction: 'pan-y' }}
       onMouseEnter={() => {
         onPrefetch?.();
@@ -245,7 +251,12 @@ export default function CarCardSlider({
         {renderedTotal > 1 ? (
           <div
             ref={trackRef}
-            className="flex w-full h-48 sm:h-56 lg:h-60 xl:h-64 2xl:h-72 transform-gpu"
+            className="flex aspect-[10/7] w-full transform-gpu"
+            onTransitionEnd={() => {
+              if (!isDraggingRef.current && trackRef.current) {
+                trackRef.current.style.willChange = 'auto';
+              }
+            }}
             style={{
               transform: `translate3d(-${safeActiveIndex * 100}%, 0, 0)`,
               transition: 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
@@ -291,7 +302,7 @@ export default function CarCardSlider({
             width={640}
             height={400}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            className="h-48 sm:h-56 lg:h-60 xl:h-64 2xl:h-72 w-full object-cover aspect-[16/10] pointer-events-none"
+            className="aspect-[10/7] w-full object-cover pointer-events-none"
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"

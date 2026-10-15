@@ -34,6 +34,37 @@ describe('CarCardSlider Touch & Gesture Invariants (120fps Mobile UX)', () => {
     expect(sliderRoot.style.touchAction).toBe('pan-y');
   });
 
+  it('coalesces drag frames and settles directly on the next photo', () => {
+    const frames = [];
+    vi.stubGlobal('requestAnimationFrame', vi.fn((callback) => {
+      frames.push(callback);
+      return frames.length;
+    }));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    try {
+      const { container, unmount } = render(
+        <CarCardSlider photos={samplePhotos} activeIndex={0} totalPhotos={3}
+          marca="Toyota" modelo="Corolla" onNext={vi.fn()} onPrev={vi.fn()} />
+      );
+      const root = container.firstChild;
+      const track = container.querySelector('.transform-gpu');
+      fireEvent.touchStart(root, { touches: [{ clientX: 200, clientY: 100 }] });
+      fireEvent.touchMove(root, { touches: [{ clientX: 170, clientY: 100 }] });
+      fireEvent.touchMove(root, { touches: [{ clientX: 140, clientY: 100 }] });
+      expect(frames).toHaveLength(1);
+      frames[0]();
+      expect(track.style.transform).toContain('-60px');
+      fireEvent.touchEnd(root, { changedTouches: [{ clientX: 140, clientY: 100 }] });
+      expect(track.style.transform).toBe('translate3d(-100%, 0, 0)');
+      expect(track.style.willChange).toBe('transform');
+      fireEvent.transitionEnd(track);
+      expect(track.style.willChange).toBe('auto');
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('triggers onNext with "swipe" method when dragged to the left past the threshold', () => {
     const onNextMock = vi.fn();
     const onPrevMock = vi.fn();

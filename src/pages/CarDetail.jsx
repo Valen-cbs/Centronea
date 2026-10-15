@@ -154,21 +154,23 @@ export default function CarDetail() {
 
   return (
     <div className="section-shell !px-2.5 xs:!px-3 sm:!px-6 lg:!px-8 space-y-3.5 sm:space-y-4">
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl lg:rounded-[2rem] border border-slate-200/70 sm:border-slate-200/80 dark:border-dm-800 bg-slate-50/50 sm:bg-slate-50/60 dark:bg-dm-900/40 shadow-sm sm:shadow-panel backdrop-blur">
+      <nav aria-label="Navegación del vehículo">
         <Link
           aria-label="Volver al catálogo"
           to="/"
           viewTransition
           onClick={handleBackToCatalog}
-          className="relative z-10 mx-2 inline-flex min-h-[38px] w-fit touch-manipulation items-center gap-1.5 rounded-md px-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-400 xs:mx-2.5 sm:mx-6 lg:mx-8 dark:text-dm-400 dark:hover:text-white"
+          className="inline-flex min-h-[38px] max-w-full touch-manipulation items-center gap-1.5 rounded-md px-1 text-[13px] font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:text-dm-400 dark:hover:text-white sm:text-sm"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
           <span>Volver al catálogo</span>
         </Link>
+      </nav>
+      <section className="!mt-1 sm:!mt-2 relative overflow-hidden rounded-2xl sm:rounded-3xl lg:rounded-[2rem] border border-slate-200/70 sm:border-slate-200/80 dark:border-dm-800 bg-slate-50/50 sm:bg-slate-50/60 dark:bg-dm-900/40 shadow-sm sm:shadow-panel backdrop-blur">
         <div className="absolute left-[-4rem] top-[-3rem] h-64 w-64 rounded-full bg-accent-200/20 blur-3xl pointer-events-none" />
         <div className="absolute bottom-[-4rem] right-[-3rem] h-64 w-64 rounded-full bg-slate-400/10 blur-3xl pointer-events-none" />
 
-        <div className="relative grid gap-3.5 p-2 xs:p-2.5 sm:gap-6 sm:p-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:p-8 !pt-0">
+        <div className="relative grid gap-3.5 p-2 xs:p-2.5 sm:gap-6 sm:p-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:p-8">
           {/* Gallery */}
           <CarDetailGallery
             photos={auto.fotos}
@@ -210,14 +212,14 @@ export default function CarDetail() {
 
               {/* Precio publicado */}
               <div className="rounded-xl sm:rounded-2xl border border-accent-200 dark:border-accent-500/30 bg-accent-50/70 dark:bg-accent-500/10 px-3.5 py-2.5 sm:px-4 sm:py-3.5 shadow-xs">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-accent-700 dark:text-accent-400">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-accent-700 dark:text-accent-500">
                   Precio publicado
                 </p>
                 <PriceDisplay
                   precioUSD={auto.precio}
                   precioARS={auto.precio_ars}
                   className="mt-1"
-                  primaryClassName="text-lg xs:text-xl sm:text-2xl font-extrabold text-accent-700 dark:text-accent-400"
+                  primaryClassName="text-lg xs:text-xl sm:text-2xl font-extrabold text-accent-700 dark:text-accent-500"
                   secondaryClassName="text-xs font-medium text-slate-500 dark:text-dm-400"
                   emptyClassName="text-xs font-medium text-slate-500 dark:text-dm-400"
                 />

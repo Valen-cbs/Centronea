@@ -288,9 +288,9 @@ describe('CarDetail Page Component', () => {
     // Debe decir 1/3
     expect(screen.getByText('1/3')).toBeDefined();
 
-    // Debe renderizarse en grid de 3 columnas y NO tener scroll horizontal
+    // Las miniaturas mantienen el mismo ancho independientemente de la cantidad de fotos.
     const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
-    expect(galleryRegion.className).toContain('grid-cols-3');
+    expect(galleryRegion.className).toContain('grid-cols-4');
     expect(galleryRegion.className).not.toContain('overflow-x-auto');
   });
 
@@ -327,7 +327,7 @@ describe('CarDetail Page Component', () => {
 
     expect(screen.getByText('1/2')).toBeDefined();
     const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
-    expect(galleryRegion.className).toContain('grid-cols-2');
+    expect(galleryRegion.className).toContain('grid-cols-4');
   });
 
   it('renderiza correctamente las especificaciones técnicas en la grilla 2x2', () => {
@@ -419,4 +419,3 @@ describe('CarDetail Page Component', () => {
     });
   });
 });
-
