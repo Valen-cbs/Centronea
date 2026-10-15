@@ -117,6 +117,28 @@ describe('useCarPhotosState - Gestión Aislada de Fotos y Previews', () => {
       expect(result.current.totalPhotosCount).toBe(1);
     });
 
+    it('removes only the selected file when preview generation fails', () => {
+      URL.createObjectURL.mockImplementation(() => { throw new Error('Preview unavailable'); });
+      const { result } = renderHook(() => useCarPhotosState([]));
+      const files = [new File(['a'], 'a.jpg'), new File(['b'], 'b.jpg')];
+      act(() => result.current.handleFilesSelected(files));
+      expect(result.current.newFiles.map(file => file.preview)).toEqual(['', '']);
+
+      act(() => result.current.handleRemoveNewFile(files[0]));
+
+      expect(result.current.newFiles).toEqual([files[1]]);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    });
+
+    it('keeps pending files when the requested removal has no matching file', () => {
+      const { result } = renderHook(() => useCarPhotosState([]));
+      const file = new File(['a'], 'a.jpg');
+      act(() => result.current.handleFilesSelected([file]));
+      act(() => result.current.handleRemoveNewFile('blob:unknown'));
+      expect(result.current.newFiles).toEqual([file]);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    });
+
     it('reorders existing photos properly', () => {
       const { result } = renderHook(() => useCarPhotosState(initialUrls));
 

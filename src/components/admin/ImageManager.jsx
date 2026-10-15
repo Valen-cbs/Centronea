@@ -47,7 +47,7 @@ function SortablePhotoCard({
   alt,
   badgeText,
   isCover,
-  fileSize,
+  fileSize = '',
   removeLabel,
   onRemove,
 }) {
@@ -181,6 +181,14 @@ function isImageFile(file) {
   return (!file.type || file.type === 'application/octet-stream') && Number(file.size) > 0;
 }
 
+function reorderPhotos(items, getId, { active, over }, onReorder) {
+  if (!over || active.id === over.id) return;
+  const oldIndex = items.findIndex((item) => getId(item) === active.id);
+  const newIndex = items.findIndex((item) => getId(item) === over.id);
+  if (oldIndex === -1 || newIndex === -1) return;
+  onReorder?.(arrayMove(items, oldIndex, newIndex));
+}
+
 export default function ImageManager({
   newFiles = [],
   onFilesSelected,
@@ -222,21 +230,11 @@ export default function ImageManager({
 
   const handleExistingDragEnd = (event) => {
     setActiveExistingId(null);
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = existingPhotos.findIndex((photo) => photo.id === active.id);
-    const newIndex = existingPhotos.findIndex((photo) => photo.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-    const nextOrder = arrayMove(existingPhotos, oldIndex, newIndex);
-    onReorderExistingPhotos?.(nextOrder);
+    reorderPhotos(existingPhotos, (photo) => photo.id, event, onReorderExistingPhotos);
   };
 
   const handleExistingDragCancel = () => {
     setActiveExistingId(null);
-  };
-
-  const handleRemoveExisting = (photo) => {
-    onRemoveExistingPhoto(photo);
   };
 
   // Drag & drop para archivos nuevos
@@ -246,21 +244,11 @@ export default function ImageManager({
 
   const handleNewDragEnd = (event) => {
     setActiveNewId(null);
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = newFiles.findIndex((file) => getFileId(file) === active.id);
-    const newIndex = newFiles.findIndex((file) => getFileId(file) === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-    const nextOrder = arrayMove(newFiles, oldIndex, newIndex);
-    onReorderNewFiles?.(nextOrder);
+    reorderPhotos(newFiles, getFileId, event, onReorderNewFiles);
   };
 
   const handleNewDragCancel = () => {
     setActiveNewId(null);
-  };
-
-  const handleRemoveNew = (file) => {
-    onRemoveNewFile(file.preview || file);
   };
 
   const activeExistingPhoto = activeExistingId
@@ -355,7 +343,7 @@ export default function ImageManager({
                       isCover={isCover}
                       fileSize={formatFileSize(file.size)}
                       removeLabel="Quitar"
-                      onRemove={() => handleRemoveNew(file)}
+                      onRemove={() => onRemoveNewFile(file.preview || file)}
                     />
                   );
                 })}
@@ -416,7 +404,7 @@ export default function ImageManager({
                       badgeText={isCover ? 'Portada' : 'Actual'}
                       isCover={isCover}
                       removeLabel="Eliminar"
-                      onRemove={() => handleRemoveExisting(photo)}
+                      onRemove={() => onRemoveExistingPhoto(photo)}
                     />
                   );
                 })}

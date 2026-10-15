@@ -50,7 +50,7 @@ Centronea/
 │   ├── pages/                 # Vistas principales (Home, CarDetail, Login, AdminPanel)
 │   └── services/              # Clientes de servicios de catálogo y streaming
 ├── docs/                      # Documentación técnica, contratos y rendimiento
-├── tests/                     # 84 suites de pruebas unitarias y de integración (611 tests)
+├── tests/                     # Pruebas unitarias y de integración con Vitest
 └── AGENTS.md                  # Fuente única de verdad técnica, reglas permanentes y guardrails
 ```
 
@@ -78,7 +78,7 @@ Centronea/
 Antes de desplegar o dar por finalizada cualquier modificación, se ejecutan las 5 verificaciones de calidad:
 
 ```sh
-npm test                      # Suite Vitest (611 pruebas unitarias y de integración)
+npm test                      # Suite Vitest; verificar el total vigente
 npm run check:types           # Verificación de tipos estáticos con TypeScript
 npm run lint                  # Control de estilo y calidad con ESLint (--max-warnings=0)
 npm run check:performance     # Validación de presupuesto de bundle JavaScript (< 125 kB gzip)
@@ -89,7 +89,7 @@ npm run check:production-env  # Auditoría de consistencia de variables de entor
 
 ## Contratos y Documentación Técnica
 
-- [Arquitectura Técnica, Requerimientos y Memoria Maestra](docs/arquitectura_y_requerimientos.md): Documento oficial y exhaustivo con contratos de endpoints, tridente de caché, límites de infraestructura, ciclo de vida de vehículos (soft-delete, papelera de 30 días, vendidos), carrusel hero de 4 ciclos y ecosistema de CentroAI.
+- [Arquitectura Técnica y Requerimientos](docs/arquitectura_y_requerimientos.md): Referencia de contratos de endpoints, caché, infraestructura, ciclo de vida de vehículos, carrusel hero y CentroAI. Las reglas permanentes están en `AGENTS.md`.
 - [Guía Maestra y Reglas Permanentes (AGENTS.md)](AGENTS.md): Reglas inviolables de UI, escala real del negocio (20–50 autos), política anti-sobreingeniería y directivas comerciales de CentroAI.
 - [Esquema de Base de Datos Verificado](docs/esquema-verificado.sql): DDL completo de PostgreSQL en Neon con triggers de soft-delete y outbox.
 

@@ -9,6 +9,7 @@ import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
 import { usePageSeo } from '../hooks/usePageSeo.js';
 import { readCatalogSnapshot } from '../lib/catalogCache.js';
 import { isVehicleType } from '../../shared/vehicleTypes.js';
+import { parsePositiveInteger } from '../lib/carNormalizer.js';
 
 import HeroSection from '../components/HeroSection.jsx';
 
@@ -50,7 +51,7 @@ export default function Home() {
   const initialEstado = searchParams.get('estado') || 'Todos';
   const initialTipo = isVehicleType(searchParams.get('tipo')) ? searchParams.get('tipo') : '';
   const initialSortBy = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy')) ? searchParams.get('sortBy') : 'price_desc';
-  const initialPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+  const initialPage = parsePositiveInteger(searchParams.get('page'), 1, 100000);
 
   const [filters, setFilters] = useState(() => ({
     query: initialQuery,
@@ -67,7 +68,7 @@ export default function Home() {
     const est = searchParams.get('estado') || 'Todos';
     const tipo = isVehicleType(searchParams.get('tipo')) ? searchParams.get('tipo') : '';
     const sort = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy')) ? searchParams.get('sortBy') : 'price_desc';
-    const p = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+    const p = parsePositiveInteger(searchParams.get('page'), 1, 100000);
 
     setFilters((prev) => {
       if (prev.query === q && prev.estado === est && prev.tipo_vehiculo === tipo && prev.sortBy === sort) return prev;
@@ -96,6 +97,14 @@ export default function Home() {
   );
 
   const { autos, loading, isNavigating, error, pagination, refetch } = useAutosCatalog(databaseFilters);
+
+  const pageOutOfRange = !loading && !isNavigating && !error &&
+    pagination.page === page && page > pagination.totalPages;
+  useEffect(() => {
+    if (!pageOutOfRange) return;
+    setPage(pagination.totalPages);
+    updateUrlParams(filters, pagination.totalPages);
+  }, [pageOutOfRange, pagination.totalPages, filters, updateUrlParams]);
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
   const categoryActive = Boolean(filters.tipo_vehiculo);
@@ -242,7 +251,7 @@ export default function Home() {
           onSortChange={handleSortChange}
           onResetFilters={handleResetFilters}
           autos={autos}
-          loading={loading}
+          loading={loading || pageOutOfRange}
           isNavigating={isNavigating}
           error={error}
           onRetry={refetch}

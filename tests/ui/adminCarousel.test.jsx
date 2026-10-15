@@ -86,6 +86,30 @@ describe('AdminCarousel View & Filter Features', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    mockConfigValue.carouselConfig = mockCarouselConfig;
+  });
+
+  it('does not restore an unidentified legacy active cycle as the principal selection', () => {
+    mockConfigValue.carouselConfig = null;
+    localStorage.setItem('centronea_hero_cars', JSON.stringify(sampleAutos.slice(0, 3)));
+    renderAdminCarousel();
+    expect(screen.getAllByRole('checkbox').every(input => !input.checked)).toBe(true);
+  });
+
+  it('restores all four cycles from the complete local backup', () => {
+    mockConfigValue.carouselConfig = null;
+    const config = {
+      initialCars: [sampleAutos[0]],
+      cycle1Cars: [sampleAutos[1]],
+      cycle2Cars: [sampleAutos[2]],
+      cycle3Cars: [sampleAutos[3]],
+    };
+    localStorage.setItem('centronea_carousel_config', JSON.stringify(config));
+    renderAdminCarousel();
+    for (const cycle of [0, 1, 2, 3]) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`Ciclo ${cycle}.*1/5`) }));
+      expect(screen.getAllByRole('checkbox').filter(input => input.checked)).toHaveLength(1);
+    }
   });
 
   it('renderiza la vista dedicada del carrusel con botón de volver al panel', () => {
@@ -214,6 +238,7 @@ describe('AdminCarousel View & Filter Features', () => {
       expect(mockUpdateCarouselConfig).toHaveBeenCalled();
       expect(screen.getByText(/Carrusel actualizado correctamente/i)).toBeDefined();
     });
+    expect(localStorage.getItem('centronea_hero_cars')).toBeNull();
   });
 
   it('permite guardar desde la cabecera móvil (botón sticky visible en mobile)', async () => {

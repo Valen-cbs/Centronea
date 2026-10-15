@@ -70,15 +70,7 @@
   padding-bottom: 18px;
 }
 
-.admin-eyebrow {
-  font-size: var(--admin-meta-size);
-  font-weight: 600;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: #94a3b8;
-}
-
-.admin-dashboard-heading h1,.admin-page-title h1 {
+.admin-dashboard-heading h1 {
   font-size: var(--admin-title-size);
   font-weight: 650;
   letter-spacing: -.035em;
@@ -124,15 +116,6 @@
   gap: 12px;
 }
 
-.admin-page-title {
-  min-width: 0;
-  order: 1;
-}
-
-.admin-page-title p {
-  max-width: 680px;
-}
-
 .admin-page-toolbar {
   order: 0;
 }
@@ -142,36 +125,6 @@
   align-items: center;
   flex-wrap: nowrap;
   gap: 6px;
-}
-
-.admin-page-heading .admin-back {
-  min-height: 40px;
-  border-radius: var(--admin-control-radius);
-  padding: 8px 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--admin-line);
-  font-size: var(--admin-control-size);
-  font-weight: 550;
-}
-
-.admin-page-heading .admin-back svg {
-  height: 15px;
-  width: 15px;
-}
-
-.admin-dirty {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  font-size: var(--admin-meta-size);
-  color: #b7791f;
-}
-
-.dark .admin-dirty {
-  color: #e9bc6a;
 }
 
 .admin-list-toolbar {
@@ -510,9 +463,6 @@
   .dark .admin-page-heading {
     background: transparent;
   }
-  .admin-page-title {
-    order: 0;
-  }
   .admin-page-toolbar {
     order: 1;
     flex-shrink: 0;
@@ -539,7 +489,7 @@
   .admin-ui.admin-shell {
     padding: 36px 32px 56px;
   }
-  .admin-dashboard-heading h1,.admin-page-title h1 {
+  .admin-dashboard-heading h1 {
     font-size: var(--admin-title-size);
   }
   .admin-list-toolbar {
@@ -1625,7 +1575,6 @@
   .admin-inventory-controls-sort-only .admin-inventory-filter-fields { grid-template-columns: minmax(0, 1fr); }
   .admin-inventory-search .admin-input { height: 38px !important; border-radius: 9px !important; }
   .admin-inventory-search input::placeholder { font-size: var(--admin-body-size); }
-  .admin-dashboard .admin-vehicle-mobile { padding: 12px; }
   .admin-dashboard .admin-vehicle-mobile { padding: 10px; }
   .admin-dashboard .admin-vehicle-summary { gap: 9px; }
   .admin-dashboard .admin-mobile-metadata { gap: 4px; margin-top: 5px; }

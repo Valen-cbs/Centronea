@@ -75,12 +75,13 @@ export function useCarPhotosState(initialPhotos = []) {
     const fileId = typeof fileOrPreview === 'object' ? fileOrPreview?.id : null;
     setNewFiles((previous) => {
       const targetFile = previous.find(
-        (file) => (fileId && file.id === fileId) || (preview && file.preview === preview)
+        (file) => file === fileOrPreview || (fileId && file.id === fileId) || (preview && file.preview === preview)
       );
+      if (!targetFile) return previous;
       if (targetFile?.preview) {
         URL.revokeObjectURL(targetFile.preview);
       }
-      return previous.filter((file) => file !== targetFile && file.preview !== preview);
+      return previous.filter((file) => file !== targetFile);
     });
   }, []);
 

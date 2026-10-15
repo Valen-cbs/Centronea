@@ -98,23 +98,17 @@ export default function AdminCarousel() {
         const nextCycles = parseCycleCars(source);
         const override = source.cycleOverride !== undefined && source.cycleOverride !== null ? Number(source.cycleOverride) : null;
         setCyclesCars(nextCycles);
-        if (override !== null) {
-          setTestOverride(override);
-        }
+        setTestOverride(override);
         setSavedSnapshot(createCarouselSnapshot(nextCycles, override));
       } else {
-        const legacy = JSON.parse(localStorage.getItem('centronea_hero_cars') || 'null');
-        if (Array.isArray(legacy) && legacy.length > 0) {
-          const legacyCycles = { 0: legacy, 1: [], 2: [], 3: [] };
-          setCyclesCars(legacyCycles);
-          setSavedSnapshot(createCarouselSnapshot(legacyCycles, null));
-        } else {
-          setCyclesCars({ 0: [], 1: [], 2: [], 3: [] });
-          setSavedSnapshot(createCarouselSnapshot({}, null));
-        }
+        // La clave antigua sólo guardaba el ciclo activo, sin identificar su selección.
+        setCyclesCars({ 0: [], 1: [], 2: [], 3: [] });
+        setTestOverride(null);
+        setSavedSnapshot(createCarouselSnapshot({}, null));
       }
     } catch {
       setCyclesCars({ 0: [], 1: [], 2: [], 3: [] });
+      setTestOverride(null);
       setSavedSnapshot(createCarouselSnapshot({}, null));
     }
   }, [carouselConfig]);
@@ -215,16 +209,10 @@ export default function AdminCarousel() {
   const activeCycleInfo = useMemo(() => {
     return getActiveCycleInfo({
       savedAt: carouselConfig?.savedAt,
-      intervalHours: carouselConfig?.intervalHours || 6,
-      resetHours: carouselConfig?.resetHours || 24,
-      maxCycles: 4,
       cycleOverride: testOverride,
-      cycle1Cars: cyclesCars[1] || [],
-      cycle2Cars: cyclesCars[2] || [],
-      cycle3Cars: cyclesCars[3] || [],
       now: Date.now(),
     });
-  }, [carouselConfig, testOverride, cyclesCars]);
+  }, [carouselConfig, testOverride]);
 
   // Identificador de estado actual para detectar cambios sin guardar en las 4 franjas
   const currentSnapshots = useMemo(() =>
@@ -302,14 +290,6 @@ export default function AdminCarousel() {
       if (typeof updateCarouselConfig === 'function') {
         await updateCarouselConfig(newConfig);
       }
-      localStorage.setItem('centronea_carousel_config', JSON.stringify(newConfig));
-
-      const activeIdx = testOverride !== null ? Number(testOverride) : activeCycleInfo.activeCycleIndex;
-      const activeCars = previewCycles[activeIdx]?.cars || picoCars;
-      if (Array.isArray(activeCars) && activeCars.length >= 3) {
-        localStorage.setItem('centronea_hero_cars', JSON.stringify(activeCars));
-      }
-
       setSavedSnapshot({ ...currentSnapshots });
 
       success('Carrusel actualizado correctamente');

@@ -198,7 +198,7 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
 
 ### Comandos de Validación Obligatorios
 Antes de dar por finalizada cualquier tarea en Centronea:
-1. `npm test`: Suite Vitest (verificar que pasen las 611 pruebas).
+1. `npm test`: Suite Vitest (verificar que pasen todas las pruebas vigentes; el total cambia con el repositorio).
 2. `npm run check:types`: Verificación de tipos TypeScript.
 3. `npm run lint`: ESLint con `--max-warnings=0`.
 4. `npm run check:performance`: Control de presupuesto de bundle JavaScript.
