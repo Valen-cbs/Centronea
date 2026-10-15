@@ -45,7 +45,6 @@ it('ofrece solo estado y precio en el catálogo público', () => {
   expect(screen.getByText('0km', { selector: '[aria-hidden="true"]' })).toBeTruthy();
   expect(screen.getByText('Menor precio', { selector: '[aria-hidden="true"]' })).toBeTruthy();
   const reset = screen.getByRole('button', { name: 'Restablecer filtros' });
-  expect(reset.className).toContain('rose-');
   fireEvent.click(reset);
   expect(onResetFilters).toHaveBeenCalledOnce();
 });

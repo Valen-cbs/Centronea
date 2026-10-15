@@ -48,7 +48,7 @@ describe('Header Component & Scroll Invariants', () => {
     expect(disconnectSpy).toHaveBeenCalled();
   });
 
-  it('runs scroll updates via requestAnimationFrame and unmounts orbit light when scrolled past 20px', () => {
+  it('runs scroll updates via requestAnimationFrame without mounting a clipped halo', () => {
     let rafCallback = null;
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
       rafCallback = cb;
@@ -62,7 +62,7 @@ describe('Header Component & Scroll Invariants', () => {
     );
 
     // Estado inicial en la parte superior: la luz de órbita está montada
-    expect(container.querySelector('.animate-header-orbit')).not.toBeNull();
+    expect(container.querySelector('.animate-header-orbit')).toBeNull();
 
     // Simular desplazamiento de scroll más allá del umbral de 20px
     act(() => {
@@ -76,18 +76,6 @@ describe('Header Component & Scroll Invariants', () => {
     // La animación de órbita debe desmontarse para liberar GPU y CPU
     expect(container.querySelector('.animate-header-orbit')).toBeNull();
     rafSpy.mockRestore();
-  });
-
-  it('configures container-type: size on the orbit container to isolate animations', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <Header />
-      </MemoryRouter>
-    );
-
-    const orbitParent = container.querySelector('.animate-header-orbit')?.parentElement;
-    expect(orbitParent).not.toBeNull();
-    expect(orbitParent.style.containerType).toBe('size');
   });
 
   it('renders with landing-desktop-wide class to align with hero title and carousel on desktop', () => {

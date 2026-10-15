@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import AdminAnalyticsSelect from './AdminAnalyticsSelect.jsx';
 import { BarChart3, Globe2 } from 'lucide-react';
 
 const number = new Intl.NumberFormat('es-AR');
@@ -30,9 +31,9 @@ function metricLabel(value, singular, plural) {
   return `${number.format(value)} ${value === 1 ? singular : plural}`;
 }
 
-function Breakdown({ title, icon: Icon, rows, formatName = value => value, emptyLabel }) {
+function Breakdown({ title, icon: Icon, rows, formatName = value => value, emptyLabel, sortBy }) {
   const vehicleRows = title === 'Páginas visitadas'
-    ? rows.filter(row => /^\/auto\//.test(row.name))
+    ? rows.filter(row => /^\/auto\//.test(row.name)).sort((a, b) => b[sortBy] - a[sortBy])
     : [];
   const otherRows = title === 'Páginas visitadas'
     ? rows.filter(row => !/^\/auto\//.test(row.name))
@@ -45,6 +46,7 @@ function Breakdown({ title, icon: Icon, rows, formatName = value => value, empty
       vehicles: vehicleRows,
     });
   }
+  visibleRows.sort((a, b) => (b[sortBy] ?? -1) - (a[sortBy] ?? -1));
   return <section className="admin-home-day-breakdown" aria-label={title}>
     <h4><Icon aria-hidden="true" />{title}</h4>
     {visibleRows.length ? <ol>{visibleRows.map((row, index) => <li key={`${row.name}-${index}`}>
@@ -54,6 +56,7 @@ function Breakdown({ title, icon: Icon, rows, formatName = value => value, empty
 }
 
 export default function AdminAnalyticsDayDetails({ date, details, loading, error }) {
+  const [sortBy, setSortBy] = useState('pageviews');
   const countriesRows = useMemo(() => (details?.countries || []).map(row => ({
     ...row,
     name: countryLabel(row.name),
@@ -62,12 +65,13 @@ export default function AdminAnalyticsDayDetails({ date, details, loading, error
   return <section className="admin-home-day-details" aria-labelledby="admin-home-day-title" aria-busy={loading}>
     <div className="admin-home-day-heading">
       <h3 id="admin-home-day-title">Detalle del {dateLabel(date)}</h3>
+      <div className="admin-home-breakdown-sort"><AdminAnalyticsSelect label="Ordenar detalle" value={sortBy} onChange={setSortBy} options={[{ value: 'pageviews', label: 'Por páginas vistas' }, { value: 'visitors', label: 'Por visitantes' }]} /></div>
       {loading && <span role="status">Consultando…</span>}
     </div>
     {error || details?.status === 'unavailable' ? <p className="admin-home-day-message" role="status">No se pudo cargar el detalle de este día.</p> : null}
     {details?.status === 'connected' && <div className="admin-home-day-grid">
-      <Breakdown title="Páginas visitadas" icon={BarChart3} rows={details.routes || []} formatName={routeLabel} emptyLabel="No se registraron páginas vistas este día." />
-      <Breakdown title="Países" icon={Globe2} rows={countriesRows} emptyLabel="No hay ubicaciones para este día." />
+      <Breakdown sortBy={sortBy} title="Páginas visitadas" icon={BarChart3} rows={details.routes || []} formatName={routeLabel} emptyLabel="No se registraron páginas vistas este día." />
+      <Breakdown sortBy={sortBy} title="Países" icon={Globe2} rows={countriesRows} emptyLabel="No hay ubicaciones para este día." />
     </div>}
   </section>;
 }

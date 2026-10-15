@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
@@ -22,13 +22,16 @@ const DETAIL_PHRASES = [
   '¡Acá estoy! 👋 Consultame lo que necesites',
 ];
 
-const HIDE_INTERVAL = 10000; // 10s oculto entre apariciones
-const EMERGE_DURATION = 700; // 0.7s asomándose desde el chat
-const LOOK_LEFT_DURATION = 1000; // 1.0s mirando a la izquierda
-const LOOK_RIGHT_DURATION = 1000; // 1.0s mirando a la derecha
-const GREET_DURATION = 3100; // 3.1s saludando y mensaje (+1.5s extra para lectura cómoda)
-const HIDE_DURATION = 320; // 0.32s ocultándose rápido de vuelta
-// Duración total activa: 700 + 1000 + 1000 + 3100 + 320 = 6120ms (~6.1s)
+const MESSAGE_INTERVAL = 10000;
+const SEQUENCE = [
+  ['emerge', 700],
+  ['look_left', 1000],
+  ['look_right', 1000],
+  ['greet', 3100],
+  ['hide', 320],
+];
+const APPROACH_DURATION = 2700;
+const ACTIVE_DURATION = 6120;
 
 const PEEK_DEF_IDS = {
   bodyGrad: 'peekBodyGrad',
@@ -39,199 +42,56 @@ const PEEK_DEF_IDS = {
   softShadow: 'peekSoftShadow',
 };
 
-export default function CentroAIPeekingRobot({ 
-  isOpen = false, 
-  isHoveredExternal = false, 
-  onOpenChat 
-}) {
+export default function CentroAIPeekingRobot({ isOpen = false, onOpenChat }) {
   const location = useLocation();
-  const [phase, setPhase] = useState('hidden'); // 'hidden' | 'emerge' | 'look_left' | 'look_right' | 'greet' | 'hide'
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
+  const [phase, setPhase] = useState('hidden');
   const [phraseIndex, setPhraseIndex] = useState(0);
-  const [isHoveredSelf, setIsHoveredSelf] = useState(false);
-  const isHoveredSelfRef = useRef(false);
-  const isHoveredExternalRef = useRef(false);
-  const timerRef = useRef(null);
-  const runSequenceRef = useRef(null);
-
-  isHoveredExternalRef.current = isHoveredExternal;
-  isHoveredSelfRef.current = isHoveredSelf;
-  const isHoveredTotal = isHoveredSelf || isHoveredExternal;
-  const isHoveredTotalRef = useRef(false);
-  isHoveredTotalRef.current = isHoveredTotal;
-
-  // Control de sesión: una vez que el usuario entra al chat en esta sesión, no se muestra más el globo de texto
   const [hasOpenedBefore, setHasOpenedBefore] = useState(() => {
-    try {
-      return sessionStorage.getItem('centroai_peek_has_interacted') === 'true';
-    } catch {
-      return false;
-    }
+    try { return sessionStorage.getItem('centroai_peek_has_interacted') === 'true'; } catch { return false; }
   });
-
-  // Al abrirse el chat (o hacer click), recordar que ya interactuó en esta visita
-  useEffect(() => {
-    if (isOpen) {
-      try {
-        sessionStorage.setItem('centroai_peek_has_interacted', 'true');
-      } catch {}
-      setHasOpenedBefore(true);
-    }
-  }, [isOpen]);
+  const isCarDetail = location.pathname.startsWith('/auto/');
+  const isCatalog = location.pathname === '/' || isCarDetail;
+  const phrases = useMemo(() => isCarDetail ? DETAIL_PHRASES : CATALOG_PHRASES, [isCarDetail]);
+  const currentPhrase = phrases[phraseIndex % phrases.length];
 
   const handleOpenChat = () => {
-    try {
-      sessionStorage.setItem('centroai_peek_has_interacted', 'true');
-    } catch {}
     setHasOpenedBefore(true);
+    try { sessionStorage.setItem('centroai_peek_has_interacted', 'true'); } catch {}
     onOpenChat?.();
   };
 
-  // Determinar si estamos en el catálogo o viendo autos
-  const isCarDetail = location.pathname.startsWith('/auto');
-  const isCatalog = location.pathname === '/' || isCarDetail;
-
-  const phrases = useMemo(() => {
-    return isCarDetail ? DETAIL_PHRASES : CATALOG_PHRASES;
-  }, [isCarDetail]);
-
-  const currentPhrase = phrases[phraseIndex % phrases.length];
-
-  // Reacción instantánea al pasar el cursor sobre CentroAI:
-  // Sale de inmediato a saludar sin mirar a los costados
+  // Un único temporizador: primer mensaje a los 10s y siguientes cada 10s.
+  // Al volver a una pestaña visible se inicia una espera completa, sin acumular saludos.
   useEffect(() => {
-    if (isOpen || !isCatalog) return;
-
-    if (isHoveredTotal) {
-      // Limpiar cualquier temporizador de secuencia pendiente
-      if (timerRef.current) clearTimeout(timerRef.current);
-      // Avanzar frase para variar el mensaje
-      setPhraseIndex((prev) => (prev + 1) % phrases.length);
-      // Salir inmediatamente a saludar
-      setPhase('greet');
-    } else {
-      // Al retirar el cursor, si estaba saludando, esperar exactamente 0.5s de latencia y esconderse rápido
-      if (phaseRef.current === 'greet') {
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-          if (isHoveredTotalRef.current) return;
-          setPhase('hide');
-          timerRef.current = setTimeout(() => {
-            if (isHoveredTotalRef.current) return;
-            setPhase('hidden');
-            // Programar el siguiente ciclo normal de 10s
-            timerRef.current = setTimeout(() => {
-              if (!isHoveredTotalRef.current) {
-                runSequenceRef.current?.();
-              }
-            }, HIDE_INTERVAL);
-          }, HIDE_DURATION);
-        }, 500); // 0.5s exactos de latencia al sacar el cursor
+    let timer;
+    let cancelled = false;
+    const schedule = (callback, delay) => { timer = setTimeout(callback, delay); };
+    const step = (index) => {
+      if (cancelled || document.hidden) return;
+      if (index === SEQUENCE.length) {
+        setPhase('hidden');
+        schedule(() => step(0), MESSAGE_INTERVAL - ACTIVE_DURATION);
+        return;
       }
-    }
-  }, [isHoveredTotal, isOpen, isCatalog, phrases.length]);
-
-  // Máquina de estados para la animación cada 10 segundos
-  useEffect(() => {
-    if (isOpen || !isCatalog) {
+      if (index === 0) setPhraseIndex((previous) => previous + 1);
+      setPhase(SEQUENCE[index][0]);
+      schedule(() => step(index + 1), SEQUENCE[index][1]);
+    };
+    const restart = () => {
+      clearTimeout(timer);
       setPhase('hidden');
-      if (timerRef.current) clearTimeout(timerRef.current);
-      return;
-    }
-
-    let isMounted = true;
-
-    const setManagedTimeout = (fn, delay) => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(fn, delay);
-    };
-
-    const runSequence = () => {
-      if (!isMounted || (typeof document !== 'undefined' && document.hidden)) return;
-      if (isHoveredTotalRef.current) return;
-
-      // 1. Asomarse desde el chat
-      setPhase('emerge');
-      setPhraseIndex((prev) => (prev + 1) % phrases.length);
-
-      // 2. Mirar hacia la izquierda (espiando el catálogo)
-      setManagedTimeout(() => {
-        if (!isMounted || isHoveredTotalRef.current) return;
-        setPhase('look_left');
-
-        // 3. Mirar hacia la derecha (espiando el catálogo)
-        setManagedTimeout(() => {
-          if (!isMounted || isHoveredTotalRef.current) return;
-          setPhase('look_right');
-
-          // 4. Saludar efusivamente con la mano y mostrar saludo
-          setManagedTimeout(() => {
-            if (!isMounted || isHoveredTotalRef.current) return;
-            setPhase('greet');
-
-            // 5. Ocultarse (espera si el usuario está haciendo hover)
-            const proceedToHide = () => {
-              if (!isMounted) return;
-              if (isHoveredTotalRef.current) {
-                setManagedTimeout(proceedToHide, 800);
-                return;
-              }
-
-              setPhase('hide');
-
-              // 6. Completamente escondido tras la transición
-              setManagedTimeout(() => {
-                if (!isMounted || isHoveredTotalRef.current) return;
-                setPhase('hidden');
-
-                // Esperar 10 segundos para repetir el ciclo
-                setManagedTimeout(() => {
-                  if (!isMounted || isHoveredTotalRef.current) return;
-                  runSequence();
-                }, HIDE_INTERVAL);
-              }, HIDE_DURATION);
-            };
-
-            setManagedTimeout(proceedToHide, GREET_DURATION);
-          }, LOOK_RIGHT_DURATION);
-        }, LOOK_LEFT_DURATION);
-      }, EMERGE_DURATION);
-    };
-
-    runSequenceRef.current = runSequence;
-
-    // Primer asomo tras 10 segundos en el catálogo
-    setManagedTimeout(() => {
-      if (isMounted && !isHoveredTotalRef.current) runSequence();
-    }, HIDE_INTERVAL);
-
-    return () => {
-      isMounted = false;
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [isOpen, isCatalog, phrases.length]);
-
-  // Si el usuario cambia de pestaña, pausar completamente para ahorrar CPU y batería
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.hidden) {
-        if (timerRef.current) clearTimeout(timerRef.current);
-        if (phase !== 'hidden') {
-          setPhase('hidden');
-        }
-      } else if (!isOpen && isCatalog) {
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-          if (!isHoveredTotalRef.current && !document.hidden) {
-            runSequenceRef.current?.();
-          }
-        }, HIDE_INTERVAL);
+      if (!isOpen && !hasOpenedBefore && isCatalog && !document.hidden) {
+        schedule(() => step(0), MESSAGE_INTERVAL - APPROACH_DURATION);
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [phase, isOpen, isCatalog]);
+    restart();
+    document.addEventListener('visibilitychange', restart);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', restart);
+    };
+  }, [isOpen, hasOpenedBefore, isCatalog, isCarDetail]);
 
   const isGreeting = phase === 'greet';
   const isHidden = phase === 'hidden';
@@ -244,14 +104,6 @@ export default function CentroAIPeekingRobot({
       className={`absolute bottom-[calc(100%-14px)] left-3 sm:left-4 z-0 transition-opacity ${
         isHidden ? 'pointer-events-none' : 'pointer-events-auto'
       }`}
-      onMouseEnter={() => {
-        setIsHoveredSelf(true);
-        isHoveredSelfRef.current = true;
-      }}
-      onMouseLeave={() => {
-        setIsHoveredSelf(false);
-        isHoveredSelfRef.current = false;
-      }}
     >
       {/* Globo de Diálogo de Saludo: Solo se muestra si el usuario NO abrió el chat aún en la sesión */}
       <AnimatePresence mode="wait">

@@ -133,7 +133,7 @@ export default function CarCardSlider({
     isDraggingRef.current = false;
     resetTrackPosition();
 
-    if (movedEnough) {
+    if (hasMovedRef.current && movedEnough) {
       didDragRef.current = true;
       if (deltaX > 0) {
         onPrev(event, 'swipe');
@@ -252,7 +252,7 @@ export default function CarCardSlider({
             }}
           >
             {availablePhotos.map((imgSrc, idx) => {
-              const shouldLoad = idx === 0 || hasInteracted || safeActiveIndex > 0 || (priority && idx <= 1);
+              const shouldLoad = idx === 0 || idx === safeActiveIndex || (hasInteracted && Math.abs(idx - safeActiveIndex) <= 1) || (priority && idx <= 1);
               return (
                 <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
                   {shouldLoad ? (
@@ -264,8 +264,8 @@ export default function CarCardSlider({
                       draggable={false}
                       onDragStart={(e) => e.preventDefault()}
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-                      className="h-full w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
-                      loading={priority && idx === 0 ? 'eager' : 'lazy'}
+                      className="h-full w-full object-cover aspect-[16/10] pointer-events-none"
+                      loading={shouldLoad ? 'eager' : 'lazy'}
                       fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
                       decoding="async"
                     />
@@ -291,7 +291,7 @@ export default function CarCardSlider({
             width={640}
             height={400}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            className="h-48 sm:h-56 lg:h-60 xl:h-64 2xl:h-72 w-full object-cover aspect-[16/10] transition-transform duration-500 md:group-hover:scale-105 pointer-events-none"
+            className="h-48 sm:h-56 lg:h-60 xl:h-64 2xl:h-72 w-full object-cover aspect-[16/10] pointer-events-none"
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"

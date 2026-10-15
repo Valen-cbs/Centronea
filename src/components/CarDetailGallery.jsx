@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle, lazy, Suspense } from 'react';
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, useMotionValue, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
@@ -18,19 +18,12 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
   ref,
 ) {
   const [selectedImage, setSelectedImage] = useState(0);
-  const [slideDirection, setSlideDirection] = useState(0);
+  const dragX = useMotionValue(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const mainImageRef = useRef(null);
 
-  const touchStartXRef = useRef(null);
-  const touchStartYRef = useRef(null);
-  const isSwipingRef = useRef(false);
-
-  const isMouseDownRef = useRef(false);
-  const mouseStartXRef = useRef(null);
-  const mouseStartYRef = useRef(null);
-  const lastClientXRef = useRef(null);
-  const didMouseDragRef = useRef(false);
+  const pointerRef = useRef(null);
+  const didDragRef = useRef(false);
 
   useEffect(() => {
     setSelectedImage(0);
@@ -65,9 +58,10 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     });
   }, [displayPhotos, selectedImage]);
 
-  const navigateTo = (index, direction = 0, method = 'arrow') => {
+  const navigateTo = (index, _direction = 0, method = 'arrow') => {
     if (index < 0 || index >= displayPhotos.length || index === selectedImage) return;
-    setSlideDirection(direction || (index > selectedImage ? 1 : -1));
+    dragX.stop();
+    dragX.set(0);
     setSelectedImage(index);
     onIndexChange?.(index);
     trackCarPhotoNavigation({
@@ -103,132 +97,40 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     navigateTo(nextIndex, 1, method);
   };
 
-  const handleTouchStart = (e) => {
-    if (!hasMultiplePhotos || !e.touches[0]) return;
-    isSwipingRef.current = false;
-    touchStartXRef.current = e.touches[0].clientX;
-    touchStartYRef.current = e.touches[0].clientY;
+  const handlePointerDown = (event) => {
+    if (event.button !== 0 || event.isPrimary === false || event.target.closest('button')) return;
+    dragX.stop();
+    didDragRef.current = false;
+    pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
-  const handleTouchMove = (e) => {
-    if (!hasMultiplePhotos || touchStartXRef.current === null || !e.touches[0]) return;
-    const currentX = e.touches[0].clientX;
-    const currentY = e.touches[0].clientY;
-    const deltaX = Math.abs(currentX - touchStartXRef.current);
-    const deltaY = Math.abs(currentY - touchStartYRef.current);
-
-    if (deltaX > 10 && deltaX > deltaY) {
-      isSwipingRef.current = true;
+  const handlePointerMove = (event) => {
+    const pointer = pointerRef.current;
+    if (!pointer || pointer.id !== event.pointerId || !hasMultiplePhotos) return;
+    const dx = event.clientX - pointer.x;
+    const dy = event.clientY - pointer.y;
+    if (!pointer.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+      pointer.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      didDragRef.current = true;
     }
+    if (pointer.axis === 'x') dragX.set(dx);
   };
 
-  const handleTouchEnd = (e) => {
-    if (!hasMultiplePhotos || touchStartXRef.current === null) return;
-    const endX = e.changedTouches?.[0]?.clientX ?? touchStartXRef.current;
-    const deltaX = endX - touchStartXRef.current;
-    touchStartXRef.current = null;
-    touchStartYRef.current = null;
-
-    if (Math.abs(deltaX) >= 40) {
-      isSwipingRef.current = true;
-      if (deltaX > 0) {
-        handlePrev(e, 'swipe');
-      } else {
-        handleNext(e, 'swipe');
-      }
-      setTimeout(() => {
-        isSwipingRef.current = false;
-      }, 200);
-    } else {
-      setTimeout(() => {
-        isSwipingRef.current = false;
-      }, 50);
-    }
-  };
-
-  const handleMouseDown = (e) => {
-    if (e.button !== 0 || !hasMultiplePhotos) return;
-    isMouseDownRef.current = true;
-    mouseStartXRef.current = e.clientX;
-    mouseStartYRef.current = e.clientY;
-    lastClientXRef.current = e.clientX;
-    didMouseDragRef.current = false;
-  };
-
-  const handleMouseMove = (e) => {
-    if (!isMouseDownRef.current || mouseStartXRef.current === null || !hasMultiplePhotos) return;
-    lastClientXRef.current = e.clientX;
-    const deltaX = e.clientX - mouseStartXRef.current;
-    const deltaY = e.clientY - mouseStartYRef.current;
-    const absX = Math.abs(deltaX);
-    const absY = Math.abs(deltaY);
-
-    if (absX > 10 && absX > absY) {
-      isSwipingRef.current = true;
-      didMouseDragRef.current = true;
-    }
-  };
-
-  const handleMouseUp = (e) => {
-    if (!isMouseDownRef.current) return;
-    isMouseDownRef.current = false;
-
-    if (!hasMultiplePhotos || mouseStartXRef.current === null) {
-      mouseStartXRef.current = null;
-      mouseStartYRef.current = null;
-      lastClientXRef.current = null;
-      return;
-    }
-
-    const endX = typeof e?.clientX === 'number' && e.clientX !== 0
-      ? e.clientX
-      : (lastClientXRef.current ?? mouseStartXRef.current);
-    const deltaX = endX - mouseStartXRef.current;
-    mouseStartXRef.current = null;
-    mouseStartYRef.current = null;
-    lastClientXRef.current = null;
-
-    if (Math.abs(deltaX) >= 35) {
-      isSwipingRef.current = true;
-      didMouseDragRef.current = true;
-      if (deltaX > 0) {
-        handlePrev(e, 'swipe');
-      } else {
-        handleNext(e, 'swipe');
-      }
-      setTimeout(() => {
-        isSwipingRef.current = false;
-        didMouseDragRef.current = false;
-      }, 150);
-    } else {
-      setTimeout(() => {
-        isSwipingRef.current = false;
-        didMouseDragRef.current = false;
-      }, 50);
-    }
-  };
-
-  const handleMouseLeave = () => {
-    if (isMouseDownRef.current) {
-      isMouseDownRef.current = false;
-      mouseStartXRef.current = null;
-      mouseStartYRef.current = null;
-      setTimeout(() => {
-        isSwipingRef.current = false;
-        didMouseDragRef.current = false;
-      }, 50);
-    }
+  const handlePointerEnd = (event, cancelled = false) => {
+    const pointer = pointerRef.current;
+    if (!pointer || pointer.id !== event.pointerId) return;
+    pointerRef.current = null;
+    const dx = event.clientX - pointer.x;
+    if (!cancelled && pointer.axis === 'x' && Math.abs(dx) >= 35) {
+      if (dx > 0) handlePrev(event, 'swipe');
+      else handleNext(event, 'swipe');
+    } else animate(dragX, 0, { duration: 0.16 });
   };
 
   const handleMainPhotoClick = () => {
-    if (isSwipingRef.current || didMouseDragRef.current) {
-      isSwipingRef.current = false;
-      didMouseDragRef.current = false;
-      return;
-    }
-    if (activePhoto) {
-      setIsLightboxOpen(true);
-    }
+    if (didDragRef.current) { didDragRef.current = false; return; }
+    if (activePhoto) setIsLightboxOpen(true);
   };
 
   const mobileContainerRef = useRef(null);
@@ -273,31 +175,30 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
               setIsLightboxOpen(true);
             }
           }}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseLeave}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={(event) => handlePointerEnd(event, true)}
+          onLostPointerCapture={(event) => handlePointerEnd(event, true)}
           className={`group relative cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl lg:rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y aspect-[4/3] w-full ${
             hasMultiplePhotos ? 'md:cursor-grab md:active:cursor-grabbing' : ''
           }`}
           style={{ touchAction: 'pan-y' }}
         >
-          <AnimatePresence initial={false} custom={slideDirection}>
-            <motion.img
-              key={activePhoto}
-              custom={slideDirection}
-              initial={{ opacity: 0.88, x: slideDirection > 0 ? 32 : slideDirection < 0 ? -32 : 0 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, position: 'absolute', inset: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              src={activePhoto}
-              alt={`${marca} ${modelo}`}
-              className="aspect-[4/3] w-full h-full object-cover transition-transform duration-500 ease-out md:group-hover:scale-105"
-            />
-          </AnimatePresence>
+          <motion.div style={{ x: dragX }} className="absolute inset-0">
+            {(displayPhotos.length > 1 ? [-1, 0, 1] : [0]).map((offset) => (
+              <div key={offset} className="absolute inset-0" aria-hidden={offset !== 0}
+                style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }}>
+                <img
+                  src={displayPhotos[(selectedImage + offset + displayPhotos.length) % displayPhotos.length] || activePhoto}
+                  alt={offset === 0 ? `${marca} ${modelo}` : ''}
+                  draggable={false}
+                  className="aspect-[4/3] w-full h-full object-cover select-none"
+                  decoding="async"
+                />
+              </div>
+            ))}
+          </motion.div>
 
           {/* Badge contador de fotos */}
           {hasMultiplePhotos && (
@@ -392,7 +293,10 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
             onClose={() => setIsLightboxOpen(false)}
             photos={displayPhotos}
             currentIndex={selectedImage}
-            onNavigate={(nextIndex) => setSelectedImage(nextIndex)}
+            onNavigate={(nextIndex) => {
+              setSelectedImage(nextIndex);
+              onIndexChange?.(nextIndex);
+            }}
             autoTitle={`${marca} ${modelo}`}
             totalCount={displayPhotos.length}
             carId={carId}

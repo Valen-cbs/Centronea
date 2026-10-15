@@ -5,6 +5,7 @@ import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
 import AdminAnalyticsTabs, { readAnalyticsOrder } from './AdminAnalyticsTabs.jsx';
 import AdminAnalyticsDayDetails from './AdminAnalyticsDayDetails.jsx';
+import AdminAnalyticsSelect from './AdminAnalyticsSelect.jsx';
 import './admin-home.css';
 
 const number = new Intl.NumberFormat('es-AR');
@@ -49,7 +50,7 @@ function rangeBuckets(daily, period, granularity) {
   return [...buckets.values()];
 }
 
-function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'visitors', granularity, onGranularityChange }) {
+function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'visitors', granularity, onGranularityChange, onMetricChange }) {
   const chartScrollRef = useRef(null);
   const buckets = useMemo(() => rangeBuckets(daily, period, granularity), [daily, period, granularity]);
   const width = Math.max(320, buckets.length * 48);
@@ -71,7 +72,7 @@ function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'vis
   const line = points.map(point => `${point.x},${point.y}`).join(' ');
   const area = points.length ? `${points[0].x},${height} ${line} ${points.at(-1).x},${height}` : '';
   return <div className="admin-home-chart">
-    <div className="admin-home-chart-heading"><strong>{title}</strong><label>Ver por <select aria-label="Agrupar actividad" value={granularity} onChange={event => onGranularityChange(event.target.value)}><option value="day">Día</option><option value="week">Semana</option><option value="month">Mes</option></select></label></div>
+    <div className="admin-home-chart-heading"><strong>{title}</strong><div className="admin-home-traffic-controls">{onMetricChange && <AdminAnalyticsSelect label="Métrica del gráfico" value={metric} onChange={onMetricChange} options={[{ value: 'visitors', label: 'Visitantes' }, { value: 'pageviews', label: 'Páginas vistas' }]} />}<AdminAnalyticsSelect label="Agrupar actividad" value={granularity} onChange={onGranularityChange} options={[{ value: 'day', label: 'Por día' }, { value: 'week', label: 'Por semana' }, { value: 'month', label: 'Por mes' }]} /></div></div>
     <div className="admin-home-chart-scroll" ref={chartScrollRef} role="group" aria-label={`${title}, agrupado por ${granularity === 'day' ? 'día' : granularity === 'week' ? 'semana' : 'mes'}`}>
       <div className="admin-home-chart-canvas" style={{ '--admin-chart-min-width': `${width}px` }}>
         <div className="admin-home-chart-plot">
@@ -82,12 +83,12 @@ function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'vis
             {points.length > 1 && <polyline points={line} className="admin-home-chart-line"/>}
           </svg>
           <div className="admin-home-chart-points">
-            {points.map(point => <button key={point.date} type="button" className={`admin-home-chart-point${point.date === selectedDate ? ' is-selected' : ''}`} style={{ left: `${point.x / width * 100}%`, top: `${point.y / height * 100}%` }} aria-label={`${point.labelStart}${point.end !== point.labelStart ? ` al ${point.end}` : ''}: ${number.format(point.visitors)} visitantes diarios acumulados, ${number.format(point.pageviews)} páginas vistas`} aria-pressed={point.date === selectedDate} title={`${dateText(point.labelStart)}${point.end !== point.labelStart ? `–${dateText(point.end)}` : ''} · ${number.format(point[metric])} ${metric === 'visitors' ? 'visitantes diarios acumulados' : 'páginas vistas'}`} onClick={() => onSelectDate(point.date)} />)}
+            {points.map(point => <button key={point.date} type="button" className={`admin-home-chart-point${point.date === selectedDate ? ' is-selected' : ''}`} style={{ left: `${point.x / width * 100}%`, top: `${point.y / height * 100}%` }} aria-label={`${point.labelStart}${point.end !== point.labelStart ? ` al ${point.end}` : ''}: ${number.format(point.visitors)} visitantes diarios acumulados, ${number.format(point.pageviews)} páginas vistas`} aria-pressed={point.date === selectedDate} title={`${dateText(point.labelStart)}${point.end !== point.labelStart ? `–${dateText(point.end)}` : ''} · ${number.format(point[metric])} ${metric === 'visitors' ? 'visitantes diarios acumulados' : 'páginas vistas'}`} onClick={() => onSelectDate(point.labelStart)} />)}
           </div>
         </div>
       </div>
     </div>
-    <div className="admin-home-chart-labels"><span>{dateText(period.start)}</span><strong>{selected ? `${dateText(selected.labelStart)}${selected.end !== selected.labelStart ? `–${dateText(selected.end)}` : ''} · ${number.format(selected[metric])} ${metric === 'visitors' ? 'visitantes' : 'páginas'}` : 'Seleccioná un período'}</strong><span>{dateText(period.end)}</span></div>
+    <div className="admin-home-chart-labels"><span>{dateText(period.start)}</span><strong>{selected ? `${dateText(selected.labelStart)}${selected.end !== selected.labelStart ? `–${dateText(selected.end)}` : ''} · ${number.format(selected[metric])} ${metric === 'visitors' ? 'visitantes' : 'páginas'}` : 'Todo el período'}</strong><span>{dateText(period.end)}</span></div>
   </div>;
 }
 
@@ -99,6 +100,7 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
   const [analyticsError, setAnalyticsError] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
   const [granularity, setGranularity] = useState('day');
+  const [trafficMetric, setTrafficMetric] = useState('visitors');
   const [dayDetails, setDayDetails] = useState(null);
   const [dayDetailsLoading, setDayDetailsLoading] = useState(false);
   const [dayDetailsError, setDayDetailsError] = useState(false);
@@ -107,6 +109,21 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
   const report = analytics?.[provider];
   const connected = report?.status === 'connected';
   const validRate = Number.isFinite(Number(usdToArsRate)) && Number(usdToArsRate) > 0;
+  const buckets = useMemo(() => analytics?.period ? rangeBuckets(report?.daily, analytics.period, granularity) : [], [report?.daily, analytics?.period, granularity]);
+  const selectedBucket = buckets.find(bucket => bucket.date === selectedDate || (bucket.labelStart <= selectedDate && bucket.end >= selectedDate));
+  const selectedIndex = buckets.indexOf(selectedBucket);
+  const previousBucket = selectedIndex > 0 ? buckets[selectedIndex - 1] : null;
+  const scoped = provider === 'vercel' && selectedBucket ? selectedBucket : report;
+  const selectedRange = selectedBucket ? `${dateText(selectedBucket.labelStart)}${selectedBucket.end !== selectedBucket.labelStart ? `–${dateText(selectedBucket.end)}` : ''}` : analytics?.period ? `${dateText(analytics.period.start)}–${dateText(analytics.period.end)}` : '';
+  const daysIn = bucket => (Date.parse(bucket.end) - Date.parse(bucket.labelStart)) / 86400000 + 1;
+  const canCompare = previousBucket && daysIn(previousBucket) === daysIn(selectedBucket);
+  const previousValue = previousBucket?.[trafficMetric];
+  const change = canCompare && previousValue > 0 ? (selectedBucket[trafficMetric] - previousValue) / previousValue * 100 : null;
+  const dailyBuckets = useMemo(() => analytics?.period ? rangeBuckets(report?.daily, analytics.period, 'day') : [], [report?.daily, analytics?.period]);
+  const scopedDays = selectedBucket ? dailyBuckets.filter(day => day.date >= selectedBucket.labelStart && day.date <= selectedBucket.end) : dailyBuckets;
+  const peak = scopedDays.reduce((best, day) => !best || day[trafficMetric] > best[trafficMetric] ? day : best, null);
+  const dailyAverage = scopedDays.length ? scopedDays.reduce((sum, day) => sum + day[trafficMetric], 0) / scopedDays.length : 0;
+
 
   useEffect(() => {
     let active = true;
@@ -136,7 +153,7 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
   }, []);
 
   useEffect(() => {
-    if (provider !== 'vercel' || !selectedDate || analytics?.vercel?.status !== 'connected') {
+    if (provider !== 'vercel' || granularity !== 'day' || !selectedDate || analytics?.vercel?.status !== 'connected') {
       setDayDetails(null);
       setDayDetailsLoading(false);
       setDayDetailsError(false);
@@ -155,7 +172,7 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
       .catch(() => { if (active) setDayDetailsError(true); })
       .finally(() => { if (active) setDayDetailsLoading(false); });
     return () => { active = false; };
-  }, [analytics?.vercel?.status, provider, selectedDate]);
+  }, [analytics?.vercel?.status, provider, selectedDate, granularity]);
 
   return <section className="admin-home" aria-label="Resumen general">
     {inventoryError && <p role="alert" className="admin-home-error">No se pudo cargar el resumen del inventario.</p>}
@@ -171,10 +188,17 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
         <div className="admin-home-panel-heading"><div><h2 id="admin-traffic-title">Actividad del sitio</h2></div><BarChart3 className="admin-home-muted-icon" aria-hidden="true" /></div>
         <AdminAnalyticsTabs provider={provider} onSelect={setProvider} />
         <div role="tabpanel" id="analytics-panel" aria-labelledby={`analytics-tab-${provider}`} aria-busy={!analytics && !analyticsError}>
-          <div className="admin-home-traffic-totals"><div><span>{provider === 'google' ? 'Usuarios totales' : 'Visitantes únicos'}</span><strong>{connected ? number.format(report.visitors) : '—'}</strong></div><div><span>Páginas vistas</span><strong>{connected ? number.format(report.pageviews) : '—'}</strong></div>{!connected && (analytics || analyticsError) && <p className="admin-home-status" role="status">{report?.status === 'not_configured' ? 'Por conectar' : 'Sin conexión'}</p>}</div>
+          <div className="admin-home-traffic-totals"><div><span>{provider === 'google' ? 'Usuarios totales' : selectedBucket && granularity !== 'day' ? 'Visitantes · suma diaria' : 'Visitantes únicos'}</span><strong>{connected ? number.format(scoped.visitors) : '—'}</strong></div><div><span>Páginas vistas</span><strong>{connected ? number.format(scoped.pageviews) : '—'}</strong></div>{!connected && (analytics || analyticsError) && <p className="admin-home-status" role="status">{report?.status === 'not_configured' ? 'Por conectar' : 'Sin conexión'}</p>}</div>
           {connected ? <>
-            <TrafficChart daily={report.daily} period={analytics.period} selectedDate={selectedDate} onSelectDate={setSelectedDate} metric={provider === 'vercel' ? 'visitors' : 'pageviews'} granularity={granularity} onGranularityChange={setGranularity} />
-            {provider === 'vercel' && granularity === 'day' && selectedDate && <AdminAnalyticsDayDetails date={selectedDate} details={dayDetails} loading={dayDetailsLoading} error={dayDetailsError} />}
+            {provider === 'vercel' && <div className="admin-home-traffic-scope"><span>{selectedRange}</span><button type="button" onClick={() => setSelectedDate('')} disabled={!selectedBucket}>Todo el período</button></div>}
+            <TrafficChart daily={report.daily} period={analytics.period} selectedDate={selectedBucket?.date || ''} onSelectDate={setSelectedDate} metric={provider === 'vercel' ? trafficMetric : 'pageviews'} granularity={granularity} onGranularityChange={setGranularity} onMetricChange={provider === 'vercel' ? setTrafficMetric : undefined} />
+            {provider === 'vercel' && <dl className="admin-home-traffic-insights">
+              <div><dt>Páginas / visitante{selectedBucket && granularity !== 'day' ? ' diario' : ''}</dt><dd>{scoped.visitors > 0 ? currency.format(scoped.pageviews / scoped.visitors) : '—'}</dd></div>
+              <div><dt>Promedio diario</dt><dd>{currency.format(dailyAverage)}</dd></div>
+              <div><dt>Pico diario</dt><dd>{peak ? number.format(peak[trafficMetric]) : '—'}<small>{peak && peak[trafficMetric] > 0 ? dateText(peak.date) : '—'}</small></dd></div>
+              <div><dt>Vs. {granularity === 'day' ? 'día' : granularity === 'week' ? 'semana' : 'mes'} anterior</dt><dd>{change === null ? canCompare && previousValue === 0 && selectedBucket[trafficMetric] === 0 ? '0%' : '—' : `${change > 0 ? '+' : ''}${currency.format(change)}%`}<small>{canCompare ? number.format(previousValue) : '—'}</small></dd></div>
+            </dl>}
+            {provider === 'vercel' && granularity === 'day'  && selectedDate && <AdminAnalyticsDayDetails date={selectedDate} details={dayDetails} loading={dayDetailsLoading} error={dayDetailsError} />}
           </> : <div className="admin-home-analytics-empty" aria-live="polite"><span className="admin-home-empty-icon"><BarChart3 aria-hidden="true" /></span><h3>{!analytics && !analyticsError ? 'Consultando la actividad…' : report?.status === 'not_configured' ? 'Conectá las métricas de tu sitio' : 'No pudimos consultar las métricas'}</h3><p>{!analytics && !analyticsError ? 'Las visitas se cargan de forma independiente del inventario.' : report?.status === 'not_configured' ? 'Falta habilitar el acceso de lectura a esta cuenta para ver visitas y tendencias acá.' : 'Revisá el acceso del proveedor o reintentá en unos minutos.'}</p></div>}
           <div className="admin-home-analytics-footer"><span>{provider === 'google' ? 'Google Analytics 4 · zona horaria de la propiedad' : 'Vercel Web Analytics · producción · UTC'}</span><a href={providerUrl(provider)} target="_blank" rel="noopener noreferrer">Abrir {provider === 'google' ? 'Google Analytics' : 'Vercel'}<ExternalLink aria-hidden="true" /></a></div>
         </div>

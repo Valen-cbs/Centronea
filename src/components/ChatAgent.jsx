@@ -17,7 +17,9 @@ function prefetchChatWindow() {
 export default function ChatAgent() {
   const [isOpen, setIsOpen] = useState(false);
   const [hasEverOpened, setHasEverOpened] = useState(false);
-  const [isButtonHovered, setIsButtonHovered] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(() => {
+    try { return sessionStorage.getItem('centroai_peek_has_interacted') === 'true'; } catch { return false; }
+  });
   const [shouldMountRobot, setShouldMountRobot] = useState(false);
   const [isPeekingAllowed, setIsPeekingAllowed] = useState(true);
 
@@ -51,7 +53,8 @@ export default function ChatAgent() {
   }, []);
 
   const handleOpenChat = useCallback(() => {
-    setIsButtonHovered(false);
+    setHasInteracted(true);
+    try { sessionStorage.setItem('centroai_peek_has_interacted', 'true'); } catch {}
     setHasEverOpened(true);
     setIsOpen(true);
   }, []);
@@ -62,13 +65,9 @@ export default function ChatAgent() {
 
   const handleMouseEnter = useCallback(() => {
     setShouldMountRobot(true);
-    setIsButtonHovered(true);
     prefetchChatWindow();
   }, []);
 
-  const handleMouseLeave = useCallback(() => {
-    setIsButtonHovered(false);
-  }, []);
 
   return (
     <>
@@ -78,14 +77,12 @@ export default function ChatAgent() {
           isOpen ? 'opacity-0 pointer-events-none translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
         }`}
         onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
       >
-        {/* Robot que se asoma periódicamente desde el chat al navegar por el catálogo o inmediatamente por hover */}
-        {!isOpen && shouldMountRobot && isPeekingAllowed && (
+        {/* Robot que se asoma periódicamente desde el chat al navegar por el catálogo solo antes de la primera interacción */}
+        {!isOpen && !hasInteracted && shouldMountRobot && isPeekingAllowed && (
           <Suspense fallback={null}>
             <CentroAIPeekingRobot
               isOpen={isOpen}
-              isHoveredExternal={isButtonHovered}
               onOpenChat={handleOpenChat}
             />
           </Suspense>

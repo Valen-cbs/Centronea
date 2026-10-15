@@ -27,7 +27,7 @@ const SEARCH_BAR_STYLES = {
     form: 'group relative mx-auto block w-full max-w-2xl xl:max-w-3xl 2xl:max-w-4xl',
     icon: 'text-slate-400 dark:text-dm-400 stroke-[2.2] transition-colors group-focus-within:text-accent-500 dark:group-focus-within:text-accent-400',
     input:
-      'search-input h-[38px] sm:h-12 xl:h-14 2xl:h-[60px] w-full rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-dm-700/80 bg-white/95 dark:bg-dm-900/90 pl-9 sm:pl-10 xl:pl-12 text-base sm:text-sm xl:text-base 2xl:text-lg text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-dm-400 placeholder:text-[13.5px] sm:placeholder:text-sm xl:placeholder:text-base 2xl:placeholder:text-lg shadow-xs outline-none transition-all hover:border-slate-300 dark:hover:border-dm-600 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:focus:border-accent-400 dark:focus:ring-accent-500/20',
+      'search-input h-11 sm:h-12 w-full rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-dm-700/80 bg-white/95 dark:bg-dm-900/90 pl-9 sm:pl-10 xl:pl-12 text-base sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-dm-400 placeholder:text-[13.5px] sm:placeholder:text-sm shadow-xs outline-none transition-all hover:border-slate-300 dark:hover:border-dm-600 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:focus:border-accent-400 dark:focus:ring-accent-500/20',
     clearButton:
       'inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg sm:rounded-xl text-slate-400 hover:text-slate-700 dark:text-dm-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dm-800 transition focus:outline-none touch-manipulation',
   },

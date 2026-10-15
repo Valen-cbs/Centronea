@@ -153,29 +153,17 @@ describe('CarDetailGallery Component', () => {
     expect(swipeContainer).not.toBeNull();
 
     // Swipe left (next photo)
-    fireEvent.touchStart(swipeContainer, {
-      touches: [{ clientX: 200, clientY: 100 }],
-    });
-    fireEvent.touchMove(swipeContainer, {
-      touches: [{ clientX: 130, clientY: 100 }],
-    });
-    fireEvent.touchEnd(swipeContainer, {
-      changedTouches: [{ clientX: 130, clientY: 100 }],
-    });
+    fireEvent.pointerDown(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 130, clientY: 100 });
+    fireEvent.pointerUp(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 130, clientY: 100 });
 
     expect(screen.getByText('2/3')).toBeDefined();
     expect(onIndexChange).toHaveBeenCalledWith(1);
 
     // Swipe right (prev photo)
-    fireEvent.touchStart(swipeContainer, {
-      touches: [{ clientX: 100, clientY: 100 }],
-    });
-    fireEvent.touchMove(swipeContainer, {
-      touches: [{ clientX: 170, clientY: 100 }],
-    });
-    fireEvent.touchEnd(swipeContainer, {
-      changedTouches: [{ clientX: 170, clientY: 100 }],
-    });
+    fireEvent.pointerDown(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 170, clientY: 100 });
+    fireEvent.pointerUp(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 170, clientY: 100 });
 
     expect(screen.getByText('1/3')).toBeDefined();
     expect(onIndexChange).toHaveBeenCalledWith(0);
@@ -197,9 +185,9 @@ describe('CarDetailGallery Component', () => {
     expect(swipeContainer).not.toBeNull();
 
     // Mouse drag left (next photo: deltaX = -70px)
-    fireEvent.mouseDown(swipeContainer, { button: 0, clientX: 200, clientY: 100 });
-    fireEvent.mouseMove(swipeContainer, { clientX: 130, clientY: 100 });
-    fireEvent.mouseUp(swipeContainer, { clientX: 130, clientY: 100 });
+    fireEvent.pointerDown(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'mouse', button: 0, clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: 130, clientY: 100 });
+    fireEvent.pointerUp(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: 130, clientY: 100 });
 
     expect(screen.getByText('2/3')).toBeDefined();
     expect(onIndexChange).toHaveBeenCalledWith(1);
@@ -209,11 +197,21 @@ describe('CarDetailGallery Component', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
 
     // Mouse drag right (prev photo: deltaX = +70px)
-    fireEvent.mouseDown(swipeContainer, { button: 0, clientX: 100, clientY: 100 });
-    fireEvent.mouseMove(swipeContainer, { clientX: 170, clientY: 100 });
-    fireEvent.mouseUp(swipeContainer, { clientX: 170, clientY: 100 });
+    fireEvent.pointerDown(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: 170, clientY: 100 });
+    fireEvent.pointerUp(swipeContainer, { pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: 170, clientY: 100 });
 
     expect(screen.getByText('1/3')).toBeDefined();
     expect(onIndexChange).toHaveBeenCalledWith(0);
   });
+  it('does not change photo after a predominantly vertical touch gesture', () => {
+    const onIndexChange = vi.fn();
+    const { container } = render(<CarDetailGallery photos={samplePhotos} onIndexChange={onIndexChange} />);
+    const stage = container.querySelector('.touch-pan-y');
+    fireEvent.pointerDown(stage, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(stage, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 140, clientY: 240 });
+    fireEvent.pointerUp(stage, { pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: 140, clientY: 240 });
+    expect(onIndexChange).not.toHaveBeenCalled();
+  });
+
 });

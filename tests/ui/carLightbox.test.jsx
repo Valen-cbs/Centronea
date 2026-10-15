@@ -1,9 +1,9 @@
 /**
  * @vitest-environment happy-dom
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CarLightbox from '../../src/components/CarLightbox.jsx';
 
 describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
@@ -151,85 +151,43 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     expect(screen.queryByText(/pantalla completa/i)).toBeNull();
   });
 
-  it('handles multi-touch pinch touchstart and touchmove without errors', () => {
-    const { baseElement } = render(
-      <CarLightbox
-        isOpen={true}
-        onClose={vi.fn()}
-        photos={samplePhotos}
-        currentIndex={0}
-        onNavigate={vi.fn()}
-        autoTitle="Toyota Corolla"
-      />
-    );
+  function InteractiveViewer() {
+    const [index, setIndex] = useState(0);
+    return <CarLightbox isOpen onClose={vi.fn()} photos={samplePhotos}
+      currentIndex={index} onNavigate={setIndex} autoTitle="Toyota Corolla" />;
+  }
 
-    const gestureArea = baseElement.querySelector('.touch-none');
-    expect(Boolean(gestureArea)).toBe(true);
-
-    // Simulate 2-finger touchstart
-    fireEvent.touchStart(gestureArea, {
-      touches: [
-        { clientX: 100, clientY: 100 },
-        { clientX: 200, clientY: 200 },
-      ],
-    });
-
-    // Simulate 2-finger touchmove (pinch out)
-    fireEvent.touchMove(gestureArea, {
-      touches: [
-        { clientX: 80, clientY: 80 },
-        { clientX: 240, clientY: 240 },
-      ],
-      cancelable: true,
-    });
-
-    // Simulate touchend
-    fireEvent.touchEnd(gestureArea);
+  it.each(['mouse', 'touch'])('changes exactly one photo after a %s swipe and can swipe back', async (pointerType) => {
+    const { baseElement } = render(<InteractiveViewer />);
+    const stage = baseElement.querySelector('[data-gallery-stage]');
+    Object.defineProperty(stage, 'clientWidth', { value: 400 });
+    const swipe = (from, to) => {
+      fireEvent.pointerDown(stage, { pointerId: 1, pointerType, button: 0, clientX: from, clientY: 150 });
+      fireEvent.pointerMove(stage, { pointerId: 1, pointerType, clientX: to, clientY: 150 });
+      fireEvent.pointerUp(stage, { pointerId: 1, pointerType, clientX: to, clientY: 150 });
+    };
+    swipe(300, 100);
+    await waitFor(() => expect(screen.getByText('2 de 3')).toBeDefined());
+    swipe(100, 300);
+    await waitFor(() => expect(screen.getByText('1 de 3')).toBeDefined());
   });
 
-  it('handles mouse double click to toggle zoom and mouse panning in desktop', () => {
-    const { baseElement } = render(
-      <CarLightbox
-        isOpen={true}
-        onClose={vi.fn()}
-        photos={samplePhotos}
-        currentIndex={0}
-        onNavigate={vi.fn()}
-        autoTitle="Toyota Corolla"
-      />
-    );
-
-    const gestureArea = baseElement.querySelector('.touch-none');
-    expect(Boolean(gestureArea)).toBe(true);
-
-    // Doble clic para activar zoom a 2.2x
-    fireEvent.click(gestureArea);
-    fireEvent.click(gestureArea);
-
-    // Arrastre con mouse en PC cuando la foto está ampliada
-    fireEvent.mouseDown(gestureArea, { button: 0, clientX: 200, clientY: 200 });
-    fireEvent.mouseMove(gestureArea, { clientX: 160, clientY: 170 });
-    fireEvent.mouseUp(gestureArea);
-  });
-
-  it('supports mouse wheel zoom in and zoom out in desktop', () => {
-    const { baseElement } = render(
-      <CarLightbox
-        isOpen={true}
-        onClose={vi.fn()}
-        photos={samplePhotos}
-        currentIndex={0}
-        onNavigate={vi.fn()}
-        autoTitle="Toyota Corolla"
-      />
-    );
-
-    const gestureArea = baseElement.querySelector('.touch-none');
-    expect(Boolean(gestureArea)).toBe(true);
-
-    // Rueda hacia arriba (zoom in)
-    fireEvent.wheel(gestureArea, { deltaY: -100 });
-    // Rueda hacia abajo (zoom out)
-    fireEvent.wheel(gestureArea, { deltaY: 200 });
+  it('cancels a touch swipe without navigating and keeps pinch separate from navigation', async () => {
+    const { baseElement } = render(<InteractiveViewer />);
+    const stage = baseElement.querySelector('[data-gallery-stage]');
+    Object.defineProperty(stage, 'clientWidth', { value: 400 });
+    fireEvent.pointerDown(stage, { pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 150 });
+    fireEvent.pointerMove(stage, { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 150 });
+    fireEvent.pointerCancel(stage, { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 150 });
+    expect(screen.getByText('1 de 3')).toBeDefined();
+    fireEvent.pointerDown(stage, { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 150 });
+    fireEvent.pointerDown(stage, { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 150 });
+    fireEvent.pointerMove(stage, { pointerId: 2, pointerType: 'touch', clientX: 320, clientY: 150 });
+    fireEvent.pointerUp(stage, { pointerId: 2, pointerType: 'touch', clientX: 320, clientY: 150 });
+    fireEvent.pointerUp(stage, { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 150 });
+    expect(screen.getByText('1 de 3')).toBeDefined();
+    fireEvent.wheel(stage, { deltaY: 1000 });
+    fireEvent.click(screen.getByLabelText('Imagen siguiente'));
+    await waitFor(() => expect(screen.getByText('2 de 3')).toBeDefined());
   });
 });

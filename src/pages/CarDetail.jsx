@@ -154,21 +154,21 @@ export default function CarDetail() {
 
   return (
     <div className="section-shell !px-2.5 xs:!px-3 sm:!px-6 lg:!px-8 space-y-3.5 sm:space-y-4">
-      <Link
-        to="/"
-        viewTransition
-        onClick={handleBackToCatalog}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-dm-700 bg-white/90 dark:bg-dm-900/80 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-200 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs backdrop-blur transition active:scale-95 touch-manipulation w-fit"
-      >
-        <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-500 dark:text-dm-400" />
-        <span>Volver</span>
-      </Link>
-
       <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl lg:rounded-[2rem] border border-slate-200/70 sm:border-slate-200/80 dark:border-dm-800 bg-slate-50/50 sm:bg-slate-50/60 dark:bg-dm-900/40 shadow-sm sm:shadow-panel backdrop-blur">
+        <Link
+          aria-label="Volver al catálogo"
+          to="/"
+          viewTransition
+          onClick={handleBackToCatalog}
+          className="relative z-10 mx-2 inline-flex min-h-[38px] w-fit touch-manipulation items-center gap-1.5 rounded-md px-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-400 xs:mx-2.5 sm:mx-6 lg:mx-8 dark:text-dm-400 dark:hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Volver al catálogo</span>
+        </Link>
         <div className="absolute left-[-4rem] top-[-3rem] h-64 w-64 rounded-full bg-accent-200/20 blur-3xl pointer-events-none" />
         <div className="absolute bottom-[-4rem] right-[-3rem] h-64 w-64 rounded-full bg-slate-400/10 blur-3xl pointer-events-none" />
 
-        <div className="relative grid gap-3.5 p-2 xs:p-2.5 sm:gap-6 sm:p-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:p-8">
+        <div className="relative grid gap-3.5 p-2 xs:p-2.5 sm:gap-6 sm:p-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:p-8 !pt-0">
           {/* Gallery */}
           <CarDetailGallery
             photos={auto.fotos}

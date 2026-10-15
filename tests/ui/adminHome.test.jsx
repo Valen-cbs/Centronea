@@ -97,7 +97,8 @@ describe('admin home', () => {
       } };
     });
     render(<AdminHome />);
-    await screen.findByText('678');
+    await screen.findByText('28', { selector: '.admin-home-traffic-totals strong' });
+    expect(document.querySelector('.admin-home-traffic-totals').textContent).toContain('71');
     const chartScroll = screen.getByRole('group', { name: 'Visitantes por día, agrupado por día' });
     expect(chartScroll.className).toContain('admin-home-chart-scroll');
     expect(chartScroll.querySelector('.admin-home-chart-canvas').style.getPropertyValue('--admin-chart-min-width')).toBe('1440px');
@@ -146,4 +147,35 @@ describe('admin home', () => {
     expect(screen.getByText('Vehículos cargados').closest('.admin-home-metric').textContent).toContain('—');
     expect(screen.queryByRole('button', { name: 'Actualizar resumen' })).toBeNull();
   });
+});
+
+it('keeps Vercel totals, metric summaries and selected buckets in sync without extra report requests', async () => {
+  mocks.get.mockImplementation(async (_path, params) => params.view === 'overview' ? { total: 0 } : params.view === 'analytics-day' ? { status: 'connected', routes: [], countries: [] } : {
+    period: { start: '2026-10-01', end: '2026-10-14' },
+    vercel: { status: 'connected', visitors: 40, pageviews: 90, daily: [
+      { date: '2026-10-07', visitors: 5, pageviews: 10 },
+      { date: '2026-10-13', visitors: 10, pageviews: 20 },
+      { date: '2026-10-14', visitors: 20, pageviews: 60 },
+    ] },
+  });
+  render(<AdminHome />);
+  await screen.findByRole('button', { name: /2026-10-14:/ });
+  const totals = document.querySelector('.admin-home-traffic-totals');
+  expect(within(totals).getByText('20')).toBeDefined();
+  expect(within(totals).getByText('60')).toBeDefined();
+  expect(screen.getByText('+100%')).toBeDefined();
+  fireEvent.change(screen.getByLabelText('Métrica del gráfico'), { target: { value: 'pageviews' } });
+  expect(screen.getByText('+200%')).toBeDefined();
+  fireEvent.change(screen.getByLabelText('Agrupar actividad'), { target: { value: 'week' } });
+  expect(within(totals).getByText('30')).toBeDefined();
+  expect(within(totals).getByText('80')).toBeDefined();
+  expect(within(totals).getByText('Visitantes · suma diaria')).toBeDefined();
+  // La semana seleccionada está incompleta: no compara contra siete días completos.
+  expect(screen.queryByText('+500%')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Agrupar actividad'), { target: { value: 'month' } });
+  expect(within(totals).getByText('35')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Todo el período' }));
+  expect(within(totals).getByText('40')).toBeDefined();
+  expect(within(totals).getByText('Visitantes únicos')).toBeDefined();
+  expect(mocks.get.mock.calls.filter(([, params]) => params.view === 'analytics')).toHaveLength(1);
 });

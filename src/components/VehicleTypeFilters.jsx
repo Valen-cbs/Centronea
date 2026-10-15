@@ -35,7 +35,7 @@ export default function VehicleTypeFilters({ value = '', onChange }) {
               : 'border-slate-200 bg-white/80 text-slate-700 hover:border-accent-400/60 hover:bg-accent-500/5 dark:border-white/15 dark:bg-dm-900/65 dark:text-dm-200 dark:hover:border-accent-400/50'}`}
           >
             <Icon className="h-4 w-4 shrink-0 text-accent-500 min-[390px]:h-[18px] min-[390px]:w-[18px]" aria-hidden="true" strokeWidth={1.8} />
-            <span className="whitespace-nowrap text-[9px] font-semibold leading-tight min-[390px]:text-[10px] sm:text-sm">{label}</span>
+            <span className="whitespace-nowrap text-[9px] font-semibold leading-tight min-[390px]:text-[10px] sm:text-xs">{label}</span>
           </button>
         );
       })}
