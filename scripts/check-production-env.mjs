@@ -19,6 +19,8 @@ const optionalRecommended = [
   'GROQ_API_KEY',
   'GEMINI_CHAT_MODEL',
   'GEMINI_FALLBACK_MODEL',
+  'GEMINI_PARSE_MODEL',
+  'GEMINI_PARSE_FALLBACK_MODEL',
 ];
 
 const missing = required.filter(name => !process.env[name]);

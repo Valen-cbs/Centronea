@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BarChart3, Bot, CarFront, CircleCheck, DollarSign, ExternalLink, FileText, LayoutGrid, Trash2, Warehouse } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
@@ -50,32 +50,41 @@ function rangeBuckets(daily, period, granularity) {
 }
 
 function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'visitors', granularity, onGranularityChange }) {
+  const chartScrollRef = useRef(null);
   const buckets = useMemo(() => rangeBuckets(daily, period, granularity), [daily, period, granularity]);
+  const width = Math.max(320, buckets.length * 48);
+  useEffect(() => {
+    const chart = chartScrollRef.current;
+    if (chart) chart.scrollLeft = chart.scrollWidth;
+  }, [buckets.length]);
   const max = Math.max(1, ...buckets.map(bucket => bucket[metric]));
   const selected = buckets.find(bucket => bucket.date === selectedDate);
   const title = metric === 'visitors'
     ? granularity === 'day' ? 'Visitantes por día' : 'Visitantes diarios acumulados'
     : 'Páginas vistas';
-  const width = 640;
   const height = 160;
   const points = buckets.map((bucket, index) => ({
     ...bucket,
-    x: buckets.length < 2 ? width / 2 : 14 + index * (width - 28) / (buckets.length - 1),
+    x: buckets.length < 2 ? width / 2 : 12 + index * (width - 24) / (buckets.length - 1),
     y: height - 12 - bucket[metric] / max * (height - 30),
   }));
   const line = points.map(point => `${point.x},${point.y}`).join(' ');
   const area = points.length ? `${points[0].x},${height} ${line} ${points.at(-1).x},${height}` : '';
   return <div className="admin-home-chart">
     <div className="admin-home-chart-heading"><strong>{title}</strong><label>Ver por <select aria-label="Agrupar actividad" value={granularity} onChange={event => onGranularityChange(event.target.value)}><option value="day">Día</option><option value="week">Semana</option><option value="month">Mes</option></select></label></div>
-    <div className="admin-home-chart-plot" role="group" aria-label={`${title}, agrupado por ${granularity === 'day' ? 'día' : granularity === 'week' ? 'semana' : 'mes'}`}>
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" className="admin-home-chart-svg">
-        <defs><linearGradient id="admin-traffic-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#bd8c37" stopOpacity=".24"/><stop offset="100%" stopColor="#bd8c37" stopOpacity="0"/></linearGradient></defs>
-        {[.25, .5, .75].map(level => <line key={level} x1="0" x2={width} y1={height - 12 - (height - 30) * level} y2={height - 12 - (height - 30) * level} className="admin-home-chart-gridline"/>)}
-        {points.length > 1 && <polygon points={area} fill="url(#admin-traffic-fill)"/>}
-        {points.length > 1 && <polyline points={line} className="admin-home-chart-line"/>}
-      </svg>
-      <div className="admin-home-chart-points">
-        {points.map(point => <button key={point.date} type="button" className={`admin-home-chart-point${point.date === selectedDate ? ' is-selected' : ''}`} style={{ left: `${point.x / width * 100}%`, top: `${point.y / height * 100}%` }} aria-label={`${point.labelStart}${point.end !== point.labelStart ? ` al ${point.end}` : ''}: ${number.format(point.visitors)} visitantes diarios acumulados, ${number.format(point.pageviews)} páginas vistas`} aria-pressed={point.date === selectedDate} title={`${dateText(point.labelStart)}${point.end !== point.labelStart ? `–${dateText(point.end)}` : ''} · ${number.format(point[metric])} ${metric === 'visitors' ? 'visitantes diarios acumulados' : 'páginas vistas'}`} onClick={() => onSelectDate(point.date)} />)}
+    <div className="admin-home-chart-scroll" ref={chartScrollRef} role="group" aria-label={`${title}, agrupado por ${granularity === 'day' ? 'día' : granularity === 'week' ? 'semana' : 'mes'}`}>
+      <div className="admin-home-chart-canvas" style={{ '--admin-chart-min-width': `${width}px` }}>
+        <div className="admin-home-chart-plot">
+          <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" className="admin-home-chart-svg">
+            <defs><linearGradient id="admin-traffic-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#bd8c37" stopOpacity=".24"/><stop offset="100%" stopColor="#bd8c37" stopOpacity="0"/></linearGradient></defs>
+            {[.25, .5, .75].map(level => <line key={level} x1="0" x2={width} y1={height - 12 - (height - 30) * level} y2={height - 12 - (height - 30) * level} className="admin-home-chart-gridline"/>)}
+            {points.length > 1 && <polygon points={area} fill="url(#admin-traffic-fill)"/>}
+            {points.length > 1 && <polyline points={line} className="admin-home-chart-line"/>}
+          </svg>
+          <div className="admin-home-chart-points">
+            {points.map(point => <button key={point.date} type="button" className={`admin-home-chart-point${point.date === selectedDate ? ' is-selected' : ''}`} style={{ left: `${point.x / width * 100}%`, top: `${point.y / height * 100}%` }} aria-label={`${point.labelStart}${point.end !== point.labelStart ? ` al ${point.end}` : ''}: ${number.format(point.visitors)} visitantes diarios acumulados, ${number.format(point.pageviews)} páginas vistas`} aria-pressed={point.date === selectedDate} title={`${dateText(point.labelStart)}${point.end !== point.labelStart ? `–${dateText(point.end)}` : ''} · ${number.format(point[metric])} ${metric === 'visitors' ? 'visitantes diarios acumulados' : 'páginas vistas'}`} onClick={() => onSelectDate(point.date)} />)}
+          </div>
+        </div>
       </div>
     </div>
     <div className="admin-home-chart-labels"><span>{dateText(period.start)}</span><strong>{selected ? `${dateText(selected.labelStart)}${selected.end !== selected.labelStart ? `–${dateText(selected.end)}` : ''} · ${number.format(selected[metric])} ${metric === 'visitors' ? 'visitantes' : 'páginas'}` : 'Seleccioná un período'}</strong><span>{dateText(period.end)}</span></div>

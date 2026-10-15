@@ -12,9 +12,9 @@ export default function CarouselHelpTab({
         SECCIÓN 1: MODO DE PRUEBA (TRASLADADO DESDE CRONOGRAMA)
         ============================================================
       */}
-      <div className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 sm:space-y-2.5">
+      <div className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-dm-900/40 border border-slate-200 dark:border-dm-800 space-y-2 sm:space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2">
-          <span className="text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200 uppercase tracking-wide flex items-center gap-1.5">
+          <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-dm-200 uppercase tracking-wide flex items-center gap-1.5">
             <RotateCw className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             <span>Modo de Prueba (Forzar Ciclo en Pantalla):</span>
           </span>
@@ -47,7 +47,7 @@ export default function CarouselHelpTab({
               onClick={() => onTestOverrideChange(cIdx)}
               className={`px-1 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold transition flex items-center justify-center gap-0.5 cursor-pointer min-w-0 ${
                 testOverride === cIdx
-                  ? 'bg-accent-500 text-white shadow-xs ring-2 ring-accent-400/40'
+                  ? 'bg-slate-900 text-white dark:bg-dm-100 dark:text-dm-950 shadow-xs'
                   : 'bg-white dark:bg-dm-900 border border-slate-200 dark:border-dm-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dm-800'
               }`}
             >
@@ -118,12 +118,12 @@ export default function CarouselHelpTab({
           </div>
 
           {/* Card 4: Modo de Prueba */}
-          <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-1.5 shadow-xs">
-            <div className="flex items-center gap-1.5 font-bold text-amber-950 dark:text-amber-200 text-xs sm:text-sm">
+          <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-dm-900/40 border border-slate-200 dark:border-dm-800 space-y-1.5 shadow-xs">
+            <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-dm-200 text-xs sm:text-sm">
               <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>Modo de Prueba</span>
             </div>
-            <p className="text-[11px] sm:text-xs text-amber-900/80 dark:text-amber-300 leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-slate-600 dark:text-dm-300 leading-relaxed">
               Utilizá el panel de prueba superior para fijar cualquier ciclo. El carrusel de inicio mostrará inmediatamente los autos seleccionados sin necesidad de esperar al cambio de horario real.
             </p>
           </div>

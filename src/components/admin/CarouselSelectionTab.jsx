@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Search, CheckCircle2, RotateCcw } from 'lucide-react';
+import React, { useId, useMemo, useState } from 'react';
+import { Search, CheckCircle2, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
 import SortSelect from '../SortSelect.jsx';
 
@@ -35,6 +35,8 @@ export default function CarouselSelectionTab({
   selectedCars = [],
   onToggleCar,
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
   // Mapa de autos asignados a otros ciclos para exclusión mutua
   const otherCycleMap = useMemo(() => {
     const map = {};
@@ -65,6 +67,7 @@ export default function CarouselSelectionTab({
                 title={slot.label}
                 type="button"
                 onClick={() => onSlotChange(slot.id)}
+                aria-pressed={isSelected}
                 className={`min-h-10 inline-flex items-center justify-between gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition cursor-pointer min-w-0 ${
                   isSelected
                     ? 'bg-slate-200 text-slate-900 dark:bg-dm-700 dark:text-white'
@@ -78,9 +81,9 @@ export default function CarouselSelectionTab({
                 <span
                   className={`px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-full text-[10px] sm:text-xs font-bold shrink-0 ${
                     isSelected
-                      ? 'bg-white/15 text-white dark:bg-black/10 dark:text-dm-950'
+                      ? 'bg-slate-100 text-slate-700 dark:bg-dm-800 dark:text-dm-200'
                       : count > 0
-                      ? 'bg-accent-500/15 text-accent-700 dark:text-accent-300'
+                      ? 'bg-slate-100 text-slate-600 dark:bg-dm-700 dark:text-dm-300'
                       : 'bg-slate-200/80 dark:bg-dm-700 text-slate-500 dark:text-dm-400'
                   }`}
                 >
@@ -95,7 +98,7 @@ export default function CarouselSelectionTab({
       {/* Controles y Barra de Filtros */}
       <div className="admin-carousel-filters">
         {/* Fila 1: Buscador de Texto (Sin ejemplos en el placeholder según Regla 1) */}
-        <div className="relative">
+        <div className="relative admin-carousel-search">
           <Search className="absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 dark:text-dm-500 pointer-events-none" />
           <input
             aria-label="Buscar vehículos para el carrusel"
@@ -107,8 +110,10 @@ export default function CarouselSelectionTab({
           />
         </div>
 
+        <button type="button" className="admin-mobile-filter-toggle admin-carousel-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{hasActiveFilters && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
+
         {/* Fila 2: Ordenamiento por precio, filtro de marcados y restablecer filtros */}
-        <div className="admin-carousel-filter-row">
+        <div id={filtersId} className={'admin-carousel-filter-row' + (filtersOpen ? ' is-open' : '')}>
           {/* Desplegable de Ordenamiento (por defecto Mayor a menor precio) */}
           <div className="min-w-0">
             <SortSelect
@@ -127,15 +132,16 @@ export default function CarouselSelectionTab({
             <button
               type="button"
               onClick={() => onOnlySelectedChange(!onlySelected)}
+              aria-pressed={onlySelected}
               className={`min-h-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer shadow-xs min-w-0 ${
                 onlySelected
-                  ? 'bg-accent-500 text-white border-accent-500 shadow-sm'
+                  ? 'bg-slate-100 text-slate-900 border-slate-300 dark:bg-dm-800 dark:text-white dark:border-dm-600'
                   : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600'
               }`}
             >
               <CheckCircle2
                 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
-                  onlySelected ? 'text-white' : 'text-accent-500'
+                  onlySelected ? 'text-slate-700 dark:text-dm-200' : 'text-slate-400'
                 }`}
               />
               <span className="truncate">
@@ -149,7 +155,7 @@ export default function CarouselSelectionTab({
         </div>
 
         {/* Resumen de conteo */}
-        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-dm-400 pt-1 border-t border-slate-200/60 dark:border-dm-800">
+        <div className="admin-carousel-filter-summary flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-dm-400 pt-1 border-t border-slate-200/60 dark:border-dm-800">
           <span>{filteredAutos.length} {filteredAutos.length === 1 ? 'resultado' : 'resultados'}</span>
             {hasActiveFilters && (
               <button
@@ -198,7 +204,7 @@ export default function CarouselSelectionTab({
                 key={car.id}
                 className={`flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all ${
                   isSelected
-                    ? 'bg-accent-50/80 border-accent-400 dark:bg-accent-500/10 dark:border-accent-500/50 shadow-xs ring-1 ring-accent-400/20 cursor-pointer'
+                    ? 'bg-slate-50 border-slate-300 dark:bg-dm-800/50 dark:border-dm-600 cursor-pointer'
                     : isAssignedElsewhere
                     ? 'bg-slate-200/70 border-slate-300 dark:bg-dm-950 dark:border-dm-800/80 opacity-60 cursor-not-allowed select-none'
                     : isDisabled

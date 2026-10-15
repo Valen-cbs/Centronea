@@ -7,6 +7,8 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
   beforeEach(() => {
     process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'test_google_key';
     process.env.GROQ_API_KEY = 'test_groq_key';
+    delete process.env.GEMINI_PARSE_MODEL;
+    delete process.env.GEMINI_PARSE_FALLBACK_MODEL;
   });
 
   afterEach(() => {
@@ -19,8 +21,8 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
 
     const names = candidates.map((c) => c.name);
     // Google Gemini prioritario en parseo de vehículos
-    expect(names[0]).toBe('google:gemini-3.5-flash-lite');
-    expect(names[1]).toBe('google:gemini-3.6-flash');
+    expect(names[0]).toBe('google:gemini-3.8-flash');
+    expect(names[1]).toBe('google:gemini-3.5-flash-lite');
     // Groq fallback habilitado para parse al final
     expect(names[2]).toBe('groq:qwen/qwen3.8-27b');
     expect(names[3]).toBe('groq:openai/gpt-oss-120b');
@@ -69,5 +71,22 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
 
     const candidates = getCandidateModels();
     expect(candidates).toEqual([]);
+  });
+
+  it('allows parse-specific Gemini models without changing chat model defaults', () => {
+    process.env.GEMINI_PARSE_MODEL = 'gemini-parse-primary';
+    process.env.GEMINI_PARSE_FALLBACK_MODEL = 'gemini-parse-fallback';
+
+    const parseNames = getCandidateModels({ purpose: 'parse' }).map(candidate => candidate.name);
+    const chatNames = getCandidateModels({ purpose: 'chat' }).map(candidate => candidate.name);
+
+    expect(parseNames.slice(0, 2)).toEqual([
+      'google:gemini-parse-primary',
+      'google:gemini-parse-fallback',
+    ]);
+    expect(chatNames.slice(0, 2)).toEqual([
+      'groq:openai/gpt-oss-120b',
+      'google:gemini-3.5-flash-lite',
+    ]);
   });
 });

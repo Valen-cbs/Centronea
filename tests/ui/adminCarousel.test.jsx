@@ -227,7 +227,7 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(mobileHeader.querySelector('.admin-page-toolbar')).not.toBeNull();
 
     // Botón Guardar en mobile
-    const mobileSaveBtn = mobileHeader.querySelector('.admin-dashboard-page-actions .btn-primary');
+    const mobileSaveBtn = mobileHeader.querySelector('.admin-dashboard-page-actions .admin-tool-action');
     expect(mobileSaveBtn).not.toBeNull();
     expect(mobileSaveBtn.textContent).toContain('Guardar');
 

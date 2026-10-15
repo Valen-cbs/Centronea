@@ -23,6 +23,10 @@ export async function loginAdmin(username, password) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
+      if (res.status === 429) {
+        const retryAfter = Number(res.headers?.get('Retry-After'));
+        return { ok: false, blocked: true, retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 900 };
+      }
       return { ok: false, message: data.error || 'Usuario o contraseña incorrectos.' };
     }
 

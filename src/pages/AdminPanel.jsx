@@ -201,7 +201,7 @@ export default function AdminPanel() {
   };
 
   return (
-    <main className={'admin-ui admin-dashboard' + (formExpanded ? ' admin-tool-workspace admin-desktop-wide' : '')}>
+    <main className={'admin-ui admin-dashboard' + (formExpanded ? ' admin-tool-workspace admin-desktop-wide admin-new-car-expanded' : '')}>
       <AdminHeader
         welcomeName={welcomeName}
         title={formExpanded ? 'Nuevo vehículo' : adminView === 'home' ? 'Inicio' : 'Administración'}
@@ -261,7 +261,6 @@ export default function AdminPanel() {
             onRestore={handleRestore}
             onPermanentDelete={handleDelete}
             onEmptyTrash={() => setEmptyTrashModalOpen(true)}
-            onBack={() => handleViewChange('catalog')}
             saving={saving}
             loading={loading}
             showSearch

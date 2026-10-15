@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import MileageDisplay from '../MileageDisplay.jsx';
+import AdminVehicleThumbnail from './AdminVehicleThumbnail.jsx';
 import Pagination from '../Pagination.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 import SearchBar from '../SearchBar.jsx';
@@ -32,22 +33,6 @@ export const ADMIN_ESTADO_TABS = [
   { value: 'Usado', label: 'Usados' },
 ];
 
-function AdminDescription({ description }) {
-  const cleanDescription = description?.trim();
-  if (!cleanDescription) {
-    return <p className="text-xs text-slate-400 dark:text-dm-500 italic">Sin descripción</p>;
-  }
-
-  return (
-    <p
-      title={cleanDescription}
-      className="text-xs text-slate-500 dark:text-dm-400 truncate max-w-[200px] lg:max-w-[260px] 2xl:max-w-[440px]"
-    >
-      {cleanDescription}
-    </p>
-  );
-}
-
 export default function AdminTable({
   autos = [], onEdit, onDelete, saving, loading = false, searchValue = '', onSearch,
   estado = 'Todos', onEstadoChange, sortBy = 'published_desc', onSortChange,
@@ -61,11 +46,7 @@ export default function AdminTable({
     ? 'Los vehículos que marques como vendidos se conservarán acá con su ficha y sus fotos.'
     : 'Publicá el primer vehículo desde Nuevo vehículo para que aparezca en el catálogo público.';
   const actions = auto => <AdminCarActions auto={auto} onEdit={onEdit} onDelete={onDelete} onMarkSold={onMarkSold} onUnmarkSold={onUnmarkSold} isSold={isSold} disabled={loading || Boolean(saving)} />;
-  const photo = auto => (
-    <div className="h-12 w-16 shrink-0 rounded-xl bg-slate-100 dark:bg-dm-800 overflow-hidden">
-      {auto.fotos?.[0] ? <img src={auto.fotos[0]} alt={auto.marca + ' ' + auto.modelo} className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-[10px] text-slate-400">Sin foto</div>}
-    </div>
-  );
+  const photo = auto => <AdminVehicleThumbnail auto={auto} />;
   return (
     <section className="glass-panel">
       <div className="admin-list-toolbar admin-inventory-toolbar">
@@ -76,7 +57,6 @@ export default function AdminTable({
               <span className="text-xs text-slate-500 dark:text-dm-400">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>
               {onOpenTrash && <button type="button" onClick={onOpenTrash} className="btn-secondary gap-1.5" aria-label="Papelera"><Trash2 className="h-3.5 w-3.5" />Papelera</button>}
             </div>
-            {isSold && <p className="mt-1 text-[11px] text-slate-400 dark:text-dm-500">Ficha y fotos conservadas, sin vencimiento.</p>}
           </div>
         </div>
         {showSearch && <div className="admin-inventory-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
@@ -97,26 +77,26 @@ export default function AdminTable({
                   <div className="min-w-0 flex-1">
                     <p className="admin-vehicle-name text-slate-900 dark:text-white">{auto.marca} {auto.modelo}</p>
                     <div className="mt-1"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
-                    <div className="admin-mobile-metadata"><span>{auto.anio}</span><span>·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} /><span className="rounded-md bg-slate-100 dark:bg-dm-800 px-1.5 py-0.5">{auto.estado}</span>{isSold && <SoldDate value={auto.sold_at} />}</div>
+                    <div className="admin-mobile-metadata"><span>{auto.anio}</span><span>·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} />{isSold && <SoldDate value={auto.sold_at} />}</div>
                   </div>
                 </div>
-                <p className="mt-2 text-[11px] text-slate-500 dark:text-dm-400">{auto.fotos?.length ?? 0} foto{auto.fotos?.length === 1 ? '' : 's'}</p>
                 {actions(auto)}
               </article>
             ))}
           </div>
           <div className="admin-table-desktop hidden lg:block">
             <table className="w-full table-fixed text-left text-sm">
-              <colgroup><col className="w-[36%]" /><col className="w-[18%]" /><col className="w-[12%]" /><col className="w-[34%]" /></colgroup>
+              <colgroup><col className="w-[32%]" /><col className="w-[7%]" /><col className="w-[11%]" /><col className="w-[18%]" /><col className="w-[32%]" /></colgroup>
               <thead className="border-b border-slate-100 dark:border-dm-800 text-[10px] uppercase tracking-widest text-slate-400 dark:text-dm-500">
-                <tr><th scope="col" className="px-5 py-3 font-medium">Vehículo</th><th scope="col" className="px-4 py-3 font-medium">Precio</th><th scope="col" className="px-4 py-3 font-medium">Estado</th><th scope="col" className="px-5 py-3 text-right font-medium">Acciones</th></tr>
+                <tr><th scope="col" className="px-5 py-3 font-medium">Vehículo</th><th scope="col" className="px-3 py-3 font-medium">Año</th><th scope="col" className="px-3 py-3 font-medium">Kilómetros</th><th scope="col" className="px-4 py-3 font-medium">Precio</th><th scope="col" className="px-5 py-3 text-right font-medium">Acciones</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-dm-800">
                 {autos.map(auto => (
                   <tr key={auto.id} className="hover:bg-slate-50/70 dark:hover:bg-dm-800/25 transition-colors">
-                    <td className="px-5 py-4"><div className="flex items-center gap-3">{photo(auto)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><p className="mt-1 text-xs text-slate-500 dark:text-dm-400">{auto.anio} · <MileageDisplay value={auto.kilometros} estado={auto.estado} /> · {auto.fotos?.length ?? 0} foto{auto.fotos?.length === 1 ? '' : 's'}</p>{isSold && <div className="mt-1"><SoldDate value={auto.sold_at} /></div>}<AdminDescription description={auto.descripcion} /></div></div></td>
+                    <td className="px-5 py-4"><div className="flex items-center gap-3">{photo(auto)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p>{isSold && <div className="mt-1"><SoldDate value={auto.sold_at} /></div>}</div></div></td>
+                    <td className="px-3 py-4 text-xs tabular-nums text-slate-500 dark:text-dm-400">{auto.anio || '—'}</td>
+                    <td className="px-3 py-4 text-xs tabular-nums text-slate-500 dark:text-dm-400"><MileageDisplay value={auto.kilometros} estado={auto.estado} /></td>
                     <td className="px-4 py-4"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
-                    <td className="px-4 py-4"><span className="rounded-lg bg-slate-100 dark:bg-dm-800 px-2 py-1 text-xs text-slate-600 dark:text-dm-300">{auto.estado}</span></td>
                     <td className="px-5 py-4">{actions(auto)}</td>
                   </tr>
                 ))}

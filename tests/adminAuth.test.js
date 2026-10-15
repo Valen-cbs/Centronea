@@ -7,6 +7,14 @@ import {
 } from '../src/lib/adminAuth.js';
 
 describe('adminAuth - Gestión de Sesión y Autenticación Administrativa en Cliente', () => {
+  it('identifica un bloqueo 429 aunque el servidor devuelva HTML y conserva Retry-After', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false, status: 429,
+      headers: new Headers({ 'Retry-After': '120' }),
+      json: async () => { throw new Error('HTML response'); },
+    }));
+    expect(await loginAdmin('admin', 'incorrecta')).toEqual({ ok: false, blocked: true, retryAfter: 120 });
+  });
   let mockStorage = {};
   let eventDispatched = null;
 
@@ -124,4 +132,3 @@ describe('adminAuth - Gestión de Sesión y Autenticación Administrativa en Cli
     expect(result.message).toBe('Error de conexión con el servidor.');
   });
 });
-

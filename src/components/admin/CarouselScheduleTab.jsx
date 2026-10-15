@@ -22,7 +22,7 @@ export default function CarouselScheduleTab({
               key={cycle.cycleIndex}
               className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border transition-all ${
                 isActive
-                  ? 'bg-accent-50/70 border-accent-400 dark:bg-accent-500/10 dark:border-accent-500/60 ring-1 ring-accent-400/20'
+                  ? 'bg-slate-50 border-slate-300 dark:bg-dm-800/50 dark:border-dm-600'
                   : 'bg-white border-slate-200 dark:bg-dm-900 dark:border-dm-800'
               }`}
             >

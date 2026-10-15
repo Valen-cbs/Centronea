@@ -5,7 +5,7 @@ import { createOpenAI } from '@ai-sdk/openai';
  * Retorna la lista de modelos de IA candidatos en orden de prioridad y estabilidad según el contexto:
  * - Modo Chat cliente (texto / audio no-live): Groq tiene prioridad por respuesta ultra-rápida (LPU).
  * - Modo Live (voz hablada en vivo): Gemini tiene prioridad por prosodia humana y calidez en dialecto rioplatense.
- * - Modo Parse (carga de fichas vehiculares de Miguel en Admin): Gemini tiene prioridad por precisión y estructuración.
+ * - Modo Parse (carga de fichas vehiculares de Miguel en Admin): modelos Gemini estables dedicados al parseo.
  * Si el proveedor prioritario no responde o agota cuota, actúa automáticamente el otro como fallback de respaldo.
  */
 export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
@@ -16,10 +16,17 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
   const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   const geminiChatModel = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
   const geminiFallbackModel = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash';
+  const geminiParseModel = process.env.GEMINI_PARSE_MODEL || 'gemini-3.8-flash';
+  const geminiParseFallbackModel = process.env.GEMINI_PARSE_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
   if (googleApiKey) {
     const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
-    googleCandidates.push({ name: `google:${geminiChatModel}`, model: google(geminiChatModel) });
-    googleCandidates.push({ name: `google:${geminiFallbackModel}`, model: google(geminiFallbackModel) });
+    if (purpose === 'parse') {
+      googleCandidates.push({ name: `google:${geminiParseModel}`, model: google(geminiParseModel) });
+      googleCandidates.push({ name: `google:${geminiParseFallbackModel}`, model: google(geminiParseFallbackModel) });
+    } else {
+      googleCandidates.push({ name: `google:${geminiChatModel}`, model: google(geminiChatModel) });
+      googleCandidates.push({ name: `google:${geminiFallbackModel}`, model: google(geminiFallbackModel) });
+    }
   }
 
   // 2. Groq (Ultra-rápido por hardware LPU)
@@ -46,4 +53,3 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
 
   return [...googleCandidates, ...groqCandidates];
 }
-

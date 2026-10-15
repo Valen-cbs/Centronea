@@ -136,18 +136,18 @@ export default function AdminAgent() {
 
   return (
     <AdminWorkspace title="CentroAI (Asesor de IA)" mobileTitle="CentroAI" description="Directivas comerciales y tono de atención del asesor." activeTool="agent" onNavigate={requestNavigation} onBack={handleBack} isDirty={isDirty} saving={saving} actions={
-      <button type="button" onClick={handleSave} disabled={saving || loading || !guideText.trim()} className="btn-primary gap-2">
+      <button type="button" onClick={handleSave} disabled={saving || loading || !guideText.trim()} className="btn-secondary admin-tool-action gap-2">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>
       </button>
     }>
       <section className="glass-panel admin-editor flex flex-col min-w-0">
         {/* Barra Superior Integrada de Formato */}
-        <div className="border-b border-slate-100 dark:border-dm-800 bg-accent-500/5 dark:bg-accent-500/10 px-3.5 sm:px-5 py-2 sm:py-2.5 flex items-start sm:items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-dm-300">
+        <div className="border-b border-slate-100 dark:border-dm-800 bg-slate-50/50 dark:bg-dm-900/40 px-3.5 sm:px-5 py-2 sm:py-2.5 flex items-start sm:items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-dm-300">
           <div className="flex items-start sm:items-center gap-2 min-w-0">
-            <Sparkles className="w-4 h-4 text-accent-600 dark:text-accent-400 shrink-0 mt-0.5 sm:mt-0" />
+            <Sparkles className="w-4 h-4 text-slate-400 dark:text-dm-400 shrink-0 mt-0.5 sm:mt-0" />
             <p className="leading-snug">
-              Podés organizar por bloques con corchetes <code className="bg-white/80 dark:bg-dm-800 px-1 py-0.5 rounded text-accent-700 dark:text-accent-300 font-mono font-medium text-[11px]">[SECCIÓN]</code> y listas con viñetas.
+              Podés organizar por bloques con corchetes <code className="bg-white/80 dark:bg-dm-800 px-1 py-0.5 rounded text-slate-600 dark:text-dm-300 font-mono font-medium text-[11px]">[SECCIÓN]</code> y listas con viñetas.
             </p>
           </div>
         </div>

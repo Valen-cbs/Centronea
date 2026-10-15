@@ -4,7 +4,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { api } from '../../lib/apiClient.js';
 
 export default function RateConfigModal({ onClose }) {
-  const { usdToArsRate, refreshConfig } = useConfig();
+  const { usdToArsRate, updateUsdToArsRate } = useConfig();
   const { success, error } = useToast();
   const [newRate, setNewRate] = useState(String(usdToArsRate));
   const [updatingRate, setUpdatingRate] = useState(false);
@@ -25,7 +25,7 @@ export default function RateConfigModal({ onClose }) {
     setUpdatingRate(true);
     try {
       await api.put('/api/config', { clave: 'usd_to_ars_rate', valor: newRate });
-      await refreshConfig();
+      updateUsdToArsRate(newRate);
       success('Cotización actualizada correctamente');
       onClose?.();
     } catch {

@@ -1,9 +1,40 @@
 const normalize = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+const normalizePhrase = text => normalize(text)
+  .replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .trim();
+
+function instructionMentions(instruction, value) {
+  const phrase = normalizePhrase(value);
+  return phrase && (` ${instruction} `).includes(` ${phrase} `);
+}
+
+function candidateValueMentioned(field, value, instruction) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  if (instructionMentions(instruction, value)) return true;
+
+  const normalizedValue = normalizePhrase(value);
+  const aliases = {
+    color: {
+      blanco: ['blanca'], blanca: ['blanco'], negro: ['negra'], negra: ['negro'],
+      rojo: ['roja'], roja: ['rojo'], plateado: ['plateada'], plateada: ['plateado'],
+      dorado: ['dorada'], dorada: ['dorado'], gris: ['grises'], marron: ['marron'],
+    },
+    transmision: {
+      automatico: ['automatica', 'automatic'], automatica: ['automatico', 'automatic'],
+      manual: ['manual'],
+    },
+  };
+
+  return (aliases[field]?.[normalizedValue] || []).some(alias => instructionMentions(instruction, alias));
+}
+
 /** Alcance explícito de una edición; las menciones dentro de citas son contenido, no órdenes. */
-export function requestedCarFields(text) {
+export function requestedCarFields(text, proposedFields = {}) {
   const instruction = normalize(text).replace(/"[^"]*"|“[^”]*”|'[^']*'/g, '');
+  const normalizedInstruction = normalizePhrase(instruction);
   const fields = new Set();
+  const inferredFields = new Set();
   const patterns = {
     marca: /\bmarca\b/,
     modelo: /\b(?:modelo|version)\b/,
@@ -20,6 +51,18 @@ export function requestedCarFields(text) {
   for (const [field, pattern] of Object.entries(patterns)) {
     if (pattern.test(instruction)) fields.add(field);
   }
+  for (const field of ['marca', 'modelo', 'color', 'combustible', 'transmision', 'ubicacion', 'tipo_vehiculo']) {
+    if (candidateValueMentioned(field, proposedFields[field], normalizedInstruction)) {
+      fields.add(field);
+      inferredFields.add(field);
+    }
+  }
+  const proposedYear = Number(proposedFields.anio);
+  if (Number.isInteger(proposedYear) && proposedYear >= 1900 && proposedYear <= 2099
+    && new RegExp(`\\b${proposedYear}\\b`).test(instruction)) {
+    fields.add('anio');
+    inferredFields.add('anio');
+  }
   if (/\b(?:precio|valor|pesos|ars|dolares|usd|cotizacion)\b|\$\s*\d/.test(instruction)) {
     fields.add('precio');
     fields.add('precio_ars');
@@ -30,6 +73,7 @@ export function requestedCarFields(text) {
     // "Descripción del modelo en buen estado" aporta contexto; no autoriza
     // cambiar modelo ni estado. Los campos adicionales necesitan su propia orden.
     for (const field of [...fields].filter(field => field !== 'descripcion')) {
+      if (inferredFields.has(field)) continue;
       const target = field === 'precio' || field === 'precio_ars'
         ? /\b(?:precio|valor|pesos|ars|dolares|usd)\b/ : patterns[field];
       const directOrder = new RegExp(`(?:cambi\\w*|modific\\w*|correg\\w*|actualiz\\w*|pone\\w*|subi\\w*|baja\\w*)\\s+(?:(?:el|la|los|las|su)\\s+)?${target.source}`);

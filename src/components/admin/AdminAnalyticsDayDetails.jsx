@@ -20,6 +20,16 @@ function countryLabel(code) {
   try { return countries.of(code) || code; } catch { return code; }
 }
 
+function vehicleRouteLabel(route, index) {
+  const id = route.replace(/^\/auto\//, '').split(/[/?#]/)[0];
+  const shortId = id.length > 12 ? id.slice(0, 8) : id;
+  return shortId ? `Vehículo ${shortId}` : `Vehículo ${index + 1}`;
+}
+
+function metricLabel(value, singular, plural) {
+  return `${number.format(value)} ${value === 1 ? singular : plural}`;
+}
+
 function Breakdown({ title, icon: Icon, rows, formatName = value => value, emptyLabel }) {
   const vehicleRows = title === 'Páginas visitadas'
     ? rows.filter(row => /^\/auto\//.test(row.name))
@@ -38,7 +48,7 @@ function Breakdown({ title, icon: Icon, rows, formatName = value => value, empty
   return <section className="admin-home-day-breakdown" aria-label={title}>
     <h4><Icon aria-hidden="true" />{title}</h4>
     {visibleRows.length ? <ol>{visibleRows.map((row, index) => <li key={`${row.name}-${index}`}>
-      {row.vehicles ? <details className="admin-home-vehicle-routes"><summary><span>{row.name} · {row.vehicles.length}</span><small>{number.format(row.pageviews)} páginas vistas</small></summary><ol>{row.vehicles.map(vehicle => <li key={vehicle.name}><span>{vehicle.name.replace(/^\/auto\//, 'Auto ')}</span><small>{number.format(vehicle.visitors)} visitantes · {number.format(vehicle.pageviews)} páginas</small></li>)}</ol></details> : <><span title={row.name}>{row.name}</span><small>{number.format(row.visitors)} visitantes · {number.format(row.pageviews)} páginas</small></>}
+      {row.vehicles ? <details className="admin-home-vehicle-routes"><summary><span>{metricLabel(row.vehicles.length, 'vehículo', 'vehículos')}</span><small className="admin-home-route-total">{metricLabel(row.pageviews, 'página vista', 'páginas vistas')}</small></summary><ol>{row.vehicles.map((vehicle, vehicleIndex) => <li key={vehicle.name}><span>{vehicleRouteLabel(vehicle.name, vehicleIndex)}</span><small>{metricLabel(vehicle.visitors, 'visitante', 'visitantes')} · {metricLabel(vehicle.pageviews, 'vista', 'vistas')}</small></li>)}</ol></details> : <><span title={row.name}>{row.name}</span><small>{metricLabel(row.visitors, 'visitante', 'visitantes')} · {metricLabel(row.pageviews, 'página vista', 'páginas vistas')}</small></>}
     </li>)}</ol> : <p className="admin-home-day-empty">{emptyLabel}</p>}
   </section>;
 }

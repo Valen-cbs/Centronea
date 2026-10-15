@@ -5,7 +5,7 @@ import { HttpError } from '../_lib/httpError.js';
 import { getExchangeRate } from './configService.js';
 import { requestedCarFields } from '../../shared/carDraftPolicy.js';
 
-export function hasDescriptionIntent(text) {
+export function hasDescriptionIntent(text, proposedFields = {}) {
   if (!text || typeof text !== 'string') return false;
   const lower = text.toLowerCase().trim();
 
@@ -32,12 +32,25 @@ export function hasDescriptionIntent(text) {
     return true;
   }
 
+  // "Poné que..." también se usa para dictar datos concretos de la unidad.
+  // Si la propuesta coincide con un campo vehicular mencionado, no asumir
+  // que la instrucción pide cambiar la descripción.
+  const requested = requestedCarFields(text, proposedFields);
+  const hasRequestedVehicleField = [...requested].some(field => field !== 'descripcion');
+
   // Patrones para agregar más equipamiento o elementos a la ficha existente
   const addContent = [
-    /(?:agreg[aá]|sum[aá]|inclu[ií]|incorpor[aá]|pon[eé])(?:le|me)?\s+(?:que|adem[aá]s|tambi[eé]n)/,
+    /(?:agreg[aá]|sum[aá]|inclu[ií]|incorpor[aá])(?:le|me)?\s+(?:que|adem[aá]s|tambi[eé]n)/,
     /(?:agreg[aá]|sum[aá]|inclu[ií])(?:le|me)?\s+(?:m[aá]s|nuev[ao]s?)/,
   ];
   if (addContent.some((pattern) => pattern.test(lower))) {
+    return true;
+  }
+
+  if (/(?:pon[eé]|pon[eé]le|pon[eé]me)\s+(?:que|adem[aá]s|tambi[eé]n)/.test(lower)) {
+    return !hasRequestedVehicleField;
+  }
+  if (/(?:pon[eé]|pon[eé]le|pon[eé]me)\s+(?:m[aá]s|nuev[ao]s?)(?:\s+(?:datos|detalles|informaci[oó]n|equipamiento))?/.test(lower)) {
     return true;
   }
 
@@ -237,9 +250,10 @@ export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', curre
   // Preservación defensiva de la descripción existente:
   // Si currentState ya contiene una descripción y el usuario NO manifestó intención de modificarla,
   // forzar extractedData.descripcion = null para garantizar que no se sobrescriba.
+  const descriptionIntent = hasDescriptionIntent(text, extractedData);
   const currentDesc = currentState?.descripcion;
   if (currentDesc && typeof currentDesc === 'string' && currentDesc.trim().length > 0) {
-    if (!hasDescriptionIntent(text)) {
+    if (!descriptionIntent) {
       extractedData.descripcion = null;
     }
   }
@@ -273,8 +287,8 @@ export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', curre
 
   // En una ficha existente, una edición dirigida no puede reescribir campos vecinos,
   // ni siquiera campos vacíos. La carga inicial sin identidad sigue admitiendo dictado completo.
-  const requested = requestedCarFields(text);
-  if (requested.size === 0 && hasDescriptionIntent(text)) requested.add('descripcion');
+  const requested = requestedCarFields(text, extractedData);
+  if (requested.size === 0 && descriptionIntent) requested.add('descripcion');
   const explicitEdit = /(?:cambi|modific|correg|mejor|reescrib|rehac|reemplaz|actualiz|agreg|suma|sumá|incorpor)/i.test(text);
   if (requested.size > 0 && ((currentState?.marca && currentState?.modelo) || explicitEdit)) {
     for (const field of Object.keys(extractedData)) {

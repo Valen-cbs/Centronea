@@ -21,6 +21,7 @@ const ConfigContext = createContext({
   catalogVersion: null,
   refreshConfig: () => Promise.resolve(),
   updateCarouselConfig: () => Promise.resolve(),
+  updateUsdToArsRate: () => {},
 });
 
 export function ConfigProvider({ children }) {
@@ -116,6 +117,13 @@ export function ConfigProvider({ children }) {
     } catch {}
   }, []);
 
+  const updateUsdToArsRate = useCallback((value) => {
+    const rate = Number(value);
+    if (!Number.isFinite(rate) || rate <= 0) return;
+    setUsdToArsRate(rate);
+    try { localStorage.setItem(RATE_STORAGE_KEY, String(rate)); } catch {}
+  }, []);
+
   useEffect(() => {
     refreshConfig().catch(err => console.warn('No se pudo cargar la configuración:', err));
   }, [refreshConfig]);
@@ -146,8 +154,8 @@ export function ConfigProvider({ children }) {
     : (configMap?.catalog_version || catalogVersion || getStoredCatalogVersion());
 
   const value = React.useMemo(
-    () => ({ usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, catalogVersion: effectiveCatalogVersion, refreshConfig, updateCarouselConfig }),
-    [usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, effectiveCatalogVersion, refreshConfig, updateCarouselConfig]
+    () => ({ usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, catalogVersion: effectiveCatalogVersion, refreshConfig, updateCarouselConfig, updateUsdToArsRate }),
+    [usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, effectiveCatalogVersion, refreshConfig, updateCarouselConfig, updateUsdToArsRate]
   );
 
   return (

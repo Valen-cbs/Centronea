@@ -154,35 +154,34 @@ export default function AutoForm({
 
   return (
     <section ref={formTopRef} className="glass-panel admin-panel-body">
-      <div className={`mb-4 flex flex-col gap-3 sm:flex-row sm:items-center ${hideHeaderTitle ? 'sm:justify-end' : 'sm:justify-between'}`}>
-        {!hideHeaderTitle && (
-          <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
-          </div>
-        )}
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
-          <AdminVoiceAssistant
-            currentState={values}
-            onApplyDraft={handleApplyAiDraft}
-            label={currentAuto ? 'Editar con voz' : 'Cargar con voz'}
-            className="admin-voice-controls w-full sm:w-auto"
-          />
-
-          {currentAuto && !hideTopCancel && (
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="btn-secondary w-full sm:w-auto shrink-0"
-            >
-              Cancelar edición
-            </button>
-          )}
+      {!hideHeaderTitle && (
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
         </div>
-      </div>
+      )}
 
       <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
-        <h3 className="admin-form-section-label">Ficha del vehículo</h3>
+        <div className="admin-form-section-heading">
+          <h3 className="admin-form-section-label">Ficha del vehículo</h3>
+          <div className="admin-form-assistant-actions flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
+            <AdminVoiceAssistant
+              currentState={values}
+              onApplyDraft={handleApplyAiDraft}
+              label={currentAuto ? 'Editar con voz' : 'Cargar con voz'}
+              className="admin-voice-controls w-full sm:w-auto"
+            />
+
+            {currentAuto && !hideTopCancel && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="btn-secondary w-full sm:w-auto shrink-0"
+              >
+                Cancelar edición
+              </button>
+            )}
+          </div>
+        </div>
         <CarFieldsGrid
           values={values}
           errors={fieldErrors}

@@ -75,7 +75,7 @@ describe('AdminInventoryControls Component', () => {
 
     const dot = container.querySelector('.admin-filter-active');
     expect(dot).not.toBeNull();
-    expect(dot.getAttribute('aria-label')).toBe('Filtro de estado activo');
+    expect(dot.getAttribute('aria-label')).toBe('Filtros activos');
   });
 
   it('funciona en modo solo ordenamiento cuando onEstadoChange no está presente', () => {
@@ -122,9 +122,8 @@ describe('AdminInventoryControls Component', () => {
     fireEvent.change(estadoSelect, { target: { value: 'Nuevo' } });
     expect(onEstadoChange).toHaveBeenCalledWith('Nuevo');
 
-    // En desktop mediante pestañas
-    const usadosTab = screen.getByRole('tab', { name: 'Usados' });
-    fireEvent.click(usadosTab);
+    // El mismo control funciona en escritorio y móvil
+    fireEvent.change(estadoSelect, { target: { value: 'Usado' } });
     expect(onEstadoChange).toHaveBeenCalledWith('Usado');
 
     // Ordenamiento

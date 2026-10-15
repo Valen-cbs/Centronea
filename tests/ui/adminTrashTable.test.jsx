@@ -59,21 +59,15 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     },
   ];
 
-  it('renderiza el estado vacío con botón de volver al inventario cuando no hay autos', () => {
-    const onBackMock = vi.fn();
-    render(<AdminTrashTable autos={[]} onBack={onBackMock} />);
-
+  it('renderiza el estado vacío sin acceso redundante a publicados', () => {
+    render(<AdminTrashTable autos={[]} />);
     expect(screen.getByText('La papelera está vacía')).toBeDefined();
     expect(screen.getByText(/No hay vehículos eliminados en este momento/i)).toBeDefined();
-
-    const backButtons = screen.getAllByRole('button', { name: /volver a autos publicados/i });
-    expect(backButtons.length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(backButtons[0]);
-    expect(onBackMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /volver a autos publicados/i })).toBeNull();
   });
 
   it('calcula y muestra dinámicamente los días de retención restantes según deleted_at', () => {
-    render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+    render(<AdminTrashTable autos={sampleTrashCars} />);
 
     // Auto 1 (hace 4 días): 26 días restantes
     expect(screen.getAllByText(/26 día(s)? restantes|26d restantes/i).length).toBeGreaterThanOrEqual(1);
@@ -85,8 +79,8 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     expect(screen.getAllByText(/Purga inminente/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('pasa props correctas a PriceDisplay y muestra únicamente el año del auto', () => {
-    render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+  it('pasa props correctas a PriceDisplay y conserva año, kilometraje y fotos sin repetir el estado', () => {
+    render(<AdminTrashTable autos={sampleTrashCars} />);
 
     // Precio formateado de Golf GTI: US$ 32.000
     expect(screen.getAllByText(/US\$\s*32\.000/).length).toBeGreaterThanOrEqual(1);
@@ -94,8 +88,11 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     // Año del Golf GTI visible (año 2021)
     expect(screen.getAllByText(/2021/).length).toBeGreaterThanOrEqual(1);
 
-    // No debe mostrar texto de kilometraje ni estado en la papelera
-    expect(screen.queryByText(/35\.000\s*km/)).toBeNull();
+    expect(screen.getAllByText(/35\.000\s*km/)).toHaveLength(2);
+    expect(screen.queryByText('Usado')).toBeNull();
+    expect(document.querySelector('.admin-trash-desktop tbody tr [aria-label="1 foto"]')).not.toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Año' })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: 'Kilómetros' })).toBeDefined();
   });
 
   it('dispara onRestore al hacer clic en Restaurar', () => {
@@ -104,7 +101,6 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
       <AdminTrashTable
         autos={sampleTrashCars}
         onRestore={onRestoreMock}
-        onBack={vi.fn()}
       />
     );
 
@@ -121,7 +117,6 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
       <AdminTrashTable
         autos={sampleTrashCars}
         onPermanentDelete={onDeleteMock}
-        onBack={vi.fn()}
       />
     );
 
@@ -138,7 +133,6 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
       <AdminTrashTable
         autos={sampleTrashCars}
         onEmptyTrash={onEmptyMock}
-        onBack={vi.fn()}
       />
     );
 
@@ -149,27 +143,16 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     expect(onEmptyMock).toHaveBeenCalledTimes(1);
   });
 
-  it('dispara onBack desde el botón de volver de la cabecera', () => {
-    const onBackMock = vi.fn();
-    render(
-      <AdminTrashTable
-        autos={sampleTrashCars}
-        onBack={onBackMock}
-      />
-    );
-
-    const backButtons = screen.getAllByRole('button', { name: /volver a autos publicados/i });
-    expect(backButtons.length).toBeGreaterThanOrEqual(1);
-
-    fireEvent.click(backButtons[0]);
-    expect(onBackMock).toHaveBeenCalledTimes(1);
+  it('omite el acceso redundante a publicados al listar vehículos', () => {
+    render(<AdminTrashTable autos={sampleTrashCars} />);
+    expect(screen.queryByRole('button', { name: /volver a autos publicados/i })).toBeNull();
   });
 
-  it('muestra la leyenda breve de 30 días y no muestra el contador de autos borrados en la cabecera', () => {
-    render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+  it('omite la leyenda general de retención y el contador de autos borrados', () => {
+    render(<AdminTrashTable autos={sampleTrashCars} />);
 
-    // Leyenda breve presente
-    expect(screen.getAllByText('Se eliminan a los 30 días.').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Se eliminan a los 30 días.')).toBeNull();
+    expect(screen.getAllByText(/días? restantes|d restantes/).length).toBeGreaterThan(0);
 
     // No debe tener los textos largos explicativos anteriores
     expect(screen.queryByText(/antes de su purga definitiva/i)).toBeNull();
@@ -180,7 +163,7 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
   });
 
   it('muestra la fecha compacta en móvil y la fecha completa en desktop', () => {
-    render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+    render(<AdminTrashTable autos={sampleTrashCars} />);
 
     // En móvil debe mostrar la fecha compacta "Eliminado: 21/09"
     expect(screen.getByText('Eliminado: 21/09')).toBeDefined();
@@ -190,7 +173,7 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
   });
 
   it('usa miniaturas compactas y object-cover en las tarjetas móviles y de escritorio', () => {
-    const { container } = render(<AdminTrashTable autos={sampleTrashCars} onBack={vi.fn()} />);
+    const { container } = render(<AdminTrashTable autos={sampleTrashCars} />);
 
     // Miniaturas compactas en móvil y escritorio: h-12 w-16
     const mobileThumbContainers = container.querySelectorAll('.lg\\:hidden .h-12.w-16');
@@ -221,17 +204,17 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
       />
     );
 
-    // SegmentedTabs presentes
-    expect(screen.getByRole('tab', { name: 'Todos' })).toBeDefined();
-    expect(screen.getByRole('tab', { name: '0km' })).toBeDefined();
-    expect(screen.getByRole('tab', { name: 'Usados' })).toBeDefined();
+    // Opciones de estado disponibles
+    expect(screen.getByRole('option', { name: 'Todos' })).toBeDefined();
+    expect(screen.getByRole('option', { name: '0km' })).toBeDefined();
+    expect(screen.getByRole('option', { name: 'Usados' })).toBeDefined();
 
     // SortSelect presente
     const sortSelect = screen.getByRole('combobox', { name: /criterio de ordenamiento/i });
     expect(sortSelect).toBeDefined();
     expect(sortSelect.value).toBe('published_desc');
 
-    fireEvent.click(screen.getByRole('tab', { name: '0km' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Estado del vehículo' }), { target: { value: 'Nuevo' } });
     expect(onEstadoChange).toHaveBeenCalledWith('Nuevo');
 
     fireEvent.change(sortSelect, { target: { value: 'price_desc' } });

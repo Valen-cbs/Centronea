@@ -357,7 +357,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
           }}
           autoFocus
           placeholder="Escribí los cambios para la IA..."
-          className="w-full bg-transparent text-xs text-slate-800 dark:text-dm-100 outline-none min-w-0 placeholder:text-slate-400 dark:placeholder:text-dm-400"
+          className="admin-voice-manual-input w-full bg-transparent text-xs text-slate-800 dark:text-dm-100 outline-none min-w-0 placeholder:text-slate-400 dark:placeholder:text-dm-400"
         />
         <button
           type="button"
@@ -369,7 +369,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
               processVoice(text);
             }
           }}
-          className="inline-flex items-center gap-1 rounded-lg bg-accent-500 hover:bg-accent-600 text-white px-2 py-1 text-xs font-semibold shadow-xs cursor-pointer transition active:scale-95 shrink-0"
+          className="admin-voice-manual-submit inline-flex items-center gap-1 rounded-lg bg-accent-500 hover:bg-accent-600 text-white px-2 py-1 text-xs font-semibold shadow-xs cursor-pointer transition active:scale-95 shrink-0"
           title="Enviar orden a la IA"
           aria-label="Cargar orden"
         >

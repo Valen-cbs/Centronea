@@ -14,6 +14,11 @@ import {
 } from 'lucide-react';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 
+const BLOCK_KEY = 'centronea_login_blocked_until';
+function readBlockedUntil() {
+  try { return Number(sessionStorage.getItem(BLOCK_KEY)) || 0; } catch { return 0; }
+}
+
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -22,6 +27,17 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [blockedUntil, setBlockedUntil] = useState(readBlockedUntil);
+
+  useEffect(() => {
+    if (!blockedUntil) return undefined;
+    try { sessionStorage.setItem(BLOCK_KEY, String(blockedUntil)); } catch { /* El servidor mantiene el bloqueo. */ }
+    const timer = setTimeout(() => {
+      setBlockedUntil(0);
+      try { sessionStorage.removeItem(BLOCK_KEY); } catch { /* Almacenamiento opcional. */ }
+    }, Math.max(0, blockedUntil - Date.now()));
+    return () => clearTimeout(timer);
+  }, [blockedUntil]);
 
   const redirectTo = location.state?.from || '/admin';
 
@@ -38,7 +54,7 @@ export default function Login() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || blockedUntil > Date.now()) return;
 
     if (!form.username.trim() || !form.password) {
       setError('Por favor completá tu usuario y contraseña.');
@@ -52,6 +68,11 @@ export default function Login() {
       const result = await login(form.username.trim(), form.password);
 
       if (!result.ok) {
+        if (result.blocked) {
+          setForm({ username: '', password: '' });
+          setBlockedUntil(Date.now() + result.retryAfter * 1000);
+          return;
+        }
         setError(result.message);
         return;
       }
@@ -63,6 +84,19 @@ export default function Login() {
       setIsSubmitting(false);
     }
   };
+
+  if (blockedUntil > Date.now()) return (
+    <main className="flex min-h-dvh items-center justify-center bg-slate-50 dark:bg-[#09090b] px-4 py-8">
+      <section role="alert" aria-labelledby="login-blocked-title" className="w-full max-w-md rounded-2xl border border-rose-200 dark:border-rose-500/25 bg-white dark:bg-dm-900 p-6 sm:p-8 shadow-sm">
+        <ShieldAlert aria-hidden="true" className="mb-4 h-8 w-8 text-rose-600 dark:text-rose-400" />
+        <h1 id="login-blocked-title" className="text-xl font-semibold text-slate-900 dark:text-white">Acceso bloqueado por seguridad</h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-dm-300">Se superó el límite de intentos de inicio de sesión. El acceso administrativo desde esta dirección IP está temporalmente bloqueado.</p>
+        <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-dm-300">Los intentos quedaron registrados por los controles de seguridad. Los intentos de acceso no autorizado podrán ser investigados y, cuando corresponda, denunciados ante las autoridades competentes.</p>
+        <p className="mt-4 text-xs leading-relaxed text-slate-500 dark:text-dm-400">Podrás volver a intentar después de las {new Date(blockedUntil).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}. Recargar la página no levanta el bloqueo.</p>
+        <Link to="/" className="mt-6 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-slate-700 dark:text-dm-200"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Volver al catálogo</Link>
+      </section>
+    </main>
+  );
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 dark:bg-[#09090b] px-4 py-10 sm:px-6">

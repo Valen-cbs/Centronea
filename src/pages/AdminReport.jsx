@@ -23,7 +23,7 @@ export default function AdminReport() {
 
   return (
     <AdminWorkspace title="Informe Administrativo" mobileTitle="Informes" description="Estadísticas del catálogo de vehículos." activeTool="report" onBack={() => navigate('/admin')} actions={
-      <a href={externalReportUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary gap-2 admin-report-link" title="Abrir en pantalla completa"><ExternalLink className="h-3.5 w-3.5" /><span>Ver completo</span></a>
+      <a href={externalReportUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary admin-tool-action gap-2 admin-report-link" aria-label="Ver completo" title="Abrir en pantalla completa"><ExternalLink className="h-3.5 w-3.5" /><span>Ver completo</span></a>
     }>
       <section className="glass-panel overflow-hidden">
         <div className="admin-report-frame relative w-full bg-slate-100 dark:bg-dm-900">

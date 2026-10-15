@@ -17,6 +17,7 @@ import {
   hasDescriptionIntent,
   hasPriceIntent,
 } from '../../api/_services/carParsingService.js';
+import { requestedCarFields } from '../../shared/carDraftPolicy.js';
 
 beforeEach(() => {
   for (const mock of Object.values(deps)) mock.mockReset();
@@ -189,6 +190,66 @@ describe('hasDescriptionIntent', () => {
     expect(hasDescriptionIntent('sumale también llantas de 18 pulgadas')).toBe(true);
     expect(hasDescriptionIntent('incorporale además cámara 360')).toBe(true);
     expect(hasDescriptionIntent('agregale más equipamiento')).toBe(true);
+  });
+
+  it('no confunde el dictado de marca/modelo con una orden para reescribir la descripción', () => {
+    expect(hasDescriptionIntent('Poné que es un Volkswagen Vento', {
+      marca: 'Volkswagen', modelo: 'Vento',
+    })).toBe(false);
+    expect(hasDescriptionIntent('Poné que tiene techo solar')).toBe(true);
+  });
+});
+
+describe('alcance de edición inferido por valores dictados', () => {
+  it('reconoce color, kilometraje, marca, modelo, año y transmisión por sus valores', () => {
+    expect([...requestedCarFields('Es blanca con 50000 km', {
+      color: 'Blanco', kilometros: 50000,
+    })]).toEqual(expect.arrayContaining(['color', 'kilometros']));
+    expect([...requestedCarFields('Poné que es un Volkswagen Vento 2022 automático', {
+      marca: 'Volkswagen', modelo: 'Vento', anio: 2022, transmision: 'Automático',
+    })]).toEqual(expect.arrayContaining(['marca', 'modelo', 'anio', 'transmision']));
+  });
+
+  it('aplica valores implícitos mencionados sin cambiar campos vecinos ni borrar la descripción', () => {
+    const currentState = {
+      marca: 'Toyota', modelo: 'Hilux', anio: 2022, kilometros: 30000,
+      color: '', transmision: 'Manual', estado: 'Usado', precio: 35000,
+      precio_ars: null, descripcion: 'Hilux en muy buen estado.',
+    };
+    const proposal = {
+      ...currentState, color: 'Blanco', kilometros: 50000,
+      transmision: 'Automático', descripcion: 'Descripción regenerada sin pedirla.',
+      respuestaAsistente: 'Listo Miguel, la Hilux es blanca y tiene 50.000 km.',
+    };
+
+    const result = sanitizeParsedCarResult(proposal, 1500, 'Es blanca con 50000 km', currentState);
+
+    expect(result.color).toBe('Blanco');
+    expect(result.kilometros).toBe(50000);
+    expect(result.transmision).toBe('Manual');
+    expect(result.descripcion).toBeNull();
+  });
+
+  it('aplica marca y modelo dictados con “poné que” sin tratarlos como descripción', () => {
+    const currentState = {
+      marca: 'Toyota', modelo: 'Corolla', anio: 2020, color: 'Gris',
+      kilometros: 50000, estado: 'Usado', descripcion: 'Ficha existente.',
+    };
+    const proposal = {
+      ...currentState, marca: 'Volkswagen', modelo: 'Vento', anio: 2022,
+      color: 'Blanco', descripcion: 'Descripción no solicitada.',
+      respuestaAsistente: 'Listo Miguel.',
+    };
+
+    const result = sanitizeParsedCarResult(
+      proposal, 1500, 'Poné que es un Volkswagen Vento 2022', currentState,
+    );
+
+    expect(result.marca).toBe('Volkswagen');
+    expect(result.modelo).toBe('Vento');
+    expect(result.anio).toBe(2022);
+    expect(result.color).toBe('Gris');
+    expect(result.descripcion).toBeNull();
   });
 });
 
