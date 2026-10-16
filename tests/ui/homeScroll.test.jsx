@@ -28,7 +28,7 @@ vi.mock('../../src/hooks/usePageSeo.js', () => ({
   usePageSeo: vi.fn(),
 }));
 
-describe('Home Page - Vehicle Type Filters Auto-Scroll', () => {
+describe('Home Page - Catalog Filters Section Navigation', () => {
   let scrollToSpy;
   let rafCallbacks = [];
 
@@ -46,27 +46,33 @@ describe('Home Page - Vehicle Type Filters Auto-Scroll', () => {
     vi.restoreAllMocks();
   });
 
-  it('triggers smooth auto-scroll to catalog section when clicking a vehicle type filter', async () => {
+  it('aligns every explicit filter with the catalog heading using the header offset', async () => {
     render(
       <MemoryRouter>
         <Home />
       </MemoryRouter>
     );
 
+    vi.spyOn(document.getElementById('catalogo'), 'getBoundingClientRect').mockReturnValue({ top: 600 });
+
     const motosButton = screen.getByRole('button', { name: 'Mostrar Motos' });
     expect(motosButton).not.toBeNull();
 
     fireEvent.click(motosButton);
+
+    expect(screen.getByRole('button', { name: 'Mostrar todos los vehículos; quitar filtro Motos' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: '0km', exact: true }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Precio' }), { target: { value: 'price_asc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer filtros' }));
 
     // Ejecutar los callbacks de requestAnimationFrame encolados
     act(() => {
       rafCallbacks.forEach((cb) => cb());
     });
 
-    expect(scrollToSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        behavior: 'smooth',
-      })
-    );
+    expect(scrollToSpy).toHaveBeenCalledTimes(4);
+    for (const [options] of scrollToSpy.mock.calls) {
+      expect(options).toEqual({ top: 504, left: 0, behavior: 'smooth' });
+    }
   });
 });

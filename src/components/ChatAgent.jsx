@@ -73,8 +73,8 @@ export default function ChatAgent() {
     <>
       {/* Botón Flotante Llamativo de CentroAI */}
       <div 
-        className={`fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-5 right-3 sm:right-5 z-40 transition-[opacity,transform] duration-200 ease-out will-change-transform ${
-          isOpen ? 'opacity-0 pointer-events-none translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
+        className={`pointer-events-none fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-5 right-3 sm:right-5 z-40 transition-[opacity,transform] duration-200 ease-out ${
+          isOpen ? 'opacity-0 translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
         }`}
         onMouseEnter={handleMouseEnter}
       >
@@ -83,7 +83,6 @@ export default function ChatAgent() {
           <Suspense fallback={null}>
             <CentroAIPeekingRobot
               isOpen={isOpen}
-              onOpenChat={handleOpenChat}
             />
           </Suspense>
         )}
@@ -92,7 +91,9 @@ export default function ChatAgent() {
           type="button"
           onClick={handleOpenChat}
           onFocus={prefetchChatWindow}
-          className="relative z-10 flex items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-accent-600/25 border border-accent-400/30 backdrop-blur-md group hover:border-accent-400/60 hover:scale-105 active:scale-95 transition-transform transition-colors duration-200 cursor-pointer"
+          disabled={isOpen}
+          tabIndex={isOpen ? -1 : undefined}
+          className={`${isOpen ? 'pointer-events-none' : 'pointer-events-auto'} relative z-10 flex touch-manipulation items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-accent-600/25 border border-accent-400/30 backdrop-blur-md group hover:border-accent-400/60 hover:scale-105 active:scale-95 transition-transform transition-colors duration-200 cursor-pointer`}
           aria-label="Abrir asistente virtual CentroAI"
         >
           {/* Anillo de resplandor animado */}

@@ -42,23 +42,17 @@ const PEEK_DEF_IDS = {
   softShadow: 'peekSoftShadow',
 };
 
-export default function CentroAIPeekingRobot({ isOpen = false, onOpenChat }) {
+export default function CentroAIPeekingRobot({ isOpen = false }) {
   const location = useLocation();
   const [phase, setPhase] = useState('hidden');
   const [phraseIndex, setPhraseIndex] = useState(0);
-  const [hasOpenedBefore, setHasOpenedBefore] = useState(() => {
+  const [hasOpenedBefore] = useState(() => {
     try { return sessionStorage.getItem('centroai_peek_has_interacted') === 'true'; } catch { return false; }
   });
   const isCarDetail = location.pathname.startsWith('/auto/');
   const isCatalog = location.pathname === '/' || isCarDetail;
   const phrases = useMemo(() => isCarDetail ? DETAIL_PHRASES : CATALOG_PHRASES, [isCarDetail]);
   const currentPhrase = phrases[phraseIndex % phrases.length];
-
-  const handleOpenChat = () => {
-    setHasOpenedBefore(true);
-    try { sessionStorage.setItem('centroai_peek_has_interacted', 'true'); } catch {}
-    onOpenChat?.();
-  };
 
   // Un único temporizador: primer mensaje a los 10s y siguientes cada 10s.
   // Al volver a una pestaña visible se inicia una espera completa, sin acumular saludos.
@@ -101,9 +95,8 @@ export default function CentroAIPeekingRobot({ isOpen = false, onOpenChat }) {
 
   return (
     <div
-      className={`absolute bottom-[calc(100%-14px)] left-3 sm:left-4 z-0 transition-opacity ${
-        isHidden ? 'pointer-events-none' : 'pointer-events-auto'
-      }`}
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-[calc(100%-14px)] left-3 sm:left-4 z-0 transition-opacity"
     >
       {/* Globo de Diálogo de Saludo: Solo se muestra si el usuario NO abrió el chat aún en la sesión */}
       <AnimatePresence mode="wait">
@@ -114,12 +107,7 @@ export default function CentroAIPeekingRobot({ isOpen = false, onOpenChat }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 3 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenChat();
-            }}
-            className="absolute -top-10 sm:-top-11 right-[-8px] sm:right-[-22px] whitespace-nowrap px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full sm:rounded-2xl bg-slate-900 text-white text-[10px] sm:text-xs font-semibold shadow-xl border border-accent-400/50 z-30 flex items-center gap-1.5 cursor-pointer hover:border-accent-300 hover:scale-[1.02] transition-transform select-none"
-            title="Hacé click para chatear con CentroAI"
+            className="absolute -top-10 sm:-top-11 right-[-8px] sm:right-[-22px] whitespace-nowrap px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full sm:rounded-2xl bg-slate-900 text-white text-[10px] sm:text-xs font-semibold shadow-xl border border-accent-400/50 z-30 flex items-center gap-1.5 select-none"
           >
             <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-accent-400 shrink-0 animate-pulse" />
             <span className="bg-gradient-to-r from-accent-300 via-amber-200 to-white bg-clip-text text-transparent">
@@ -152,9 +140,7 @@ export default function CentroAIPeekingRobot({ isOpen = false, onOpenChat }) {
         style={{
           clipPath: 'inset(-120px -80px -20px -80px)',
         }}
-        onClick={handleOpenChat}
-        className="relative w-[76px] h-[66px] sm:w-[88px] sm:h-[76px] cursor-pointer select-none group"
-        title="CentroAI - Tu asesor virtual (hacé click para chatear)"
+        className="relative w-[76px] h-[66px] sm:w-[88px] sm:h-[76px] select-none group"
       >
         {/* Aura de resplandor Neón */}
         <div className="absolute -inset-1 rounded-full bg-gradient-to-t from-accent-500/30 via-orange-400/20 to-transparent blur-md -z-10 pointer-events-none" />

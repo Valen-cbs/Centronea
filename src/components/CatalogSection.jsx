@@ -34,7 +34,7 @@ const CatalogSection = forwardRef(function CatalogSection(
   );
 
   return (
-    <section id="catalogo" ref={ref} aria-label={headlineText} className="scroll-mt-28 space-y-6 xl:space-y-7 2xl:space-y-8">
+    <section id="catalogo" ref={ref} style={{ overflowAnchor: 'none' }} aria-label={headlineText} className="scroll-mt-28 space-y-6 xl:space-y-7 2xl:space-y-8">
       <FiltersBar
         filters={filters}
         onEstadoChange={onEstadoChange}
@@ -45,7 +45,7 @@ const CatalogSection = forwardRef(function CatalogSection(
       />
 
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {loading ? 'Cargando vehículos…' : error ? 'No se pudo actualizar el catálogo.' : `${pagination.total} vehículos. Página ${pagination.page} de ${pagination.totalPages}.`}
+        {loading ? 'Cargando vehículos…' : isNavigating ? 'Actualizando vehículos…' : error ? 'No se pudo actualizar el catálogo.' : `${pagination.total} vehículos. Página ${pagination.page} de ${pagination.totalPages}.`}
       </p>
 
       {error && (
@@ -60,18 +60,11 @@ const CatalogSection = forwardRef(function CatalogSection(
       ) : autos.length ? (
         <div
           key={`catalog-grid-${pagination.page}`}
-          className={`grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:gap-8 transition-opacity duration-200 ${isNavigating ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}
+          aria-busy={isNavigating}
+          className={`grid grid-cols-1 items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:gap-6 transition-opacity duration-200 ${isNavigating ? 'opacity-75' : 'opacity-100'}`}
         >
           {autos.map((auto, index) => (
-            <div
-              key={auto.id}
-              style={{
-                animationDelay: `${Math.min(index * 40, 240)}ms`,
-              }}
-              className="h-full animate-card-fade-in"
-            >
-              <CarCard auto={auto} priority={index === 0} />
-            </div>
+            <CarCard key={auto.id} auto={auto} priority={index === 0} />
           ))}
         </div>
       ) : !error ? (

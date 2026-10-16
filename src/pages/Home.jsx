@@ -10,6 +10,7 @@ import { usePageSeo } from '../hooks/usePageSeo.js';
 import { readCatalogSnapshot } from '../lib/catalogCache.js';
 import { isVehicleType } from '../../shared/vehicleTypes.js';
 import { parsePositiveInteger } from '../lib/carNormalizer.js';
+import { scrollToSection } from '../lib/sectionNavigation.js';
 
 import HeroSection from '../components/HeroSection.jsx';
 
@@ -115,14 +116,7 @@ export default function Home() {
   });
 
   const scrollToCatalog = useCallback((options = {}) => {
-    const el = catalogSectionRef.current;
-    if (!el) return;
-    const offset = options.offset ?? 96;
-    const prefersReducedMotion =
-      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    const behavior = prefersReducedMotion ? 'auto' : (options.behavior ?? 'smooth');
-    const top = el.getBoundingClientRect().top + window.scrollY - offset;
-    window.scrollTo({ top: Math.max(0, top), left: 0, behavior });
+    scrollToSection('catalogo', options);
   }, []);
 
   // Hash link smooth scroll (e.g. #catalogo)
@@ -130,11 +124,7 @@ export default function Home() {
     if (!location.hash) return;
     const id = location.hash.replace('#', '');
     const tid = window.setTimeout(() => {
-      const target = document.getElementById(id);
-      if (!target) return;
-      // scrollIntoView no permite compensar el header fijo; calculamos el offset manualmente
-      const top = target.getBoundingClientRect().top + window.scrollY - 96;
-      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      scrollToSection(id);
     }, 120);
     return () => window.clearTimeout(tid);
   }, [location.hash, loading]);
@@ -157,7 +147,7 @@ export default function Home() {
       if (loading || target === page) return;
       setPage(target);
       updateUrlParams(filters, target);
-      scrollToCatalog({ behavior: 'auto', offset: 132 });
+      scrollToCatalog({ behavior: 'auto' });
     },
     [filters, loading, page, pagination.totalPages, scrollToCatalog, updateUrlParams],
   );
@@ -167,7 +157,7 @@ export default function Home() {
       const next = query.trim();
       if (next === filters.query) {
         shouldScrollToCatalogRef.current = false;
-        window.requestAnimationFrame(scrollToCatalog);
+        window.requestAnimationFrame(() => scrollToCatalog());
         return;
       }
       shouldScrollToCatalogRef.current = true;
@@ -187,8 +177,9 @@ export default function Home() {
       setPage(1);
       setFilters(updated);
       updateUrlParams(updated, 1);
+      window.requestAnimationFrame(() => scrollToCatalog());
     },
-    [filters, updateUrlParams],
+    [filters, scrollToCatalog, updateUrlParams],
   );
 
   const handleTipoChange = useCallback(
@@ -197,10 +188,7 @@ export default function Home() {
       setPage(1);
       setFilters(updated);
       updateUrlParams(updated, 1);
-
-      window.requestAnimationFrame(() => {
-        scrollToCatalog({ behavior: 'smooth', offset: 96 });
-      });
+      window.requestAnimationFrame(() => scrollToCatalog());
     },
     [filters, scrollToCatalog, updateUrlParams],
   );
@@ -211,8 +199,9 @@ export default function Home() {
       setPage(1);
       setFilters(updated);
       updateUrlParams(updated, 1);
+      window.requestAnimationFrame(() => scrollToCatalog());
     },
-    [filters, updateUrlParams],
+    [filters, scrollToCatalog, updateUrlParams],
   );
 
   const handleResetFilters = useCallback(() => {
@@ -227,7 +216,8 @@ export default function Home() {
       setPage(1);
     });
     updateUrlParams(reset, 1);
-  }, [updateUrlParams]);
+    window.requestAnimationFrame(() => scrollToCatalog());
+  }, [scrollToCatalog, updateUrlParams]);
 
   return (
     <div className="space-y-2.5 sm:space-y-5">

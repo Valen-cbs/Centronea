@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CarCard from '../../src/components/CarCard.jsx';
 import CarCardSlider from '../../src/components/CarCardSlider.jsx';
@@ -49,8 +49,8 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       expect(sliderContainer.textContent).not.toContain('Usado');
     }
 
-    // El badge DEBE estar dentro del bloque de especificaciones/detalles de la card (junto a kilometraje)
-    const detailsContainer = estadoBadge.closest('.flex.flex-wrap.items-center.gap-2');
+    // El estado y el kilometraje pertenecen a la misma ficha del vehículo
+    const detailsContainer = estadoBadge.closest('article');
     expect(detailsContainer).not.toBeNull();
     expect(detailsContainer.textContent).toContain('Usado');
     expect(detailsContainer.textContent).toContain('35.000 km');
@@ -86,7 +86,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     expect(screen.getByText('0 km')).toBeDefined();
 
     // El badge "Nuevo" debe estar en el contenedor de detalles, no en el slider
-    const detailsContainer = nuevoBadge.closest('.flex.flex-wrap.items-center.gap-2');
+    const detailsContainer = nuevoBadge.closest('article');
     expect(detailsContainer).not.toBeNull();
     expect(detailsContainer.textContent).toContain('Nuevo');
 
@@ -153,6 +153,45 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
 
     // NO debe contener la palabra Nuevo
     expect(containerNuevo.textContent).not.toContain('Nuevo');
+  });
+
+
+  it('waits for pending photo URLs without replacing the current photo with a blank slide', async () => {
+    let resolvePhotos;
+    const pending = new Promise((resolve) => { resolvePhotos = resolve; });
+    const cachedSpy = vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);
+    const fetchSpy = vi.spyOn(catalogService, 'fetchAndCachePhotos').mockReturnValue(pending);
+    try {
+      render(<MemoryRouter><CarCard auto={{ ...sampleCar, fotos_total: 4 }} /></MemoryRouter>);
+      const next = screen.getByRole('button', { name: 'Ver foto siguiente' });
+      fireEvent.click(next);
+      expect(screen.getByText('2/4')).toBeDefined();
+      fireEvent.click(next);
+      expect(screen.getByText('2/4')).toBeDefined();
+      await act(async () => resolvePhotos([...sampleCar.fotos, '/photo3.webp', '/photo4.webp']));
+      expect(screen.getByText('3/4')).toBeDefined();
+    } finally {
+      cachedSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('does not let an older pending previous-photo request override a later next-photo click', async () => {
+    let resolvePhotos;
+    const pending = new Promise((resolve) => { resolvePhotos = resolve; });
+    const cachedSpy = vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);
+    const fetchSpy = vi.spyOn(catalogService, 'fetchAndCachePhotos').mockReturnValue(pending);
+    try {
+      render(<MemoryRouter><CarCard auto={{ ...sampleCar, fotos_total: 4 }} /></MemoryRouter>);
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto siguiente' }));
+      expect(screen.getByText('2/4')).toBeDefined();
+      await act(async () => resolvePhotos([...sampleCar.fotos, '/photo3.webp', '/photo4.webp']));
+      expect(screen.getByText('2/4')).toBeDefined();
+    } finally {
+      cachedSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
   });
 
   describe('CarCard Photo Prefetch Contract', () => {

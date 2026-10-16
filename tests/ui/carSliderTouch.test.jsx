@@ -375,5 +375,90 @@ describe('CarCardSlider Touch & Gesture Invariants (120fps Mobile UX)', () => {
 
     expect(onPrefetchMock).toHaveBeenCalledTimes(1);
   });
+  it('ignores compatibility mouse events after a touch swipe instead of opening the gallery', () => {
+    const onOpenModal = vi.fn();
+    const onNext = vi.fn();
+    const { container } = render(
+      <CarCardSlider photos={samplePhotos} activeIndex={0} totalPhotos={3}
+        marca="Toyota" modelo="Corolla" onOpenModal={onOpenModal} onNext={onNext} onPrev={vi.fn()} />
+    );
+    const root = container.firstChild;
+    const button = screen.getByRole('button', { name: /abrir galería/i });
+    fireEvent.touchStart(root, { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchMove(root, { touches: [{ clientX: 140, clientY: 100 }] });
+    fireEvent.touchEnd(root, { changedTouches: [{ clientX: 140, clientY: 100 }] });
+    fireEvent.mouseDown(button, { button: 0, clientX: 140, clientY: 100 });
+    fireEvent.mouseUp(button, { clientX: 140, clientY: 100 });
+    fireEvent.click(button);
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onOpenModal).not.toHaveBeenCalled();
+
+    // El siguiente toque deliberado sigue abriendo la galería.
+    fireEvent.touchStart(root, { touches: [{ clientX: 140, clientY: 100 }] });
+    fireEvent.touchEnd(root, { changedTouches: [{ clientX: 140, clientY: 100 }] });
+    fireEvent.click(button);
+    expect(onOpenModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open the gallery after vertical scrolling over a single photo', () => {
+    const onOpenModal = vi.fn();
+    const { container } = render(
+      <CarCardSlider photos={[samplePhotos[0]]} totalPhotos={1}
+        marca="Toyota" modelo="Corolla" onOpenModal={onOpenModal} />
+    );
+    const root = container.firstChild;
+    fireEvent.touchStart(root, { touches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchMove(root, { touches: [{ clientX: 104, clientY: 160 }] });
+    fireEvent.touchEnd(root, { changedTouches: [{ clientX: 104, clientY: 160 }] });
+    fireEvent.click(screen.getByRole('button', { name: /abrir galería/i }));
+    expect(onOpenModal).not.toHaveBeenCalled();
+  });
+
+  it('keeps the last available photo visible while more photo URLs are pending', () => {
+    const onNext = vi.fn();
+    const { container } = render(
+      <CarCardSlider photos={samplePhotos} activeIndex={2} totalPhotos={6}
+        marca="Toyota" modelo="Corolla" onNext={onNext} onPrev={vi.fn()} />
+    );
+    const root = container.firstChild;
+    fireEvent.touchStart(root, { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchMove(root, { touches: [{ clientX: 140, clientY: 100 }] });
+    fireEvent.touchEnd(root, { changedTouches: [{ clientX: 140, clientY: 100 }] });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.transform-gpu').style.transform).toBe('translate3d(-200%, 0, 0)');
+  });
+
+  it('does not treat pressing an arrow as the beginning of a photo drag', () => {
+    const onNext = vi.fn();
+    const onPrefetch = vi.fn();
+    render(<CarCardSlider photos={samplePhotos} totalPhotos={3} marca="Toyota" modelo="Corolla"
+      onNext={onNext} onPrev={vi.fn()} onPrefetch={onPrefetch} />);
+    const arrow = screen.getByRole('button', { name: 'Ver foto siguiente' });
+    fireEvent.mouseDown(arrow, { button: 0, clientX: 200, clientY: 100 });
+    expect(onPrefetch).not.toHaveBeenCalled();
+    fireEvent.mouseUp(arrow, { clientX: 200, clientY: 100 });
+    fireEvent.click(arrow);
+    expect(onPrefetch).toHaveBeenCalledTimes(1);
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not leave a stale drag flag blocking later accessibility clicks', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const onOpenModal = vi.fn();
+    try {
+      const { container } = render(<CarCardSlider photos={samplePhotos} totalPhotos={3}
+        marca="Toyota" modelo="Corolla" onNext={vi.fn()} onPrev={vi.fn()} onOpenModal={onOpenModal} />);
+      const root = container.firstChild;
+      fireEvent.touchStart(root, { touches: [{ clientX: 200, clientY: 100 }] });
+      fireEvent.touchMove(root, { touches: [{ clientX: 140, clientY: 100 }] });
+      fireEvent.touchEnd(root, { changedTouches: [{ clientX: 140, clientY: 100 }] });
+      now.mockReturnValue(2000);
+      fireEvent.click(screen.getByRole('button', { name: /abrir galería/i }));
+      expect(onOpenModal).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
 });
 

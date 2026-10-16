@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useRef, useEffect, useState } from 'react';
 
 /**
@@ -19,6 +19,7 @@ export default function CarCardSlider({
   onNext,
   onPrefetch,
   priority = false,
+  isLoadingPhotos = false,
 }) {
   const trackRef = useRef(null);
   const rafIdRef = useRef(null);
@@ -31,6 +32,8 @@ export default function CarCardSlider({
   const startTimeRef = useRef(0);
   const hasMovedRef = useRef(false);
   const didDragRef = useRef(false);
+  const lastTouchTimeRef = useRef(-Infinity);
+  const gestureEndTimeRef = useRef(-Infinity);
 
   useEffect(() => {
     return () => {
@@ -45,7 +48,7 @@ export default function CarCardSlider({
   const effectiveTotal = Math.max(totalPhotos, availablePhotos.length);
   const hasMultiplePhotos = effectiveTotal > 1;
   const hasPendingPhotos = availablePhotos.length < effectiveTotal;
-  const renderedTotal = hasPendingPhotos ? availablePhotos.length + 1 : availablePhotos.length;
+  const renderedTotal = availablePhotos.length;
 
   // Safe index within rendered items
   const safeActiveIndex = renderedTotal > 0
@@ -53,9 +56,6 @@ export default function CarCardSlider({
     : 0;
 
   const handleDragStart = (clientX, clientY) => {
-    if (!hasMultiplePhotos) return;
-    if (!hasInteracted) setHasInteracted(true);
-
     startXRef.current = clientX;
     startYRef.current = clientY;
     startTimeRef.current = Date.now();
@@ -65,7 +65,7 @@ export default function CarCardSlider({
   };
 
   const handleDragMove = (clientX, clientY) => {
-    if (!hasMultiplePhotos || startXRef.current === null) return;
+    if (startXRef.current === null) return;
     const deltaX = clientX - startXRef.current;
     const deltaY = clientY - startYRef.current;
     const absX = Math.abs(deltaX);
@@ -75,14 +75,17 @@ export default function CarCardSlider({
     if (!hasMovedRef.current) {
       // Si el gesto tiene componente vertical, liberar de inmediato el control para scroll nativo fluido
       if (absY > 6 && absY >= absX * 0.75) {
+        didDragRef.current = true;
         startXRef.current = null;
         startYRef.current = null;
         return;
       }
       // Solo iniciar arrastre horizontal si la intención en X es clara y decidida (umbral de 14px)
       if (absX >= 14 && absX > absY * 1.4) {
-        hasMovedRef.current = true;
         didDragRef.current = true;
+        if (!hasMultiplePhotos) return;
+        if (!hasInteracted) setHasInteracted(true);
+        hasMovedRef.current = true;
         isDraggingRef.current = true;
         onPrefetch?.();
       }
@@ -120,7 +123,10 @@ export default function CarCardSlider({
   };
 
   const handleDragEnd = (clientX, event) => {
+    gestureEndTimeRef.current = Date.now();
     if (!hasMultiplePhotos || startXRef.current === null) {
+      startXRef.current = null;
+      startYRef.current = null;
       isDraggingRef.current = false;
       resetTrackPosition();
       return;
@@ -138,23 +144,21 @@ export default function CarCardSlider({
     if (hasMovedRef.current && movedEnough) {
       didDragRef.current = true;
       if (deltaX > 0) {
-        resetTrackPosition(safeActiveIndex === 0 ? renderedTotal - 1 : safeActiveIndex - 1);
+        resetTrackPosition(safeActiveIndex === 0 ? (hasPendingPhotos ? safeActiveIndex : renderedTotal - 1) : safeActiveIndex - 1);
         onPrev(event, 'swipe');
       } else {
-        resetTrackPosition(safeActiveIndex === renderedTotal - 1 ? 0 : safeActiveIndex + 1);
+        resetTrackPosition(safeActiveIndex === renderedTotal - 1 ? (hasPendingPhotos ? safeActiveIndex : 0) : safeActiveIndex + 1);
         onNext(event, 'swipe');
       }
     } else {
       resetTrackPosition();
     }
 
-    setTimeout(() => {
-      didDragRef.current = false;
-    }, 150);
   };
 
   // Touch event handlers (móvil y vitest compatibility)
   const handleTouchStart = (e) => {
+    lastTouchTimeRef.current = Date.now();
     if (!e.touches?.[0]) return;
     handleDragStart(e.touches[0].clientX, e.touches[0].clientY);
   };
@@ -165,24 +169,26 @@ export default function CarCardSlider({
   };
 
   const handleTouchEnd = (e) => {
+    lastTouchTimeRef.current = Date.now();
     const endX = e.changedTouches?.[0]?.clientX ?? startXRef.current ?? 0;
     handleDragEnd(endX, e);
   };
 
   const handleTouchCancel = () => {
+    gestureEndTimeRef.current = Date.now();
+    didDragRef.current = true;
     startXRef.current = null;
     startYRef.current = null;
     isDraggingRef.current = false;
     resetTrackPosition();
-    setTimeout(() => {
-      didDragRef.current = false;
-    }, 100);
   };
 
   // Mouse event handlers (soporte completo de arrastre en desktop)
   const isMouseDownRef = useRef(false);
 
   const handleMouseDown = (e) => {
+    // Los eventos de compatibilidad tras un toque no son un nuevo gesto.
+    if (Date.now() - lastTouchTimeRef.current < 800) return;
     if (e.button !== 0) return;
     isMouseDownRef.current = true;
     onPrefetch?.();
@@ -211,7 +217,7 @@ export default function CarCardSlider({
       e.preventDefault();
       e.stopPropagation();
     }
-    if (didDragRef.current || isDraggingRef.current) {
+    if ((didDragRef.current && Date.now() - gestureEndTimeRef.current < 800) || isDraggingRef.current) {
       didDragRef.current = false;
       return;
     }
@@ -220,21 +226,22 @@ export default function CarCardSlider({
 
   return (
     <div
-      className="relative shrink-0 overflow-hidden rounded-[16px] sm:rounded-[20px] bg-slate-100 dark:bg-dm-800 touch-pan-y select-none cursor-grab active:cursor-grabbing"
+      className="relative shrink-0 overflow-hidden rounded-t-[19px] bg-slate-100 dark:bg-dm-800 touch-pan-y select-none cursor-grab active:cursor-grabbing"
       style={{ touchAction: 'pan-y' }}
       onMouseEnter={() => {
+        if (Date.now() - lastTouchTimeRef.current < 800) return;
         onPrefetch?.();
         if (!hasInteracted) setHasInteracted(true);
       }}
       onTouchStart={(e) => {
-        if (!hasInteracted) setHasInteracted(true);
+        if (e.target.closest?.('[data-gallery-control]')) return;
         handleTouchStart(e);
       }}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
       onMouseDown={(e) => {
-        if (!hasInteracted) setHasInteracted(true);
+        if (e.target.closest?.('[data-gallery-control]')) return;
         handleMouseDown(e);
       }}
       onMouseMove={handleMouseMove}
@@ -244,6 +251,9 @@ export default function CarCardSlider({
       <button
         type="button"
         onClick={handleCardClick}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') didDragRef.current = false;
+        }}
         aria-label={`Abrir galería de ${marca} ${modelo}`}
         className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2 cursor-pointer overflow-hidden"
       >
@@ -251,7 +261,7 @@ export default function CarCardSlider({
         {renderedTotal > 1 ? (
           <div
             ref={trackRef}
-            className="flex aspect-[10/7] w-full transform-gpu"
+            className="flex aspect-[16/10] w-full transform-gpu"
             onTransitionEnd={() => {
               if (!isDraggingRef.current && trackRef.current) {
                 trackRef.current.style.willChange = 'auto';
@@ -286,14 +296,6 @@ export default function CarCardSlider({
                 </div>
               );
             })}
-            {hasPendingPhotos && (
-              <div
-                key="placeholder-loading-slide"
-                className="min-w-full w-full h-full flex-shrink-0 overflow-hidden bg-slate-200 dark:bg-dm-800 animate-pulse flex items-center justify-center pointer-events-none"
-              >
-                <ImageIcon className="h-7 w-7 text-slate-400/80 dark:text-dm-500/80 animate-pulse" />
-              </div>
-            )}
           </div>
         ) : (
           <img
@@ -302,16 +304,16 @@ export default function CarCardSlider({
             width={640}
             height={400}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            className="aspect-[10/7] w-full object-cover pointer-events-none"
+            className="aspect-[16/10] w-full object-cover pointer-events-none"
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
           />
         )}
 
-        {/* Counter badge (más transparente, sutil y compacto) */}
-        <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/55 border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
-          <ImageIcon className="h-3 w-3" />
+        {/* Contador discreto: sin icono, borde ni desenfoque sobre la foto. */}
+        <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-md bg-slate-950/65 px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-4 text-white">
+          {isLoadingPhotos && <Loader2 className="h-2.5 w-2.5 animate-spin" aria-label="Cargando fotos" />}
           {activeIndex + 1}/{effectiveTotal}
         </div>
 
@@ -339,6 +341,7 @@ export default function CarCardSlider({
         <>
           <button
             type="button"
+            data-gallery-control
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -346,12 +349,13 @@ export default function CarCardSlider({
               onPrev(e, 'arrow');
             }}
             aria-label="Ver foto anterior"
-            className="gallery-control left-1.5 sm:left-2.5 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
+            className="gallery-control !h-10 !w-10 !backdrop-blur-none touch-manipulation left-1.5 sm:left-2.5 !z-30 cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
           </button>
           <button
             type="button"
+            data-gallery-control
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -359,7 +363,7 @@ export default function CarCardSlider({
               onNext(e, 'arrow');
             }}
             aria-label="Ver foto siguiente"
-            className="gallery-control right-1.5 sm:right-2.5 !z-30 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
+            className="gallery-control !h-10 !w-10 !backdrop-blur-none touch-manipulation right-1.5 sm:right-2.5 !z-30 cursor-pointer"
           >
             <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
           </button>

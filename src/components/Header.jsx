@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext.jsx';
 import heroLogo from '../assets/hero-car.webp';
+import { scrollToSection } from '../lib/sectionNavigation.js';
 
 export default function Header() {
   const location = useLocation();
@@ -76,14 +77,6 @@ export default function Header() {
       event.preventDefault();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       window.history.replaceState(null, '', '/');
-    }
-  };
-
-  const scrollToSection = (sectionId) => {
-    const target = document.getElementById(sectionId);
-    if (target) {
-      const top = target.getBoundingClientRect().top + window.scrollY - 96;
-      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }
   };
 

@@ -21,13 +21,14 @@ it('ofrece solo estado y precio en el catálogo público', () => {
     />,
   );
 
-  const estado = screen.getByRole('combobox', { name: 'Estado' });
+  const estado = screen.getByRole('group', { name: 'Estado' });
   const precio = screen.getByRole('combobox', { name: 'Precio' });
-  expect([...estado.options].map((option) => option.textContent)).toEqual(['Todos', '0km', 'Usados']);
+  expect([...estado.querySelectorAll('button')].map((option) => option.textContent)).toEqual(['Todos', '0km', 'Usados']);
+  expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true');
   expect([...precio.options].map((option) => option.textContent)).toEqual(['Mayor precio', 'Menor precio']);
   expect(screen.queryByRole('button', { name: 'Restablecer filtros' })).toBeNull();
 
-  fireEvent.change(estado, { target: { value: 'Nuevo' } });
+  fireEvent.click(screen.getByRole('button', { name: '0km' }));
   fireEvent.change(precio, { target: { value: 'price_asc' } });
   expect(onEstadoChange).toHaveBeenCalledWith('Nuevo');
   expect(onSortChange).toHaveBeenCalledWith('price_asc');
@@ -42,7 +43,7 @@ it('ofrece solo estado y precio en el catálogo público', () => {
       hasActiveFilters
     />,
   );
-  expect(screen.getByText('0km', { selector: '[aria-hidden="true"]' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '0km' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByText('Menor precio', { selector: '[aria-hidden="true"]' })).toBeTruthy();
   const reset = screen.getByRole('button', { name: 'Restablecer filtros' });
   fireEvent.click(reset);
