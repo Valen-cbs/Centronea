@@ -204,7 +204,6 @@ export default function ChatWindow({ isOpen, onClose }) {
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                   <div className="relative flex items-center justify-center shrink-0">
                     <Sparkles className="w-4 h-4 text-amber-400" />
-                    <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

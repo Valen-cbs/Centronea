@@ -94,18 +94,6 @@ describe('Admin Design Consistency & UI Invariants', () => {
     expect(footerContent).toContain('EMBED_MAP_URL');
   });
 
-  it('AdminTable muestra el botón de la papelera con la indicación "Papelera" y accesibilidad correcta', () => {
-    render(
-      <AdminTable
-        autos={[]}
-        onOpenTrash={vi.fn()}
-      />
-    );
-    const trashBtn = screen.getByRole('button', { name: 'Papelera' });
-    expect(trashBtn).toBeDefined();
-    expect(trashBtn.textContent).toContain('Papelera');
-  });
-
   it('AdminTable muestra la indicación sobria de "X resultados" consistente con configurar carrusel', () => {
     render(
       <AdminTable

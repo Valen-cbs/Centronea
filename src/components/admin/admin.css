@@ -148,12 +148,6 @@
   letter-spacing: -.025em;
 }
 
-.admin-list-filters {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-
 .admin-ui .admin-list-toolbar [role='tablist'] {
   min-height: 42px;
   padding: 2px;
@@ -473,9 +467,6 @@
   }
   .admin-list-toolbar {
     padding: var(--admin-panel-padding);
-  }
-  .admin-list-filters {
-    grid-template-columns: minmax(0,1fr) minmax(170px,.6fr);
   }
   .admin-vehicle-mobile {
     padding: var(--admin-panel-padding);
@@ -936,10 +927,6 @@
 }
 
 .admin-dashboard .admin-list-toolbar {
-  grid-template-columns: 1fr;
-}
-
-.admin-dashboard .admin-list-filters {
   grid-template-columns: 1fr;
 }
 
@@ -1409,26 +1396,27 @@
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 
-/* Inventario: búsqueda junto a los autos y controles compactos en una fila. */
+/* Orden de publicados: criterio y sentido con clic directo, sin menús. */
 .admin-dashboard .admin-inventory-toolbar {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
 .admin-inventory-search,
-.admin-inventory-controls,
-.admin-inventory-controls > div { min-width: 0; }
+.admin-inventory-sort { min-width: 0; }
 
-.admin-inventory-controls {
-  display: grid;
-  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
-  align-items: center;
-  gap: 8px;
-}
-
-.admin-inventory-controls-sort-only { grid-template-columns: minmax(0, 1fr); }
-
-.admin-inventory-controls select { padding-left: 10px; padding-right: 26px; }
+.admin-inventory-sort { display: flex; align-items: stretch; gap: 6px; }
+.admin-date-fields { display: flex; flex: 1; min-width: 0; gap: 2px; padding: 2px; border: 1px solid var(--admin-line); border-radius: 12px; background: #f1f5f9; }
+.admin-date-fields > button { flex: 1; min-width: 0; min-height: 38px; padding: 6px 10px; border-radius: 9px; color: #64748b; white-space: nowrap; transition: background-color .15s, color .15s, box-shadow .15s; }
+.admin-date-fields > button[aria-pressed='true'] { color: #805a1a; background: #fff; box-shadow: 0 1px 3px #0f172a12; }
+.admin-date-direction { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 42px; min-height: 42px; border: 1px solid var(--admin-line); border-radius: 12px; background: #fff; color: #64748b; }
+.admin-date-direction svg { width: 16px; height: 16px; }
+.admin-date-fields > button:hover, .admin-date-direction:hover { color: #92661d; }
+.admin-inventory-sort button:focus-visible { outline: 2px solid #b68126; outline-offset: 2px; }
+.dark .admin-date-fields { background: #101012; }
+.dark .admin-date-fields > button { color: #a1a1aa; }
+.dark .admin-date-fields > button[aria-pressed='true'] { background: #27272a; color: #f3d28c; box-shadow: 0 1px 3px #0003; }
+.dark .admin-date-direction { background: #18181b; color: #d4d4d8; }
 
 @media (max-width: 639px) {
   .admin-dashboard:not(.admin-tool-workspace) .admin-dashboard-intro p { display: none; }
@@ -1443,26 +1431,25 @@
 }
 
 @media (min-width: 640px) {
-  .admin-dashboard .admin-inventory-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-dashboard .admin-inventory-toolbar.has-sort { grid-template-columns: minmax(0, 1fr) 240px; }
   .admin-inventory-toolbar .admin-list-title,
   .admin-inventory-toolbar .admin-trash-heading-row { grid-column: 1 / -1; grid-row: 1; }
-  .admin-inventory-controls { grid-column: 2; grid-row: 2; align-self: end; }
-  .admin-inventory-controls-sort-only { grid-template-columns: minmax(140px, 170px); }
+  .admin-inventory-sort { grid-column: 2; grid-row: 2; align-self: end; }
   .admin-inventory-search { grid-column: 1; grid-row: 2; align-self: end; }
-  .admin-inventory-filter-field > span { display: none; }
 }
 
 @media (min-width: 1280px) {
   .admin-dashboard .admin-inventory-toolbar {
-    grid-template-columns: auto minmax(160px, 1fr) auto;
+    grid-template-columns: auto minmax(160px, 1fr);
     align-items: center;
     gap: 16px;
     padding-block: 14px;
   }
+  .admin-dashboard .admin-inventory-toolbar.has-sort { grid-template-columns: auto minmax(160px, 1fr) 240px; }
   .admin-inventory-toolbar .admin-list-title,
   .admin-inventory-toolbar .admin-trash-heading-row { grid-column: 1; grid-row: 1; }
   .admin-inventory-search { grid-column: 2; grid-row: 1; }
-  .admin-inventory-controls { grid-column: 3; grid-row: 1; }
+  .admin-inventory-sort { grid-column: 3; grid-row: 1; }
 }
 
 /* Acciones y herramientas comparten la escala de controles del inventario. */
@@ -1535,30 +1522,15 @@
   .admin-carousel-filter-row.is-open { display: grid; }
 }
 
-/* La versión compacta móvil revela filtros sin ocupar una fila al entrar. */
+/* El carrusel conserva sus filtros desplegables en móvil. */
 .admin-mobile-filter-toggle { display: none; }
-.admin-inventory-filter-fields {
-  display: grid;
-  grid-template-columns: 120px 170px;
-  gap: 10px;
-  align-items: center;
-}
-.admin-inventory-filter-field { display: grid; gap: 5px; min-width: 0; }
-.admin-inventory-filter-field > span { color: #64748b; font-size: var(--admin-meta-size); font-weight: 500; }
-.dark .admin-inventory-filter-field > span { color: #a1a1aa; }
-.admin-inventory-controls { display: block; }
-.admin-inventory-controls-sort-only .admin-inventory-filter-fields { grid-template-columns: minmax(140px, 170px); }
 .admin-filter-active { width: 5px; height: 5px; border-radius: 50%; background: #d69e36; }
 @media (min-width: 1100px) {
   .admin-dashboard:not(.admin-tool-workspace) .admin-dashboard-topbar { grid-template-columns: minmax(0, 1fr) auto; }
   .admin-dashboard .admin-header-new { grid-column: 2; justify-self: end; }
 }
 @media (max-width: 639px) {
-  .admin-dashboard .admin-inventory-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px; }
-  .admin-inventory-toolbar .admin-list-title,
-  .admin-inventory-toolbar .admin-trash-heading-row { grid-column: 1 / -1; grid-row: 1; }
-  .admin-inventory-search { grid-column: 1; grid-row: 2; }
-  .admin-inventory-controls { display: contents; }
+  .admin-dashboard .admin-inventory-toolbar { gap: 8px; padding: 12px; }
   .admin-mobile-filter-toggle {
     grid-column: 2; grid-row: 2;
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -1567,12 +1539,8 @@
     font-size: var(--admin-meta-size); font-weight: 500; color: #475569;
   }
   .dark .admin-mobile-filter-toggle { color: #d4d4d8; }
-  .admin-mobile-filter-toggle.is-active { border-color: #b6812660; background: #b681260a; }
   .admin-mobile-filter-toggle svg { width: 13px; height: 13px; }
   .admin-carousel-filters > .admin-carousel-filter-toggle { grid-column: 2; grid-row: 1; }
-  .admin-inventory-filter-fields { display: none; }
-  .admin-inventory-filter-fields.is-open { display: grid; grid-column: 1 / -1; grid-row: 3; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); padding-top: 8px; border-top: 1px solid var(--admin-line); }
-  .admin-inventory-controls-sort-only .admin-inventory-filter-fields { grid-template-columns: minmax(0, 1fr); }
   .admin-inventory-search .admin-input { height: 38px !important; border-radius: 9px !important; }
   .admin-inventory-search input::placeholder { font-size: var(--admin-body-size); }
   .admin-dashboard .admin-vehicle-mobile { padding: 10px; }
@@ -1596,7 +1564,6 @@
 @media (max-width: 639px) {
   .admin-ui .btn-primary,
   .admin-ui .btn-secondary { min-height: 38px; font-size: var(--admin-meta-size); padding: 6px 9px; border-radius: 9px; }
-  .admin-inventory-filter-fields select,
   .admin-carousel-filter-row select { height: 38px !important; border-radius: 9px !important; }
   .admin-inventory-search button[aria-label='Buscar'] { left: 0; width: 38px; height: 38px; padding: 0; }
   .admin-inventory-search button[aria-label='Borrar búsqueda'] { right: 0; width: 38px; height: 38px; }

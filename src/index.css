@@ -97,6 +97,15 @@ html.dark {
   }
 }
 
+/* CentroAI: tamaño compacto en Android y 16px en iOS para evitar el auto-zoom de Safari. */
+@supports (-webkit-touch-callout: none) {
+  @media screen and (max-width: 639px) {
+    input.chat-input {
+      font-size: 16px !important;
+    }
+  }
+}
+
 /* ==========================================================================
    ADMINISTRATOR DESIGN SYSTEM: Unified Controls & Inputs
    Unifica la altura, tipografía, tamaño de fuente y alineación de TODOS

@@ -139,18 +139,47 @@ describe('inventory sections and sale confirmations', () => {
     expect(screen.queryByRole('dialog', { name: 'Herramientas' })).toBeNull();
   });
 
-  it('applies the compact mobile state and sort controls to the inventory query', () => {
+  it('offers only the two date orders in published vehicles and resets pagination when changing order', () => {
+    const query = mocks.query.getMockImplementation();
+    mocks.query.mockImplementation(filters => ({ ...query(filters),
+      pagination: { total: 36, page: filters.page, totalPages: 3 },
+    }));
     renderPanel();
-    const filters = screen.getByRole('button', { name: 'Mostrar filtros' });
-    expect(filters.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(filters);
-    expect(filters.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Estado del vehículo' }), { target: { value: 'Usado' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Criterio de ordenamiento' }), { target: { value: 'price_asc' } });
-    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ estado: 'Usado', sortBy: 'price_asc', page: 1 }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ocultar filtros' }));
-    expect(filters.getAttribute('aria-expanded')).toBe('false');
-    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ estado: 'Usado', sortBy: 'price_asc', page: 1 }));
+    const sort = screen.getByRole('group', { name: 'Ordenar publicados' });
+    expect(within(sort).getByRole('button', { name: 'Última actualización' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(sort).getAllByRole('button')).toHaveLength(3);
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mostrar filtros' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '2', exact: true }));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    fireEvent.click(within(sort).getByRole('button', { name: 'Fecha de carga' }));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'created_desc', page: 1 }));
+    fireEvent.click(within(sort).getByRole('button', { name: 'Orden descendente: más recientes primero' }));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'created_asc', page: 1 }));
+    fireEvent.click(within(sort).getByRole('button', { name: 'Última actualización' }));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'published_asc', page: 1 }));
+    fireEvent.click(within(sort).getByRole('button', { name: 'Orden ascendente: más antiguos primero' }));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'published_desc', page: 1 }));
+    expect(mocks.query.mock.lastCall[0]).not.toHaveProperty('estado');
+  });
+
+  it('keeps the published order when visiting archives and removes all archive selectors', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Fecha de carga' }));
+    for (const view of ['Vendidos', 'Papelera']) {
+      fireEvent.click(screen.getByRole('button', { name: view, exact: true }));
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Ordenar publicados' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Mostrar filtros' })).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Buscar autos', exact: true })).toBeDefined();
+      expect(mocks.query.mock.lastCall[0]).not.toHaveProperty('sortBy');
+      expect(mocks.query.mock.lastCall[0]).not.toHaveProperty('estado');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Publicados', exact: true }));
+    expect(screen.getByRole('button', { name: 'Fecha de carga' }).getAttribute('aria-pressed')).toBe('true');
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'created_desc', page: 1 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Última actualización' }));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'published_desc', page: 1 }));
   });
 
   it('switches between published, sold and trash with exclusive filters and hides the creation form in archives', () => {

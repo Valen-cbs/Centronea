@@ -11,7 +11,7 @@ export const autoQuerySchema = z.object({
   query: z.string().trim().max(200).optional().default(''),
   estado: z.enum(['Todos', ...CAR_STATES]).optional().default('Todos'),
   tipo_vehiculo: z.enum(VEHICLE_TYPES).optional(),
-  sortBy: z.enum(['published_desc', 'published_asc', 'price_asc', 'price_desc', 'year_asc', 'year_desc']).optional().default('price_desc'),
+  sortBy: z.enum(['published_desc', 'published_asc', 'created_desc', 'created_asc', 'price_asc', 'price_desc', 'year_asc', 'year_desc']).optional().default('price_desc'),
   page: z.coerce.number().int().min(1).max(100000).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).optional().default(DEFAULT_PAGE_SIZE),
   minPrice: z.coerce.number().nonnegative().optional(),

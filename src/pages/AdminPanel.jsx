@@ -24,14 +24,12 @@ export default function AdminPanel() {
   const { session, logout } = useAdminAuth();
   const [adminView, setAdminView] = useState(() => location.state?.newVehicle ? 'catalog' : ['catalog', 'sold', 'trash'].includes(location.state?.adminView) ? location.state.adminView : 'home');
   const [adminSearch, setAdminSearch] = useState('');
-  const [adminEstado, setAdminEstado] = useState('Todos');
   const [adminSortBy, setAdminSortBy] = useState('published_desc');
   const [adminPage, setAdminPage] = useState(1);
 
   const { autos, loading, saving, error, pagination, createAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete } = useAdminAutos({
     query: adminSearch,
-    estado: adminEstado,
-    sortBy: adminSortBy,
+    ...(adminView === 'catalog' ? { sortBy: adminSortBy } : {}),
     page: adminPage,
     pageSize: ADMIN_PAGE_SIZE,
     trash: adminView === 'trash' ? 'only' : 'exclude',
@@ -86,11 +84,6 @@ export default function AdminPanel() {
     setAdminPage(1);
   }, []);
 
-  const handleEstadoChange = useCallback((nextEstado) => {
-    setAdminEstado(nextEstado);
-    setAdminPage(1);
-  }, []);
-
   const handleSortChange = useCallback((next) => {
     setAdminSortBy(next);
     setAdminPage(1);
@@ -111,7 +104,6 @@ export default function AdminPanel() {
     setAdminView(nextView);
     setAdminPage(1);
     setAdminSearch('');
-    setAdminEstado('Todos');
   }, [draftDirty, formExpanded]);
 
   const handleNewVehicle = () => {
@@ -221,7 +213,7 @@ export default function AdminPanel() {
         headerActions={formExpanded || adminView !== 'home' ? <button type="button" onClick={handleReturnHome} disabled={saving} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button> : undefined}
         formExpanded={formExpanded}
         saving={saving}
-        sectionTotal={adminView !== 'home' && !loading && !adminSearch.trim() && adminEstado === 'Todos' ? pagination.total : undefined}
+        sectionTotal={adminView !== 'home' && !loading && !adminSearch.trim() ? pagination.total : undefined}
         showSearch={false}
         onLogout={() => draftDirty ? setPendingDestination('/logout') : logout('/')}
       />
@@ -266,10 +258,6 @@ export default function AdminPanel() {
             showSearch
             searchValue={adminSearch}
             onSearch={handleSearch}
-            estado={adminEstado}
-            onEstadoChange={handleEstadoChange}
-            sortBy={adminSortBy}
-            onSortChange={handleSortChange}
             pagination={pagination}
             onPageChange={handlePageChange}
           />
@@ -285,8 +273,6 @@ export default function AdminPanel() {
           showSearch
           searchValue={adminSearch}
           onSearch={handleSearch}
-          estado={adminEstado}
-          onEstadoChange={handleEstadoChange}
           sortBy={adminSortBy}
           onSortChange={handleSortChange}
           pagination={pagination}
@@ -310,7 +296,6 @@ export default function AdminPanel() {
           setAdminView(destination === '/admin' ? 'home' : destination.slice(5));
           setAdminPage(1);
           setAdminSearch('');
-          setAdminEstado('Todos');
         } else navigate(destination);
       }} />
 

@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { createPortal } from 'react-dom';
 import CentroAIRobot from './CentroAIRobot.jsx';
+import { useDraggableLauncher } from '../hooks/useDraggableLauncher.js';
+import './chat/chat-launcher.css';
 
 // Carga diferida del robot que se asoma y de la ventana de chat para evitar framer-motion en la carga inicial
 const CentroAIPeekingRobot = lazy(() => import('./CentroAIPeekingRobot.jsx'));
@@ -15,6 +18,7 @@ function prefetchChatWindow() {
 }
 
 export default function ChatAgent() {
+  const { launcherRef, placement, dragHandlers } = useDraggableLauncher();
   const [isOpen, setIsOpen] = useState(false);
   const [hasEverOpened, setHasEverOpened] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(() => {
@@ -72,49 +76,55 @@ export default function ChatAgent() {
   return (
     <>
       {/* Botón Flotante Llamativo de CentroAI */}
-      <div 
-        className={`pointer-events-none fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-5 right-3 sm:right-5 z-40 transition-[opacity,transform] duration-200 ease-out ${
-          isOpen ? 'opacity-0 translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
-        }`}
-        onMouseEnter={handleMouseEnter}
-      >
-        {/* Robot que se asoma periódicamente desde el chat al navegar por el catálogo solo antes de la primera interacción */}
-        {!isOpen && !hasInteracted && shouldMountRobot && isPeekingAllowed && (
-          <Suspense fallback={null}>
-            <CentroAIPeekingRobot
-              isOpen={isOpen}
-            />
-          </Suspense>
-        )}
-
-        <button
-          type="button"
-          onClick={handleOpenChat}
-          onFocus={prefetchChatWindow}
-          disabled={isOpen}
-          tabIndex={isOpen ? -1 : undefined}
-          className={`${isOpen ? 'pointer-events-none' : 'pointer-events-auto'} relative z-10 flex touch-manipulation items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-accent-600/25 border border-accent-400/30 backdrop-blur-md group hover:border-accent-400/60 hover:scale-105 active:scale-95 transition-transform transition-colors duration-200 cursor-pointer`}
-          aria-label="Abrir asistente virtual CentroAI"
+      {createPortal(<div className="centroai-launcher-layer">
+        <div
+          ref={launcherRef}
+          data-placement={placement.corner}
+          data-minimized={placement.minimized}
+          className={`centroai-launcher pointer-events-none z-40 transition-[opacity,transform] duration-200 ease-out ${
+            isOpen ? 'opacity-0 translate-y-4 scale-90' : 'opacity-100 translate-y-0 scale-100'
+          }`}
+          onMouseEnter={handleMouseEnter}
         >
-          {/* Anillo de resplandor animado */}
-          <span className="absolute -inset-0.5 rounded-full bg-gradient-to-r from-accent-500 via-amber-400 to-orange-500 opacity-40 blur-sm group-hover:opacity-75 transition duration-500 -z-10" />
+          {/* Robot que se asoma periódicamente desde el chat al navegar por el catálogo solo antes de la primera interacción */}
+          {!isOpen && !hasInteracted && shouldMountRobot && isPeekingAllowed && (
+            <Suspense fallback={null}>
+              <CentroAIPeekingRobot
+                isOpen={isOpen}
+              />
+            </Suspense>
+          )}
 
-          {/* Personaje Robotito CentroAI */}
-          <div className="relative flex items-center">
-            <CentroAIRobot size="responsive" glow={true} />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 bg-emerald-400 rounded-full ring-2 ring-slate-900 animate-pulse" />
-          </div>
+          <button
+            type="button"
+            {...dragHandlers}
+            onClick={handleOpenChat}
+            onFocus={prefetchChatWindow}
+            disabled={isOpen}
+            tabIndex={isOpen ? -1 : undefined}
+            className={`centroai-launcher-button ${isOpen ? 'pointer-events-none' : 'pointer-events-auto'} relative z-10 flex touch-manipulation items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-accent-600/25 border border-accent-400/30 backdrop-blur-md group hover:border-accent-400/60 hover:scale-105 active:scale-95 transition-transform transition-colors duration-200 cursor-pointer`}
+            aria-label={placement.minimized ? 'Restaurar botón de CentroAI' : 'Abrir asistente virtual CentroAI'}
+            title={placement.minimized ? 'Tocá para restaurar CentroAI o arrastralo a una esquina' : 'Abrir CentroAI · Arrastrá a una esquina o al borde para minimizar'}
+          >
+            {/* Anillo de resplandor animado */}
+            <span className="absolute -inset-0.5 rounded-full bg-gradient-to-r from-accent-500 via-amber-400 to-orange-500 opacity-40 blur-sm group-hover:opacity-75 transition duration-500 -z-10" />
 
-          <div className="flex flex-col text-left">
-            <span className="text-sm font-bold bg-gradient-to-r from-accent-400 via-amber-200 to-white bg-clip-text text-transparent">
-              CentroAI
-            </span>
-            <span className="hidden sm:block text-[11px] sm:text-xs text-slate-300 dark:text-slate-400 font-medium leading-none mt-0.5">
-              ¿Dudas con tu auto?
-            </span>
-          </div>
-        </button>
-      </div>
+            {/* Personaje Robotito CentroAI */}
+            <div className="relative flex items-center">
+              <CentroAIRobot size="responsive" glow={true} />
+            </div>
+
+            <div className="centroai-launcher-copy flex flex-col text-left">
+              <span className="text-sm font-bold bg-gradient-to-r from-accent-400 via-amber-200 to-white bg-clip-text text-transparent">
+                CentroAI
+              </span>
+              <span className="hidden sm:block text-[11px] sm:text-xs text-slate-300 dark:text-slate-400 font-medium leading-none mt-0.5">
+                ¿Dudas con tu auto?
+              </span>
+            </div>
+          </button>
+        </div>
+      </div>, document.body)}
 
       {/* La ventana pesada de chat solo se monta si el usuario la abrió alguna vez en la sesión */}
       {hasEverOpened && (

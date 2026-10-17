@@ -9,6 +9,8 @@ describe('catalogFilters - Lógica y Contratos de Filtrado y Ordenamiento del Ca
     'year_desc',
     'year_asc',
     'published_desc',
+    'created_desc',
+    'created_asc',
     'published_asc',
   ];
 

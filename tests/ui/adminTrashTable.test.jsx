@@ -191,46 +191,21 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     });
   });
 
-  it('renderiza las pestañas de estado (Todos, 0km, Usados) y el selector de ordenamiento idénticos a autos publicados', () => {
-    const onEstadoChange = vi.fn();
-    const onSortChange = vi.fn();
-    render(
-      <AdminTrashTable
-        autos={sampleTrashCars}
-        estado="Todos"
-        onEstadoChange={onEstadoChange}
-        sortBy="published_desc"
-        onSortChange={onSortChange}
-      />
-    );
-
-    // Opciones de estado disponibles
-    expect(screen.getByRole('option', { name: 'Todos' })).toBeDefined();
-    expect(screen.getByRole('option', { name: '0km' })).toBeDefined();
-    expect(screen.getByRole('option', { name: 'Usados' })).toBeDefined();
-
-    // SortSelect presente
-    const sortSelect = screen.getByRole('combobox', { name: /criterio de ordenamiento/i });
-    expect(sortSelect).toBeDefined();
-    expect(sortSelect.value).toBe('published_desc');
-
-    fireEvent.change(screen.getByRole('combobox', { name: 'Estado del vehículo' }), { target: { value: 'Nuevo' } });
-    expect(onEstadoChange).toHaveBeenCalledWith('Nuevo');
-
-    fireEvent.change(sortSelect, { target: { value: 'price_desc' } });
-    expect(onSortChange).toHaveBeenCalledWith('price_desc');
+  it('mantiene la papelera sin selectores de estado ni ordenamiento', () => {
+    render(<AdminTrashTable autos={sampleTrashCars} />);
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mostrar filtros' })).toBeNull();
   });
 
-  it('muestra mensaje informativo de filtros cuando no hay resultados en la papelera con búsqueda o estado activo', () => {
+  it('muestra un mensaje de búsqueda cuando no hay resultados en la papelera', () => {
     render(
       <AdminTrashTable
         autos={[]}
         searchValue="Corolla"
-        estado="Nuevo"
       />
     );
     expect(screen.getByText('No encontramos autos en la papelera')).toBeDefined();
-    expect(screen.getByText('Probá con otra marca, modelo, año o estado.')).toBeDefined();
+    expect(screen.getByText('Probá con otra marca, modelo o año.')).toBeDefined();
   });
 
   it('renderiza SearchBar en la barra si showSearch es true y dispara onSearch al enviar', () => {

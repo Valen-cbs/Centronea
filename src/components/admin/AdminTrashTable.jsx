@@ -4,8 +4,6 @@ import AdminVehicleThumbnail from './AdminVehicleThumbnail.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 import Pagination from '../Pagination.jsx';
 import SearchBar from '../SearchBar.jsx';
-import AdminInventoryControls from './AdminInventoryControls.jsx';
-import { ADMIN_SORT_OPTIONS, ADMIN_ESTADO_TABS } from './AdminTable.jsx';
 
 function getDaysRemaining(deletedAt, retentionDays = 30) {
   if (!deletedAt) return retentionDays;
@@ -46,18 +44,14 @@ export default function AdminTrashTable({
   loading = false,
   searchValue = '',
   onSearch,
-  estado = 'Todos',
-  onEstadoChange,
-  sortBy = 'published_desc',
-  onSortChange,
   pagination,
   onPageChange,
   showSearch = false,
 }) {
   const totalAutos = pagination?.total ?? autos.length;
-  const hasFilters = searchValue.trim() || estado !== 'Todos';
-  const emptyTitle = hasFilters ? 'No encontramos autos en la papelera' : 'La papelera está vacía';
-  const emptyDescription = hasFilters ? 'Probá con otra marca, modelo, año o estado.' : 'No hay vehículos eliminados en este momento.';
+  const hasSearch = Boolean(searchValue.trim());
+  const emptyTitle = hasSearch ? 'No encontramos autos en la papelera' : 'La papelera está vacía';
+  const emptyDescription = hasSearch ? 'Probá con otra marca, modelo o año.' : 'No hay vehículos eliminados en este momento.';
 
   const retention = (auto, compact = false) => {
     const days = getDaysRemaining(auto.deleted_at);
@@ -74,7 +68,7 @@ export default function AdminTrashTable({
   const photo = auto => <AdminVehicleThumbnail auto={auto} />;
   return (
     <section className="glass-panel">
-      <div className={'admin-list-toolbar admin-inventory-toolbar admin-trash-toolbar' + (showSearch ? ' has-search' : '')}>
+      <div className="admin-list-toolbar admin-inventory-toolbar">
         <div className="admin-trash-heading-row">
           <div className="admin-list-title">
             <div>
@@ -102,7 +96,6 @@ export default function AdminTrashTable({
         {showSearch && onSearch && <div className="admin-inventory-search">
           <SearchBar id="admin-trash-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" />
         </div>}
-        <AdminInventoryControls estado={estado} onEstadoChange={onEstadoChange} estadoOptions={ADMIN_ESTADO_TABS} sortBy={sortBy} onSortChange={onSortChange} sortOptions={ADMIN_SORT_OPTIONS} />
       </div>
       {autos.length === 0 ? (
         <div className="px-5 py-14 text-center">

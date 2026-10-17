@@ -1,11 +1,10 @@
-import { Trash2 } from 'lucide-react';
 import MileageDisplay from '../MileageDisplay.jsx';
 import AdminVehicleThumbnail from './AdminVehicleThumbnail.jsx';
 import Pagination from '../Pagination.jsx';
 import PriceDisplay from '../PriceDisplay.jsx';
 import SearchBar from '../SearchBar.jsx';
 import AdminCarActions from './AdminCarActions.jsx';
-import AdminInventoryControls from './AdminInventoryControls.jsx';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 
 function SoldDate({ value }) {
   const date = value ? new Date(value) : null;
@@ -18,49 +17,48 @@ function SoldDate({ value }) {
   return <span className="admin-sold-date">Vendido · <time dateTime={date.toISOString()}>{label}</time></span>;
 }
 
-export const ADMIN_SORT_OPTIONS = [
-  { value: 'published_desc', label: 'Recientes' },
-  { value: 'published_asc', label: 'Antiguos' },
-  { value: 'price_desc', label: 'Mayor precio' },
-  { value: 'price_asc', label: 'Menor precio' },
-  { value: 'year_desc', label: 'Año: nuevo' },
-  { value: 'year_asc', label: 'Año: antiguo' },
-];
-
-export const ADMIN_ESTADO_TABS = [
-  { value: 'Todos', label: 'Todos' },
-  { value: 'Nuevo', label: '0km' },
-  { value: 'Usado', label: 'Usados' },
+const ADMIN_SORT_OPTIONS = [
+  { value: 'published', label: 'Actualización', accessibleLabel: 'Última actualización' },
+  { value: 'created', label: 'Carga', accessibleLabel: 'Fecha de carga' },
 ];
 
 export default function AdminTable({
   autos = [], onEdit, onDelete, saving, loading = false, searchValue = '', onSearch,
-  estado = 'Todos', onEstadoChange, sortBy = 'published_desc', onSortChange,
-  pagination, onPageChange, onOpenTrash, onMarkSold, onUnmarkSold, isSold = false, showSearch = true,
+  sortBy = 'published_desc', onSortChange,
+  pagination, onPageChange, onMarkSold, onUnmarkSold, isSold = false, showSearch = true,
 }) {
   const totalAutos = pagination?.total ?? autos.length;
-  const hasFilters = searchValue.trim() || estado !== 'Todos';
+  const ascending = sortBy.endsWith('_asc');
+  const sortField = sortBy.startsWith('created_') ? 'created' : 'published';
+  const SortDirection = ascending ? ArrowUp : ArrowDown;
+  const hasSearch = Boolean(searchValue.trim());
   const title = isSold ? 'Autos vendidos' : 'Autos publicados';
-  const emptyTitle = hasFilters ? 'No encontramos autos' : isSold ? 'Aún no hay autos vendidos' : 'Aún no hay autos publicados';
-  const emptyDescription = hasFilters ? 'Probá con otra marca, modelo, año o estado.' : isSold
+  const emptyTitle = hasSearch ? 'No encontramos autos' : isSold ? 'Aún no hay autos vendidos' : 'Aún no hay autos publicados';
+  const emptyDescription = hasSearch ? 'Probá con otra marca, modelo o año.' : isSold
     ? 'Los vehículos que marques como vendidos se conservarán acá con su ficha y sus fotos.'
     : 'Publicá el primer vehículo desde Nuevo vehículo para que aparezca en el catálogo público.';
   const actions = auto => <AdminCarActions auto={auto} onEdit={onEdit} onDelete={onDelete} onMarkSold={onMarkSold} onUnmarkSold={onUnmarkSold} isSold={isSold} disabled={loading || Boolean(saving)} />;
   const photo = auto => <AdminVehicleThumbnail auto={auto} />;
   return (
     <section className="glass-panel">
-      <div className="admin-list-toolbar admin-inventory-toolbar">
+      <div className={'admin-list-toolbar admin-inventory-toolbar' + (!isSold ? ' has-sort' : '')}>
         <div className="admin-list-title">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-slate-900 dark:text-white">{title}</h2>
               <span className="text-xs text-slate-500 dark:text-dm-400">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>
-              {onOpenTrash && <button type="button" onClick={onOpenTrash} className="btn-secondary gap-1.5" aria-label="Papelera"><Trash2 className="h-3.5 w-3.5" />Papelera</button>}
             </div>
           </div>
         </div>
         {showSearch && <div className="admin-inventory-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
-        <AdminInventoryControls estado={estado} onEstadoChange={onEstadoChange} estadoOptions={ADMIN_ESTADO_TABS} sortBy={sortBy} onSortChange={onSortChange} sortOptions={ADMIN_SORT_OPTIONS} />
+        {!isSold && <div className="admin-inventory-sort" role="group" aria-label="Ordenar publicados">
+          <div className="admin-date-fields" role="group" aria-label="Criterio de ordenamiento">
+            {ADMIN_SORT_OPTIONS.map(option => <button key={option.value} type="button" className="touch-manipulation" aria-label={option.accessibleLabel} aria-pressed={sortField === option.value} onClick={() => onSortChange?.(`${option.value}_${ascending ? 'asc' : 'desc'}`)}>{option.label}</button>)}
+          </div>
+          <button type="button" className="admin-date-direction touch-manipulation" aria-label={ascending ? 'Orden ascendente: más antiguos primero' : 'Orden descendente: más recientes primero'} title={ascending ? 'Cambiar a más recientes primero' : 'Cambiar a más antiguos primero'} onClick={() => onSortChange?.(`${sortField}_${ascending ? 'desc' : 'asc'}`)}>
+            <SortDirection aria-hidden="true" />
+          </button>
+        </div>}
       </div>
       {autos.length === 0 ? (
         <div className="px-6 py-14 text-center">

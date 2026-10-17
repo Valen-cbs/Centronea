@@ -4,6 +4,8 @@ import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 const ORDER_BY = {
   published_desc: 'updated_at DESC, id DESC',
   published_asc: 'updated_at ASC, id ASC',
+  created_desc: 'fecha_agregacion DESC NULLS LAST, id DESC',
+  created_asc: 'fecha_agregacion ASC NULLS LAST, id ASC',
   price_asc: 'effective_price ASC NULLS LAST, id DESC',
   price_desc: 'effective_price DESC NULLS LAST, id DESC',
   year_asc: 'anio ASC NULLS LAST, id DESC',
@@ -79,6 +81,12 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
     : isAdmin && sold === 'only'
       ? 'deleted_at IS NULL AND sold_at IS NOT NULL'
       : "deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
+  // Cada lista de archivo conserva el orden del evento, aunque después se edite el auto.
+  const orderBy = isAdmin && trash === 'only'
+    ? 'deleted_at DESC, id DESC'
+    : isAdmin && sold === 'only'
+      ? 'sold_at DESC, id DESC'
+      : ORDER_BY[sortBy] || ORDER_BY.price_desc;
   const corpusSql = needCorpus
     ? `translate(
         lower(
@@ -97,7 +105,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
   const rows = await sql`
     WITH with_corpus AS (
       SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo,
-        ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, updated_at, deleted_at, sold_at,
+        ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, fecha_agregacion, updated_at, deleted_at, sold_at,
         COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price,
         ${sql.unsafe(corpusSql)}
       FROM autos
@@ -140,11 +148,11 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
           CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * ${rate}::numeric)
             ELSE COALESCE(precio, precio_ars / NULLIF(${rate}::numeric, 0)) END <= ${maxPrice}::numeric)
     ), paged AS (
-      SELECT * FROM filtered ORDER BY ${sql.unsafe(ORDER_BY[sortBy] || ORDER_BY.price_desc)}
+      SELECT * FROM filtered ORDER BY ${sql.unsafe(orderBy)}
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     )
     SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
-      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'updated_at' - 'clean_corpus' ORDER BY ${sql.unsafe(ORDER_BY[sortBy] || ORDER_BY.price_desc)}) FROM paged), '[]'::jsonb) AS data
+      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'fecha_agregacion' - 'updated_at' - 'clean_corpus' ORDER BY ${sql.unsafe(orderBy)}) FROM paged), '[]'::jsonb) AS data
   `;
   return rows[0] || { data: [], total: 0 };
 }

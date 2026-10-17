@@ -236,6 +236,25 @@ it('resolves carousel selections from current rows and drops deleted selections'
 describe('sold vehicles and archive transitions', () => {
   const soldAt = '2026-10-09T12:00:00.000Z';
 
+  it.each([
+    [{ photos: 'all', sortBy: 'created_desc' }, 'fecha_agregacion DESC NULLS LAST, id DESC'],
+    [{ photos: 'all', sortBy: 'created_asc' }, 'fecha_agregacion ASC NULLS LAST, id ASC'],
+    [{ photos: 'all', sortBy: 'published_asc' }, 'updated_at ASC, id ASC'],
+    [{ photos: 'all', sortBy: 'published_desc' }, 'updated_at DESC, id DESC'],
+    [{ sold: 'only', sortBy: 'created_desc' }, 'sold_at DESC, id DESC'],
+    [{ trash: 'only', sortBy: 'published_desc' }, 'deleted_at DESC, id DESC'],
+  ])('orders the full inventory and its page consistently for %j', async (query, order) => {
+    sql.mockResolvedValueOnce([{ total: 0, data: [] }]);
+    const result = await call(autos, { query: { ...query, page: 2 }, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.headers['Cache-Control']).toContain('no-store');
+    // El mismo criterio se aplica antes de LIMIT/OFFSET y al agregar las filas JSON.
+    expect(sql.unsafe.mock.calls.filter(([value]) => value === order)).toHaveLength(2);
+    const statement = sql.mock.calls[0][0].join(' ');
+    expect(statement).toContain('fotos_total, fecha_agregacion, updated_at');
+    expect(statement).toContain("- 'fecha_agregacion' - 'updated_at'");
+  });
+
   it('requires authentication for sold lists and all section changes', async () => {
     expect((await call(autos, { query: { sold: 'only' } })).statusCode).toBe(401);
     for (const action of ['sell', 'unsell', 'permanent-delete']) {

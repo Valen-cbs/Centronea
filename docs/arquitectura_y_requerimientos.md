@@ -309,7 +309,8 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
   - Tipo de vehículo (`auto`, `moto`, `camioneta`, `utilitario`).
   - Condición (`Usado`, `Nuevo`).
   - Rango de precios en USD o ARS (con conversión dinámica según cotización).
-  - Ordenamiento (`price_desc`, `price_asc`, `year_desc`, `year_asc`, `published_desc`, `published_asc`).
+  - Ordenamiento (`price_desc`, `price_asc`, `year_desc`, `year_asc`, `published_desc`, `published_asc`, `created_desc`, `created_asc`).
+  - El inventario administrativo ofrece solo última actualización (`updated_at`) y fecha de carga (`fecha_agregacion`) en publicados, con botones directos y sentido ascendente o descendente; vendidos y papelera usan siempre `sold_at DESC` y `deleted_at DESC`, respectivamente.
   - Exclusión estricta de papelera y vendidos en vistas públicas.
 
 ### 9.3. Carga de Imágenes Optimizada

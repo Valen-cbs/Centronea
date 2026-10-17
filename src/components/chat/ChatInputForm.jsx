@@ -64,7 +64,7 @@ export default function ChatInputForm({
             : (placeholder || 'Escribí tu consulta...')
         }
         disabled={isLoading || isVoiceProcessing}
-        className={`chat-input flex-1 min-w-0 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:text-xs xs:placeholder:text-sm sm:placeholder:text-sm rounded-xl px-3 sm:px-3.5 text-base sm:text-sm h-[38px] sm:h-10 outline-none focus:outline-none focus:ring-0 border border-transparent focus:border-slate-300 dark:focus:border-slate-700 disabled:opacity-50 transition touch-manipulation ${
+        className={`chat-input flex-1 min-w-0 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:text-xs xs:placeholder:text-sm sm:placeholder:text-sm rounded-xl px-3 sm:px-3.5 text-sm sm:text-sm h-[38px] sm:h-10 outline-none focus:outline-none focus:ring-0 border border-transparent focus:border-slate-300 dark:focus:border-slate-700 disabled:opacity-50 transition touch-manipulation ${
           isListening ? 'border-rose-400/50 bg-rose-50/20 dark:bg-rose-950/20' : ''
         }`}
       />
