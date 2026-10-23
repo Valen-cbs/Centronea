@@ -3,6 +3,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import CatalogSection from '../components/CatalogSection.jsx';
+import SearchBar from '../components/SearchBar.jsx';
 import VehicleTypeFilters from '../components/VehicleTypeFilters.jsx';
 import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
 import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
@@ -177,9 +178,8 @@ export default function Home() {
       setPage(1);
       setFilters(updated);
       updateUrlParams(updated, 1);
-      window.requestAnimationFrame(() => scrollToCatalog());
     },
-    [filters, scrollToCatalog, updateUrlParams],
+    [filters, updateUrlParams],
   );
 
   const handleTipoChange = useCallback(
@@ -188,9 +188,8 @@ export default function Home() {
       setPage(1);
       setFilters(updated);
       updateUrlParams(updated, 1);
-      window.requestAnimationFrame(() => scrollToCatalog());
     },
-    [filters, scrollToCatalog, updateUrlParams],
+    [filters, updateUrlParams],
   );
 
   const handleSortChange = useCallback(
@@ -199,9 +198,8 @@ export default function Home() {
       setPage(1);
       setFilters(updated);
       updateUrlParams(updated, 1);
-      window.requestAnimationFrame(() => scrollToCatalog());
     },
-    [filters, scrollToCatalog, updateUrlParams],
+    [filters, updateUrlParams],
   );
 
   const handleResetFilters = useCallback(() => {
@@ -216,20 +214,18 @@ export default function Home() {
       setPage(1);
     });
     updateUrlParams(reset, 1);
-    window.requestAnimationFrame(() => scrollToCatalog());
-  }, [scrollToCatalog, updateUrlParams]);
+  }, [updateUrlParams]);
 
   return (
     <div className="space-y-2.5 sm:space-y-5">
       <div className="section-shell landing-desktop-wide">
         <HeroSection
           heroCars={heroCars}
-          searchQuery={filters.query}
-          onSearch={handleSearch}
         />
       </div>
 
-      <div className="section-shell landing-desktop-wide">
+      <div className="section-shell landing-desktop-wide space-y-2.5 sm:space-y-5 lg:grid lg:grid-cols-2 lg:items-center lg:gap-6 lg:space-y-0">
+        <SearchBar value={filters.query} onSearch={handleSearch} enableVoice />
         <VehicleTypeFilters value={filters.tipo_vehiculo} onChange={handleTipoChange} />
       </div>
 

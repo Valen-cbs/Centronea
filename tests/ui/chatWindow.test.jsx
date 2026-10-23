@@ -3,15 +3,33 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ChatWindow from '../../src/components/chat/ChatWindow.jsx';
+import { chatApi } from '../../src/lib/apiClient.js';
 
 vi.mock('../../src/lib/apiClient.js', () => ({
   chatApi: {
     streamChat: vi.fn(),
   },
 }));
+
+// Estos tests verifican estados del chat. Happy DOM rechaza animaciones WAAPI
+// canceladas por las transiciones; la animación real se verifica en el navegador.
+vi.mock('framer-motion', async () => {
+  const { createElement, forwardRef } = await import('react');
+  const components = new Map();
+  const motionProps = new Set(['initial', 'animate', 'exit', 'transition', 'whileHover', 'whileTap', 'layout']);
+  return {
+    AnimatePresence: ({ children }) => children,
+    motion: new Proxy({}, { get(_, tag) {
+      if (!components.has(tag)) components.set(tag, forwardRef((props, ref) => createElement(tag, {
+        ...Object.fromEntries(Object.entries(props).filter(([name]) => !motionProps.has(name))), ref,
+      })));
+      return components.get(tag);
+    } }),
+  };
+});
 
 describe('ChatWindow Component (Integration with active car context)', () => {
   beforeEach(() => {
@@ -73,5 +91,19 @@ describe('ChatWindow Component (Integration with active car context)', () => {
     fireEvent.click(closeBtn);
 
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('muestra el robot pensando hasta el primer texto y permite cancelar el streaming', async () => {
+    let controller;
+    chatApi.streamChat.mockResolvedValueOnce({ body: new ReadableStream({ start(value) { controller = value; } }) });
+    const { unmount } = render(<MemoryRouter><ChatWindow isOpen onClose={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByText('Ver autos en stock'));
+    expect(screen.getByText('CentroAI está pensando')).toBeDefined();
+    expect(document.querySelector('.cai-animated-scanner')).not.toBeNull();
+    await act(async () => { controller.enqueue(new TextEncoder().encode('Tenemos varios autos disponibles.')); });
+    await waitFor(() => expect(screen.queryByText('CentroAI está pensando')).toBeNull());
+    expect(screen.getByText('Tenemos varios autos disponibles.')).toBeDefined();
+    expect(document.querySelector('.cai-animated-scanner')).toBeNull();
+    unmount();
   });
 });

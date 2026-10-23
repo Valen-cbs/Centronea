@@ -239,8 +239,8 @@ describe('sold vehicles and archive transitions', () => {
   it.each([
     [{ photos: 'all', sortBy: 'created_desc' }, 'fecha_agregacion DESC NULLS LAST, id DESC'],
     [{ photos: 'all', sortBy: 'created_asc' }, 'fecha_agregacion ASC NULLS LAST, id ASC'],
-    [{ photos: 'all', sortBy: 'published_asc' }, 'updated_at ASC, id ASC'],
-    [{ photos: 'all', sortBy: 'published_desc' }, 'updated_at DESC, id DESC'],
+    [{ photos: 'all', sortBy: 'published_asc' }, 'COALESCE(updated_at, fecha_agregacion) ASC NULLS LAST, id ASC'],
+    [{ photos: 'all', sortBy: 'published_desc' }, 'COALESCE(updated_at, fecha_agregacion) DESC NULLS LAST, id DESC'],
     [{ sold: 'only', sortBy: 'created_desc' }, 'sold_at DESC, id DESC'],
     [{ trash: 'only', sortBy: 'published_desc' }, 'deleted_at DESC, id DESC'],
   ])('orders the full inventory and its page consistently for %j', async (query, order) => {

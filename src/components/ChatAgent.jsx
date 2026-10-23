@@ -76,7 +76,7 @@ export default function ChatAgent() {
   return (
     <>
       {/* Botón Flotante Llamativo de CentroAI */}
-      {createPortal(<div className="centroai-launcher-layer">
+      {createPortal(
         <div
           ref={launcherRef}
           data-placement={placement.corner}
@@ -104,7 +104,7 @@ export default function ChatAgent() {
             tabIndex={isOpen ? -1 : undefined}
             className={`centroai-launcher-button ${isOpen ? 'pointer-events-none' : 'pointer-events-auto'} relative z-10 flex touch-manipulation items-center gap-2 sm:gap-3.5 pl-2 sm:pl-3 pr-3 sm:pr-5 py-2 sm:py-2.5 rounded-full bg-slate-900/90 dark:bg-slate-950/90 text-white shadow-2xl shadow-accent-600/25 border border-accent-400/30 backdrop-blur-md group hover:border-accent-400/60 hover:scale-105 active:scale-95 transition-transform transition-colors duration-200 cursor-pointer`}
             aria-label={placement.minimized ? 'Restaurar botón de CentroAI' : 'Abrir asistente virtual CentroAI'}
-            title={placement.minimized ? 'Tocá para restaurar CentroAI o arrastralo a una esquina' : 'Abrir CentroAI · Arrastrá a una esquina o al borde para minimizar'}
+            title={placement.minimized ? 'Tocá para restaurar CentroAI · Arrastrá para moverlo' : 'Abrir CentroAI · Arrastrá para moverlo'}
           >
             {/* Anillo de resplandor animado */}
             <span className="absolute -inset-0.5 rounded-full bg-gradient-to-r from-accent-500 via-amber-400 to-orange-500 opacity-40 blur-sm group-hover:opacity-75 transition duration-500 -z-10" />
@@ -123,8 +123,9 @@ export default function ChatAgent() {
               </span>
             </div>
           </button>
-        </div>
-      </div>, document.body)}
+        </div>,
+        document.body,
+      )}
 
       {/* La ventana pesada de chat solo se monta si el usuario la abrió alguna vez en la sesión */}
       {hasEverOpened && (

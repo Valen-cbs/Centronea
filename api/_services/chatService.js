@@ -38,6 +38,7 @@ export function sanitizeUserMessage(content) {
 }
 
 export async function processChatStream(messages, options = {}) {
+  const startedAt = Date.now();
   const isLive = Boolean(options.isLive || options.sessionId === 'live-voice-session');
   let availableCars = [];
   let businessGuide = null;
@@ -57,6 +58,7 @@ export async function processChatStream(messages, options = {}) {
     ? availableCars.find((c) => String(c.id) === String(options.currentCarId)) || null
     : null;
   const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { isLive, currentCar });
+  const contextMs = Date.now() - startedAt;
 
   // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos y limpiando artefactos visuales previos
   const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => {
@@ -93,7 +95,7 @@ export async function processChatStream(messages, options = {}) {
     requestSignal.throwIfAborted();
     const candidateController = new AbortController();
     const candidateSignal = AbortSignal.any([requestSignal, candidateController.signal]);
-    const firstTokenTimer = setTimeout(() => candidateController.abort(), 8000);
+    const firstTokenTimer = setTimeout(() => candidateController.abort(), 4500);
     let iter;
     try {
       const streamResult = streamText({
@@ -104,6 +106,7 @@ export async function processChatStream(messages, options = {}) {
         abortSignal: candidateSignal,
         maxOutputTokens: isLive ? 180 : 600,
         maxRetries: 0, // No esperar reintentos largos; saltar inmediatamente al siguiente candidato
+        providerOptions: candidate.providerOptions,
       });
 
       iter = streamResult.textStream[Symbol.asyncIterator]();
@@ -121,6 +124,8 @@ export async function processChatStream(messages, options = {}) {
       firstChunk = first.value;
       iterator = iter;
       successfulModelName = candidate.name;
+      console.info('[CentroAI Latency]', { model: candidate.name, contextMs,
+        firstTextMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
       break; 
     } catch (candidateError) {
       candidateController.abort();

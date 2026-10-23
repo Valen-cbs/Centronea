@@ -120,6 +120,7 @@ export default function ChatWindow({ isOpen, onClose }) {
   }, [voiceError]);
 
   const lastUserQuery = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const isWaitingForResponse = isLoading && !messages[messages.length - 1]?.content;
 
   return (
     <>
@@ -175,7 +176,8 @@ export default function ChatWindow({ isOpen, onClose }) {
                 >
                   <CentroAISittingRobot
                     isOpen={isOpen}
-                    isThinking={isLoading || isVoiceProcessing}
+                    isThinking={isWaitingForResponse || isVoiceProcessing}
+                    isSpeaking={isLoading && !isWaitingForResponse}
                     isListening={isListening}
                     lastQuery={lastUserQuery}
                     isTyping={Boolean(input && input.trim().length > 0)}
@@ -284,13 +286,13 @@ export default function ChatWindow({ isOpen, onClose }) {
                   ))}
 
                   {/* Indicador de escribiendo con estilo CentroAI */}
-                  {isLoading && !messages[messages.length - 1]?.content && (
-                    <div className="flex items-center justify-start">
+                  {isWaitingForResponse && (
+                    <div role="status" aria-live="polite" className="flex items-center justify-start">
                       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl rounded-bl-xs px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2 shadow-xs sm:shadow-sm">
                         <span className="text-xs text-slate-400 font-medium mr-1">CentroAI está pensando</span>
-                        <span className="w-1.5 h-1.5 rounded-full bg-accent-500 animate-bounce" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:0.15s]" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce [animation-delay:0.3s]" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent-500 motion-safe:animate-bounce" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber-400 motion-safe:animate-bounce [animation-delay:0.15s]" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-orange-500 motion-safe:animate-bounce [animation-delay:0.3s]" />
                       </div>
                     </div>
                   )}

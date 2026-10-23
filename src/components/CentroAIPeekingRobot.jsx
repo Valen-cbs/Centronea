@@ -107,7 +107,7 @@ export default function CentroAIPeekingRobot({ isOpen = false }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 3 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="absolute -top-10 sm:-top-11 right-[-8px] sm:right-[-22px] whitespace-nowrap px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full sm:rounded-2xl bg-slate-900 text-white text-[10px] sm:text-xs font-semibold shadow-xl border border-accent-400/50 z-30 flex items-center gap-1.5 select-none"
+            className="centroai-peek-bubble absolute -top-10 sm:-top-11 right-[-8px] sm:right-[-22px] whitespace-nowrap px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full sm:rounded-2xl bg-slate-900 text-white text-[10px] sm:text-xs font-semibold shadow-xl border border-accent-400/50 z-30 flex items-center gap-1.5 select-none"
           >
             <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-accent-400 shrink-0 animate-pulse" />
             <span className="bg-gradient-to-r from-accent-300 via-amber-200 to-white bg-clip-text text-transparent">

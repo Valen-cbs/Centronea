@@ -162,7 +162,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
 
   return (
     <>
-      <div className="flex h-full flex-col gap-2.5 sm:gap-4">
+      <div className="flex min-w-0 flex-col gap-2.5 sm:gap-4">
         {/* Imagen principal con swipe táctil, arrastre con ratón en desktop y clic directo para abrir pantalla completa */}
         <div
           ref={mainImageRef}
@@ -180,7 +180,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
           onPointerUp={handlePointerEnd}
           onPointerCancel={(event) => handlePointerEnd(event, true)}
           onLostPointerCapture={(event) => handlePointerEnd(event, true)}
-          className={`group relative cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl lg:rounded-[2rem] border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-md select-none scroll-mt-24 touch-pan-y aspect-[4/3] w-full ${
+          className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-sm select-none scroll-mt-24 touch-pan-y aspect-[4/3] w-full ${
             hasMultiplePhotos ? 'md:cursor-grab md:active:cursor-grabbing' : ''
           }`}
           style={{ touchAction: 'pan-y' }}

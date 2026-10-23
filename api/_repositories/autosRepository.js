@@ -2,8 +2,11 @@ import { getSql } from '../_lib/db.js';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 
 const ORDER_BY = {
-  published_desc: 'updated_at DESC, id DESC',
-  published_asc: 'updated_at ASC, id ASC',
+  // Los registros históricos pueden no tener updated_at. En ese caso, su
+  // fecha de carga representa la última actividad conocida y los mantiene
+  // correctamente ordenados en ambas direcciones.
+  published_desc: 'COALESCE(updated_at, fecha_agregacion) DESC NULLS LAST, id DESC',
+  published_asc: 'COALESCE(updated_at, fecha_agregacion) ASC NULLS LAST, id ASC',
   created_desc: 'fecha_agregacion DESC NULLS LAST, id DESC',
   created_asc: 'fecha_agregacion ASC NULLS LAST, id ASC',
   price_asc: 'effective_price ASC NULLS LAST, id DESC',

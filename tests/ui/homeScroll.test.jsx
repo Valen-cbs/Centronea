@@ -46,7 +46,7 @@ describe('Home Page - Catalog Filters Section Navigation', () => {
     vi.restoreAllMocks();
   });
 
-  it('aligns every explicit filter with the catalog heading using the header offset', async () => {
+  it('mantiene la posición vertical al cambiar tipo, estado, orden y limpiar filtros', async () => {
     render(
       <MemoryRouter>
         <Home />
@@ -62,7 +62,7 @@ describe('Home Page - Catalog Filters Section Navigation', () => {
 
     expect(screen.getByRole('button', { name: 'Mostrar todos los vehículos; quitar filtro Motos' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '0km', exact: true }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Precio' }), { target: { value: 'price_asc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Menor precio' }));
     fireEvent.click(screen.getByRole('button', { name: 'Restablecer filtros' }));
 
     // Ejecutar los callbacks de requestAnimationFrame encolados
@@ -70,9 +70,9 @@ describe('Home Page - Catalog Filters Section Navigation', () => {
       rafCallbacks.forEach((cb) => cb());
     });
 
-    expect(scrollToSpy).toHaveBeenCalledTimes(4);
-    for (const [options] of scrollToSpy.mock.calls) {
-      expect(options).toEqual({ top: 504, left: 0, behavior: 'smooth' });
-    }
+    expect(scrollToSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Mayor precio' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Mostrar Motos' }).getAttribute('aria-pressed')).toBe('false');
   });
 });

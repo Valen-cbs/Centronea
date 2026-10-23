@@ -7,6 +7,7 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
   beforeEach(() => {
     process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'test_google_key';
     process.env.GROQ_API_KEY = 'test_groq_key';
+    for (const key of ['GEMINI_CHAT_MODEL', 'GEMINI_FALLBACK_MODEL', 'GROQ_CHAT_MODEL', 'GROQ_PARSE_MODEL', 'GEMINI_CHAT_THINKING_LEVEL', 'GEMINI_PARSE_THINKING_LEVEL']) delete process.env[key];
     delete process.env.GEMINI_PARSE_MODEL;
     delete process.env.GEMINI_PARSE_FALLBACK_MODEL;
   });
@@ -21,8 +22,8 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
 
     const names = candidates.map((c) => c.name);
     // Google Gemini prioritario en parseo de vehículos
-    expect(names[0]).toBe('google:gemini-3.8-flash');
-    expect(names[1]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[0]).toBe('google:gemini-3.5-flash-lite');
+    expect(names[1]).toBe('google:gemini-3.6-flash');
     // Groq fallback habilitado para parse al final
     expect(names[2]).toBe('groq:qwen/qwen3.8-27b');
     expect(names[3]).toBe('groq:openai/gpt-oss-120b');
@@ -88,5 +89,23 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
       'groq:openai/gpt-oss-120b',
       'google:gemini-3.5-flash-lite',
     ]);
+  });
+
+  it('deduplica modelos repetidos y limpia espacios en la configuración', () => {
+    process.env.GEMINI_PARSE_MODEL = ' gemini-3.5-flash-lite ';
+    process.env.GEMINI_PARSE_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+    process.env.GROQ_PARSE_MODEL = 'openai/gpt-oss-120b';
+    const candidates = getCandidateModels({ purpose: 'parse' });
+    expect(candidates.map(c => c.name)).toEqual(['google:gemini-3.5-flash-lite', 'groq:openai/gpt-oss-120b']);
+  });
+
+  it('configura razonamiento mínimo compatible y permite ajustarlo por entorno', () => {
+    const defaults = getCandidateModels({ purpose: 'parse' });
+    expect(defaults[0].providerOptions.google.thinkingConfig.thinkingLevel).toBe('minimal');
+    process.env.GEMINI_PARSE_MODEL = 'gemini-3.8-flash';
+    process.env.GEMINI_PARSE_THINKING_LEVEL = 'minimal';
+    expect(getCandidateModels({ purpose: 'parse' })[0].providerOptions.google.thinkingConfig.thinkingLevel).toBe('low');
+    process.env.GEMINI_PARSE_THINKING_LEVEL = 'medium';
+    expect(getCandidateModels({ purpose: 'parse' })[0].providerOptions.google.thinkingConfig.thinkingLevel).toBe('medium');
   });
 });

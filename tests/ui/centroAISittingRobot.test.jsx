@@ -79,4 +79,13 @@ describe('CentroAISittingRobot Component', () => {
 
     expect(screen.getByText(/Buscando/i)).toBeDefined();
   });
+
+  it('prioriza el pensamiento inmediatamente aunque el saludo siga activo', () => {
+    const { rerender } = render(<CentroAISittingRobot isOpen />);
+    expect(screen.getByText(/¡Hola!/i)).toBeDefined();
+    rerender(<CentroAISittingRobot isOpen isThinking lastQuery="¿Tienen Corolla?" />);
+    expect(screen.getByText(/Buscando datos de Corolla/i)).toBeDefined();
+    expect(screen.queryByText(/¡Hola!/i)).toBeNull();
+    expect(document.querySelector('.cai-animated-scanner')).not.toBeNull();
+  });
 });

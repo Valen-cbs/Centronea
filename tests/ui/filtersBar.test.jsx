@@ -22,14 +22,16 @@ it('ofrece solo estado y precio en el catálogo público', () => {
   );
 
   const estado = screen.getByRole('group', { name: 'Estado' });
-  const precio = screen.getByRole('combobox', { name: 'Precio' });
+  const precio = screen.getByRole('group', { name: 'Ordenar por precio' });
   expect([...estado.querySelectorAll('button')].map((option) => option.textContent)).toEqual(['Todos', '0km', 'Usados']);
   expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true');
-  expect([...precio.options].map((option) => option.textContent)).toEqual(['Mayor precio', 'Menor precio']);
-  expect(screen.queryByRole('button', { name: 'Restablecer filtros' })).toBeNull();
+  expect([...precio.querySelectorAll('button')].map((option) => option.getAttribute('aria-label'))).toEqual(['Mayor precio', 'Menor precio']);
+  expect(screen.getByRole('button', { name: 'Mayor precio' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Restablecer filtros' }).disabled).toBe(true);
 
   fireEvent.click(screen.getByRole('button', { name: '0km' }));
-  fireEvent.change(precio, { target: { value: 'price_asc' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Menor precio' }));
   expect(onEstadoChange).toHaveBeenCalledWith('Nuevo');
   expect(onSortChange).toHaveBeenCalledWith('price_asc');
 
@@ -44,8 +46,10 @@ it('ofrece solo estado y precio en el catálogo público', () => {
     />,
   );
   expect(screen.getByRole('button', { name: '0km' }).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByText('Menor precio', { selector: '[aria-hidden="true"]' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Menor precio' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Mayor precio' }).getAttribute('aria-pressed')).toBe('false');
   const reset = screen.getByRole('button', { name: 'Restablecer filtros' });
+  expect(reset.disabled).toBe(false);
   fireEvent.click(reset);
   expect(onResetFilters).toHaveBeenCalledOnce();
 });

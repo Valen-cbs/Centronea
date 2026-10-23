@@ -1,4 +1,4 @@
-import { generateText } from 'ai';
+import { generateText, Output } from 'ai';
 import { getCandidateModels } from './aiModelRegistry.js';
 import { parsedCarSchema } from '../_schemas/carParsingSchemas.js';
 import { HttpError } from '../_lib/httpError.js';
@@ -165,7 +165,7 @@ ${currentDesc.trim()}
   Tomá la descripción previa de currentState e incorporá los nuevos datos concretos solicitados manteniendo el formato estructurado.` : `REGLA PARA NUEVA DESCRIPCIÓN:
 - Como la ficha aún no tiene descripción cargada, redactá una ficha técnica con datos verídicos y concretos del modelo.`}
 
-REGLAS DE ESTILO Y CONTENIDO PARA "descripcion" (CUANDO CORRESPONDA GENERARLA O MODIFICARLA):
+${!hasExistingDesc || hasDescriptionIntent(text) ? `REGLAS DE ESTILO Y CONTENIDO PARA "descripcion" (CUANDO CORRESPONDA GENERARLA O MODIFICARLA):
 - CERO RELLENO, CERO CLICHÉS DE IA Y CERO TEXTO ABRUMADOR ("SIN HABLAR MUCHO"):
   * PROHIBIDO terminantemente usar frases hechas de IA, clichés publicitarios o relleno genérico como:
     - "cumple con todos los estándares" / "altos estándares"
@@ -178,26 +178,29 @@ REGLAS DE ESTILO Y CONTENIDO PARA "descripcion" (CUANDO CORRESPONDA GENERARLA O 
     - "para los conductores más exigentes"
   * PROHIBIDAS las parrafadas introductorias pomposas o discursos de ventas vacíos.
 - ESTRUCTURA CENTRALIZADA, TÉCNICA Y LIMPIA:
-  1. Una única línea inicial sobria y concisa presentando marca, modelo, versión y estado (ej: "Toyota Corolla XEI 2.0 CVT 2022. Unidad en óptimo estado, lista para transferir.").
+  1. Una única línea inicial sobria y concisa presentando marca, modelo, versión y año (ej: "Toyota Corolla XEI 2.0 CVT 2022.").
   2. Viñetas limpias con emojis agrupando datos concretos y verificables:
      🚗 Motor y Transmisión: Motorización exacta (cilindrada, potencia CV, combustible) y caja (manual/automática y marchas).
      🛡️ Seguridad: Dotación real verificable (airbags exactos, control de estabilidad ESP, control de tracción, frenos ABS con EBD, anclajes ISOFIX).
      📱 Tecnología y Confort: Central multimedia (pulgadas), compatibilidad Apple CarPlay / Android Auto, cámara de retroceso, sensores, climatizador.
      ⚙️ Equipamiento: Llantas de aleación, control crucero, faros o elementos específicos de esa versión.
-     🔑 Estado: Documentación al día, grabado de autopartes, verificación técnica al día.
+     🔑 Estado: incluir únicamente hechos dictados o ya presentes en la ficha. Si no hay datos, omitir esta viñeta.
 - DATOS VÁLIDOS Y CONCRETOS DEL MERCADO ARGENTINO:
   * Solo incluí especificaciones reales y comprobables del modelo, versión y año en Argentina. NUNCA inventes equipamiento dudoso.
+  * NUNCA afirmes documentación al día, VTV, revisiones, garantía, "óptimo estado" o "lista para transferir" si Miguel no lo informó.
+  * Si Miguel pide usar únicamente los datos dictados, esa restricción tiene prioridad: no completes equipamiento por conocimiento del modelo.
   * Formato: NO uses asteriscos de markdown (** ni __).
   * NUNCA incluyas el precio dentro de la descripción (los precios van exclusivamente en "precio" o "precio_ars").
 
 Ejemplo de formato ideal de descripción:
-Toyota Corolla XEI 2022 Automático. Unidad seleccionada en óptimo estado, lista para transferir.
+Toyota Corolla XEI 2022 Automático.
 
 🚗 Motor 2.0 Dynamic Force 170 CV con caja automática Direct Shift CVT (10 marchas preprogramadas)
 🛡️ Seguridad: 7 airbags (frontales, laterales, cortina y rodilla), control de estabilidad (ESP), control de tracción (TRC) y frenos ABS con EBD
 📱 Confort y Multimedia: Central multimedia de 8" con Apple CarPlay y Android Auto, cámara de retroceso y climatizador automático digital
 ⚙️ Equipamiento: Control de velocidad crucero, llantas de aleación de 16", encendido automático de luces y faros antiniebla LED
-🔑 Estado: VTV vigente, grabado de autopartes y documentación al día
+` : `REGLAS DE ESTILO: SIN HABLAR MUCHO. No agregues clichés como "cumple con todos los estándares".
+En esta edición no se pidió cambiar la descripción: devolvé "descripcion": null y no redactes una ficha nueva.`}
 
 En "respuestaAsistente": redactá una confirmación directa, amigable y ultra-corta de 1 sola oración (ej: "Listo Miguel, cargué Toyota Corolla 2022"). Si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo brevemente.
 
@@ -289,8 +292,10 @@ export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', curre
   // ni siquiera campos vacíos. La carga inicial sin identidad sigue admitiendo dictado completo.
   const requested = requestedCarFields(text, extractedData);
   if (requested.size === 0 && descriptionIntent) requested.add('descripcion');
-  const explicitEdit = /(?:cambi|modific|correg|mejor|reescrib|rehac|reemplaz|actualiz|agreg|suma|sumá|incorpor)/i.test(text);
-  if (requested.size > 0 && ((currentState?.marca && currentState?.modelo) || explicitEdit)) {
+  const editInstruction = text.replace(/\bno\s+(?:(?:me|le|lo|la)\s+)?\p{L}+/giu, '');
+  const explicitEdit = /(?:cambi|modific|correg|mejor|reescrib|rehac|reemplaz|actualiz|agreg|suma|sumá|incorpor)/i.test(editInstruction);
+  const hasDraft = Object.values(currentState).some(value => value != null && value !== '');
+  if (requested.size > 0 && ((currentState?.marca && currentState?.modelo) || (explicitEdit && hasDraft))) {
     for (const field of Object.keys(extractedData)) {
       if (field !== 'respuestaAsistente' && !requested.has(field)) {
         extractedData[field] = field === 'descripcion' ? null : currentState[field] ?? null;
@@ -319,16 +324,20 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
 
   for (const candidate of candidates) {
     signal.throwIfAborted();
+    const startedAt = Date.now();
     try {
       const response = await generateText({
         model: candidate.model,
         prompt: systemPrompt,
-        maxOutputTokens: 650,
+        output: Output.json(),
+        maxOutputTokens: 1200,
         abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6500)]),
         temperature: 0.1,
         maxRetries: 0,
+        providerOptions: candidate.providerOptions,
       });
 
+      if (response.finishReason === 'length') throw new Error('Respuesta JSON truncada por el límite de tokens.');
       const jsonMatch = response.text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const rawJson = JSON.parse(jsonMatch[0]);
@@ -340,10 +349,13 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
           && rawJson[field] != null && rawJson[field] !== ''
           && String(rawJson[field]) !== String(currentState[field] ?? ''));
         console.info('[Car Draft Metrics]', { proposedChanges: proposedFields.length,
-          appliedChanges: changedFields.length, blockedChanges: proposedFields.filter(field => !changedFields.includes(field)).length });
+          appliedChanges: changedFields.length, blockedChanges: proposedFields.filter(field => !changedFields.includes(field)).length,
+          model: candidate.name, durationMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
         break;
       }
+      throw new Error('El modelo no devolvió una ficha JSON válida.');
     } catch (err) {
+      signal.throwIfAborted();
       lastError = err;
       console.warn(`[Parse Car Fallback] Modelo ${candidate.name} falló (${err?.message}), probando siguiente...`);
     }

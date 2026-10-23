@@ -20,7 +20,7 @@ it('mantiene CentroAI en posición flotante fija y compacta sin saltos de ancho 
 
   // Botón compacto fijo sin ocupar todo el ancho en mobile
   expect(button.parentElement.className).not.toContain('w-[calc(100vw-1.5rem)]');
-  expect(button.closest('.centroai-launcher-layer').parentElement).toBe(document.body);
+  expect(button.parentElement.parentElement).toBe(document.body);
   expect(button.parentElement.dataset.placement).toBe('bottom-right');
   expect(button.className).toContain('rounded-full');
 

@@ -1,12 +1,11 @@
 import { Suspense, lazy } from 'react';
-import SearchBar from './SearchBar.jsx';
 import heroImage from '../assets/hero-car.webp';
 
 import HeroSlide from './HeroSlide.jsx';
 
 const HeroCarousel = lazy(() => import('./HeroCarousel.jsx'));
 
-export default function HeroSection({ heroCars = [], searchQuery = '', onSearch }) {
+export default function HeroSection({ heroCars = [] }) {
   const hasHeroCars = Array.isArray(heroCars) && heroCars.length >= 3;
 
   return (
@@ -42,10 +41,6 @@ export default function HeroSection({ heroCars = [], searchQuery = '', onSearch 
         </div>
       </div>
 
-      {/* Barra de búsqueda en posición fija y estable */}
-      <div className="mt-2 sm:mt-6 max-w-2xl xl:max-w-3xl 2xl:max-w-4xl mx-auto">
-        <SearchBar value={searchQuery} onSearch={onSearch} enableVoice />
-      </div>
     </section>
   );
 }

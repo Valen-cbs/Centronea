@@ -101,6 +101,13 @@ export default function CentroAISittingRobot({
       }
     }
     prevIsOpenRef.current = isOpen;
+    if (isOpen && (isThinking || isListening)) {
+      setSpeechBubble('');
+      setIsWaving(false);
+      setIsSleeping(false);
+      setIsWinking(false);
+      registerActivity();
+    }
 
     return () => {
       clearTimeout(waveTimerRef.current);
@@ -110,13 +117,14 @@ export default function CentroAISittingRobot({
 
   // Festejo cuando la IA termina de responder
   useEffect(() => {
-    if (prevThinkingRef.current && !isThinking && isOpen) {
+    const wasThinking = prevThinkingRef.current;
+    prevThinkingRef.current = isThinking;
+    if (wasThinking && !isThinking && isOpen) {
       setIsCelebrating(true);
       registerActivity();
       const t = setTimeout(() => setIsCelebrating(false), 1800);
       return () => clearTimeout(t);
     }
-    prevThinkingRef.current = isThinking;
   }, [isThinking, isOpen, registerActivity]);
 
   // Detección de escritura: despierta al robot y le enfoca la mirada
@@ -214,7 +222,7 @@ export default function CentroAISittingRobot({
     bubbleTimerRef.current = setTimeout(() => setSpeechBubble(''), 4200);
   };
 
-  const isExcited = isWaving || isCelebrating || isHovered;
+  const isExcited = !isThinking && (isWaving || isCelebrating || isHovered);
   const isLookingDown = isTyping && !isExcited && !isThinking;
 
   return (
@@ -254,14 +262,14 @@ export default function CentroAISittingRobot({
 
       {/* Globo de diálogo flotante interactivo */}
       <AnimatePresence mode="wait">
-        {(speechBubble || isListening || (isThinking && !speechBubble)) && (
+        {(speechBubble || isListening || isThinking) && (
           <motion.div
-            key={speechBubble ? 'speech' : isListening ? 'listening' : 'thinking'}
+            key="robot-status"
             initial={{ opacity: 0, y: 4, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 3, scale: 0.92 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            className={`absolute -top-8 sm:-top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border z-40 flex items-center gap-1.5 pointer-events-none select-none backdrop-blur-xs ${
+            className={`absolute -top-8 sm:-top-9 left-0 sm:left-1/2 sm:-translate-x-1/2 w-max max-w-[calc(100vw-4rem)] sm:max-w-none sm:whitespace-nowrap px-3.5 py-1.5 rounded-full bg-slate-900/95 text-white text-[11px] sm:text-xs font-semibold shadow-2xl border z-40 flex items-center gap-1.5 pointer-events-none select-none backdrop-blur-xs ${
               isListening ? 'border-rose-400/80 ring-2 ring-rose-500/20' : 'border-accent-400/50'
             }`}
           >
@@ -274,7 +282,7 @@ export default function CentroAISittingRobot({
                   <span className="w-1 h-1.5 rounded-full bg-rose-400 animate-pulse [animation-delay:300ms]" />
                 </span>
               </>
-            ) : isThinking && !speechBubble ? (
+            ) : isThinking ? (
               <>
                 <span className="text-accent-300 font-bold text-[11px]">{getThinkingText(lastQuery)}</span>
                 <span className="flex gap-1 ml-0.5">
@@ -288,7 +296,7 @@ export default function CentroAISittingRobot({
             )}
             {/* Puntero del globo apuntando hacia la antena */}
             <div
-              className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-slate-900 rotate-45 border-r border-b ${
+              className={`absolute -bottom-1 left-10 sm:left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-slate-900 rotate-45 border-r border-b ${
                 isListening ? 'border-rose-400/80' : 'border-accent-400/50'
               }`}
             />

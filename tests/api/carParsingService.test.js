@@ -6,7 +6,7 @@ const deps = vi.hoisted(() => ({
   models: vi.fn(),
 }));
 
-vi.mock('ai', () => ({ generateText: deps.generateText }));
+vi.mock('ai', () => ({ generateText: deps.generateText, Output: { json: () => ({ type: 'json' }) } }));
 vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: deps.getExchangeRate }));
 vi.mock('../../api/_services/aiModelRegistry.js', () => ({ getCandidateModels: deps.models }));
 
@@ -128,6 +128,45 @@ it('sanitizes markdown syntax from descripcion ensuring clean plain text', async
   });
 
   expect(result.descripcion).toBe('Excelente estado general.\n- Motor 2.0 con ficha oficial');
+});
+
+it('conserva todos los datos de una carga nueva aunque la instrucción incluya “no agregues”', () => {
+  const proposal = { marca: 'Toyota', modelo: 'Corolla XEI', anio: 2022, estado: 'Usado',
+    kilometros: 40000, precio: 23000, descripcion: 'Toyota Corolla XEI 2022 usado.', respuestaAsistente: 'Listo.' };
+  for (const currentState of [{}, { estado: 'Nuevo', anio: 2026 }]) {
+    const result = sanitizeParsedCarResult(proposal, 1500,
+      'Cargá un Toyota Corolla XEI 2022 usado, 40000 km, a 23 mil dólares. No agregues equipamiento.', currentState);
+    expect(result.marca).toBe('Toyota');
+    expect(result.anio).toBe(2022);
+    expect(result.precio).toBe(23000);
+    expect(result.kilometros).toBe(40000);
+    expect(result.estado).toBe('Usado');
+  }
+});
+
+it('omite ejemplos extensos al editar un campo y mantiene los guardrails comerciales en nuevas fichas', () => {
+  const edit = buildCarParsingPrompt({ text: 'Cambiá el precio a 25000 USD', currentState: { descripcion: 'Ficha existente' } });
+  const create = buildCarParsingPrompt({ text: 'Toyota Corolla 2022' });
+  expect(edit).not.toContain('Ejemplo de formato ideal');
+  expect(create).toContain('NUNCA afirmes documentación al día');
+  expect(edit.length).toBeLessThan(create.length);
+});
+
+it('descarta JSON truncado y usa el respaldo sin aplicar una ficha incompleta', async () => {
+  deps.models.mockReturnValue([{ name: 'primary', model: {} }, { name: 'fallback', model: {} }]);
+  deps.generateText.mockResolvedValueOnce({ text: '{"precio":25000,"respuestaAsistente":"Listo"}', finishReason: 'length' })
+    .mockResolvedValueOnce({ text: '{"precio":25000,"respuestaAsistente":"Listo"}', finishReason: 'stop' });
+  const result = await parseCarInstruction({ text: 'Precio 25000 USD', rate: 1500 });
+  expect(deps.generateText).toHaveBeenCalledTimes(2);
+  expect(result.precio).toBe(25000);
+});
+
+it('no intenta otro modelo si se cancela mientras el proveedor responde', async () => {
+  const controller = new AbortController();
+  deps.models.mockReturnValue([{ name: 'primary', model: {} }, { name: 'fallback', model: {} }]);
+  deps.generateText.mockImplementationOnce(async () => { controller.abort(); throw controller.signal.reason; });
+  await expect(parseCarInstruction({ text: 'Toyota Corolla', rate: 1500 }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  expect(deps.generateText).toHaveBeenCalledTimes(1);
 });
 
 it('buildCarParsingPrompt genera la plantilla con el estado previo y la cotización formateada', () => {

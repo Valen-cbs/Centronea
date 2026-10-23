@@ -23,32 +23,33 @@ export default function Footer() {
       id="contacto"
       className="relative z-10 bg-slate-50/80 dark:bg-dm-950 text-slate-900 dark:text-white"
     >
-      <div className="section-shell catalog-desktop-wide grid gap-8 py-12 sm:gap-10 sm:py-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 xl:gap-12">
+      <div className="section-shell catalog-desktop-wide grid gap-4 py-6 sm:gap-10 sm:py-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 xl:gap-12">
         
         {/* COLUMNA 1: Información Institucional */}
-        <div className="space-y-4">
+        <div className="space-y-2 sm:space-y-4">
           <p className="text-sm font-semibold uppercase tracking-[0.32em] text-accent-600 dark:text-accent-400">
             Centronea
           </p>
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight leading-tight text-slate-950 dark:text-white">
+          <h2 className="hidden sm:block sm:text-4xl font-semibold tracking-tight leading-tight text-slate-950 dark:text-white">
             Calidad y confianza
           </h2>
-          <p className="max-w-xl text-base leading-7 text-slate-700 dark:text-dm-300">
-            Seleccionamos cada vehículo con cuidado para ofrecerte opciones confiables y en buenas condiciones. Queremos que tengas toda la información que necesitás para elegir con tranquilidad y seguridad.
+          <p className="max-w-xl text-sm leading-6 sm:text-base sm:leading-7 text-slate-700 dark:text-dm-300">
+            <span className="sm:hidden">Vehículos seleccionados para elegir con tranquilidad y confianza.</span>
+            <span className="hidden sm:inline">Seleccionamos cada vehículo con cuidado para ofrecerte opciones confiables y en buenas condiciones. Queremos que tengas toda la información que necesitás para elegir con tranquilidad y seguridad.</span>
           </p>
         </div>
 
         {/* COLUMNA 2: Tarjeta de contacto y Redes */}
-        <div className="rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50 dark:bg-dm-900/50 p-5 sm:p-6 text-base leading-relaxed text-slate-800 dark:text-dm-200 shadow-sm self-start">
-          <h3 className="mb-4 text-xl font-semibold text-slate-950 dark:text-white">Contáctenos</h3>
-          <div className="space-y-3">
+        <div className="rounded-2xl border border-slate-200 dark:border-dm-800 bg-slate-50 dark:bg-dm-900/50 p-4 sm:p-6 text-sm sm:text-base leading-relaxed text-slate-800 dark:text-dm-200 shadow-sm self-start">
+          <h3 className="mb-3 sm:mb-4 text-lg sm:text-xl font-semibold text-slate-950 dark:text-white">Contáctenos</h3>
+          <div className="space-y-2 sm:space-y-3">
             <p>Av. Alvear 599, Resistencia, Chaco</p>
             <p>+54 362 496-6677</p>
             <p className="break-words">miguel.cabas@yahoo.com.ar</p>
             <p className="text-sm leading-relaxed text-slate-500 dark:text-dm-400">Lunes a viernes: 8:00-12:00 | 16:00-20:00</p>
           </div>
 
-          <div className="mt-6 flex items-center gap-3">
+          <div className="mt-4 sm:mt-6 flex items-center gap-3">
             <SocialIcon href="https://www.instagram.com/centronea.rcia/" label="Instagram">
               <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9A5.5 5.5 0 0 1 16.5 22h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2Zm0 1.8A3.7 3.7 0 0 0 3.8 7.5v9a3.7 3.7 0 0 0 3.7 3.7h9a3.7 3.7 0 0 0 3.7-3.7v-9a3.7 3.7 0 0 0-3.7-3.7h-9Zm9.45 1.35a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4ZM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 1.8A3.2 3.2 0 1 0 12 15.2 3.2 3.2 0 0 0 12 8.8Z"/></svg>
             </SocialIcon>
@@ -74,7 +75,7 @@ export default function Footer() {
             />
           </div>
 
-          <div className="flex items-start gap-3 rounded-2xl bg-slate-50 dark:bg-dm-900/50 px-4 py-3 border border-slate-100 dark:border-dm-800">
+          <div className="hidden sm:flex items-start gap-3 rounded-2xl bg-slate-50 dark:bg-dm-900/50 px-4 py-3 border border-slate-100 dark:border-dm-800">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400">
               <MapPin className="h-4 w-4" />
             </div>
