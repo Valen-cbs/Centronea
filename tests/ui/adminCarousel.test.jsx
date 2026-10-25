@@ -124,7 +124,7 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/admin');
 
     // Título principal en la cabecera
-    expect(screen.getAllByText('Configurar Carrusel').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Carrusel de portada' })).toBeDefined();
 
     // NO debe existir el botón "Restablecer por defecto" ni el badge "Rotación 6h / 24h"
     expect(screen.queryByText(/restablecer por defecto/i)).toBeNull();
@@ -147,7 +147,7 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(screen.getByRole('textbox', { name: 'Buscar vehículos para el carrusel' })).toBeDefined();
   });
 
-  it('permite ordenar por precio o marcados, filtrar por seleccionados y buscar por texto en CarouselSelectionTab', () => {
+  it('permite ordenar por precio, filtrar por seleccionados y buscar por texto en CarouselSelectionTab', () => {
     const onSearchChange = vi.fn();
     const onOnlySelectedChange = vi.fn();
     const onSortChange = vi.fn();
@@ -178,8 +178,9 @@ describe('AdminCarousel View & Filter Features', () => {
 
     // Desplegable de Ordenamiento (por defecto mayor a menor precio)
     const sortSelect = screen.getByLabelText(/ordenar vehículos/i);
-    fireEvent.change(sortSelect, { target: { value: 'selected_first' } });
-    expect(onSortChange).toHaveBeenCalledWith('selected_first');
+    fireEvent.change(sortSelect, { target: { value: 'price_asc' } });
+    expect(onSortChange).toHaveBeenCalledWith('price_asc');
+    expect([...sortSelect.options].some((option) => option.value === 'selected_first')).toBe(false);
 
     // Botón de solo marcados / seleccionados
     const onlySelectedBtn = screen.getByRole('button', { name: /marcados/i });
@@ -197,6 +198,22 @@ describe('AdminCarousel View & Filter Features', () => {
 
     // Comprobar que NO hay botón de restablecer por defecto
     expect(screen.queryByText(/restablecer por defecto/i)).toBeNull();
+  });
+
+  it('mantiene arriba la selección guardada sin reordenar al marcar, y oculta el aviso visual de cambios', () => {
+    renderAdminCarousel();
+    const labels = () => screen.getAllByRole('checkbox').map((checkbox) => checkbox.closest('label').textContent);
+    expect(labels().slice(0, 3).join(' ')).toContain('Toyota Corolla');
+    expect(labels().slice(0, 3).join(' ')).toContain('Ford Ranger');
+    expect(labels()[3]).toContain('Toyota Hilux');
+    expect(screen.queryByText('Cambios sin guardar')).toBeNull();
+
+    const unchecked = screen.getAllByRole('checkbox').find((checkbox) => !checkbox.checked);
+    fireEvent.click(unchecked);
+    expect(labels().slice(0, 3).join(' ')).toContain('Toyota Corolla');
+    expect(labels().slice(0, 3).join(' ')).toContain('Ford Ranger');
+    expect(labels()[3]).toContain('Toyota Hilux');
+    expect(screen.queryByText('Cambios sin guardar')).toBeNull();
   });
 
   it('muestra el botón de limpiar filtros únicamente cuando no hay resultados tras una búsqueda con filtros', () => {
@@ -264,7 +281,7 @@ describe('AdminCarousel View & Filter Features', () => {
     });
   });
 
-  it('la barra inferior es visible en mobile (sin clase hidden) y muestra Guardar Configuración', () => {
+  it('la barra inferior es visible en mobile y muestra Guardar cambios', () => {
     const { container } = renderAdminCarousel();
 
     // La barra inferior no debe tener "hidden"
@@ -272,7 +289,7 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(bottomBar).not.toBeNull();
     expect(bottomBar.className).not.toContain('hidden');
 
-    expect(screen.getByRole('button', { name: /guardar configuración/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /guardar cambios/i })).toBeDefined();
   });
 
   it('rechaza guardar si hay menos de 3 vehículos seleccionados y muestra advertencia', async () => {
@@ -309,7 +326,7 @@ describe('AdminCarousel View & Filter Features', () => {
     });
 
     // La UI no debe quedar en estado de loading infinito (los botones no deben estar bloqueados)
-    const activeSaveBtn = screen.getByRole('button', { name: /guardar configuración/i });
+    const activeSaveBtn = screen.getByRole('button', { name: /guardar cambios/i });
     expect(activeSaveBtn.getAttribute('disabled')).toBeNull();
   });
 
@@ -360,8 +377,8 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(uncheckedBox).toBeDefined();
     fireEvent.click(uncheckedBox);
 
-    // Debe mostrar la advertencia visual de cambios sin guardar
-    expect(screen.getByText(/cambios sin guardar/i)).toBeDefined();
+    // El aviso visual se oculta en Carrusel, pero la protección de salida sigue activa.
+    expect(screen.queryByText(/cambios sin guardar/i)).toBeNull();
 
     // Intentar volver ahora debe abrir el modal compacto
     fireEvent.click(volverButtons[0]);

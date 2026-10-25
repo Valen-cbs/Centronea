@@ -89,7 +89,7 @@ describe('admin home', () => {
     mocks.get.mockImplementation(async (_path, params) => {
       if (params.view === 'overview') return { total: 46, published: 31, sold: 12, trash: 3 };
       if (params.view === 'analytics-day') return { status: 'connected', day: params.date,
-        routes: [{ name: '/', visitors: 8, pageviews: 14 }, { name: '/auto/12345678-1234-1234-1234-123456789abc', visitors: 3, pageviews: 4 }],
+        routes: [{ name: '/', visitors: 8, pageviews: 14 }, { name: '/auto/12345678-1234-1234-1234-123456789abc', vehicleLabel: 'Chevrolet Classic · 2012', visitors: 3, pageviews: 4 }, { name: '/auto/removed', visitors: 1, pageviews: 2 }],
         countries: [{ name: 'AR', visitors: 7, pageviews: 12 }] };
       return { period: { start: '2026-09-15', end: '2026-10-14' }, google: { status: 'not_configured' }, vercel: {
         status: 'connected', visitors: 678, pageviews: 2153,
@@ -106,16 +106,17 @@ describe('admin home', () => {
     expect(screen.queryByText('Últimos 30 días completos · cada fuente se consulta por separado')).toBeNull();
     expect(screen.queryByText('Arrastrá las fuentes para cambiar el orden.')).toBeNull();
     expect(screen.getByText('Detalle del 14 de octubre de 2026')).toBeDefined();
-    expect(screen.getByText('1 vehículo')).toBeDefined();
+    expect(screen.getByText('2 vehículos')).toBeDefined();
     expect(screen.getByText('Páginas visitadas')).toBeDefined();
     expect(screen.getByText('Países')).toBeDefined();
     expect(screen.queryByText('Clics')).toBeNull();
     expect(screen.queryByText('Secciones visitadas')).toBeNull();
-    const vehicleGroup = screen.getByText('1 vehículo').closest('details');
+    const vehicleGroup = screen.getByText('2 vehículos').closest('details');
     expect(vehicleGroup.open).toBe(false);
-    fireEvent.click(screen.getByText('1 vehículo'));
-    expect(screen.getByText('Vehículo 12345678')).toBeDefined();
+    fireEvent.click(screen.getByText('2 vehículos'));
+    expect(screen.getByText('Chevrolet Classic · 2012')).toBeDefined();
     expect(screen.getByText('3 visitantes · 4 vistas')).toBeDefined();
+    expect(screen.getByText('Vehículo no disponible')).toBeDefined();
     expect(screen.queryByText(/12345678-1234/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /2026-10-13/ }));
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/api/config', { scope: 'admin', view: 'analytics-day', date: '2026-10-13' }));

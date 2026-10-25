@@ -1,0 +1,55 @@
+/* Keep navigation transitions intact; these rules only run for a theme change. */
+html.theme-reveal::view-transition {
+  pointer-events: none;
+}
+
+html.theme-reveal::view-transition-group(root) {
+  animation: none;
+}
+
+html.theme-reveal::view-transition-old(root),
+html.theme-reveal::view-transition-new(root) {
+  mix-blend-mode: normal;
+  opacity: 1;
+}
+
+html.theme-reveal::view-transition-old(root) {
+  z-index: 1;
+  animation: none;
+}
+
+html.theme-reveal::view-transition-new(root) {
+  z-index: 2;
+  will-change: clip-path;
+  animation: theme-reveal 300ms linear both;
+}
+
+/* Capture the final palette, including controls with their own color transitions. */
+html.theme-palette-settling,
+html.theme-palette-settling *,
+html.theme-palette-settling *::before,
+html.theme-palette-settling *::after {
+  transition: none !important;
+}
+
+@keyframes theme-reveal {
+  from { clip-path: circle(0px at var(--theme-reveal-x) var(--theme-reveal-y)); }
+  to { clip-path: circle(var(--theme-reveal-radius) at var(--theme-reveal-x) var(--theme-reveal-y)); }
+}
+
+html.theme-color-transition,
+html.theme-color-transition *,
+html.theme-color-transition *::before,
+html.theme-color-transition *::after {
+  transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
+  transition-duration: 300ms !important;
+  transition-timing-function: ease-out !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-reveal::view-transition-new(root) { animation: none; }
+  html.theme-color-transition,
+  html.theme-color-transition *,
+  html.theme-color-transition *::before,
+  html.theme-color-transition *::after { transition: none !important; }
+}

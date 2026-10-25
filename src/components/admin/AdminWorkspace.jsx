@@ -5,8 +5,9 @@ import AdminHeader from './AdminHeader.jsx';
 import RateConfigModal from './RateConfigModal.jsx';
 import { useAdminAuth } from '../../hooks/useAdminAuth.js';
 import UnsavedChangesModal from './UnsavedChangesModal.jsx';
+import './admin-tools.css';
 
-export default function AdminWorkspace({ title, mobileTitle, description, activeTool, onNavigate, onBack, isDirty = false, saving = false, actions, children }) {
+export default function AdminWorkspace({ title, mobileTitle, description, activeTool, onNavigate, onBack, isDirty = false, showDirtyIndicator = true, saving = false, actions, children }) {
   const navigate = useNavigate();
   const { logout } = useAdminAuth();
   const [rateOpen, setRateOpen] = useState(false);
@@ -19,15 +20,17 @@ export default function AdminWorkspace({ title, mobileTitle, description, active
   </>;
   return (
     <main className="admin-ui admin-dashboard admin-tool-workspace admin-desktop-wide">
-      <AdminHeader title={title} mobileTitle={mobileTitle} description={description} activeTool={activeTool} adminView={null} onViewChange={goToInventory} saving={saving} showSearch={false} showInventoryViews headerActions={headerActions}
+      <AdminHeader title={title} mobileTitle={mobileTitle} description={description} activeTool={activeTool} adminView={null} onViewChange={goToInventory} saving={saving} showSearch={false} showInventoryViews showThemeToggle headerActions={headerActions}
         onHome={() => go('/admin')}
+        onOpenActivity={() => go('/admin#actividad')}
+        onNewVehicle={() => go('/admin', { state: { newVehicle: true } })}
         onLogout={() => isDirty ? setLogoutOpen(true) : logout('/')}
         onOpenCarouselConfig={() => go('/admin/carrusel')}
         onOpenAgentConfig={() => go('/admin/asesor')}
         onOpenReport={() => go('/admin/report')}
         onOpenRateConfig={() => isDirty ? go('/admin', { state: { openRateConfig: true } }) : setRateOpen(true)} />
       <div className="admin-dashboard-content">
-        {isDirty && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
+        {isDirty && showDirtyIndicator && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
         {children}
       </div>
       {rateOpen && <RateConfigModal onClose={() => setRateOpen(false)} />}

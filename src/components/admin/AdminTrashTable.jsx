@@ -67,7 +67,7 @@ export default function AdminTrashTable({
   );
   const photo = auto => <AdminVehicleThumbnail auto={auto} />;
   return (
-    <section className="glass-panel">
+    <section className="admin-inventory-list">
       <div className="admin-list-toolbar admin-inventory-toolbar">
         <div className="admin-trash-heading-row">
           <div className="admin-list-title">

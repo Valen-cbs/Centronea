@@ -3,11 +3,15 @@ import { exportPKCS8, generateKeyPair, jwtVerify } from 'jose';
 import { getAdminAnalytics, getAdminAnalyticsDay } from '../../api/_services/adminAnalyticsService.js';
 import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 
+const names = vi.hoisted(() => vi.fn());
+vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAnalyticsVehicleNames: names }));
+
 const reply = data => ({ ok: true, json: async () => data });
 let fetchMock;
 
 beforeEach(() => {
   resetDataCacheForTests();
+  names.mockReset().mockResolvedValue([]);
   for (const key of ['GA4_PROPERTY_ID', 'GA4_CLIENT_EMAIL', 'GA4_PRIVATE_KEY', 'VERCEL_ANALYTICS_TOKEN', 'VERCEL_ANALYTICS_PROJECT_ID', 'VERCEL_ANALYTICS_TEAM_ID']) vi.stubEnv(key, '');
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
@@ -65,6 +69,46 @@ describe('admin analytics integrations', () => {
     expect(detailParams.get('since')).toBe('2026-10-14T00:00:00.000Z');
     expect(detailParams.get('until')).toBe('2026-10-14T23:59:59.999Z');
     expect(JSON.stringify(result)).not.toContain('private-vercel-token');
+  });
+
+  it('labels routes by full vehicle identity in one cached lookup without changing metrics', async () => {
+    vi.stubEnv('VERCEL_ANALYTICS_TOKEN', 'token');
+    vi.stubEnv('VERCEL_ANALYTICS_PROJECT_ID', 'project');
+    const active = 'ce96e0ba-b9f2-4ee0-a704-8269d7ac67a4';
+    const sold = 'ce96e0ba-b9f2-4ee0-a704-8269d7ac67a5';
+    const trashed = 'ce96e0ba-b9f2-4ee0-a704-8269d7ac67a6';
+    const missing = 'ce96e0ba-b9f2-4ee0-a704-8269d7ac67a7';
+    const routes = [active, sold, trashed, missing].map(id => ({ requestPath: `/auto/${id}`, visitors: 4, pageviews: 12 }));
+    routes.push({ requestPath: `/auto/${active}/`, visitors: 2, pageviews: 3 }, { requestPath: '/auto/invalid', visitors: 1, pageviews: 1 });
+    names.mockResolvedValue([
+      { id: active, marca: 'Chevrolet', modelo: 'Classic', anio: 2012 },
+      { id: sold, marca: 'Toyota', modelo: 'Corolla', anio: 2020 },
+      { id: trashed, marca: 'Ford', modelo: 'Focus', anio: 2017 },
+    ]);
+    fetchMock.mockImplementation(async url => reply({ data: new URL(url).searchParams.get('by') === 'requestPath' ? routes : [] }));
+    const result = await getAdminAnalyticsDay('2026-10-14');
+    expect(names).toHaveBeenCalledExactlyOnceWith([active, sold, trashed, missing]);
+    expect(result.routes[0]).toEqual({ name: `/auto/${active}`, vehicleLabel: 'Chevrolet Classic · 2012', visitors: 4, pageviews: 12 });
+    expect(result.routes[1].vehicleLabel).toBe('Toyota Corolla · 2020');
+    expect(result.routes[2].vehicleLabel).toBe('Ford Focus · 2017');
+    expect(result.routes[3].vehicleLabel).toBeUndefined();
+    expect(result.routes[4].vehicleLabel).toBe('Chevrolet Classic · 2012');
+    expect(result.routes[5].vehicleLabel).toBeUndefined();
+    await getAdminAnalyticsDay('2026-10-14');
+    expect(names).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves visits if the vehicle name lookup fails', async () => {
+    vi.stubEnv('VERCEL_ANALYTICS_TOKEN', 'token');
+    vi.stubEnv('VERCEL_ANALYTICS_PROJECT_ID', 'project');
+    const route = '/auto/ce96e0ba-b9f2-4ee0-a704-8269d7ac67a4';
+    names.mockRejectedValue(new Error('Database unavailable'));
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    fetchMock.mockImplementation(async url => reply({ data: new URL(url).searchParams.get('by') === 'requestPath' ? [{ requestPath: route, visitors: 4, pageviews: 12 }] : [] }));
+    const result = await getAdminAnalyticsDay('2026-10-14');
+    expect(result).toMatchObject({ status: 'connected', routes: [{ name: route, visitors: 4, pageviews: 12 }] });
+    warning.mockRestore();
   });
 
   it.each(['not-a-date', '2026-99-99', '2026-08-31'])('rejects invalid or out-of-period daily queries (%s)', async day => {

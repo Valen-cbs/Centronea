@@ -7,6 +7,7 @@ const required = [
   'ADMIN_USERNAME',
   'ADMIN_PASSWORD',
   'ADMIN_JWT_SECRET',
+  'CRON_SECRET',
   'R2_ACCOUNT_ID',
   'R2_ACCESS_KEY_ID',
   'R2_SECRET_ACCESS_KEY',
@@ -28,6 +29,11 @@ const optionalRecommended = [
 const missing = required.filter(name => !process.env[name]);
 if (missing.length) {
   console.error(`❌ Faltan variables requeridas de entorno: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
+if (!/^[\x21-\x7e]{16,}$/.test(process.env.CRON_SECRET)) {
+  console.error('❌ CRON_SECRET debe tener al menos 16 caracteres ASCII visibles, sin espacios ni saltos de línea.');
   process.exit(1);
 }
 

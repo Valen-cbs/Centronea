@@ -1,12 +1,36 @@
 /** @vitest-environment happy-dom */
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import AdminHeader from '../../src/components/admin/AdminHeader.jsx';
-import { ThemeProvider } from '../../src/contexts/ThemeContext.jsx';
+import { ThemeProvider, useTheme } from '../../src/contexts/ThemeContext.jsx';
 
-afterEach(() => { cleanup(); localStorage.removeItem('centronea_theme'); document.documentElement.classList.remove('dark'); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  localStorage.removeItem('centronea_theme');
+  document.documentElement.classList.remove('dark');
+  delete document.startViewTransition;
+});
+
+function ThemeControl() {
+  const { theme, toggleTheme } = useTheme();
+  return <button type="button" onClick={toggleTheme}>{theme}</button>;
+}
+
+function mockTransitions() {
+  const transitions = [];
+  document.startViewTransition = vi.fn(update => {
+    let finish;
+    const transition = { update, ready: Promise.resolve(), finished: new Promise(resolve => { finish = resolve; }), skipTransition: vi.fn() };
+    transitions.push({ ...transition, finish });
+    return transition;
+  });
+  return transitions;
+}
 it('uses the public site theme preference and changes both the persisted theme and the document', () => {
   localStorage.setItem('centronea_theme', 'dark');
   render(<MemoryRouter><ThemeProvider><AdminHeader showSearch={false} showThemeToggle /></ThemeProvider></MemoryRouter>);
@@ -17,7 +41,115 @@ it('uses the public site theme preference and changes both the persisted theme a
   expect(localStorage.getItem('centronea_theme')).toBe('dark');
   expect(document.documentElement.classList.contains('dark')).toBe(true);
 });
-it('does not expose the theme control in other admin sections', () => {
+it('keeps the theme control available in other admin sections', () => {
   render(<MemoryRouter><ThemeProvider><AdminHeader showSearch={false} adminView="sold" /></ThemeProvider></MemoryRouter>);
-  expect(screen.queryByRole('button', { name: /Cambiar a modo/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Cambiar a modo oscuro' })).toBeDefined();
+});
+
+it('reveals the theme from the toggle and cleans up after the native animation', async () => {
+  const transitions = mockTransitions();
+  render(<ThemeProvider><ThemeControl /></ThemeProvider>);
+  const button = screen.getByRole('button', { name: 'light' });
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ left: 100, top: 20, width: 40, height: 40 });
+  fireEvent.click(button);
+  expect(document.documentElement.style.getPropertyValue('--theme-reveal-x')).toBe('120px');
+  expect(document.documentElement.style.getPropertyValue('--theme-reveal-y')).toBe('40px');
+  expect(document.documentElement.classList.contains('theme-reveal')).toBe(true);
+  await act(async () => transitions[0].update());
+  expect(button.textContent).toBe('dark');
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  await act(async () => transitions[0].finish());
+  expect(document.documentElement.classList.contains('theme-reveal')).toBe(false);
+});
+
+it('commits the document palette before descendants measure the new theme', async () => {
+  const transitions = mockTransitions();
+  const onCommit = vi.fn();
+  function PaletteObserver() {
+    const { theme } = useTheme();
+    React.useLayoutEffect(() => onCommit({ theme, dark: document.documentElement.classList.contains('dark') }), [theme]);
+    return null;
+  }
+  render(<ThemeProvider><ThemeControl /><PaletteObserver /></ThemeProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'light' }));
+  await act(async () => transitions[0].update());
+  expect(onCommit).toHaveBeenLastCalledWith({ theme: 'dark', dark: true });
+  await act(async () => transitions[0].finish());
+});
+
+it('covers every viewport corner and settles the live page before restoring local transitions', async () => {
+  const frames = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frames.push(callback); return frames.length; });
+  const transitions = mockTransitions();
+  render(<ThemeProvider><ThemeControl /></ThemeProvider>);
+  const button = screen.getByRole('button', { name: 'light' });
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ left: 20, top: 20, width: 40, height: 40 });
+  fireEvent.click(button);
+  const radius = Number.parseFloat(document.documentElement.style.getPropertyValue('--theme-reveal-radius'));
+  expect(radius).toBeGreaterThan(Math.hypot(window.innerWidth - 40, window.innerHeight - 40));
+  await act(async () => {
+    transitions[0].update();
+    transitions[0].finish();
+  });
+  expect(document.documentElement.classList.contains('theme-reveal')).toBe(false);
+  expect(document.documentElement.classList.contains('theme-palette-settling')).toBe(true);
+  act(() => frames.shift()());
+  expect(document.documentElement.classList.contains('theme-palette-settling')).toBe(true);
+  act(() => frames.shift()());
+  expect(document.documentElement.classList.contains('theme-palette-settling')).toBe(false);
+});
+
+it('keeps the last choice when rapid toggles skip callbacks still waiting to run', async () => {
+  const transitions = mockTransitions();
+  render(<ThemeProvider><ThemeControl /></ThemeProvider>);
+  const button = screen.getByRole('button', { name: 'light' });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(transitions[0].skipTransition).toHaveBeenCalledOnce();
+  await act(async () => {
+    transitions[1].update();
+    transitions[0].update();
+    transitions[0].finish();
+  });
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+  expect(localStorage.getItem('centronea_theme')).toBe('light');
+  expect(document.documentElement.classList.contains('theme-reveal')).toBe(true);
+  await act(async () => transitions[1].finish());
+  expect(document.documentElement.classList.contains('theme-reveal')).toBe(false);
+});
+
+it('uses a 300ms color transition if native transitions are unavailable', () => {
+  vi.useFakeTimers();
+  render(<ThemeProvider><ThemeControl /></ThemeProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'light' }));
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  expect(document.documentElement.classList.contains('theme-color-transition')).toBe(true);
+  act(() => vi.advanceTimersByTime(300));
+  expect(document.documentElement.classList.contains('theme-color-transition')).toBe(false);
+});
+
+it('changes the theme immediately when reduced motion is requested', () => {
+  mockTransitions();
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+  render(<ThemeProvider><ThemeControl /></ThemeProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'light' }));
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  expect(document.startViewTransition).not.toHaveBeenCalled();
+  expect(document.documentElement.classList.contains('theme-reveal')).toBe(false);
+  expect(document.documentElement.classList.contains('theme-color-transition')).toBe(false);
+});
+
+it('cleans up skipped native animations and pending work when unmounted', async () => {
+  const transitions = mockTransitions();
+  const { unmount } = render(<ThemeProvider><ThemeControl /></ThemeProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'light' }));
+  unmount();
+  expect(transitions[0].skipTransition).toHaveBeenCalledOnce();
+  expect(document.documentElement.classList.contains('theme-reveal')).toBe(false);
+  await act(async () => {
+    transitions[0].update();
+    transitions[0].finish();
+  });
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+  expect(localStorage.getItem('centronea_theme')).toBe('light');
 });

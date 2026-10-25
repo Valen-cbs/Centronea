@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const mocks = vi.hoisted(() => ({
@@ -14,9 +14,10 @@ vi.mock('../../src/contexts/ToastContext.jsx', () => ({ useToast: () => ({ showT
 vi.mock('../../src/lib/apiClient.js', () => ({ api: { get: vi.fn(async (_path, params) => params.view === 'overview'
   ? { total: 46, published: 31, sold: 12, trash: 3 }
   : { google: { status: 'not_configured' }, vercel: { status: 'not_configured' } }) } }));
-vi.mock('../../src/components/admin/AutoForm.jsx', () => ({ default: ({ onSubmit }) => <div>Formulario de vehículo<button type="button" onClick={() => onSubmit({ values: {}, newFiles: [] })}>Publicar vehículo</button></div> }));
+vi.mock('../../src/components/admin/AutoForm.jsx', () => ({ default: ({ onSubmit, onDirtyChange }) => <div>Formulario de vehículo<input aria-label="Marca del borrador" onChange={() => onDirtyChange?.(true)} /><button type="button" onClick={() => onSubmit({ values: {}, newFiles: [] })}>Publicar vehículo</button></div> }));
 import AdminPanel from '../../src/pages/AdminPanel.jsx';
 import AdminTable from '../../src/components/admin/AdminTable.jsx';
+import AdminHeader from '../../src/components/admin/AdminHeader.jsx';
 
 const car = { id: 'car-one', marca: 'Toyota', modelo: 'Corolla', anio: 2023, estado: 'Nuevo', precio: 25000, kilometros: 0, fotos: [] };
 const soldAt = '2026-10-09T12:00:00.000Z';
@@ -36,6 +37,8 @@ beforeEach(() => {
   }));
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 const renderPanel = (view = 'catalog') => render(<MemoryRouter initialEntries={[{ pathname: '/admin', state: view ? { adminView: view } : null }]}><AdminPanel /></MemoryRouter>);
 
 describe('inventory sections and sale confirmations', () => {
@@ -54,8 +57,18 @@ describe('inventory sections and sale confirmations', () => {
     expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Autos publicados' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Inicio del panel' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('navigation', { name: 'Estado de los vehículos' })).toBeNull();
+    for (const name of ['Publicados', 'Vendidos', 'Papelera']) {
+      expect(screen.queryByRole('button', { name, exact: true })).toBeNull();
+    }
     await screen.findByText('46');
-    fireEvent.click(screen.getByRole('button', { name: 'Publicados', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a autos', exact: true }));
+    const inventory = screen.getByRole('region', { name: 'Inventario de vehículos' });
+    const stateNavigation = within(inventory).getByRole('navigation', { name: 'Estado de los vehículos' });
+    for (const name of ['Publicados', 'Vendidos', 'Papelera']) {
+      expect(screen.getAllByRole('button', { name, exact: true })).toHaveLength(1);
+      expect(within(stateNavigation).getByRole('button', { name, exact: true })).toBeDefined();
+    }
     expect(screen.getByRole('heading', { name: 'Autos publicados' })).toBeDefined();
     expect(screen.getAllByRole('button', { name: 'Marcar vendido' })).toHaveLength(2);
   });
@@ -99,9 +112,9 @@ describe('inventory sections and sale confirmations', () => {
   });
 
   it('keeps a return to the home view available after publishing from the dedicated form', async () => {
-    renderPanel();
+    const { container } = renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publicar vehículo', exact: true }));
+    fireEvent.click(within(container.querySelector('#admin-new-car-form')).getByRole('button', { name: 'Publicar vehículo', exact: true }));
     await waitFor(() => expect(mocks.createAuto).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: 'Volver al inicio', exact: true })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Autos publicados', exact: true })).toBeNull();
@@ -116,9 +129,11 @@ describe('inventory sections and sale confirmations', () => {
     expect(searches[0].closest('.admin-inventory-toolbar')).not.toBeNull();
     expect(container.querySelector('.admin-dashboard-topbar input')).toBeNull();
     const menuButton = screen.getByRole('button', { name: 'Abrir herramientas', exact: true });
+    expect(within(screen.getByRole('navigation', { name: 'Navegación móvil' })).getByRole('button', { name: 'Abrir herramientas', exact: true })).toBe(menuButton);
+    expect(container.querySelector('.admin-dashboard-topbar .admin-tools-toggle')).toBeNull();
     fireEvent.click(menuButton);
     expect(menuButton.getAttribute('aria-expanded')).toBe('true');
-    const drawer = screen.getByRole('dialog', { name: 'Herramientas', exact: true });
+    const drawer = screen.getByRole('dialog', { name: 'Accesos rápidos', exact: true });
     for (const name of ['Inicio', 'Configurar Carrusel', 'CentroAI (Asesor IA)', 'Ver Informe', 'Cotización del Dólar']) {
       expect(within(drawer).getByRole('button', { name, exact: true })).toBeDefined();
     }
@@ -127,16 +142,68 @@ describe('inventory sections and sale confirmations', () => {
     expect(container.querySelector('.admin-dashboard-topbar [aria-label="Cerrar sesión"]')).toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(menuButton.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('dialog', { name: 'Herramientas', exact: true })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Accesos rápidos', exact: true })).toBeNull();
   });
 
   it('returns from sold vehicles to the dashboard through Inicio', () => {
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas', exact: true }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Herramientas' })).getByRole('button', { name: 'Inicio', exact: true }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Accesos rápidos' })).getByRole('button', { name: 'Inicio', exact: true }));
     expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
-    expect(screen.queryByRole('dialog', { name: 'Herramientas' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Accesos rápidos' })).toBeNull();
+  });
+
+  it('cancels activity navigation without retaining a later analytics scroll, and honors an accepted activity destination', () => {
+    const frames = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const { container } = renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
+    const draft = screen.getByRole('textbox', { name: 'Marca del borrador' });
+    fireEvent.change(draft, { target: { value: 'Toyota' } });
+    scrollTo.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver actividad', exact: true }));
+    expect(screen.getByRole('dialog', { name: '¿Guardar antes de salir?' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
+    expect(draft.value).toBe('Toyota');
+    expect(container.querySelector('#admin-new-car-form').open).toBe(true);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al inicio', exact: true }));
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
+    expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
+    act(() => frames.splice(0).forEach(callback => callback()));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Marca del borrador' }), { target: { value: 'Ford' } });
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver actividad', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
+    const activity = screen.getByRole('heading', { name: 'Actividad del sitio' });
+    vi.spyOn(activity, 'getBoundingClientRect').mockReturnValue({ top: 480 });
+    act(() => frames.splice(0).forEach(callback => callback()));
+    expect(scrollTo).toHaveBeenCalledOnce();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 480 + window.scrollY - 24, behavior: 'instant' });
+  });
+
+  it('keeps the public-site link in the shortcuts keyboard focus loop', () => {
+    render(<MemoryRouter><AdminHeader /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas' }));
+    const drawer = within(screen.getByRole('dialog', { name: 'Accesos rápidos' }));
+    const close = drawer.getByRole('button', { name: 'Cerrar herramientas' });
+    const publicSite = drawer.getByRole('link', { name: 'Ver sitio web' });
+    publicSite.focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(publicSite);
   });
 
   it('offers only the two date orders in published vehicles and resets pagination when changing order', () => {

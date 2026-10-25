@@ -63,17 +63,17 @@ export default function AdminCarEdit() {
   if (error || !auto) {
     return (
       <main className="admin-ui admin-shell admin-desktop-wide space-y-4">
-        <div className="glass-panel p-6 text-center space-y-4">
+        <div className="py-6 text-center space-y-4">
           <p className="text-sm font-medium text-slate-700 dark:text-dm-200">{error || 'El vehículo no fue encontrado.'}</p>
-          <button type="button" onClick={() => navigate('/admin')} className="btn-secondary gap-2"><ArrowLeft className="h-4 w-4" />Volver al panel</button>
+          <button type="button" onClick={() => navigate('/admin')} className="btn-secondary gap-2"><ArrowLeft className="h-4 w-4" />Volver a autos</button>
         </div>
       </main>
     );
   }
 
   return (
-    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar vehículo" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation('/admin')} isDirty={formDirty} saving={saving} actions={
-      <button type="button" onClick={handleTriggerSubmit} disabled={saving} className="btn-primary gap-2" aria-label="Guardar">
+    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation('/admin')} isDirty={formDirty} saving={saving} actions={
+      <button type="button" onClick={handleTriggerSubmit} disabled={saving} className="btn-primary admin-tool-action admin-tool-primary gap-2" aria-label="Guardar">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>
       </button>

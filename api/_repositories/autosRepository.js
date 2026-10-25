@@ -32,6 +32,12 @@ export async function getAdminInventorySummary() {
   return rows[0];
 }
 
+// Only identity fields: include sold and trashed records for historical analytics.
+export async function getAnalyticsVehicleNames(ids) {
+  if (!ids.length) return [];
+  return getSql()`SELECT id, marca, modelo, anio FROM autos WHERE id = ANY(${ids}::uuid[])`;
+}
+
 export function parseSearchTokens(rawQuery) {
   const clean = (rawQuery || '')
     .toLowerCase()

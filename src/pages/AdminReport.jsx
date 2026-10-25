@@ -22,13 +22,13 @@ export default function AdminReport() {
   }, [isLoading]);
 
   return (
-    <AdminWorkspace title="Informe Administrativo" mobileTitle="Informes" description="Estadísticas del catálogo de vehículos." activeTool="report" onBack={() => navigate('/admin')} actions={
+    <AdminWorkspace title="Informes" mobileTitle="Informes" description="Estadísticas del catálogo de vehículos." activeTool="report" onBack={() => navigate('/admin')} actions={
       <a href={externalReportUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary admin-tool-action gap-2 admin-report-link" aria-label="Ver completo" title="Abrir en pantalla completa"><ExternalLink className="h-3.5 w-3.5" /><span>Ver completo</span></a>
     }>
-      <section className="glass-panel overflow-hidden">
+      <section className="admin-tool-panel admin-report-panel">
         <div className="admin-report-frame relative w-full bg-slate-100 dark:bg-dm-900">
           {isLoading && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/80 dark:bg-dm-900/80 backdrop-blur-sm transition-opacity duration-300">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/95 dark:bg-dm-900/95 transition-opacity duration-300">
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent-500 border-t-transparent" />
               <p className="text-xs font-medium text-slate-600 dark:text-dm-300">
                 Cargando informe...

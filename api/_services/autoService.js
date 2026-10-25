@@ -169,8 +169,10 @@ export async function purgeExpiredTrash(retentionDays = 30) {
   const count = await repository.purgeExpiredTrash(retentionDays);
   if (count > 0) {
     invalidateData('vehicles');
-    await retryPendingMediaCleanup();
     await bumpCatalogVersion();
   }
+  // También reintenta trabajos anteriores cuando hoy no venció ningún auto.
+  // Los triggers de DELETE ya encolaron las fotos en la misma transacción SQL.
+  scheduleMediaCleanup(retryPendingMediaCleanup());
   return { ok: true, purged: count };
 }

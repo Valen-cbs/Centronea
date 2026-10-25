@@ -7,6 +7,7 @@ import { validateCarForm } from '../../lib/carForm.js';
 import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
 import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
 import { normalizeCarPhotos } from '../../lib/carNormalizer.js';
+import './admin-tools.css';
 
 export default function AutoForm({
   currentAuto,
@@ -153,14 +154,14 @@ export default function AutoForm({
   };
 
   return (
-    <section ref={formTopRef} className="glass-panel admin-panel-body">
+    <section ref={formTopRef} className="admin-auto-form">
       {!hideHeaderTitle && (
         <div className="mb-4">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
         </div>
       )}
 
-      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
         <div className="admin-form-section-heading">
           <h3 className="admin-form-section-label">Ficha del vehículo</h3>
           <div className="admin-form-assistant-actions flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
@@ -182,21 +183,23 @@ export default function AutoForm({
             )}
           </div>
         </div>
-        <CarFieldsGrid
-          values={values}
-          errors={fieldErrors}
-          onChange={handleFieldChange}
-          refs={{
-            marca: marcaInputRef,
-            modelo: modeloInputRef,
-            anio: anioInputRef,
-            kilometros: kmInputRef,
-            precio: precioInputRef,
-          }}
-        />
+        <div className="admin-auto-fields">
+          <CarFieldsGrid
+            values={values}
+            errors={fieldErrors}
+            onChange={handleFieldChange}
+            refs={{
+              marca: marcaInputRef,
+              modelo: modeloInputRef,
+              anio: anioInputRef,
+              kilometros: kmInputRef,
+              precio: precioInputRef,
+            }}
+          />
+        </div>
 
         {/* Administrador de Fotos */}
-        <div className="space-y-3 border-t border-slate-100 dark:border-dm-800 pt-5 sm:pt-6">
+        <div className="admin-auto-photos space-y-3 border-t border-slate-100 dark:border-dm-800 pt-4">
           <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">
             Fotos del vehículo <span className="text-rose-500">*</span>
           </label>

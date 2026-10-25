@@ -3,7 +3,7 @@
   "regions": ["gru1"],
   "crons": [
     {
-      "path": "/api/autos",
+      "path": "/api/autos?action=maintenance",
       "schedule": "0 10 * * *"
     }
   ],

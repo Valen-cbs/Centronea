@@ -1,5 +1,6 @@
 import { SignJWT, importPKCS8 } from 'jose';
 import { rememberData } from '../_lib/dataCache.js';
+import { getAnalyticsVehicleNames } from '../_repositories/autosRepository.js';
 
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
 
@@ -120,6 +121,30 @@ function analyticsBreakdown(data, key, limit = 10) {
   })).sort((a, b) => b.pageviews - a.pageviews).slice(0, limit);
 }
 
+function vehicleIdFromRoute(route) {
+  return /^\/auto\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/)?(?:[?#].*)?$/i.exec(route)?.[1].toLowerCase();
+}
+
+async function labelVehicleRoutes(routes) {
+  const ids = [...new Set(routes.map(row => vehicleIdFromRoute(row.name)).filter(Boolean))];
+  if (!ids.length) return routes;
+  let vehicles;
+  try { vehicles = await getAnalyticsVehicleNames(ids); }
+  catch {
+    // Keep Vercel's metrics available if the optional name lookup fails.
+    console.warn('[analytics] No se pudieron consultar los nombres de vehículos');
+    return routes;
+  }
+  const labels = new Map(vehicles.map(car => {
+    const name = [car.marca, car.modelo].filter(Boolean).join(' ').trim();
+    return [String(car.id).toLowerCase(), name ? [name, car.anio].filter(Boolean).join(' · ') : ''];
+  }));
+  return routes.map(row => {
+    const label = labels.get(vehicleIdFromRoute(row.name));
+    return label ? { ...row, vehicleLabel: label } : row;
+  });
+}
+
 export async function getAdminAnalyticsDay(day) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? new Date(`${day}T00:00:00Z`) : null;
   const period = reportingPeriod();
@@ -135,7 +160,7 @@ export async function getAdminAnalyticsDay(day) {
     ]);
     return {
       status: 'connected', day,
-      routes: analyticsBreakdown(routes.data, 'requestPath', 100),
+      routes: await labelVehicleRoutes(analyticsBreakdown(routes.data, 'requestPath', 100)),
       countries: analyticsBreakdown(countries.data, 'country'),
     };
   }, { ttlSeconds: 120 });

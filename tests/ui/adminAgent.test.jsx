@@ -77,7 +77,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     expect(mockNavigate).toHaveBeenCalledWith('/admin');
 
     // Título en cabecera móvil
-    expect(mobileHeader.textContent).toContain('CentroAI (Asesor de IA)');
+    expect(mobileHeader.textContent).toContain('CentroAI');
 
     // Botón Guardar en cabecera móvil (arriba)
     const mobileSaveBtn = within(mobileHeader).getByRole('button', { name: 'Guardar', exact: true });
@@ -87,7 +87,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     // 2. Cabecera desktop (hidden sm:flex glass-panel)
     const desktopHeader = container.querySelector('header.admin-page-heading');
     expect(desktopHeader).not.toBeNull();
-    expect(desktopHeader.textContent).toContain('CentroAI (Asesor de IA)');
+    expect(desktopHeader.textContent).toContain('CentroAI');
     expect(desktopHeader.textContent).toContain('Volver');
     expect(desktopHeader.textContent).toContain('Guardar');
     expect(desktopHeader.textContent).not.toContain('Directivas en Vivo');
@@ -175,7 +175,7 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     const bannerText = container.querySelector('p.leading-snug');
     expect(bannerText).not.toBeNull();
     expect(bannerText.className).not.toContain('truncate');
-    expect(bannerText.textContent).toContain('Podés organizar por bloques con corchetes [SECCIÓN] y listas con viñetas.');
+    expect(bannerText.textContent).toContain('Organizá la guía con [SECCIONES] y viñetas.');
   });
 
   it('el textarea del editor posee la clase editor-textarea para tipografía adaptativa y compacta en móviles', async () => {

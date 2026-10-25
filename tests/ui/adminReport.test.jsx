@@ -20,19 +20,18 @@ vi.mock('react-router-dom', async () => {
 describe('AdminReport View - Responsive & Mobile Integration', () => {
   it('keeps inventory navigation available from the desktop tools shell', () => {
     render(<MemoryRouter><AdminReport /></MemoryRouter>);
-    for (const name of ['Publicados', 'Vendidos', 'Papelera']) {
-      expect(screen.getByRole('button', { name, exact: true })).toBeDefined();
-    }
-    expect(screen.queryByRole('button', { name: 'Nuevo vehículo', exact: true })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Publicar nuevo vehículo', exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Abrir inventario', exact: true })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Vendidos', exact: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Papelera', exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Publicar vehículo', exact: true })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Volver al panel', exact: true })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Configurar Carrusel', exact: true })).toBeDefined();
   });
-  it('returns directly to the selected inventory section from the sidebar', () => {
+  it('returns directly to inventory from the sidebar', () => {
     mockNavigate.mockClear();
     render(<MemoryRouter><AdminReport /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
-    expect(mockNavigate).toHaveBeenCalledWith('/admin', { state: { adminView: 'sold' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir inventario', exact: true }));
+    expect(mockNavigate).toHaveBeenCalledWith('/admin', { state: { adminView: 'catalog' } });
   });
   it('renderiza la barra de navegación compacta para móvil y la sección desktop', () => {
     const { container } = render(
@@ -61,7 +60,7 @@ describe('AdminReport View - Responsive & Mobile Integration', () => {
     expect(screen.getByRole('button', { name: 'Inicio', exact: true })).toBeDefined();
 
     // Título y contexto limpios sin badges ni textos redundantes estilo IA
-    expect(screen.getByRole('heading', { level: 1, name: 'Informe Administrativo' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Informes' })).toBeDefined();
     expect(screen.getByText('Estadísticas del catálogo de vehículos.')).toBeDefined();
     expect(screen.queryByText(/gestión privada/i)).toBeNull();
     expect(screen.queryByText(/informe en tiempo real/i)).toBeNull();

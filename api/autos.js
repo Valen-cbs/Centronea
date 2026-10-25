@@ -1,20 +1,34 @@
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
+import { waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
-import { getCatalog, createAuto, emptyTrash, purgeExpiredTrash, retryPendingMediaCleanup } from './_services/autoService.js';
+import { getCatalog, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.js';
 import { processPendingFlyerJobs } from './_services/flyerAnalysisService.js';
 import { verifyToken } from './_lib/auth.js';
 import { HttpError } from './_lib/httpError.js';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.js';
 
 export default createRouter({
-  GET: apiHandler({ query: autoQuerySchema }, async (req, res) => {
-    // Tarea matutina programada diaria de Vercel Cron (0 10 * * * = 07:00 AM ART)
-    if (req.headers['x-vercel-cron']) {
+  GET: apiHandler(async (req, res) => {
+    // URL fija exclusiva del cron diario; el catálogo público conserva su caché.
+    if (req.query?.action === 'maintenance') {
+      res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
+      if (req.method !== 'GET') throw new HttpError(405, 'Método no permitido');
+      const secret = process.env.CRON_SECRET;
+      if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+        throw new HttpError(401, 'No autorizado');
+      }
       const purge = await purgeExpiredTrash(30);
-      if (!purge.purged) await retryPendingMediaCleanup();
-      await processPendingFlyerJobs(10).catch(() => {});
+      // La purga SQL ya terminó. R2 y los flyers continúan con respaldo durable
+      // sin demorar ni ocultar el resultado del mantenimiento de la papelera.
+      const flyers = processPendingFlyerJobs(10).catch(error => {
+        console.error('[maintenance] No se completó el análisis de flyers:', error.message);
+      });
+      try { waitUntil(flyers); } catch { /* El servidor local deja completar la promesa. */ }
+      console.info('[maintenance] Papelera depurada:', { retentionDays: 30, purged: purge.purged });
+      return res.json(purge);
     }
 
+    req.query = autoQuerySchema.parse(req.query || {});
     const isAdmin = req.query.photos === 'all' || req.query.trash === 'only' || req.query.sold === 'only';
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }

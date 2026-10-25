@@ -40,7 +40,7 @@ export default function AdminTable({
   const actions = auto => <AdminCarActions auto={auto} onEdit={onEdit} onDelete={onDelete} onMarkSold={onMarkSold} onUnmarkSold={onUnmarkSold} isSold={isSold} disabled={loading || Boolean(saving)} />;
   const photo = auto => <AdminVehicleThumbnail auto={auto} />;
   return (
-    <section className="glass-panel">
+    <section className="admin-inventory-list">
       <div className={'admin-list-toolbar admin-inventory-toolbar' + (!isSold ? ' has-sort' : '')}>
         <div className="admin-list-title">
           <div>

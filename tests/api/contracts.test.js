@@ -26,6 +26,7 @@ async function call(handler, { method = 'GET', query = {}, body, auth = false, h
   return res;
 }
 beforeEach(async () => {
+  vi.stubEnv('CRON_SECRET', 'test-cron-secret-at-least-sixteen-characters');
   background.mockClear();
   resetDataCacheForTests();
   sql.mockReset(); sql.unsafe = vi.fn(value => value); storage.mockReset().mockResolvedValue(undefined);
@@ -33,7 +34,10 @@ beforeEach(async () => {
   token = await new SignJWT({ username: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
     .sign(new TextEncoder().encode(process.env.ADMIN_JWT_SECRET));
 });
-afterEach(async () => { await Promise.allSettled(background.mock.calls.map(([task]) => task)); });
+afterEach(async () => {
+  await Promise.allSettled(background.mock.calls.map(([task]) => task));
+  vi.unstubAllEnvs();
+});
 
 describe('HTTP contracts through services and repository', () => {
   it('requires auth for administrative listing and all writes before querying DB', async () => {
@@ -179,14 +183,33 @@ describe('HTTP contracts through services and repository', () => {
     expect(result.statusCode).toBe(404);
     expect(sql.unsafe).toHaveBeenCalledWith("AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')");
   });
-  it('executes purge and cleanup when invoked by cron header', async () => {
-    sql.mockResolvedValueOnce([{ count: 0 }])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
+  it('never performs maintenance on the publicly cached catalog based on spoofable cron headers', async () => {
+    sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
       .mockResolvedValueOnce([{ total: 0, data: [] }]);
-    const result = await call(autos, { headers: { 'x-vercel-cron': '1' } });
+    const result = await call(autos, { headers: { 'x-vercel-cron': '1', 'user-agent': 'vercel-cron/1.0' } });
     expect(result.statusCode).toBe(200);
-    expect(sql.mock.calls[0][0].join(' ')).toContain('deleted_at < NOW()');
+    expect(result.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=120, stale-while-revalidate=86400');
+    expect(sql.mock.calls.map(([parts]) => parts.join(' ')).join(' ')).not.toContain('DELETE FROM autos');
+    expect(background).not.toHaveBeenCalled();
+  });
+
+  it('purges only expired trash from an authenticated uncached maintenance request', async () => {
+    sql.mockResolvedValueOnce([{ count: 2 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const result = await call(autos, {
+      query: { action: 'maintenance' },
+      headers: { authorization: `Bearer ${process.env.CRON_SECRET}`, 'user-agent': 'vercel-cron/1.0' },
+    });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toEqual({ ok: true, purged: 2 });
+    expect(result.headers['Cache-Control']).toBe('no-store');
+    expect(result.headers['Vercel-CDN-Cache-Control']).toBe('no-store');
+    const statement = sql.mock.calls[0][0].join(' ');
+    expect(statement).toContain('WHERE deleted_at IS NOT NULL');
+    expect(statement).toContain('AND deleted_at < NOW()');
+    expect(statement).not.toContain('sold_at');
+    expect(statement).not.toContain('updated_at');
+    expect(sql.mock.calls[0].slice(1)).toEqual([30]);
+    expect(background).toHaveBeenCalledTimes(2);
   });
 
   it('allows restoring a vehicle from trash with authentication', async () => {

@@ -13,7 +13,6 @@ const SLOTS = [
 const ORDER_OPTIONS = [
   { value: 'price_desc', label: 'Mayor precio' },
   { value: 'price_asc', label: 'Menor precio' },
-  { value: 'selected_first', label: 'Marcados 1º' },
   { value: 'year_desc', label: 'Recientes' },
   { value: 'year_asc', label: 'Antiguos' },
 ];
@@ -172,7 +171,7 @@ export default function CarouselSelectionTab({
       </div>
 
       {/* Lista de Autos */}
-      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-1.5 sm:gap-2 max-h-[60vh] sm:max-h-[520px] xl:max-h-[calc(100dvh-25rem)] xl:min-h-[320px] overflow-y-auto pr-0.5 sm:pr-1">
+      <div className="admin-carousel-car-list grid grid-cols-1 2xl:grid-cols-2 gap-1.5 sm:gap-2 max-h-[60vh] sm:max-h-[520px] xl:max-h-[calc(100dvh-25rem)] xl:min-h-[320px] overflow-y-auto pr-0.5 sm:pr-1">
         {loading ? (
           <p className="text-center text-xs sm:text-sm py-8 text-slate-500 dark:text-dm-400">
             Cargando catálogo ordenado por precio...
@@ -202,7 +201,7 @@ export default function CarouselSelectionTab({
             return (
               <label
                 key={car.id}
-                className={`flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all ${
+                className={`admin-carousel-car flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all ${
                   isSelected
                     ? 'bg-slate-50 border-slate-300 dark:bg-dm-800/50 dark:border-dm-600 cursor-pointer'
                     : isAssignedElsewhere
@@ -222,13 +221,13 @@ export default function CarouselSelectionTab({
                   }`}
                 />
 
-                <span className="text-[10px] sm:text-xs font-mono text-slate-400 dark:text-dm-500 w-4 sm:w-6 shrink-0 text-center">
+                <span className="admin-carousel-car-rank text-[10px] sm:text-xs font-mono text-slate-400 dark:text-dm-500 w-4 sm:w-6 shrink-0 text-center">
                   #{index + 1}
                 </span>
 
                 {photoUrl && (
                   <div
-                    className={`h-8 w-11 sm:h-11 sm:w-14 shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-dm-800 border border-slate-200/60 dark:border-dm-700/60 ${
+                    className={`admin-carousel-car-photo h-8 w-11 sm:h-11 sm:w-14 shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-dm-800 border border-slate-200/60 dark:border-dm-700/60 ${
                       isAssignedElsewhere ? 'opacity-70 contrast-90' : ''
                     }`}
                   >
@@ -241,7 +240,7 @@ export default function CarouselSelectionTab({
                   </div>
                 )}
 
-                <div className="flex-1 min-w-0">
+                <div className="admin-carousel-car-info flex-1 min-w-0">
                   <p className="admin-vehicle-name font-semibold text-slate-900 dark:text-white break-words leading-snug">
                     {car.marca} {car.modelo}{' '}
                     <span className="font-normal text-slate-500 dark:text-dm-400 text-[10px] sm:text-xs">
@@ -270,7 +269,7 @@ export default function CarouselSelectionTab({
                 </div>
 
                 {isSelected && (
-                  <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent-500 shrink-0" />
+                  <CheckCircle2 className="admin-carousel-car-check w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent-500 shrink-0" />
                 )}
               </label>
             );

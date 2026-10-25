@@ -99,7 +99,7 @@ export default function Login() {
   );
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 dark:bg-[#09090b] px-4 py-10 sm:px-6">
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-slate-50 dark:bg-[#09090b] px-4 py-8 sm:px-6">
       {/* Resplandor ambiental ámbar / naranja superior */}
       <div className="absolute top-[-5rem] left-1/2 -translate-x-1/2 h-96 w-96 sm:h-[450px] sm:w-[500px] rounded-full bg-accent-500/10 dark:bg-accent-500/20 blur-[120px] pointer-events-none" />
 
@@ -119,13 +119,13 @@ export default function Login() {
           />
         </div>
 
-        <section className="relative z-10 w-full overflow-hidden rounded-[2rem] border border-slate-200/80 dark:border-accent-500/25 bg-white/90 dark:bg-black/60 backdrop-blur-2xl p-7 sm:p-9 shadow-lg shadow-slate-900/5 dark:shadow-[0_0_50px_rgba(245,158,11,0.12)]">
+        <section className="relative z-10 w-full overflow-hidden rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-[#141416] p-5 sm:p-8 shadow-lg shadow-slate-900/5 dark:shadow-[0_12px_50px_rgba(0,0,0,0.2)]">
           <div className="relative space-y-6 sm:space-y-7">
             {/* Cabecera de navegación */}
             <div className="flex items-center justify-between">
               <Link
                 to="/"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors group cursor-pointer"
+                className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors group cursor-pointer touch-manipulation"
                 title="Volver a la página principal y catálogo"
               >
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
@@ -138,14 +138,14 @@ export default function Login() {
             </div>
 
             {/* Identidad y alerta de acceso */}
-            <div className="space-y-3.5 text-center">
-              <h1 className="text-xs sm:text-sm font-bold uppercase tracking-[0.22em] sm:tracking-[0.26em] text-accent-600 dark:text-accent-400 dark:drop-shadow-[0_0_12px_rgba(245,158,11,0.4)]">
-                Panel administrativo restringido
+            <div className="space-y-2 text-center">
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                Centronea
               </h1>
               <div className="flex items-center gap-3">
                 <div className="h-px flex-1 bg-gradient-to-r from-transparent via-accent-500/30 to-transparent" />
-                <span className="text-[9px] sm:text-[10px] uppercase font-semibold tracking-[0.22em] text-slate-400">
-                  Acceso exclusivo para administradores
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Acceso de administración
                 </span>
                 <div className="h-px flex-1 bg-gradient-to-r from-transparent via-accent-500/30 to-transparent" />
               </div>
@@ -198,7 +198,7 @@ export default function Login() {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white transition cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition cursor-pointer touch-manipulation"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -220,12 +220,12 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-3.5 px-4 rounded-xl sm:rounded-2xl font-bold uppercase tracking-[0.2em] text-xs sm:text-sm text-white bg-gradient-to-r from-accent-500 via-amber-500 to-accent-600 hover:from-accent-400 hover:to-amber-500 active:scale-[0.98] border border-accent-400/40 shadow-[0_0_25px_rgba(245,158,11,0.25)] hover:shadow-[0_0_35px_rgba(245,158,11,0.4)] flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                className="w-full min-h-11 py-3 px-4 rounded-xl font-semibold text-sm text-amber-950 bg-gradient-to-r from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 active:scale-[0.98] border border-amber-400/60 shadow-sm shadow-amber-500/15 flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer touch-manipulation"
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
-                    <span>Verificando credenciales...</span>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Ingresando...</span>
                   </>
                 ) : (
                   <>
@@ -237,15 +237,15 @@ export default function Login() {
             </form>
 
             {/* Indicador de conexión monitoreada */}
-            <div className="flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-accent-500/80 dark:text-accent-400/85">
+            <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
               <ShieldAlert className="w-3.5 h-3.5 text-accent-500 shrink-0" />
               <span>Conexión monitoreada</span>
             </div>
 
             {/* Aviso de seguridad disuasivo */}
-            <div className="rounded-xl border border-accent-500/20 dark:border-accent-500/30 bg-amber-50 dark:bg-amber-950/20 px-3.5 py-3 sm:px-4 sm:py-3 flex items-center gap-3 sm:gap-3.5">
-              <AlertTriangle className="w-8 h-8 sm:w-9 sm:h-9 text-accent-500 shrink-0" />
-              <div className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-300 font-mono leading-tight tracking-tight space-y-0.5 text-left">
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[.08] bg-slate-50 dark:bg-white/[.03] px-3.5 py-3 sm:px-4 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-500 shrink-0" />
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed space-y-0.5 text-left">
                 <p>Actividad monitoreada en todo momento.</p>
                 <p>Intentos no autorizados serán registrados.</p>
                 <p>El acceso indebido será investigado y sancionado.</p>

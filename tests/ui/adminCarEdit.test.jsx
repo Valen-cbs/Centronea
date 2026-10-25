@@ -55,7 +55,7 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(logout).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: 'Herramientas' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Accesos rápidos' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
     expect(brand.value).toBe('Toyota modificada');
     fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas' }));
@@ -112,7 +112,7 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     );
 
     expect(screen.getByText('El vehículo no fue encontrado.')).toBeTruthy();
-    const backBtn = screen.getByRole('button', { name: /Volver al panel/i });
+    const backBtn = screen.getByRole('button', { name: /Volver a autos/i });
     fireEvent.click(backBtn);
     expect(mockNavigate).toHaveBeenCalledWith('/admin');
   });

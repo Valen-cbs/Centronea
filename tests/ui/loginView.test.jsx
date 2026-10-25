@@ -34,7 +34,7 @@ describe('Login View UI & Copy Refinements', () => {
     expect(screen.getByRole('heading', { name: 'Acceso bloqueado por seguridad' })).toBeDefined();
     expect(mocks.login).toHaveBeenCalledTimes(1);
   });
-  it('renderiza título único "Panel administrativo restringido", sin duplicaciones y con acceso exclusivo para administradores', () => {
+  it('renderiza la identidad y el acceso de administración sin títulos redundantes', () => {
     render(
       <MemoryRouter>
         <Login />
@@ -42,10 +42,10 @@ describe('Login View UI & Copy Refinements', () => {
     );
 
     // Título limpio y directo sin duplicados
-    expect(screen.getByRole('heading', { level: 1, name: 'Panel administrativo restringido' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Centronea' })).toBeDefined();
 
     // El divisor de acceso exclusivo
-    expect(screen.getByText('Acceso exclusivo para administradores')).toBeDefined();
+    expect(screen.getByText('Acceso de administración')).toBeDefined();
 
     // Distintivo de conexión monitoreada en la parte inferior
     expect(screen.getByText('Conexión monitoreada')).toBeDefined();

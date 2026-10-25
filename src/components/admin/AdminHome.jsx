@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, BarChart3, Bot, CarFront, CircleCheck, DollarSign, ExternalLink, FileText, LayoutGrid, Trash2, Warehouse } from 'lucide-react';
+import { ArrowRight, BarChart3, Bot, CarFront, CircleCheck, DollarSign, ExternalLink, Eye, FileText, LayoutGrid, Trash2, UsersRound, Warehouse } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
@@ -66,8 +66,8 @@ function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'vis
   const height = 160;
   const points = buckets.map((bucket, index) => ({
     ...bucket,
-    x: buckets.length < 2 ? width / 2 : 12 + index * (width - 24) / (buckets.length - 1),
-    y: height - 12 - bucket[metric] / max * (height - 30),
+    x: buckets.length < 2 ? width / 2 : 20 + index * (width - 40) / (buckets.length - 1),
+    y: height - 20 - bucket[metric] / max * (height - 42),
   }));
   const line = points.map(point => `${point.x},${point.y}`).join(' ');
   const area = points.length ? `${points[0].x},${height} ${line} ${points.at(-1).x},${height}` : '';
@@ -77,8 +77,8 @@ function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'vis
       <div className="admin-home-chart-canvas" style={{ '--admin-chart-min-width': `${width}px` }}>
         <div className="admin-home-chart-plot">
           <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" className="admin-home-chart-svg">
-            <defs><linearGradient id="admin-traffic-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#bd8c37" stopOpacity=".24"/><stop offset="100%" stopColor="#bd8c37" stopOpacity="0"/></linearGradient></defs>
-            {[.25, .5, .75].map(level => <line key={level} x1="0" x2={width} y1={height - 12 - (height - 30) * level} y2={height - 12 - (height - 30) * level} className="admin-home-chart-gridline"/>)}
+            <defs><linearGradient id="admin-traffic-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".27"/><stop offset="100%" stopColor="currentColor" stopOpacity=".015"/></linearGradient></defs>
+            {[0, .25, .5, .75, 1].map(level => <line key={level} x1="0" x2={width} y1={height - 20 - (height - 42) * level} y2={height - 20 - (height - 42) * level} className="admin-home-chart-gridline"/>)}
             {points.length > 1 && <polygon points={area} fill="url(#admin-traffic-fill)"/>}
             {points.length > 1 && <polyline points={line} className="admin-home-chart-line"/>}
           </svg>
@@ -86,6 +86,7 @@ function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'vis
             {points.map(point => <button key={point.date} type="button" className={`admin-home-chart-point${point.date === selectedDate ? ' is-selected' : ''}`} style={{ left: `${point.x / width * 100}%`, top: `${point.y / height * 100}%` }} aria-label={`${point.labelStart}${point.end !== point.labelStart ? ` al ${point.end}` : ''}: ${number.format(point.visitors)} visitantes diarios acumulados, ${number.format(point.pageviews)} páginas vistas`} aria-pressed={point.date === selectedDate} title={`${dateText(point.labelStart)}${point.end !== point.labelStart ? `–${dateText(point.end)}` : ''} · ${number.format(point[metric])} ${metric === 'visitors' ? 'visitantes diarios acumulados' : 'páginas vistas'}`} onClick={() => onSelectDate(point.labelStart)} />)}
           </div>
         </div>
+        <div className="admin-home-chart-dates" aria-hidden="true">{points.map(point => <span key={point.date} style={{ left: `${point.x / width * 100}%` }}>{point.labelStart.split('-').slice(1).reverse().join('/')}</span>)}</div>
       </div>
     </div>
     <div className="admin-home-chart-labels"><span>{dateText(period.start)}</span><strong>{selected ? `${dateText(selected.labelStart)}${selected.end !== selected.labelStart ? `–${dateText(selected.end)}` : ''} · ${number.format(selected[metric])} ${metric === 'visitors' ? 'visitantes' : 'páginas'}` : 'Todo el período'}</strong><span>{dateText(period.end)}</span></div>
@@ -178,17 +179,17 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
     {inventoryError && <p role="alert" className="admin-home-error">No se pudo cargar el resumen del inventario.</p>}
     <section className="admin-home-metrics" aria-label="Resumen del inventario" aria-busy={!inventory && !inventoryError}>
       {METRICS.map(({ key, label, detail, icon: Icon, view }) => {
-        const content = <><div className="admin-home-metric-top"><span>{label}</span><Icon aria-hidden="true" /></div><strong>{inventory && Number.isFinite(inventory[key]) ? number.format(inventory[key]) : '—'}</strong><div className="admin-home-metric-bottom"><span>{detail}</span>{view && <ArrowRight aria-hidden="true" />}</div></>;
-        return view ? <button type="button" key={key} className="admin-home-metric" onClick={() => onViewChange(view)}>{content}</button> : <div key={key} className="admin-home-metric">{content}</div>;
+        const content = <><div className="admin-home-metric-top"><span className="admin-home-metric-icon"><Icon aria-hidden="true" /></span><span className="admin-home-metric-main"><span>{label}</span><strong>{inventory && Number.isFinite(inventory[key]) ? number.format(inventory[key]) : '—'}</strong></span></div><div className="admin-home-metric-bottom"><span>{detail}</span>{view && <span className="admin-home-metric-arrow"><ArrowRight aria-hidden="true" /></span>}</div></>;
+        const className = `admin-home-metric admin-home-metric-${key}`;
+        return view ? <button type="button" key={key} className={className} onClick={() => onViewChange(view)}>{content}</button> : <div key={key} className={className}>{content}</div>;
       })}
     </section>
 
     <div className="admin-home-columns">
       <section className="admin-home-panel admin-home-analytics" aria-labelledby="admin-traffic-title">
-        <div className="admin-home-panel-heading"><div><h2 id="admin-traffic-title">Actividad del sitio</h2></div><BarChart3 className="admin-home-muted-icon" aria-hidden="true" /></div>
-        <AdminAnalyticsTabs provider={provider} onSelect={setProvider} />
+        <div className="admin-home-analytics-heading"><div className="admin-home-panel-heading"><span className="admin-home-heading-icon"><BarChart3 aria-hidden="true" /></span><h2 id="admin-traffic-title">Actividad del sitio</h2></div><AdminAnalyticsTabs provider={provider} onSelect={setProvider} /></div>
         <div role="tabpanel" id="analytics-panel" aria-labelledby={`analytics-tab-${provider}`} aria-busy={!analytics && !analyticsError}>
-          <div className="admin-home-traffic-totals"><div><span>{provider === 'google' ? 'Usuarios totales' : selectedBucket && granularity !== 'day' ? 'Visitantes · suma diaria' : 'Visitantes únicos'}</span><strong>{connected ? number.format(scoped.visitors) : '—'}</strong></div><div><span>Páginas vistas</span><strong>{connected ? number.format(scoped.pageviews) : '—'}</strong></div>{!connected && (analytics || analyticsError) && <p className="admin-home-status" role="status">{report?.status === 'not_configured' ? 'Por conectar' : 'Sin conexión'}</p>}</div>
+          <div className="admin-home-traffic-totals"><div><span className="admin-home-traffic-icon"><UsersRound aria-hidden="true" /></span><span className="admin-home-traffic-label">{provider === 'google' ? 'Usuarios totales' : selectedBucket && granularity !== 'day' ? 'Visitantes · suma diaria' : 'Visitantes únicos'}</span><strong>{connected ? number.format(scoped.visitors) : '—'}</strong></div><div><span className="admin-home-traffic-icon"><Eye aria-hidden="true" /></span><span className="admin-home-traffic-label">Páginas vistas</span><strong>{connected ? number.format(scoped.pageviews) : '—'}</strong></div>{!connected && (analytics || analyticsError) && <p className="admin-home-status" role="status">{report?.status === 'not_configured' ? 'Por conectar' : 'Sin conexión'}</p>}</div>
           {connected ? <>
             {provider === 'vercel' && <div className="admin-home-traffic-scope"><span>{selectedRange}</span><button type="button" onClick={() => setSelectedDate('')} disabled={!selectedBucket}>Todo el período</button></div>}
             <TrafficChart daily={report.daily} period={analytics.period} selectedDate={selectedBucket?.date || ''} onSelectDate={setSelectedDate} metric={provider === 'vercel' ? trafficMetric : 'pageviews'} granularity={granularity} onGranularityChange={setGranularity} onMetricChange={provider === 'vercel' ? setTrafficMetric : undefined} />
@@ -206,13 +207,13 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
 
       <div className="admin-home-side">
         <section className="admin-home-panel admin-home-rate" aria-labelledby="admin-rate-title">
-          <div className="admin-home-panel-heading"><div><h2 id="admin-rate-title">Cotización del dólar</h2></div><span className="admin-home-rate-icon"><DollarSign aria-hidden="true" /></span></div>
+          <div className="admin-home-panel-heading"><h2 id="admin-rate-title">Cotización del dólar</h2><span className="admin-home-rate-icon"><DollarSign aria-hidden="true" /></span></div>
           <p className="admin-home-rate-label">1 USD equivale a</p><p className="admin-home-rate-value">{validRate ? `$ ${currency.format(Number(usdToArsRate))}` : 'Sin configurar'}{validRate && <span>ARS</span>}</p>
-          <p className="admin-home-rate-note">Cotización administrada por la agencia para convertir los precios del catálogo.</p>
+          <p className="admin-home-rate-note">Referencia de la agencia para los precios del catálogo.</p>
           <button type="button" className="btn-secondary" onClick={onOpenRateConfig}>Actualizar cotización<ArrowRight className="h-3.5 w-3.5" /></button>
         </section>
-        <section className="admin-home-panel admin-home-shortcuts" aria-labelledby="admin-shortcuts-title"><h2 id="admin-shortcuts-title">Accesos rápidos</h2>
-          {[{ title: 'Carrusel de portada', description: 'Vehículos destacados y ciclos', icon: LayoutGrid, path: '/admin/carrusel' }, { title: 'CentroAI', description: 'Tu asesor virtual', icon: Bot, path: '/admin/asesor' }, { title: 'Informes', description: 'Consultar el informe administrativo', icon: FileText, path: '/admin/report' }].map(({ title, description, icon: Icon, path }) => <button key={path} type="button" onClick={() => onNavigate(path)}><Icon aria-hidden="true" /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight aria-hidden="true" /></button>)}
+        <section className="admin-home-panel admin-home-shortcuts" aria-labelledby="admin-shortcuts-title"><div className="admin-home-panel-heading"><span className="admin-home-heading-icon"><LayoutGrid aria-hidden="true" /></span><h2 id="admin-shortcuts-title">Accesos rápidos</h2></div>
+          {[{ title: 'Carrusel de portada', description: 'Destacados y ciclos', icon: LayoutGrid, color: 'gold', path: '/admin/carrusel' }, { title: 'CentroAI', description: 'Tu asesor virtual', icon: Bot, color: 'blue', path: '/admin/asesor' }, { title: 'Informes', description: 'Resumen administrativo', icon: FileText, color: 'violet', path: '/admin/report' }].map(({ title, description, icon: Icon, color, path }) => <button key={path} type="button" onClick={() => onNavigate(path)}><span className={`admin-home-shortcut-icon is-${color}`}><Icon aria-hidden="true" /></span><span className="admin-home-shortcut-copy"><strong>{title}</strong><small>{description}</small></span><ArrowRight aria-hidden="true" /></button>)}
         </section>
       </div>
     </div>
