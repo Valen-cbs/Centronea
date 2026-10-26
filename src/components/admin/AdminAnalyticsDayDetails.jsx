@@ -1,71 +1,50 @@
 import { useMemo, useState } from 'react';
 import AdminAnalyticsSelect from './AdminAnalyticsSelect.jsx';
-import { BarChart3, Globe2 } from 'lucide-react';
+import { BarChart3, CarFront, Globe2 } from 'lucide-react';
 
 const number = new Intl.NumberFormat('es-AR');
 const countries = new Intl.DisplayNames(['es-AR'], { type: 'region' });
-
-function routeLabel(route) {
-  if (route === '/') return 'Inicio';
-  if (/^\/auto\//.test(route)) return 'Ficha de vehículo';
-  return route;
-}
-
+const isVehicle = row => /^\/auto\//.test(row.name);
 function dateLabel(date) {
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString('es-AR', {
-    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-  });
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
-
 function countryLabel(code) {
+  if (code === 'Others') return 'Otros países';
   try { return countries.of(code) || code; } catch { return code; }
 }
-
 function metricLabel(value, singular, plural) {
   return `${number.format(value)} ${value === 1 ? singular : plural}`;
 }
-
-function Breakdown({ title, icon: Icon, rows, formatName = value => value, emptyLabel, sortBy }) {
-  const vehicleRows = title === 'Páginas visitadas'
-    ? rows.filter(row => /^\/auto\//.test(row.name)).sort((a, b) => b[sortBy] - a[sortBy])
-    : [];
-  const otherRows = title === 'Páginas visitadas'
-    ? rows.filter(row => !/^\/auto\//.test(row.name))
-    : rows;
-  const visibleRows = otherRows.map(row => ({ ...row, name: formatName(row.name) }));
-  if (vehicleRows.length) {
-    visibleRows.push({
-      name: 'Fichas de vehículos',
-      pageviews: vehicleRows.reduce((sum, row) => sum + row.pageviews, 0),
-      vehicles: vehicleRows,
-    });
-  }
-  visibleRows.sort((a, b) => (b[sortBy] ?? -1) - (a[sortBy] ?? -1));
-  return <section className="admin-home-day-breakdown" aria-label={title}>
-    <h4><Icon aria-hidden="true" />{title}</h4>
-    {visibleRows.length ? <ol>{visibleRows.map((row, index) => <li key={`${row.name}-${index}`}>
-      {row.vehicles ? <details className="admin-home-vehicle-routes"><summary><span>{metricLabel(row.vehicles.length, 'vehículo', 'vehículos')}</span><small className="admin-home-route-total">{metricLabel(row.pageviews, 'página vista', 'páginas vistas')}</small></summary><ol>{row.vehicles.map(vehicle => <li key={vehicle.name}><span>{vehicle.vehicleLabel || 'Vehículo no disponible'}</span><small>{metricLabel(vehicle.visitors, 'visitante', 'visitantes')} · {metricLabel(vehicle.pageviews, 'vista', 'vistas')}</small></li>)}</ol></details> : <><span title={row.name}>{row.name}</span><small>{metricLabel(row.visitors, 'visitante', 'visitantes')} · {metricLabel(row.pageviews, 'página vista', 'páginas vistas')}</small></>}
-    </li>)}</ol> : <p className="admin-home-day-empty">{emptyLabel}</p>}
+function Breakdown({ title, icon: Icon, rows, sortBy, vehicles = false }) {
+  const sorted = [...rows].sort((a, b) => b[sortBy] - a[sortBy]);
+  const max = Math.max(1, ...sorted.map(row => row[sortBy]));
+  return <section className={`admin-home-day-breakdown${vehicles ? ' admin-vehicle-ranking' : ''}`} aria-label={title}>
+    <h4><Icon aria-hidden="true" />{title}{vehicles && <span>{metricLabel(rows.length, 'vehículo', 'vehículos')}</span>}</h4>
+    {sorted.length ? <ol>{sorted.map((row, index) => <li key={row.name} className="admin-breakdown-row">
+      <div className="admin-breakdown-label"><span>{vehicles && <b className="admin-ranking-position">{index + 1}</b>}{row.vehicleLabel || (isVehicle(row) ? 'Vehículo no disponible' : row.name === '/' ? 'Inicio' : row.name === 'Others' ? 'Otras páginas' : row.name)}</span><strong>{number.format(row[sortBy])}</strong></div>
+      <div className="admin-breakdown-track" aria-hidden="true"><span style={{ width: `${row[sortBy] / max * 100}%` }} /></div>
+      <small>{metricLabel(row.visitors, 'visitante', 'visitantes')} · {metricLabel(row.pageviews, 'vista', 'vistas')}</small>
+    </li>)}</ol> : <p className="admin-home-day-empty">No se registró actividad en este período.</p>}
   </section>;
 }
-
-export default function AdminAnalyticsDayDetails({ date, details, loading, error }) {
+export default function AdminAnalyticsDayDetails({ date, endDate = date, granularity = 'day', details, loading, error }) {
   const [sortBy, setSortBy] = useState('pageviews');
-  const countriesRows = useMemo(() => (details?.countries || []).map(row => ({
-    ...row,
-    name: countryLabel(row.name),
-  })), [details]);
-
+  const countryRows = useMemo(() => (details?.countries || []).map(row => ({ ...row, name: countryLabel(row.name) })), [details]);
+  const routes = details?.routes || [];
+  const periodLabel = granularity === 'day' ? `Detalle del ${dateLabel(date)}` : `Detalle por ${granularity === 'week' ? 'semana' : 'mes'}`;
   return <section className="admin-home-day-details" aria-labelledby="admin-home-day-title" aria-busy={loading}>
     <div className="admin-home-day-heading">
-      <h3 id="admin-home-day-title">Detalle del {dateLabel(date)}</h3>
-      <div className="admin-home-breakdown-sort"><AdminAnalyticsSelect label="Ordenar detalle" value={sortBy} onChange={setSortBy} options={[{ value: 'pageviews', label: 'Por páginas vistas' }, { value: 'visitors', label: 'Por visitantes' }]} /></div>
-      {loading && <span role="status">Consultando…</span>}
+      <div><h3 id="admin-home-day-title">{periodLabel}</h3>{granularity !== 'day' && <p className="admin-chart-hint">{dateLabel(date)} — {dateLabel(endDate)}</p>}</div>
+      <AdminAnalyticsSelect label="Ordenar detalle" value={sortBy} onChange={setSortBy} options={[{ value: 'pageviews', label: 'Vistas' }, { value: 'visitors', label: 'Visitantes' }]} />
     </div>
-    {error || details?.status === 'unavailable' ? <p className="admin-home-day-message" role="status">No se pudo cargar el detalle de este día.</p> : null}
+    {loading && <p className="admin-home-day-message" role="status">Consultando el período…</p>}
+    {error || details?.status === 'unavailable' ? <p className="admin-home-day-message" role="status">No se pudo cargar el detalle de este período.</p> : null}
     {details?.status === 'connected' && <div className="admin-home-day-grid">
-      <Breakdown sortBy={sortBy} title="Páginas visitadas" icon={BarChart3} rows={details.routes || []} formatName={routeLabel} emptyLabel="No se registraron páginas vistas este día." />
-      <Breakdown sortBy={sortBy} title="Países" icon={Globe2} rows={countriesRows} emptyLabel="No hay ubicaciones para este día." />
+      <Breakdown title="Vehículos vistos" icon={CarFront} rows={routes.filter(isVehicle)} sortBy={sortBy} vehicles />
+      <div className="admin-breakdown-secondary">
+        <Breakdown title="Páginas visitadas" icon={BarChart3} rows={routes.filter(row => !isVehicle(row))} sortBy={sortBy} />
+        <Breakdown title="Países" icon={Globe2} rows={countryRows} sortBy={sortBy} />
+      </div>
     </div>}
   </section>;
 }

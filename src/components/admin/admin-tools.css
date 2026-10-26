@@ -200,3 +200,14 @@
   }
 
 }
+
+/* The guide fills the available viewport; only its text scrolls. */
+.admin-ui.admin-tool-workspace:has(.admin-agent-panel) { height: 100dvh; min-height: 0; }
+.admin-ui.admin-tool-workspace:has(.admin-agent-panel) > .admin-dashboard-topbar { flex-shrink: 0; }
+.admin-ui.admin-tool-workspace:has(.admin-agent-panel) > .admin-dashboard-content { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-bottom: calc(68px + max(9px, env(safe-area-inset-bottom))); }
+.admin-ui.admin-tool-workspace .admin-agent-panel.admin-editor { flex: 1; height: auto; min-height: 0; margin-top: 0; }
+.admin-ui.admin-tool-workspace:has(.admin-agent-panel) .admin-workspace-dirty { flex-shrink: 0; margin-bottom: 8px; }
+.admin-ui.admin-tool-workspace .admin-agent-panel .admin-editor-footer { padding-block: 8px; }
+@media (min-width: 1100px) {
+  .admin-ui.admin-tool-workspace:has(.admin-agent-panel) > .admin-dashboard-content { padding-bottom: 12px; }
+}

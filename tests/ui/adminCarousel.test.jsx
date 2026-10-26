@@ -281,15 +281,11 @@ describe('AdminCarousel View & Filter Features', () => {
     });
   });
 
-  it('la barra inferior es visible en mobile y muestra Guardar cambios', () => {
+  it('mantiene un único botón Guardar en la cabecera', () => {
     const { container } = renderAdminCarousel();
-
-    // La barra inferior no debe tener "hidden"
-    const bottomBar = container.querySelector('.flex.flex-col.sm\\:flex-row');
-    expect(bottomBar).not.toBeNull();
-    expect(bottomBar.className).not.toContain('hidden');
-
-    expect(screen.getByRole('button', { name: /guardar cambios/i })).toBeDefined();
+    expect(container.querySelector('.admin-save-bar')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^guardar$/i })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /guardar cambios/i })).toBeNull();
   });
 
   it('rechaza guardar si hay menos de 3 vehículos seleccionados y muestra advertencia', async () => {
@@ -326,7 +322,7 @@ describe('AdminCarousel View & Filter Features', () => {
     });
 
     // La UI no debe quedar en estado de loading infinito (los botones no deben estar bloqueados)
-    const activeSaveBtn = screen.getByRole('button', { name: /guardar cambios/i });
+    const activeSaveBtn = screen.getByRole('button', { name: /^guardar$/i });
     expect(activeSaveBtn.getAttribute('disabled')).toBeNull();
   });
 
@@ -597,4 +593,19 @@ describe('AdminCarousel View & Filter Features', () => {
     const testButtons = testGrid.querySelectorAll('button');
     expect(testButtons.length).toBe(5);
   });
+});
+
+it('places cars assigned to other cycles last without moving the current selection or changing availability', () => {
+  const onToggleCar = vi.fn();
+  const { container, rerender } = render(<CarouselSelectionTab activeSlot={0} cyclesCars={{ 0: [sampleAutos[1]], 1: [sampleAutos[0]], 2: [sampleAutos[2]] }} filteredAutos={sampleAutos} selectedCars={[sampleAutos[1]]} onToggleCar={onToggleCar} />);
+  const rows = [...container.querySelectorAll('.admin-carousel-car')];
+  expect(rows.map(row => row.querySelector('img').alt)).toEqual(['Ford Ranger', 'Toyota Hilux', 'Toyota Corolla', 'Volkswagen Amarok']);
+  expect(rows[0].querySelector('input').checked).toBe(true);
+  expect(rows[0].querySelector('input').disabled).toBe(false);
+  expect(rows[2].querySelector('input').disabled).toBe(true);
+  expect(rows[3].querySelector('input').disabled).toBe(true);
+  fireEvent.click(rows[1].querySelector('input'));
+  expect(onToggleCar).toHaveBeenCalledWith(sampleAutos[3]);
+  rerender(<CarouselSelectionTab activeSlot={1} cyclesCars={{ 0: [sampleAutos[1]], 1: [sampleAutos[0]] }} filteredAutos={sampleAutos} selectedCars={[sampleAutos[0]]} />);
+  expect(container.querySelectorAll('.admin-carousel-car')[3].querySelector('img').alt).toBe('Ford Ranger');
 });

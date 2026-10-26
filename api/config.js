@@ -16,7 +16,7 @@ export default createRouter({
       res.setHeader('Cache-Control', 'private, no-store');
       if (req.query?.view === 'overview') return res.status(200).json(await getAdminInventorySummary());
       if (req.query?.view === 'analytics') return res.status(200).json(await getAdminAnalytics());
-      if (req.query?.view === 'analytics-day') return res.status(200).json(await getAdminAnalyticsDay(req.query?.date));
+      if (req.query?.view === 'analytics-day') return res.status(200).json(await getAdminAnalyticsDay(req.query?.date, req.query?.end));
     }
     const config = await (isAdmin ? getAllAdminConfig() : getPublicConfig());
     if (!isAdmin) {

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 const mocks = vi.hoisted(() => ({ get: vi.fn(), rate: 1420 }));
 vi.mock('../../src/lib/apiClient.js', () => ({ api: { get: mocks.get } }));
 vi.mock('../../src/contexts/ConfigContext.jsx', () => ({ useConfig: () => ({ usdToArsRate: mocks.rate }) }));
+import AdminActivityContent from '../../src/components/admin/AdminActivityContent.jsx';
 import AdminHome from '../../src/components/admin/AdminHome.jsx';
 import { notifyAdminInventoryChange } from '../../src/services/adminInventoryEvents.js';
 
@@ -54,7 +55,7 @@ describe('admin home', () => {
   });
 
   it('keeps missing analytics as dashes and supports keyboard navigation between sources', async () => {
-    render(<AdminHome />);
+    render(<AdminActivityContent />);
     await screen.findByText('Por conectar');
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getAllByText('—')).toHaveLength(2);
@@ -73,7 +74,7 @@ describe('admin home', () => {
     mocks.get.mockImplementation(async (_path, params) => params.view === 'overview'
       ? { total: 0, published: 0, sold: 0, trash: 0 }
       : { period: { start: '2026-09-15', end: '2026-10-14' }, google: { status: 'connected', visitors: 125, pageviews: 360, daily: [{ date: '2026-10-01', pageviews: 360 }] } });
-    render(<AdminHome />);
+    render(<AdminActivityContent />);
     fireEvent.click(screen.getByRole('tab', { name: 'Google Analytics' }));
     await screen.findByText('125');
     expect(screen.getByText('360')).toBeDefined();
@@ -82,7 +83,7 @@ describe('admin home', () => {
     const totals = document.querySelector('.admin-home-traffic-totals');
     expect(totals.children[0].classList.contains('admin-home-status')).toBe(false);
     expect(totals.children[0].style.textAlign).toBe('');
-    expect(screen.getByText('Vehículos cargados').closest('.admin-home-metric').textContent).toContain('0');
+    expect(screen.queryByText('Vehículos cargados')).toBeNull();
   });
 
   it('lets the admin select a day and see Vercel routes and countries', async () => {
@@ -96,7 +97,7 @@ describe('admin home', () => {
         daily: [{ date: '2026-10-13', visitors: 21, pageviews: 43 }, { date: '2026-10-14', visitors: 28, pageviews: 71 }],
       } };
     });
-    render(<AdminHome />);
+    render(<AdminActivityContent />);
     await screen.findByText('28', { selector: '.admin-home-traffic-totals strong' });
     expect(document.querySelector('.admin-home-traffic-totals').textContent).toContain('71');
     const chartScroll = screen.getByRole('group', { name: 'Visitantes por día, agrupado por día' });
@@ -111,9 +112,6 @@ describe('admin home', () => {
     expect(screen.getByText('Países')).toBeDefined();
     expect(screen.queryByText('Clics')).toBeNull();
     expect(screen.queryByText('Secciones visitadas')).toBeNull();
-    const vehicleGroup = screen.getByText('2 vehículos').closest('details');
-    expect(vehicleGroup.open).toBe(false);
-    fireEvent.click(screen.getByText('2 vehículos'));
     expect(screen.getByText('Chevrolet Classic · 2012')).toBeDefined();
     expect(screen.getByText('3 visitantes · 4 vistas')).toBeDefined();
     expect(screen.getByText('Vehículo no disponible')).toBeDefined();
@@ -128,14 +126,14 @@ describe('admin home', () => {
       : { period: { start: '2026-09-15', end: '2026-10-14' }, google: { status: 'connected', visitors: 25, pageviews: 60, daily: [
         { date: '2026-09-15', pageviews: 2 }, { date: '2026-09-16', pageviews: 3 }, { date: '2026-10-01', pageviews: 5 },
       ] } });
-    render(<AdminHome />);
+    render(<AdminActivityContent />);
     fireEvent.click(screen.getByRole('tab', { name: 'Google Analytics' }));
     await screen.findByText('25');
     expect(document.querySelector('.admin-home-chart-line')).toBeDefined();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Agrupar actividad' }), { target: { value: 'week' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Agrupar actividad' })).getByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('group', { name: 'Páginas vistas, agrupado por semana' })).toBeDefined();
     expect(screen.getByRole('button', { name: /2026-09-15 al 2026-09-20/ })).toBeDefined();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Agrupar actividad' }), { target: { value: 'month' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Agrupar actividad' })).getByRole('button', { name: 'Mes' }));
     expect(screen.getByRole('group', { name: 'Páginas vistas, agrupado por mes' })).toBeDefined();
   });
 
@@ -159,24 +157,48 @@ it('keeps Vercel totals, metric summaries and selected buckets in sync without e
       { date: '2026-10-14', visitors: 20, pageviews: 60 },
     ] },
   });
-  render(<AdminHome />);
+  render(<AdminActivityContent />);
   await screen.findByRole('button', { name: /2026-10-14:/ });
   const totals = document.querySelector('.admin-home-traffic-totals');
   expect(within(totals).getByText('20')).toBeDefined();
   expect(within(totals).getByText('60')).toBeDefined();
   expect(screen.getByText('+100%')).toBeDefined();
-  fireEvent.change(screen.getByLabelText('Métrica del gráfico'), { target: { value: 'pageviews' } });
+  expect(screen.getByText('+100%').querySelector('small')).toBeNull();
+  fireEvent.click(within(screen.getByRole('group', { name: 'Métrica del gráfico' })).getByRole('button', { name: 'Páginas vistas' }));
   expect(screen.getByText('+200%')).toBeDefined();
-  fireEvent.change(screen.getByLabelText('Agrupar actividad'), { target: { value: 'week' } });
+  fireEvent.click(within(screen.getByRole('group', { name: 'Agrupar actividad' })).getByRole('button', { name: 'Semana' }));
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/api/config', { scope: 'admin', view: 'analytics-day', date: '2026-10-12', end: '2026-10-14' }));
+  expect(screen.getByText('Detalle por semana')).toBeDefined();
   expect(within(totals).getByText('30')).toBeDefined();
   expect(within(totals).getByText('80')).toBeDefined();
   expect(within(totals).getByText('Visitantes · suma diaria')).toBeDefined();
   // La semana seleccionada está incompleta: no compara contra siete días completos.
   expect(screen.queryByText('+500%')).toBeNull();
-  fireEvent.change(screen.getByLabelText('Agrupar actividad'), { target: { value: 'month' } });
+  fireEvent.click(within(screen.getByRole('group', { name: 'Agrupar actividad' })).getByRole('button', { name: 'Mes' }));
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/api/config', { scope: 'admin', view: 'analytics-day', date: '2026-10-01', end: '2026-10-14' }));
+  expect(screen.getByText('Detalle por mes')).toBeDefined();
   expect(within(totals).getByText('35')).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: 'Todo el período' }));
   expect(within(totals).getByText('40')).toBeDefined();
   expect(within(totals).getByText('Visitantes únicos')).toBeDefined();
   expect(mocks.get.mock.calls.filter(([, params]) => params.view === 'analytics')).toHaveLength(1);
+});
+
+it('previews only the last seven days of real traffic and opens activity directly', async () => {
+  const onNavigate = vi.fn();
+  mocks.get.mockImplementation(async (_path, params) => params.view === 'overview' ? { total: 1 } : {
+    period: { start: '2026-10-01', end: '2026-10-14' },
+    vercel: { status: 'connected', pageviews: 999, daily: [
+      { date: '2026-10-07', pageviews: 500 },
+      { date: '2026-10-08', pageviews: 10 },
+      { date: '2026-10-14', pageviews: 20 },
+    ] },
+    google: { status: 'connected', daily: [{ date: '2026-10-14', pageviews: 200 }] },
+  });
+  render(<AdminHome onNavigate={onNavigate} />);
+  const preview = screen.getByRole('button', { name: 'Ver actividad del sitio' });
+  await within(preview).findByText('30');
+  expect(within(preview).getByText('Últimos 7 días')).toBeDefined();
+  fireEvent.click(preview);
+  expect(onNavigate).toHaveBeenCalledWith('/admin/actividad');
 });

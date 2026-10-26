@@ -90,23 +90,24 @@ async function vercelReport(period) {
   };
 }
 
-function analyticsDayParams(day) {
+function analyticsDayParams(day, end = day) {
   // En dimensiones distintas de "day", Vercel interpreta una fecha simple
   // como una ventana de una hora. Enviar el día completo en UTC mantiene los
   // desgloses alineados con la serie diaria y evita mostrar cifras parciales.
   const params = new URLSearchParams({
     projectId: process.env.VERCEL_ANALYTICS_PROJECT_ID,
     since: `${day}T00:00:00.000Z`,
-    until: `${day}T23:59:59.999Z`,
+    until: `${end}T23:59:59.999Z`,
   });
   if (process.env.VERCEL_ANALYTICS_TEAM_ID) params.set('teamId', process.env.VERCEL_ANALYTICS_TEAM_ID);
   return params;
 }
 
-async function vercelDayQuery(day, endpoint, by, filter) {
-  const params = analyticsDayParams(day);
+async function vercelDayQuery(day, endpoint, by, end = day) {
+  const params = analyticsDayParams(day, end);
   params.set('by', by);
-  if (filter) params.set('filter', filter);
+  // Include the dealership's full route breakdown instead of Vercel's default top ten.
+  if (by === 'requestPath') params.set('limit', '100');
   return fetchJson(`https://api.vercel.com/v1/query/web-analytics/${endpoint}?${params}`, {
     headers: { Authorization: `Bearer ${process.env.VERCEL_ANALYTICS_TOKEN}` },
   });
@@ -145,18 +146,20 @@ async function labelVehicleRoutes(routes) {
   });
 }
 
-export async function getAdminAnalyticsDay(day) {
+export async function getAdminAnalyticsDay(day, end = day) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? new Date(`${day}T00:00:00Z`) : null;
   const period = reportingPeriod();
+  const endDate = /^\d{4}-\d{2}-\d{2}$/.test(end || '') ? new Date(`${end}T00:00:00Z`) : null;
+  if (!endDate || Number.isNaN(endDate.getTime()) || endDate.toISOString().slice(0, 10) !== end || end < day || end > period.end) return { status: 'invalid_date' };
   if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day || day < period.start || day > period.end) {
     return { status: 'invalid_date' };
   }
   if (!process.env.VERCEL_ANALYTICS_TOKEN || !process.env.VERCEL_ANALYTICS_PROJECT_ID) return { status: 'not_configured' };
 
-  return rememberData('admin-analytics-day', { day }, async () => {
+  return rememberData('admin-analytics-day', { day, end, routeLimit: 100 }, async () => {
     const [routes, countries] = await Promise.all([
-      vercelDayQuery(day, 'visits/aggregate', 'requestPath'),
-      vercelDayQuery(day, 'visits/aggregate', 'country'),
+      vercelDayQuery(day, 'visits/aggregate', 'requestPath', end),
+      vercelDayQuery(day, 'visits/aggregate', 'country', end),
     ]);
     return {
       status: 'connected', day,

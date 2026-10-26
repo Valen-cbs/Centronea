@@ -16,6 +16,7 @@ const homePromise = import('./pages/Home.jsx');
 const Home = lazy(() => homePromise);
 const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
+const AdminActivity = lazy(() => import('./pages/AdminActivity.jsx'));
 const AdminPanel = lazy(() => import('./pages/AdminPanel.jsx'));
 const AdminReport = lazy(() => import('./pages/AdminReport.jsx'));
 const AdminCarousel = lazy(() => import('./pages/AdminCarousel.jsx'));
@@ -46,6 +47,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/admin/actividad" element={<ProtectedRoute><AdminActivity /></ProtectedRoute>} />
         <Route
           path="/admin/editar/:id"
           element={

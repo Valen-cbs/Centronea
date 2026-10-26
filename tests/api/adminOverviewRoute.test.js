@@ -32,7 +32,7 @@ describe('protected admin overview in the existing config function', () => {
     const res = response();
     await handler({ method: 'GET', query: { scope: 'admin', view: 'analytics-day', date: '2026-10-14' }, headers: {} }, res);
     expect(res.body).toEqual({ status: 'connected', day: '2026-10-14' });
-    expect(mocks.analyticsDay).toHaveBeenCalledWith('2026-10-14');
+    expect(mocks.analyticsDay).toHaveBeenCalledWith('2026-10-14', undefined);
     expect(res.headers['Cache-Control']).toBe('private, no-store');
   });
 

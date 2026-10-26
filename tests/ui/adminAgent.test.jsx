@@ -160,22 +160,12 @@ describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () =>
     expect(screen.getByText(/\d+ caracteres/i)).toBeDefined();
   });
 
-  it('el banner de ayuda de formato no trunca el texto en móviles (sin clase truncate y con leading-snug)', async () => {
-    const { container } = render(
-      <MemoryRouter>
-        <AdminAgent />
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      expect(screen.getByDisplayValue(/Directivas personalizadas/i)).toBeDefined();
-    });
-
-    // Buscar el contenedor del mensaje del banner
-    const bannerText = container.querySelector('p.leading-snug');
-    expect(bannerText).not.toBeNull();
-    expect(bannerText.className).not.toContain('truncate');
-    expect(bannerText.textContent).toContain('Organizá la guía con [SECCIONES] y viñetas.');
+  it('prioriza el editor sin la indicación de formato y conserva el contador', async () => {
+    const { container } = renderAdminAgent();
+    await screen.findByDisplayValue(/Directivas personalizadas/i);
+    expect(container.querySelector('.admin-editor-toolbar')).toBeNull();
+    expect(screen.queryByText(/Organizá la guía con/)).toBeNull();
+    expect(screen.getByText(/caracteres/i)).toBeDefined();
   });
 
   it('el textarea del editor posee la clase editor-textarea para tipografía adaptativa y compacta en móviles', async () => {

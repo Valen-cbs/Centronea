@@ -66,6 +66,7 @@ describe('admin analytics integrations', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const detailParams = new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(detailParams.get('limit')).toBe('100');
     expect(detailParams.get('since')).toBe('2026-10-14T00:00:00.000Z');
     expect(detailParams.get('until')).toBe('2026-10-14T23:59:59.999Z');
     expect(JSON.stringify(result)).not.toContain('private-vercel-token');
@@ -151,4 +152,26 @@ describe('admin analytics integrations', () => {
     expect(result.google).toEqual({ status: 'not_configured' });
     expect(JSON.stringify(result)).not.toContain('secret');
   });
+});
+
+it('queries complete weekly and monthly ranges with distinct cached results', async () => {
+  vi.stubEnv('VERCEL_ANALYTICS_TOKEN', 'token');
+  vi.stubEnv('VERCEL_ANALYTICS_PROJECT_ID', 'project');
+  fetchMock.mockResolvedValue(reply({ data: [] }));
+  await getAdminAnalyticsDay('2026-10-05', '2026-10-11');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const week = new URL(fetchMock.mock.calls[0][0]).searchParams;
+  expect(week.get('since')).toBe('2026-10-05T00:00:00.000Z');
+  expect(week.get('until')).toBe('2026-10-11T23:59:59.999Z');
+  await getAdminAnalyticsDay('2026-10-05', '2026-10-11');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await getAdminAnalyticsDay('2026-10-01', '2026-10-14');
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+  await getAdminAnalyticsDay('2026-10-05');
+  expect(fetchMock).toHaveBeenCalledTimes(6);
+});
+
+it.each(['2026-10-01', '2026-10-15', '2026-99-01', 'invalid'])('rejects invalid or reversed range end %s without querying a provider', async end => {
+  expect(await getAdminAnalyticsDay('2026-10-05', end)).toEqual({ status: 'invalid_date' });
+  expect(fetchMock).not.toHaveBeenCalled();
 });

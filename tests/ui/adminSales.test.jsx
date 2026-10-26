@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(), markSold: vi.fn(), unmarkSold: vi.fn(), permanentlyDelete: vi.fn(),
@@ -39,7 +39,7 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-const renderPanel = (view = 'catalog') => render(<MemoryRouter initialEntries={[{ pathname: '/admin', state: view ? { adminView: view } : null }]}><AdminPanel /></MemoryRouter>);
+const renderPanel = (view = 'catalog') => render(<MemoryRouter initialEntries={[{ pathname: '/admin', state: view ? { adminView: view } : null }]}><Routes><Route path="/admin" element={<AdminPanel />} /><Route path="/admin/actividad" element={<h1>Actividad del sitio</h1>} /></Routes></MemoryRouter>);
 
 describe('inventory sections and sale confirmations', () => {
   it.each(['catalog', 'sold', 'trash'])('returns from %s to the dashboard using the header back button', view => {
@@ -186,11 +186,9 @@ describe('inventory sections and sale confirmations', () => {
     scrollTo.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Ver actividad', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
-    const activity = screen.getByRole('heading', { name: 'Actividad del sitio' });
-    vi.spyOn(activity, 'getBoundingClientRect').mockReturnValue({ top: 480 });
+    expect(screen.getByRole('heading', { name: 'Actividad del sitio' })).toBeDefined();
     act(() => frames.splice(0).forEach(callback => callback()));
-    expect(scrollTo).toHaveBeenCalledOnce();
-    expect(scrollTo).toHaveBeenCalledWith({ top: 480 + window.scrollY - 24, behavior: 'instant' });
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('keeps the public-site link in the shortcuts keyboard focus loop', () => {

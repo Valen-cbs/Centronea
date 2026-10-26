@@ -26,7 +26,6 @@ export default function AdminPanel() {
   const [adminSearch, setAdminSearch] = useState('');
   const [adminSortBy, setAdminSortBy] = useState('published_desc');
   const [adminPage, setAdminPage] = useState(1);
-  const [activityRequested, setActivityRequested] = useState(false);
 
   const { autos, loading, saving, error, pagination, createAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete } = useAdminAutos({
     query: adminSearch,
@@ -58,20 +57,8 @@ export default function AdminPanel() {
   }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
-    if (location.hash !== '#actividad') return;
-    setAdminView('home');
-    setActivityRequested(true);
-  }, [location.hash]);
-
-  useEffect(() => {
-    if (!activityRequested || adminView !== 'home' || formExpanded) return;
-    const frame = requestAnimationFrame(() => {
-      const section = document.getElementById('admin-traffic-title');
-      if (section) window.scrollTo({ top: section.getBoundingClientRect().top + window.scrollY - 24, behavior: 'instant' });
-      setActivityRequested(false);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [activityRequested, adminView, formExpanded]);
+    if (location.hash === '#actividad') navigate('/admin/actividad', { replace: true });
+  }, [location.hash, navigate]);
 
   useEffect(() => {
     if (!loading && adminPage > pagination.totalPages) {
@@ -130,15 +117,6 @@ export default function AdminPanel() {
   const handleReturnHome = () => {
     handleViewChange('home');
     window.scrollTo({ top: 0, behavior: 'instant' });
-  };
-
-  const handleOpenActivity = () => {
-    if (draftDirty && formExpanded) {
-      setPendingDestination('activity');
-      return;
-    }
-    handleViewChange('home');
-    setActivityRequested(true);
   };
 
   const handleToolNavigation = path => {
@@ -222,7 +200,7 @@ export default function AdminPanel() {
         title={formExpanded ? 'Nuevo vehículo' : adminView === 'home' ? 'Centronea' : 'Autos'}
         mobileTitle={formExpanded ? 'Nuevo vehículo' : adminView === 'home' ? 'Centronea' : 'Autos'}
         onHome={handleReturnHome}
-        onOpenActivity={handleOpenActivity}
+        onOpenActivity={() => handleToolNavigation('/admin/actividad')}
         activeTool={!formExpanded && adminView === 'home' ? 'home' : undefined}
         description={formExpanded ? 'Completá la ficha, las fotos y el precio.' : undefined}
         onOpenReport={() => handleToolNavigation('/admin/report')}
@@ -320,10 +298,9 @@ export default function AdminPanel() {
         setDraftDirty(false);
         setFormKey(value => value + 1);
         if (destination === '/logout') logout('/');
-        else if (destination.startsWith('view:') || destination === '/admin' || destination === 'activity') {
+        else if (destination.startsWith('view:') || destination === '/admin') {
           setFormExpanded(false);
-          setAdminView(destination === '/admin' || destination === 'activity' ? 'home' : destination.slice(5));
-          setActivityRequested(destination === 'activity');
+          setAdminView(destination === '/admin' ? 'home' : destination.slice(5));
           setAdminPage(1);
           setAdminSearch('');
         } else navigate(destination);

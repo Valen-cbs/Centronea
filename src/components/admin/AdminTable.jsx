@@ -72,30 +72,29 @@ export default function AdminTable({
               <article key={auto.id} className="admin-vehicle-mobile">
                 <div className="admin-vehicle-summary">
                   {photo(auto)}
-                  <div className="min-w-0 flex-1">
+                  <div className="admin-vehicle-identity">
                     <p className="admin-vehicle-name text-slate-900 dark:text-white">{auto.marca} {auto.modelo}</p>
-                    <div className="mt-1"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
-                    <div className="admin-mobile-metadata"><span>{auto.anio}</span><span>·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} />{isSold && <SoldDate value={auto.sold_at} />}</div>
+                    <div className="admin-mobile-metadata"><span>{auto.anio || '—'}</span><span aria-hidden="true">·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} /></div>
                   </div>
+                  <div className="admin-vehicle-price"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
                 </div>
+                <div className="admin-vehicle-status">{isSold && <SoldDate value={auto.sold_at} />}</div>
                 {actions(auto)}
               </article>
             ))}
           </div>
           <div className="admin-table-desktop hidden lg:block">
             <table className="w-full table-fixed text-left text-sm">
-              <colgroup><col className="w-[32%]" /><col className="w-[7%]" /><col className="w-[11%]" /><col className="w-[18%]" /><col className="w-[32%]" /></colgroup>
+              <colgroup><col className="w-[43%]" /><col className="w-[23%]" /><col className="w-[34%]" /></colgroup>
               <thead className="border-b border-slate-100 dark:border-dm-800 text-[10px] uppercase tracking-widest text-slate-400 dark:text-dm-500">
-                <tr><th scope="col" className="px-5 py-3 font-medium">Vehículo</th><th scope="col" className="px-3 py-3 font-medium">Año</th><th scope="col" className="px-3 py-3 font-medium">Kilómetros</th><th scope="col" className="px-4 py-3 font-medium">Precio</th><th scope="col" className="px-5 py-3 text-right font-medium">Acciones</th></tr>
+                <tr><th scope="col" className="px-5 py-3 font-medium">Vehículo</th><th scope="col" className="px-4 py-3 font-medium">Precio</th><th scope="col" className="px-5 py-3 text-right font-medium">Acciones</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-dm-800">
                 {autos.map(auto => (
                   <tr key={auto.id} className="hover:bg-slate-50/70 dark:hover:bg-dm-800/25 transition-colors">
-                    <td className="px-5 py-4"><div className="flex items-center gap-3">{photo(auto)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p>{isSold && <div className="mt-1"><SoldDate value={auto.sold_at} /></div>}</div></div></td>
-                    <td className="px-3 py-4 text-xs tabular-nums text-slate-500 dark:text-dm-400">{auto.anio || '—'}</td>
-                    <td className="px-3 py-4 text-xs tabular-nums text-slate-500 dark:text-dm-400"><MileageDisplay value={auto.kilometros} estado={auto.estado} /></td>
-                    <td className="px-4 py-4"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
-                    <td className="px-5 py-4">{actions(auto)}</td>
+                    <td className="px-5 py-3"><div className="flex items-center gap-3">{photo(auto)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><div className="admin-mobile-metadata"><span>{auto.anio || '—'}</span><span>·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} /></div>{isSold && <div className="mt-1"><SoldDate value={auto.sold_at} /></div>}</div></div></td>
+                    <td className="px-4 py-3"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
+                    <td className="px-5 py-3">{actions(auto)}</td>
                   </tr>
                 ))}
               </tbody>

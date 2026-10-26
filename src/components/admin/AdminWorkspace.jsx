@@ -22,7 +22,7 @@ export default function AdminWorkspace({ title, mobileTitle, description, active
     <main className="admin-ui admin-dashboard admin-tool-workspace admin-desktop-wide">
       <AdminHeader title={title} mobileTitle={mobileTitle} description={description} activeTool={activeTool} adminView={null} onViewChange={goToInventory} saving={saving} showSearch={false} showInventoryViews showThemeToggle headerActions={headerActions}
         onHome={() => go('/admin')}
-        onOpenActivity={() => go('/admin#actividad')}
+        onOpenActivity={() => go('/admin/actividad')}
         onNewVehicle={() => go('/admin', { state: { newVehicle: true } })}
         onLogout={() => isDirty ? setLogoutOpen(true) : logout('/')}
         onOpenCarouselConfig={() => go('/admin/carrusel')}

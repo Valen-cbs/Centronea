@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   Save,
   Loader2,
-  Sparkles,
 } from 'lucide-react';
 import { api } from '../lib/apiClient.js';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -142,20 +141,10 @@ export default function AdminAgent() {
       </button>
     }>
       <section className="admin-tool-panel admin-agent-panel admin-editor flex flex-col min-w-0">
-        {/* Barra Superior Integrada de Formato */}
-        <div className="admin-editor-toolbar border-b border-slate-100 dark:border-dm-800 flex items-start sm:items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-dm-300">
-          <div className="flex items-start sm:items-center gap-2 min-w-0">
-            <Sparkles className="w-4 h-4 text-slate-400 dark:text-dm-400 shrink-0 mt-0.5 sm:mt-0" />
-            <p className="leading-snug">
-              Organizá la guía con <code className="bg-white/80 dark:bg-dm-800 px-1 py-0.5 rounded text-slate-600 dark:text-dm-300 font-mono font-medium text-[11px]">[SECCIONES]</code> y viñetas.
-            </p>
-          </div>
-        </div>
-
         {/* Editor de Texto Integrado a Pantalla Completa (Sin caja anidada) */}
-        <div className="flex-1 w-full flex flex-col relative">
+        <div className="flex-1 min-h-0 w-full flex flex-col relative">
           {loading ? (
-            <div className="flex-1 w-full min-h-[320px] flex flex-col items-center justify-center gap-3">
+            <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-center gap-3">
               <Loader2 className="w-6 h-6 animate-spin text-accent-500" />
               <span className="text-xs text-slate-500 dark:text-dm-400 font-medium">Cargando guía...</span>
             </div>

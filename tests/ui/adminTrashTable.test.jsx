@@ -91,8 +91,7 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     expect(screen.getAllByText(/35\.000\s*km/)).toHaveLength(2);
     expect(screen.queryByText('Usado')).toBeNull();
     expect(document.querySelector('.admin-trash-desktop tbody tr [aria-label="1 foto"]')).not.toBeNull();
-    expect(screen.getByRole('columnheader', { name: 'Año' })).toBeDefined();
-    expect(screen.getByRole('columnheader', { name: 'Kilómetros' })).toBeDefined();
+    expect(document.querySelector('.admin-trash-desktop tbody tr td .admin-mobile-metadata').textContent).toMatch(/\d{4}/);
   });
 
   it('dispara onRestore al hacer clic en Restaurar', () => {

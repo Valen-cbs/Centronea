@@ -22,6 +22,7 @@ export default function AdminHeader({
   const goInventory = () => onViewChange ? onViewChange('catalog') : navigate('/admin', { state: { adminView: 'catalog' } });
   const newVehicle = () => onNewVehicle ? onNewVehicle() : navigate('/admin', { state: { newVehicle: true } });
   const shortcuts = [
+    { value: 'activity', label: 'Actividad', title: 'Actividad del sitio', icon: ChartNoAxesCombined, onClick: () => onOpenActivity ? onOpenActivity() : navigate('/admin/actividad') },
     { value: 'home', label: 'Inicio', title: 'Inicio', icon: House, onClick: goHome },
     { value: 'carousel', label: 'Carrusel de portada', title: 'Configurar Carrusel', icon: LayoutGrid, onClick: () => onOpenCarouselConfig ? onOpenCarouselConfig() : navigate('/admin/carrusel') },
     { value: 'agent', label: 'CentroAI', title: 'CentroAI (Asesor IA)', icon: Bot, onClick: () => onOpenAgentConfig ? onOpenAgentConfig() : navigate('/admin/asesor') },
@@ -112,7 +113,7 @@ export default function AdminHeader({
       <button type="button" onClick={goHome} disabled={saving} aria-label="Ir al inicio" aria-current={isHome ? 'page' : undefined}><House /><span>Inicio</span></button>
       <button type="button" onClick={goInventory} disabled={saving} aria-label="Ir a autos" aria-current={isInventory ? 'page' : undefined}><CarFront /><span>Autos</span></button>
       <button type="button" className="admin-bottom-publish" onClick={newVehicle} disabled={saving || formExpanded} aria-label="Publicar vehículo" aria-current={formExpanded ? 'page' : undefined}><span className="admin-publish-orb"><Plus /></span><span>Publicar</span></button>
-      <button type="button" onClick={() => onOpenActivity ? onOpenActivity() : navigate('/admin#actividad')} disabled={saving} aria-label="Ver actividad"><ChartNoAxesCombined /><span>Actividad</span></button>
+      <button type="button" onClick={() => onOpenActivity ? onOpenActivity() : navigate('/admin/actividad')} disabled={saving} aria-label="Ver actividad" aria-current={activeTool === 'activity' ? 'page' : undefined}><ChartNoAxesCombined /><span>Actividad</span></button>
       <button ref={menuRef} type="button" onClick={() => setMenuOpen(open => !open)} disabled={saving} className="admin-tools-toggle" aria-label="Abrir herramientas" title="Herramientas" aria-controls="admin-tools-menu" aria-expanded={menuOpen}><Menu /><span>Más</span></button>
     </nav>
   </>;

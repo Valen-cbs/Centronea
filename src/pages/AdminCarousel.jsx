@@ -422,37 +422,7 @@ export default function AdminCarousel() {
           />
         )}
 
-        {/* Barra Inferior (Desktop y Móvil) */}
-        <div className="admin-save-bar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 border-t border-slate-100 dark:border-dm-800">
-          <p className="text-[11px] sm:text-xs text-center sm:text-left text-slate-500 dark:text-dm-400">
-            {(cyclesCars[0] || []).length < 3 && (
-              <span className="text-amber-600 dark:text-amber-400 font-medium">
-                Ciclo 0: elegí entre 3 y 5 vehículos ({(cyclesCars[0] || []).length}/5).
-              </span>
-            )}
-          </p>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={isSaving}
-              className="btn-secondary admin-tool-action admin-tool-primary w-full sm:w-auto gap-1.5"
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Guardando...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Guardar cambios</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
       </section>
 
       {/* Modal de confirmación para cambios sin guardar */}

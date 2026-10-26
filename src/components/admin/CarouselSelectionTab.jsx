@@ -190,7 +190,7 @@ export default function CarouselSelectionTab({
             )}
           </div>
         ) : (
-          filteredAutos.map((car, index) => {
+          [...filteredAutos].sort((a, b) => Number(otherCycleMap[a.id] !== undefined) - Number(otherCycleMap[b.id] !== undefined)).map((car, index) => {
             const isSelected = selectedCars.some((p) => p.id === car.id);
             const otherCycleId = otherCycleMap[car.id];
             const isAssignedElsewhere = otherCycleId !== undefined;

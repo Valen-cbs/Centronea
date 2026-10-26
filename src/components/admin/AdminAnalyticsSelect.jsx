@@ -1,9 +1,5 @@
 export default function AdminAnalyticsSelect({ label, value, onChange, options }) {
-  return <label className="admin-home-compact-select">
-    <span aria-hidden="true">{options.find(option => option.value === value)?.label}</span>
-    <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>
-      {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-    <span className="admin-home-select-chevron" aria-hidden="true" />
-  </label>;
+  return <div className="admin-analytics-segments" role="group" aria-label={label}>
+    {options.map(option => <button key={option.value} type="button" className="touch-manipulation" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>{option.label}</button>)}
+  </div>;
 }
