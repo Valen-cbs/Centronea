@@ -1,0 +1,12 @@
+.car-field-select { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; text-align: left; cursor: pointer; }
+.car-field-select > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-field-select > svg { color: #94702e; transition: transform .18s; }
+.car-field-select[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.car-field-select-popup { position: fixed; z-index: 10000; font-size: 13px; }
+.car-field-select-popup .filter-menu-panel { position: relative; top: 0; left: 0; width: 100%; max-width: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; }
+.car-field-select-popup .filter-menu-option { min-height: 42px; padding: 9px 10px; font-size: 13px; }
+.car-field-select-popup .filter-menu-option > svg { flex-shrink: 0; }
+.car-field-select-popup .filter-menu-option.is-active { background: #f1f5f9; }
+.car-field-select-popup .filter-menu-option[aria-selected='true'] { background: #b6812610; color: #986311; }
+.dark .car-field-select-popup .filter-menu-option.is-active { background: #ffffff08; }
+.dark .car-field-select-popup .filter-menu-option[aria-selected='true'] { color: #f4c66b; background: #f4c66b12; }

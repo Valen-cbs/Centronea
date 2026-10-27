@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { Search, CheckCircle2, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
-import SortSelect from '../SortSelect.jsx';
+import FilterMenu from '../FilterMenu.jsx';
 
 const SLOTS = [
   { id: 0, name: 'Ciclo 0', label: 'Ciclo 0 (Principal)', isRequired: true },
@@ -13,8 +13,8 @@ const SLOTS = [
 const ORDER_OPTIONS = [
   { value: 'price_desc', label: 'Mayor precio' },
   { value: 'price_asc', label: 'Menor precio' },
-  { value: 'year_desc', label: 'Recientes' },
-  { value: 'year_asc', label: 'Antiguos' },
+  { value: 'year_desc', label: 'Año más reciente' },
+  { value: 'year_asc', label: 'Año más antiguo' },
 ];
 
 export default function CarouselSelectionTab({
@@ -112,17 +112,14 @@ export default function CarouselSelectionTab({
         <button type="button" className="admin-mobile-filter-toggle admin-carousel-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{hasActiveFilters && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
 
         {/* Fila 2: Ordenamiento por precio, filtro de marcados y restablecer filtros */}
-        <div id={filtersId} className={'admin-carousel-filter-row' + (filtersOpen ? ' is-open' : '')}>
+        <div id={filtersId} hidden={!filtersOpen} className={'admin-carousel-filter-row' + (filtersOpen ? ' is-open' : '')}>
           {/* Desplegable de Ordenamiento (por defecto Mayor a menor precio) */}
           <div className="min-w-0">
-            <SortSelect
+            <FilterMenu
               value={sortBy}
               onChange={onSortChange}
               options={ORDER_OPTIONS}
-              ariaLabel="Ordenar vehículos"
-              size="admin"
-              icon={null}
-              className="w-full"
+              label="Ordenar vehículos"
             />
           </div>
 
@@ -153,9 +150,9 @@ export default function CarouselSelectionTab({
           </div>
         </div>
 
-        {/* Resumen de conteo */}
-        <div className="admin-carousel-filter-summary flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-dm-400 pt-1 border-t border-slate-200/60 dark:border-dm-800">
-          <span>{filteredAutos.length} {filteredAutos.length === 1 ? 'resultado' : 'resultados'}</span>
+        {/* Restablecer los filtros activos */}
+        {hasActiveFilters && <div className="admin-carousel-filter-summary flex justify-end">
+
             {hasActiveFilters && (
               <button
                 type="button"
@@ -167,11 +164,11 @@ export default function CarouselSelectionTab({
                 <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
               </button>
             )}
-        </div>
+        </div>}
       </div>
 
       {/* Lista de Autos */}
-      <div className="admin-carousel-car-list grid grid-cols-1 2xl:grid-cols-2 gap-1.5 sm:gap-2 max-h-[60vh] sm:max-h-[520px] xl:max-h-[calc(100dvh-25rem)] xl:min-h-[320px] overflow-y-auto pr-0.5 sm:pr-1">
+      <div className="admin-carousel-car-list grid grid-cols-1 2xl:grid-cols-2 gap-1.5 sm:gap-2">
         {loading ? (
           <p className="text-center text-xs sm:text-sm py-8 text-slate-500 dark:text-dm-400">
             Cargando catálogo ordenado por precio...

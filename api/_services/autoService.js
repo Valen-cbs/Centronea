@@ -1,6 +1,6 @@
 import * as repository from '../_repositories/autosRepository.js';
 import { getExchangeRate } from './configService.js';
-import { updateConfig } from '../_repositories/configRepository.js';
+import { getCatalogRevision } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
 import { invalidateData, rememberData } from '../_lib/dataCache.js';
 import * as cleanupRepository from '../_repositories/mediaCleanupRepository.js';
@@ -14,10 +14,19 @@ export function toPublicAuto(auto) {
 
 export async function getCatalog(query, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
-  const rate = needsRate ? await getExchangeRate() : null;
-  if (isAdmin) return repository.getPaginatedCatalog(query, true, rate);
-  const catalog = await rememberData('vehicles', { type: 'catalog', query, rate },
-    () => repository.getPaginatedCatalog(query, false, rate), { ttlSeconds: 90 });
+  if (isAdmin) {
+    const rate = needsRate ? await getExchangeRate() : null;
+    return repository.getPaginatedCatalog(query, true, rate);
+  }
+  // Datos, orden, cotización y revisión pertenecen al mismo snapshot SQL y se
+  // conservan juntos durante el TTL local. No estamparles configuración nueva.
+  const catalog = await rememberData('vehicles', { type: 'catalog', query }, async () => {
+    const result = await repository.getPaginatedCatalog(query);
+    const rate = Number(result.exchangeRate);
+    const validRate = Number.isFinite(rate) && rate > 0;
+    if (needsRate && !validRate) throw new HttpError(503, 'La cotización no está disponible. Reintentá en unos instantes.');
+    return { ...result, exchangeRate: validRate ? rate : null };
+  }, { ttlSeconds: 90 });
   return { ...catalog, data: catalog.data.map(toPublicAuto) };
 }
 
@@ -27,8 +36,13 @@ export async function getAutoDetail(id, isAdmin = false) {
 }
 
 export async function getAutoPhotos(id, isAdmin = false) {
-  if (isAdmin) return repository.getFotosByAutoId(id, true);
-  return rememberData('vehicles', { type: 'photos', id }, () => repository.getFotosByAutoId(id));
+  const snapshot = await getAutoPhotoSnapshot(id, isAdmin);
+  return snapshot?.fotos ?? null;
+}
+
+export async function getAutoPhotoSnapshot(id, isAdmin = false) {
+  if (isAdmin) return repository.getAutoPhotoSnapshot(id, true);
+  return rememberData('vehicles', { type: 'photos', id }, () => repository.getAutoPhotoSnapshot(id));
 }
 
 export async function getSitemapCars() {
@@ -73,15 +87,16 @@ export async function retryPendingMediaCleanup(limit = 25) {
   return { processed: jobs.length, completed, pending: jobs.length - completed };
 }
 
-async function bumpCatalogVersion() {
-  const version = Date.now().toString();
+async function readCommittedCatalogVersion() {
+  invalidateData('config');
   try {
-    await updateConfig('catalog_version', version);
-    invalidateData('config');
+    return await getCatalogRevision();
   } catch (error) {
-    console.error('[catalog] Error actualizando catalog_version:', error?.message);
+    // La escritura y su incremento ya se confirmaron juntos. Un fallo de esta
+    // lectura auxiliar no debe convertir un alta exitosa en un reintento doble.
+    console.error('[catalog] Mutación confirmada; no se pudo leer su revisión:', error?.message);
+    return null;
   }
-  return version;
 }
 
 function dispatchBackgroundFlyerScan(autoId, fotos) {
@@ -97,7 +112,7 @@ function dispatchBackgroundFlyerScan(autoId, fotos) {
 export async function createAuto(data) {
   const id = await repository.createAuto(data);
   invalidateData('vehicles');
-  const version = await bumpCatalogVersion();
+  const version = await readCommittedCatalogVersion();
   dispatchBackgroundFlyerScan(id, data.fotos);
   return { ok: true, id, version };
 }
@@ -106,7 +121,7 @@ export async function updateAuto(id, data) {
   if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
   scheduleMediaCleanup(cleanupPhotos(updated));
-  const version = await bumpCatalogVersion();
+  const version = await readCommittedCatalogVersion();
   const photosChanged = (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||
                         (Array.isArray(updated.cleanup_urls) && updated.cleanup_urls.length > 0);
   if (photosChanged) {
@@ -118,7 +133,7 @@ export async function deleteAuto(id) {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
-  const version = await bumpCatalogVersion();
+  const version = await readCommittedCatalogVersion();
   const response = { ok: true, cleanupPending: false, version };
   if (deleted.soft_deleted) response.softDeleted = true;
   return response;
@@ -128,7 +143,7 @@ export async function restoreAuto(id) {
   const restored = await repository.restoreAuto(id);
   if (!restored) throw new HttpError(404, 'Vehículo no encontrado en la papelera');
   invalidateData('vehicles');
-  const version = await bumpCatalogVersion();
+  const version = await readCommittedCatalogVersion();
   return { ok: true, id: restored.id, sold_at: restored.sold_at || null, version };
 }
 
@@ -139,7 +154,7 @@ async function finishArchivedMutation(id, result) {
     throw new HttpError(409, 'El vehículo cambió de sección. Actualizá el listado y reintentá.');
   }
   invalidateData('vehicles');
-  const version = await bumpCatalogVersion();
+  const version = await readCommittedCatalogVersion();
   return { ok: true, ...result, version };
 }
 
@@ -160,7 +175,7 @@ export async function permanentlyDeleteAuto(id) {
 export async function emptyTrash() {
   const result = await repository.emptyTrash();
   invalidateData('vehicles');
-  const version = await bumpCatalogVersion();
+  const version = await readCommittedCatalogVersion();
   scheduleMediaCleanup(retryPendingMediaCleanup());
   return { ok: true, count: result.count, version };
 }
@@ -169,7 +184,7 @@ export async function purgeExpiredTrash(retentionDays = 30) {
   const count = await repository.purgeExpiredTrash(retentionDays);
   if (count > 0) {
     invalidateData('vehicles');
-    await bumpCatalogVersion();
+    invalidateData('config');
   }
   // También reintenta trabajos anteriores cuando hoy no venció ningún auto.
   // Los triggers de DELETE ya encolaron las fotos en la misma transacción SQL.

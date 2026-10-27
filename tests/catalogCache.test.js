@@ -5,7 +5,14 @@ import {
   clearCatalogSnapshot,
   saveCatalogVersion,
   getStoredCatalogVersion,
+  saveCachedDetail,
+  getCachedDetail,
+  clearAutoDetailCache,
 } from '../src/lib/catalogCache.js';
+import { api } from '../src/lib/apiClient.js';
+import { fetchAutosRows, fetchAndCachePhotos, getCachedCatalogQuery, getCachedPhotos,
+  clearCatalogQueryCache, clearPhotosCache } from '../src/services/catalogService.js';
+import { invalidateCatalogCaches } from '../src/services/catalogInvalidation.js';
 
 describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)', () => {
   let mockStorage = {};
@@ -16,9 +23,11 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
       getItem: vi.fn((key) => mockStorage[key] ?? null),
       setItem: vi.fn((key, value) => {
         mockStorage[key] = String(value);
+        fakeStorage[key] = String(value);
       }),
       removeItem: vi.fn((key) => {
         delete mockStorage[key];
+        delete fakeStorage[key];
       }),
     };
 
@@ -26,9 +35,15 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
       localStorage: fakeStorage,
       sessionStorage: fakeStorage,
     });
+    vi.stubGlobal('sessionStorage', fakeStorage);
+    clearAutoDetailCache();
+    clearCatalogQueryCache();
+    clearPhotosCache();
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -38,6 +53,34 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
     expect(getStoredCatalogVersion()).toBe('300');
     saveCatalogVersion('400');
     expect(getStoredCatalogVersion()).toBe('400');
+  });
+
+  it('compara revisiones numéricas sin perder precisión por encima del límite de Number', () => {
+    saveCatalogVersion('10000000000000000002');
+    saveCatalogVersion('10000000000000000001');
+    expect(getStoredCatalogVersion()).toBe('10000000000000000002');
+  });
+
+  it('conserva un snapshot legado para SWR sin estamparle una revisión conocida posterior', () => {
+    saveCatalogSnapshot([{ id: 'legacy' }], 1);
+    saveCatalogVersion('200');
+    expect(readCatalogSnapshot()).toMatchObject({ data: [{ id: 'legacy' }], version: null });
+    saveCatalogSnapshot([{ id: 'late-unknown' }], 1);
+    expect(readCatalogSnapshot()).toMatchObject({ data: [{ id: 'legacy' }], version: null });
+  });
+
+  it('no reemplaza el snapshot por una respuesta anterior a la revisión conocida', () => {
+    saveCatalogVersion('200');
+    saveCatalogSnapshot([{ id: 'new' }], 1, '200');
+    saveCatalogSnapshot([{ id: 'old' }], 1, '100');
+    expect(readCatalogSnapshot()).toMatchObject({ data: [{ id: 'new' }], version: '200' });
+  });
+
+  it('no retrocede la revisión del snapshot aunque config todavía vaya por detrás', () => {
+    saveCatalogVersion('100');
+    saveCatalogSnapshot([{ id: 'new' }], 1, '300');
+    saveCatalogSnapshot([{ id: 'old' }], 1, '200');
+    expect(readCatalogSnapshot()).toMatchObject({ data: [{ id: 'new' }], version: '300' });
   });
 
   it('retorna null si no hay snapshot almacenado', () => {
@@ -118,6 +161,48 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
     // Se bumpela versión del catálogo tras una mutación
     saveCatalogVersion('v2');
     expect(readCatalogSnapshot()).toBeNull();
+  });
+
+  it('expira el detalle a los cinco minutos y comprueba la revisión del vehículo', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const row = { id: 'car', revision: '100' };
+    saveCachedDetail('car', row);
+    vi.advanceTimersByTime(299_999);
+    expect(getCachedDetail('car', '100')).toEqual(row);
+    vi.advanceTimersByTime(1);
+    expect(getCachedDetail('car')).toBeNull();
+    saveCachedDetail('car', row);
+    expect(getCachedDetail('car', '200')).toBeNull();
+    expect(getCachedDetail('car')).toBeNull();
+  });
+
+  it('limpia memoria y almacenamiento de detalles en una invalidación administrativa', () => {
+    saveCachedDetail('car', { id: 'car', revision: '100' });
+    expect(mockStorage.centronea_auto_detail_car).toBeDefined();
+    clearAutoDetailCache();
+    expect(getCachedDetail('car')).toBeNull();
+    expect(mockStorage.centronea_auto_detail_car).toBeUndefined();
+  });
+
+  it('notifica la revisión solo después de vaciar todas las cachés anteriores', async () => {
+    saveCatalogVersion('100', { notify: false });
+    saveCatalogSnapshot([{ id: 'car' }], 1, '100');
+    saveCachedDetail('car', { id: 'car', revision: '100' });
+    vi.spyOn(api, 'get').mockResolvedValueOnce({ data: [{ id: 'car' }], total: 1, version: '100' })
+      .mockResolvedValueOnce({ fotos: ['https://example.com/car.webp'], revision: '100' });
+    await fetchAutosRows({ query: 'Ford' });
+    await fetchAndCachePhotos('car', '100');
+    window.dispatchEvent = vi.fn(event => {
+      expect(event.detail).toEqual({ version: '200', invalidated: true });
+      expect(getStoredCatalogVersion()).toBe('200');
+      expect(readCatalogSnapshot()).toBeNull();
+      expect(getCachedCatalogQuery({ query: 'Ford' })).toBeNull();
+      expect(getCachedDetail('car')).toBeNull();
+      expect(getCachedPhotos('car')).toBeNull();
+    });
+    invalidateCatalogCaches('200');
+    expect(window.dispatchEvent).toHaveBeenCalledOnce();
   });
 });
 

@@ -167,30 +167,6 @@
   overflow: hidden;
 }
 
-.admin-vehicle-photo-count {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 4px;
-  border-radius: 5px;
-  background: rgb(9 9 11 / 80%);
-  color: #fff;
-  font-size: 9px;
-  font-weight: 500;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.admin-vehicle-photo-count svg {
-  width: 10px;
-  height: 10px;
-  flex-shrink: 0;
-}
-
 .admin-vehicle-mobile {
   padding: var(--admin-panel-padding);
 }

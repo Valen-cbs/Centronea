@@ -11,11 +11,13 @@ vi.mock('../../src/lib/apiClient.js', () => ({
   api: apiMock,
 }));
 
-vi.mock('../../src/lib/catalogCache.js', () => ({
+vi.mock('../../src/lib/catalogCache.js', async importOriginal => ({
+  ...await importOriginal(),
   saveCatalogSnapshot: vi.fn(),
+  getStoredCatalogVersion: vi.fn(() => null),
 }));
 
-import { saveCatalogSnapshot } from '../../src/lib/catalogCache.js';
+import { saveCatalogSnapshot, getStoredCatalogVersion } from '../../src/lib/catalogCache.js';
 
 import {
   fetchAutosRows,
@@ -26,17 +28,20 @@ import {
   clearPhotosCache,
 } from '../../src/services/catalogService.js';
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  apiMock.get.mockReset();
+  vi.mocked(getStoredCatalogVersion).mockReturnValue(null);
+  clearCatalogQueryCache();
+  clearPhotosCache();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
 describe('catalogServiceCache - Memoria, TTL, Desalojo y Concurrencia', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    clearCatalogQueryCache();
-    clearPhotosCache();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   describe('queryCache - TTL y Expiración', () => {
     it('almacena en memoria consultas de catálogo y expira a los 5 minutos', async () => {
       let currentTime = 1_000_000;
@@ -154,15 +159,15 @@ it('revalida una respuesta de catálogo invalidada antes de guardar el snapshot'
   clearCatalogQueryCache();
   vi.clearAllMocks();
   const old = deferred();
-  const fresh = { data: [{ id: 'fresh' }], total: 1 };
+  const fresh = { data: [{ id: 'fresh' }], total: 1, version: '200' };
   apiMock.get.mockReturnValueOnce(old.promise).mockResolvedValueOnce(fresh);
   const pending = fetchAutosRows();
   clearCatalogQueryCache();
-  old.resolve({ data: [{ id: 'old' }], total: 1 });
+  old.resolve({ data: [{ id: 'old' }], total: 1, version: '100' });
   expect(await pending).toEqual(fresh);
   expect(getCachedCatalogQuery()).toEqual(fresh);
   expect(saveCatalogSnapshot).toHaveBeenCalledTimes(1);
-  expect(saveCatalogSnapshot).toHaveBeenCalledWith(fresh.data, 1);
+  expect(saveCatalogSnapshot).toHaveBeenCalledWith(fresh.data, 1, '200');
 });
 
 it('una respuesta antigua de fotos no reemplaza ni elimina la petición nueva', async () => {
@@ -184,4 +189,59 @@ it('una respuesta antigua de fotos no reemplaza ni elimina la petición nueva', 
   const results = await Promise.all([first, second, third]);
   expect(results).toEqual(Array(3).fill(['https://example.com/fresh.webp']));
   expect(getCachedPhotos('race')).toEqual(['https://example.com/fresh.webp']);
+});
+
+it('persiste únicamente la revisión que vino junto a los datos, sin estampar la de config', async () => {
+  vi.mocked(getStoredCatalogVersion).mockReturnValue('200');
+  const stale = { data: [{ id: 'old' }], total: 1, version: '100' };
+  apiMock.get.mockResolvedValueOnce(stale);
+  expect(await fetchAutosRows()).toEqual(stale);
+  expect(getCachedCatalogQuery()).toBeNull();
+  expect(saveCatalogSnapshot).not.toHaveBeenCalled();
+  const fresh = { data: [{ id: 'new' }], total: 1, version: '200' };
+  apiMock.get.mockResolvedValueOnce(fresh);
+  await fetchAutosRows();
+  expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(fresh.data, 1, '200');
+});
+
+it('descarta consultas cacheadas al conocer una revisión posterior', async () => {
+  apiMock.get.mockResolvedValueOnce({ data: [{ id: 'old' }], total: 1, version: '100' });
+  await fetchAutosRows({ query: 'Ford' });
+  vi.mocked(getStoredCatalogVersion).mockReturnValue('200');
+  expect(getCachedCatalogQuery({ query: 'Ford' })).toBeNull();
+});
+
+it('una respuesta tardía no hace retroceder una consulta más nueva si config todavía está atrasada', async () => {
+  vi.mocked(getStoredCatalogVersion).mockReturnValue('100');
+  const old = deferred();
+  const fresh = deferred();
+  apiMock.get.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+  const first = fetchAutosRows();
+  const second = fetchAutosRows();
+  const latest = { data: [{ id: 'new' }], total: 1, version: '300' };
+  fresh.resolve(latest);
+  expect(await second).toEqual(latest);
+  old.resolve({ data: [{ id: 'old' }], total: 1, version: '200' });
+  expect(await first).toEqual(latest);
+  expect(getCachedCatalogQuery()).toEqual(latest);
+  expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(latest.data, 1, '300');
+});
+
+it('la lista de fotos expira a los cinco minutos aunque los archivos sean inmutables', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1_000_000);
+  apiMock.get.mockResolvedValueOnce({ fotos: ['https://example.com/photo.webp'], revision: '100' });
+  await fetchAndCachePhotos('ttl', '100');
+  vi.advanceTimersByTime(299_999);
+  expect(getCachedPhotos('ttl', '100')).toEqual(['https://example.com/photo.webp']);
+  vi.advanceTimersByTime(1);
+  expect(getCachedPhotos('ttl', '100')).toBeNull();
+});
+
+it('una revisión distinta invalida las fotos y una respuesta atrasada no se guarda', async () => {
+  apiMock.get.mockResolvedValue({ fotos: ['https://example.com/photo.webp'], revision: '100' });
+  await fetchAndCachePhotos('revision', '100');
+  expect(getCachedPhotos('revision', '200')).toBeNull();
+  await expect(fetchAndCachePhotos('revision', '200')).rejects.toMatchObject({ code: 'STALE_PHOTO_REVISION' });
+  expect(getCachedPhotos('revision')).toBeNull();
 });

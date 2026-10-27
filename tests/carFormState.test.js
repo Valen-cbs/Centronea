@@ -41,3 +41,8 @@ it('clears related price errors without dropping unrelated field errors', () => 
   expect(clearCarFieldError(errors, 'precio')).toEqual({ precio_ars: 'invalid', marca: 'required' });
   expect(clearCarFieldError(errors, 'marca')).toEqual({ precio: 'required', precio_ars: 'invalid' });
 });
+
+it('edita kilometrajes históricos ausentes como cero sin completar fichas nuevas', () => {
+  expect(createCarFormValues({ id: 'car', kilometros: null }).kilometros).toBe(0);
+  expect(createCarFormValues().kilometros).toBe('');
+});

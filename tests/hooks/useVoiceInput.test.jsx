@@ -29,6 +29,7 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
 
   afterEach(() => {
     delete window.SpeechRecognition;
+    delete window.AudioContext;
     vi.restoreAllMocks();
   });
 
@@ -283,5 +284,48 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
     expect(result.current.isListening).toBe(false);
     expect(result.current.errorMessage).toBe('No pudimos procesar el audio. Por favor intentá de nuevo.');
   });
+  it('mantiene la sesión durante los renders de voz y texto y libera el micrófono al desmontar', async () => {
+    const recorder = { start: vi.fn().mockResolvedValue(null), cancel: vi.fn(), isRecording: vi.fn().mockReturnValue(true), stop: vi.fn().mockResolvedValue(new Blob()), releaseHardware: vi.fn() };
+    let callbacks;
+    mockSpeechStrategy.startListening.mockImplementation(value => { callbacks = value; });
+    const { result, rerender, unmount } = renderHook(() => useVoiceInput({ recorder, transcriptionService: mockTranscriptionService, onTranscript: vi.fn() }));
+    await act(async () => result.current.startListening());
+    act(() => callbacks.onSpeechStart());
+    expect(result.current.isSpeaking).toBe(true);
+    act(() => callbacks.onTranscript('Toyota Corolla'));
+    rerender();
+    expect(result.current.isListening).toBe(true);
+    expect(recorder.cancel).not.toHaveBeenCalled();
+    expect(mockSpeechStrategy.abortListening).not.toHaveBeenCalled();
+    act(() => callbacks.onSpeechEnd());
+    expect(result.current.isSpeaking).toBe(false);
+    unmount();
+    expect(recorder.cancel).toHaveBeenCalledOnce();
+    expect(mockSpeechStrategy.abortListening).toHaveBeenCalledOnce();
+  });
+
+  it('mide la señal del micrófono y cierra el medidor al cancelar', async () => {
+    let frame;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frame = callback; return 1; });
+    const close = vi.fn().mockResolvedValue();
+    const disconnect = vi.fn();
+    window.AudioContext = class {
+      resume() { return Promise.resolve(); }
+      close = close;
+      createMediaStreamSource() { return { connect: vi.fn(), disconnect }; }
+      createAnalyser() { return { fftSize: 256, getByteTimeDomainData: array => array.fill(145) }; }
+    };
+    const recorder = { start: vi.fn().mockResolvedValue({ getAudioTracks: vi.fn() }), cancel: vi.fn(), isRecording: vi.fn().mockReturnValue(true) };
+    const { result } = renderHook(() => useVoiceInput({ recorder, transcriptionService: mockTranscriptionService, monitorAudio: true }));
+    await act(async () => result.current.startListening());
+    act(() => frame(100));
+    expect(result.current.audioLevel).toBeGreaterThan(.7);
+    expect(result.current.isSpeaking).toBe(true);
+    act(() => result.current.cancelListening());
+    expect(close).toHaveBeenCalledOnce();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(result.current.audioLevel).toBe(0);
+  });
+
 });
 

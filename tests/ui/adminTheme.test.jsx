@@ -31,19 +31,19 @@ function mockTransitions() {
   });
   return transitions;
 }
-it('uses the public site theme preference and changes both the persisted theme and the document', () => {
+it('conserva el botón original de luna y sol únicamente en el inicio del admin', () => {
   localStorage.setItem('centronea_theme', 'dark');
-  render(<MemoryRouter><ThemeProvider><AdminHeader showSearch={false} showThemeToggle /></ThemeProvider></MemoryRouter>);
+  const { container, rerender } = render(<MemoryRouter><ThemeProvider><AdminHeader adminView="home" showSearch={false} showThemeToggle /></ThemeProvider></MemoryRouter>);
+  expect(container.querySelector('.admin-theme-toggle .lucide-sun')).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Cambiar a modo claro' }));
   expect(localStorage.getItem('centronea_theme')).toBe('light');
-  expect(document.documentElement.classList.contains('dark')).toBe(false);
+  expect(container.querySelector('.admin-theme-toggle .lucide-moon')).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Cambiar a modo oscuro' }));
   expect(localStorage.getItem('centronea_theme')).toBe('dark');
-  expect(document.documentElement.classList.contains('dark')).toBe(true);
-});
-it('keeps the theme control available in other admin sections', () => {
-  render(<MemoryRouter><ThemeProvider><AdminHeader showSearch={false} adminView="sold" /></ThemeProvider></MemoryRouter>);
-  expect(screen.getByRole('button', { name: 'Cambiar a modo oscuro' })).toBeDefined();
+  for (const view of ['catalog', 'sold', 'trash', null]) {
+    rerender(<MemoryRouter><ThemeProvider><AdminHeader adminView={view} showSearch={false} showThemeToggle /></ThemeProvider></MemoryRouter>);
+    expect(container.querySelector('.admin-theme-toggle')).toBeNull();
+  }
 });
 
 it('reveals the theme from the toggle and cleans up after the native animation', async () => {

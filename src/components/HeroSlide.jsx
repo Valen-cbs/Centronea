@@ -1,11 +1,13 @@
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import heroImage from '../assets/hero-car.webp';
+import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
-const preloadCarDetail = (id) => {
+const preloadCarDetail = (id, revision) => {
   import('../pages/CarDetail.jsx');
   if (id) {
-    import('../services/catalogService.js').then((m) => m.fetchAndCachePhotos(id)).catch(() => {});
+    const args = revision == null ? [id] : [id, revision];
+    import('../services/catalogService.js').then((m) => m.fetchAndCachePhotos(...args)).catch(() => {});
   }
 };
 
@@ -36,13 +38,15 @@ export default function HeroSlide({ car, priority = false }) {
     <div
       onPointerDown={handlePointerDown}
       onClick={handleClick}
-      onMouseEnter={() => preloadCarDetail(car?.id)}
-      onTouchStart={() => preloadCarDetail(car?.id)}
+      onMouseEnter={() => preloadCarDetail(car?.id, car?.revision)}
+      onTouchStart={() => preloadCarDetail(car?.id, car?.revision)}
       className="relative h-full w-full cursor-pointer group select-none overflow-hidden"
     >
       {/* Imagen principal de fondo con optimización de LCP y composición GPU */}
       <img
         src={imageUrl}
+        srcSet={getPhotoSrcSet(imageUrl)}
+        sizes="(max-width: 1023px) 100vw, 66vw"
         alt={`${car.marca} ${car.modelo}`}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}

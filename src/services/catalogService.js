@@ -1,7 +1,8 @@
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { api } from '../lib/apiClient.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
-import { saveCatalogSnapshot } from '../lib/catalogCache.js';
+import { saveCatalogSnapshot, getStoredCatalogVersion } from '../lib/catalogCache.js';
+import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 
 const queryCache = new Map();
 let queryCacheGeneration = 0;
@@ -11,7 +12,8 @@ export function getCachedCatalogQuery(filters = {}) {
   const key = JSON.stringify(filters);
   const entry = queryCache.get(key);
   if (!entry) return null;
-  if (Date.now() - entry.timestamp > QUERY_CACHE_TTL_MS) {
+  if (Date.now() - entry.timestamp >= QUERY_CACHE_TTL_MS ||
+      isCatalogVersionBehind(entry.data.version, getStoredCatalogVersion())) {
     queryCache.delete(key);
     return null;
   }
@@ -61,12 +63,15 @@ export async function fetchAutosRows(filters = {}) {
   const result = await api.get('/api/autos', cleanParams);
   // Una mutación invalidó esta petición: revalidar antes de publicar o guardar su respuesta.
   if (generation !== queryCacheGeneration) return fetchAutosRows(filters);
-  if (result && Array.isArray(result.data)) {
+  const newer = getCachedCatalogQuery(cleanParams);
+  if (newer && isCatalogVersionBehind(result?.version, newer.version)) return newer;
+  if (result && Array.isArray(result.data) &&
+      !isCatalogVersionBehind(result.version, getStoredCatalogVersion())) {
     setCachedCatalogQuery(cleanParams, result);
     // Sincronizar el snapshot persistente si es la vista inicial por defecto
     const isDefaultCatalog = Object.keys(cleanParams).length === 0;
     if (isDefaultCatalog) {
-      saveCatalogSnapshot(result.data, result.total);
+      saveCatalogSnapshot(result.data, result.total, result.version ?? null);
     }
   }
   return result;
@@ -78,15 +83,23 @@ export async function fetchAutoPhotosById(id) {
   return normalizeCarPhotos(result.fotos);
 }
 
-// Cache en memoria de fotos completas por id de vehículo.
-// Persiste durante toda la sesión sin necesidad de localStorage ni indexedDB.
-// Clave: auto.id (string UUID), Valor: string[] de URLs
+// Las listas cambian aunque cada archivo de R2 sea inmutable. Acotar su vigencia
+// y comprobar la revisión del vehículo evita retener fotos eliminadas.
 const photosCache = new Map();
+const PHOTOS_TTL_MS = 300_000;
 let photosCacheGeneration = 0;
 const inFlightPhotos = new Map();
 
-export function getCachedPhotos(id) {
-  return photosCache.get(id) ?? null;
+export function getCachedPhotos(id, revision) {
+  const key = String(id);
+  const entry = photosCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp >= PHOTOS_TTL_MS ||
+      (revision != null && String(entry.revision) !== String(revision))) {
+    photosCache.delete(key);
+    return null;
+  }
+  return entry.photos;
 }
 
 export function clearPhotosCache() {
@@ -96,24 +109,34 @@ export function clearPhotosCache() {
   inFlightPhotos.clear();
 }
 
-export async function fetchAndCachePhotos(id) {
-  if (photosCache.has(id)) return photosCache.get(id);
-  if (inFlightPhotos.has(id)) return inFlightPhotos.get(id);
+export async function fetchAndCachePhotos(id, revision) {
+  const cached = getCachedPhotos(id, revision);
+  if (cached) return cached;
+  const key = JSON.stringify([String(id), revision ?? null]);
+  if (inFlightPhotos.has(key)) return inFlightPhotos.get(key);
 
   const generation = photosCacheGeneration;
-  const request = fetchAutoPhotosById(id)
-    .then((photos) => {
-      if (generation !== photosCacheGeneration) return fetchAndCachePhotos(id);
+  const request = api.get(`/api/autos/${id}/fotos`)
+    .then((result) => {
+      if (generation !== photosCacheGeneration) return fetchAndCachePhotos(id, revision);
+      if (revision != null && String(result.revision) !== String(revision)) {
+        const error = Object.assign(new Error('Las fotos todavía se están actualizando.'), {
+          code: 'STALE_PHOTO_REVISION',
+        });
+        throw error;
+      }
+      const photos = normalizeCarPhotos(result.fotos);
       if (Array.isArray(photos) && photos.length > 0) {
-        photosCache.set(id, photos);
+        photosCache.set(String(id), { photos, revision: result.revision ?? null, timestamp: Date.now() });
+        if (photosCache.size > 100) photosCache.delete(photosCache.keys().next().value);
       }
       return photos;
     })
     .finally(() => {
-      if (inFlightPhotos.get(id) === request) inFlightPhotos.delete(id);
+      if (inFlightPhotos.get(key) === request) inFlightPhotos.delete(key);
     });
 
-  inFlightPhotos.set(id, request);
+  inFlightPhotos.set(key, request);
   return request;
 }
 

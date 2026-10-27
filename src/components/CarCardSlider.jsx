@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useRef, useEffect, useState } from 'react';
+import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
 /**
  * Componente para manejar la presentación visual, swipe táctil interactivo a 120fps
@@ -221,6 +222,7 @@ export default function CarCardSlider({
       didDragRef.current = false;
       return;
     }
+    setHasInteracted(true);
     onOpenModal(activeIndex);
   };
 
@@ -279,6 +281,7 @@ export default function CarCardSlider({
                   {shouldLoad ? (
                     <img
                       src={imgSrc}
+                      srcSet={getPhotoSrcSet(imgSrc)}
                       alt={`${marca} ${modelo} ${idx + 1}`}
                       width={640}
                       height={400}
@@ -286,7 +289,7 @@ export default function CarCardSlider({
                       onDragStart={(e) => e.preventDefault()}
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
                       className="h-full w-full object-cover aspect-[16/10] pointer-events-none"
-                      loading={shouldLoad ? 'eager' : 'lazy'}
+                      loading={priority || hasInteracted ? 'eager' : 'lazy'}
                       fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
                       decoding="async"
                     />
@@ -300,12 +303,13 @@ export default function CarCardSlider({
         ) : (
           <img
             src={availablePhotos[0] || photo}
+            srcSet={getPhotoSrcSet(availablePhotos[0] || photo)}
             alt={`${marca} ${modelo}`}
             width={640}
             height={400}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
             className="aspect-[16/10] w-full object-cover pointer-events-none"
-            loading={priority ? 'eager' : 'lazy'}
+            loading={priority || hasInteracted ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
           />
@@ -314,7 +318,7 @@ export default function CarCardSlider({
         {/* Contador discreto: sin icono, borde ni desenfoque sobre la foto. */}
         <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-md bg-slate-950/65 px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-4 text-white">
           {isLoadingPhotos && <Loader2 className="h-2.5 w-2.5 animate-spin" aria-label="Cargando fotos" />}
-          {activeIndex + 1}/{effectiveTotal}
+          {renderedTotal > 0 ? safeActiveIndex + 1 : 0}/{effectiveTotal}
         </div>
 
         {/* Paginación elástica dinámica estilo iOS */}
@@ -345,6 +349,7 @@ export default function CarCardSlider({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              setHasInteracted(true);
               onPrefetch?.();
               onPrev(e, 'arrow');
             }}
@@ -359,6 +364,7 @@ export default function CarCardSlider({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              setHasInteracted(true);
               onPrefetch?.();
               onNext(e, 'arrow');
             }}

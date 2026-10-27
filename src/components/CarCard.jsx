@@ -1,5 +1,5 @@
 import { CalendarDays, ChevronRight, Gauge } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, memo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, memo } from 'react';
 import { Link } from 'react-router-dom';
 import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
 
@@ -7,15 +7,25 @@ import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
+import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
+const EMPTY_PHOTOS = [];
 
-const preloadCarDetail = (id) => {
+const preloadCarDetail = (id, revision) => {
   import('../pages/CarDetail.jsx');
   if (id) {
-    fetchAndCachePhotos(id).catch(() => {});
+    const args = revision == null ? [id] : [id, revision];
+    fetchAndCachePhotos(...args).catch(() => {});
   }
 };
+
+// El catálogo incluye un preview, mientras que el detalle contiene la galería completa.
+// Una galería de otra revisión no puede completar ese preview aunque tenga más fotos.
+const matchesPhotoPreview = (candidate, preview, total) => (
+  Array.isArray(candidate) && candidate.length === total &&
+  preview.every((url, index) => candidate[index] === url)
+);
 
 /**
  * Componente de tarjeta de vehículo.
@@ -24,31 +34,38 @@ const preloadCarDetail = (id) => {
  */
 function CarCard({ auto, priority = false }) {
   const detailPath = `/auto/${auto.id}`;
-  const [photos, setPhotos] = useState(auto.fotos);
+  const catalogPhotos = Array.isArray(auto.fotos) ? auto.fotos : EMPTY_PHOTOS;
+  const totalPhotos = auto.fotos_total ?? catalogPhotos.length;
+  const photoSource = JSON.stringify([auto.id, auto.revision ?? null, totalPhotos, catalogPhotos]);
+  const [photoState, setPhotoState] = useState(() => ({ source: photoSource, photos: catalogPhotos }));
+  const photos = photoState.source === photoSource ? photoState.photos : catalogPhotos;
   const [activeIndex, setActiveIndex] = useState(0);
   const [hasOpenedGallery, setHasOpenedGallery] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
   const navigationRequestRef = useRef(0);
+  const photoContextRef = useRef({ source: photoSource });
 
-  // Solo reiniciar estado cuando cambia de vehículo
-  useEffect(() => {
+  // Una revalidación con el mismo preview conserva las fotos ya cargadas. Cambios de
+  // revisión, orden, cantidad o vehículo descartan la galería y sus respuestas pendientes.
+  useLayoutEffect(() => {
+    if (photoContextRef.current.source === photoSource) return;
+    photoContextRef.current = { source: photoSource };
     navigationRequestRef.current += 1;
+    setPhotoState({ source: photoSource, photos: catalogPhotos });
     setActiveIndex(0);
     setCurrentImageIndex(0);
     setIsModalOpen(false);
-    return () => { navigationRequestRef.current += 1; };
-  }, [auto.id]);
+    setIsLoadingPhotos(false);
+  }, [photoSource, catalogPhotos]);
 
-  // Actualizar fotos si llegan datos actualizados del catálogo o Neon
-  useEffect(() => {
-    if (Array.isArray(auto.fotos) && auto.fotos.length > 0) {
-      setPhotos((prev) => (auto.fotos.length >= prev.length ? auto.fotos : prev));
-    }
-  }, [auto.fotos]);
+  useEffect(() => () => {
+    navigationRequestRef.current += 1;
+    photoContextRef.current = { source: photoContextRef.current.source };
+  }, []);
 
-  const hasMultiplePhotos = auto.fotos_total > 1;
+  const hasMultiplePhotos = totalPhotos > 1;
   const activePhoto = photos[activeIndex] ?? auto.primaryPhoto;
 
   // Precarga bidireccional de fotos contiguas cuando el usuario interactúa o navega entre fotos
@@ -61,59 +78,49 @@ function CarCard({ auto, priority = false }) {
     const targets = [photos[nextIndex], photos[prevIndex]].filter(Boolean);
     targets.forEach((url) => {
       const img = new Image();
+      const srcSet = getPhotoSrcSet(url);
+      if (srcSet) {
+        img.srcset = srcSet;
+        img.sizes = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw';
+      }
       img.src = url;
     });
   }, [photos, activeIndex, priority]);
 
-  // Prefetch silencioso: busca las fotos restantes y las guarda en cache.
-  // Se llama al hacer hover o interactuar, antes de que el usuario clickee la flecha.
-  // Con 3 fotos ya incluidas en el catálogo, solo se activa si hay más fotos que las recibidas.
-  const prefetchPhotos = useCallback(() => {
-    if (!hasMultiplePhotos || photos.length >= auto.fotos_total) return;
-    // Si ya están en cache in-memory, aplicarlas directamente
-    const cached = getCachedPhotos(auto.id);
-    if (cached && cached.length > 0) {
-      setPhotos(cached);
-      return;
-    }
-    fetchAndCachePhotos(auto.id)
-      .then((loaded) => { if (loaded && loaded.length > 0) setPhotos(loaded); })
-      .catch(() => {});
-  }, [auto.id, auto.fotos_total, hasMultiplePhotos, photos.length]);
-
-  const ensureGalleryPhotos = useCallback(async () => {
-    if (!hasMultiplePhotos || photos.length >= auto.fotos_total) return photos;
-    // Revisar cache in-memory primero (0ms)
-    const cached = getCachedPhotos(auto.id);
-    if (cached && cached.length > 0) {
-      setPhotos(cached);
-      return cached;
-    }
-    setIsLoadingPhotos(true);
+  const loadGalleryPhotos = useCallback(async (showLoading = false) => {
+    if (!hasMultiplePhotos || photos.length >= totalPhotos) return photos;
+    const context = photoContextRef.current;
+    if (context.source !== photoSource) return photos;
+    const isCurrent = () => photoContextRef.current === context;
+    const applyPhotos = (loaded) => {
+      if (!isCurrent() || !matchesPhotoPreview(loaded, catalogPhotos, totalPhotos)) return photos;
+      setPhotoState({ source: photoSource, photos: loaded });
+      return loaded;
+    };
+    const args = auto.revision == null ? [auto.id] : [auto.id, auto.revision];
+    const cached = getCachedPhotos(...args);
+    if (matchesPhotoPreview(cached, catalogPhotos, totalPhotos)) return applyPhotos(cached);
+    if (showLoading) setIsLoadingPhotos(true);
     try {
-      const loaded = await fetchAndCachePhotos(auto.id);
-      if (loaded && loaded.length > 0) {
-        setPhotos(loaded);
-        return loaded;
-      }
-      return photos;
+      return applyPhotos(await fetchAndCachePhotos(...args));
     } catch {
       return photos;
     } finally {
-      setIsLoadingPhotos(false);
+      if (showLoading && isCurrent()) setIsLoadingPhotos(false);
     }
-  }, [auto.id, auto.fotos_total, hasMultiplePhotos, photos]);
+  }, [auto.id, auto.revision, catalogPhotos, hasMultiplePhotos, photoSource, photos, totalPhotos]);
+
+  // Solo las interacciones solicitan la galería restante; el catálogo trae el preview.
+  const prefetchPhotos = useCallback(() => { void loadGalleryPhotos(); }, [loadGalleryPhotos]);
+  const ensureGalleryPhotos = () => loadGalleryPhotos(true);
 
   const openModal = async (initialIndex = activeIndex) => {
     navigationRequestRef.current += 1;
     setHasOpenedGallery(true);
     setCurrentImageIndex(initialIndex);
     setIsModalOpen(true);
-    if (photos.length < auto.fotos_total && hasMultiplePhotos) {
-      const fullPhotos = await ensureGalleryPhotos();
-      if (fullPhotos && fullPhotos.length > 0) {
-        setPhotos(fullPhotos);
-      }
+    if (photos.length < totalPhotos && hasMultiplePhotos) {
+      await ensureGalleryPhotos();
     }
   };
 
@@ -123,7 +130,7 @@ function CarCard({ auto, priority = false }) {
     if (event?.stopPropagation) event.stopPropagation();
     const request = ++navigationRequestRef.current;
     let available = photos;
-    const needsMore = photos.length < auto.fotos_total &&
+    const needsMore = photos.length < totalPhotos &&
       (direction < 0 ? activeIndex === 0 : activeIndex === photos.length - 1);
     if (needsMore) {
       available = await ensureGalleryPhotos();
@@ -171,7 +178,7 @@ function CarCard({ auto, priority = false }) {
           modelo={auto.modelo}
           estado={auto.estado}
           activeIndex={activeIndex}
-          totalPhotos={auto.fotos_total}
+          totalPhotos={totalPhotos}
           onOpenModal={openModal}
           onPrev={goToPrevious}
           onNext={goToNext}
@@ -194,9 +201,9 @@ function CarCard({ auto, priority = false }) {
               <Link
                 to={detailPath}
                 viewTransition
-                state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
-                onMouseEnter={() => preloadCarDetail(auto.id)}
-                onTouchStart={() => preloadCarDetail(auto.id)}
+                state={{ auto: { ...auto, fotos: photos } }}
+                onMouseEnter={() => preloadCarDetail(auto.id, auto.revision)}
+                onTouchStart={() => preloadCarDetail(auto.id, auto.revision)}
                 className="rounded-sm transition-colors hover:text-accent-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:hover:text-accent-400"
               >
                 {auto.modelo}
@@ -230,9 +237,9 @@ function CarCard({ auto, priority = false }) {
               <Link
                 to={detailPath}
                 viewTransition
-                state={{ auto: { ...auto, fotos: photos && photos.length > (auto.fotos?.length || 0) ? photos : auto.fotos } }}
-                onMouseEnter={() => preloadCarDetail(auto.id)}
-                onTouchStart={() => preloadCarDetail(auto.id)}
+                state={{ auto: { ...auto, fotos: photos } }}
+                onMouseEnter={() => preloadCarDetail(auto.id, auto.revision)}
+                onTouchStart={() => preloadCarDetail(auto.id, auto.revision)}
                 aria-label={`Ver detalle de ${auto.marca} ${auto.modelo}`}
                 className="inline-flex min-h-10 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold text-accent-800 transition-colors hover:text-accent-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:text-accent-400 dark:hover:text-accent-300"
               >
@@ -253,7 +260,7 @@ function CarCard({ auto, priority = false }) {
             currentIndex={currentImageIndex}
             onNavigate={handleLightboxNavigate}
             autoTitle={`${auto.marca} ${auto.modelo}`}
-            totalCount={auto.fotos_total}
+            totalCount={totalPhotos}
             carId={auto.id}
           />
         </Suspense>
@@ -266,6 +273,7 @@ export default memo(CarCard, (prevProps, nextProps) => {
   return (
     prevProps.priority === nextProps.priority &&
     prevProps.auto?.id === nextProps.auto?.id &&
+    prevProps.auto?.revision === nextProps.auto?.revision &&
     prevProps.auto?.marca === nextProps.auto?.marca &&
     prevProps.auto?.modelo === nextProps.auto?.modelo &&
     prevProps.auto?.anio === nextProps.auto?.anio &&

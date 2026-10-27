@@ -1,5 +1,6 @@
 import React, { useId, useRef, useState } from 'react';
-import { AlertCircle, ChevronDown, GripHorizontal } from 'lucide-react';
+import { AlertCircle, GripHorizontal } from 'lucide-react';
+import CarFieldSelect from './CarFieldSelect.jsx';
 
 /**
  * CarFieldsGrid - Componente reutilizable para los campos del vehículo.
@@ -43,11 +44,8 @@ export default function CarFieldsGrid({
 
   const getFieldClass = (field) => {
     const isPrice = field === 'precio' || field === 'precio_ars';
-    const isSelect = field === 'estado' || field === 'tipo_vehiculo' || field === 'combustible' || field === 'transmision';
     const paddingX = isPrice
       ? 'pl-8 sm:pl-9 pr-3 sm:pr-3.5'
-      : isSelect
-      ? 'pl-3 sm:pl-3.5 pr-8 sm:pr-9'
       : 'px-3 sm:px-3.5';
 
     const base = `admin-input w-full rounded-xl border bg-white dark:bg-dm-950 ${paddingX} py-1.5 sm:py-2 text-slate-900 dark:text-white transition outline-none`;
@@ -139,22 +137,10 @@ export default function CarFieldsGrid({
           <label htmlFor={fieldId('combustible')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Combustible
           </label>
-          <div className="relative">
-            <select id={fieldId('combustible')}
-              ref={refs.combustible}
-              value={values.combustible || ''}
-              onChange={(e) => onChange('combustible', e.target.value)}
-              className={`${getFieldClass('combustible')} appearance-none pr-8 cursor-pointer font-medium`}
-            >
-              <option value="">Sin especificar</option>
-              <option value="Nafta">Nafta</option>
-              <option value="Diésel">Diésel</option>
-              <option value="Híbrido">Híbrido</option>
-              <option value="Eléctrico">Eléctrico</option>
-              <option value="GNC">GNC</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
-          </div>
+          <CarFieldSelect id={fieldId('combustible')} label="Combustible" ref={refs.combustible}
+            value={values.combustible || ''} onChange={value => onChange('combustible', value)}
+            className={getFieldClass('combustible')} invalid={Boolean(errors.combustible)}
+            options={[{ value: '', label: 'Sin especificar' }, { value: 'Nafta', label: 'Nafta' }, { value: 'Diésel', label: 'Diésel' }, { value: 'Híbrido', label: 'Híbrido' }, { value: 'Eléctrico', label: 'Eléctrico' }, { value: 'GNC', label: 'GNC' }]} />
         </div>
 
         {/* Transmisión */}
@@ -162,21 +148,10 @@ export default function CarFieldsGrid({
           <label htmlFor={fieldId('transmision')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Transmisión
           </label>
-          <div className="relative">
-            <select id={fieldId('transmision')}
-              ref={refs.transmision}
-              value={values.transmision || ''}
-              onChange={(e) => onChange('transmision', e.target.value)}
-              className={`${getFieldClass('transmision')} appearance-none pr-8 cursor-pointer font-medium`}
-            >
-              <option value="">Sin especificar</option>
-              <option value="Manual">Manual</option>
-              <option value="Automática">Automática</option>
-              <option value="Automática (CVT)">Automática (CVT)</option>
-              <option value="Automática (Secuencial)">Automática (Secuencial)</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
-          </div>
+          <CarFieldSelect id={fieldId('transmision')} label="Transmisión" ref={refs.transmision}
+            value={values.transmision || ''} onChange={value => onChange('transmision', value)}
+            className={getFieldClass('transmision')} invalid={Boolean(errors.transmision)}
+            options={[{ value: '', label: 'Sin especificar' }, { value: 'Manual', label: 'Manual' }, { value: 'Automática', label: 'Automática' }, { value: 'Automática (CVT)', label: 'Automática (CVT)' }, { value: 'Automática (Secuencial)', label: 'Automática (Secuencial)' }]} />
         </div>
 
         {/* Ubicación */}
@@ -224,10 +199,12 @@ export default function CarFieldsGrid({
         {/* Kilómetros */}
         <div>
           <label htmlFor={fieldId('kilometros')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Kilómetros <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
+            Kilómetros <span className="text-rose-500">*</span>
           </label>
           <input id={fieldId('kilometros')}
             ref={refs.kilometros}
+            required
+            aria-required="true"
             type="number"
             min="0"
             step="1"
@@ -309,21 +286,10 @@ export default function CarFieldsGrid({
           <label htmlFor={fieldId('tipo_vehiculo')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Tipo de vehículo <span className="text-rose-500">*</span>
           </label>
-          <div className="relative">
-            <select id={fieldId('tipo_vehiculo')}
-              ref={refs.tipo_vehiculo}
-              value={values.tipo_vehiculo || 'auto'}
-              onChange={(e) => onChange('tipo_vehiculo', e.target.value)}
-              className={`${getFieldClass('tipo_vehiculo')} appearance-none pr-8 cursor-pointer font-medium`}
-              aria-invalid={Boolean(errors.tipo_vehiculo)}
-            >
-              <option value="auto">Auto</option>
-              <option value="moto">Moto</option>
-              <option value="camioneta">Camioneta</option>
-              <option value="utilitario">Utilitario</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
-          </div>
+          <CarFieldSelect id={fieldId('tipo_vehiculo')} label="Tipo de vehículo" ref={refs.tipo_vehiculo}
+            value={values.tipo_vehiculo || 'auto'} onChange={value => onChange('tipo_vehiculo', value)}
+            className={getFieldClass('tipo_vehiculo')} invalid={Boolean(errors.tipo_vehiculo)}
+            options={[{ value: 'auto', label: 'Auto' }, { value: 'moto', label: 'Moto' }, { value: 'camioneta', label: 'Camioneta' }, { value: 'utilitario', label: 'Utilitario' }]} />
           {errors.tipo_vehiculo && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.tipo_vehiculo}</p>}
         </div>
 
@@ -332,18 +298,10 @@ export default function CarFieldsGrid({
           <label htmlFor={fieldId('estado')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Estado <span className="text-rose-500">*</span>
           </label>
-          <div className="relative">
-            <select id={fieldId('estado')}
-              value={values.estado || 'Usado'}
-              onChange={(e) => onChange('estado', e.target.value)}
-              className={`${getFieldClass('estado')} appearance-none pr-8 cursor-pointer font-medium`}
-            >
-              <option value="Usado">Usado</option>
-              <option value="Nuevo">Nuevo (0km)</option>
-              <option value="Reservado">Reservado</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-dm-400 transition-colors z-10 shrink-0" />
-          </div>
+          <CarFieldSelect id={fieldId('estado')} label="Estado" ref={refs.estado}
+            value={values.estado || 'Usado'} onChange={value => onChange('estado', value)}
+            className={getFieldClass('estado')} invalid={Boolean(errors.estado)}
+            options={[{ value: 'Usado', label: 'Usado' }, { value: 'Nuevo', label: 'Nuevo (0km)' }, { value: 'Reservado', label: 'Reservado' }]} />
         </div>
 
         {/* Descripción */}

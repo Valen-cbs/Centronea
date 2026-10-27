@@ -1,18 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getPublicConfig, getExchangeRate } from '../../api/_services/configService.js';
+import { getPublicConfig, getExchangeRate, updateConfigValue } from '../../api/_services/configService.js';
+import { getCatalog } from '../../api/_services/autoService.js';
 import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 
 const mockGetAllConfig = vi.fn();
 const mockGetConfigValue = vi.fn();
 const mockGetCarSummaries = vi.fn();
+const mockUpdateConfig = vi.fn();
+const mockGetRevision = vi.fn();
+const mockGetCatalog = vi.fn();
 
 vi.mock('../../api/_repositories/configRepository.js', () => ({
   getAllConfig: () => mockGetAllConfig(),
   getConfigValue: (key) => mockGetConfigValue(key),
+  updateConfig: (...args) => mockUpdateConfig(...args),
+  getCatalogRevision: () => mockGetRevision(),
 }));
 
 vi.mock('../../api/_repositories/autosRepository.js', () => ({
   getCarSummariesByIds: (ids) => mockGetCarSummaries(ids),
+  getPaginatedCatalog: (...args) => mockGetCatalog(...args),
 }));
 
 describe('configService (Public projection & Exchange rate)', () => {
@@ -127,5 +134,25 @@ describe('configService (Public projection & Exchange rate)', () => {
       mockGetConfigValue.mockResolvedValue('not-a-number');
       await expect(getExchangeRate()).rejects.toThrow(/cotización no está disponible/);
     });
+  });
+
+  it('invalidates a locally cached catalog and publishes the committed revision after a rate change', async () => {
+    mockGetCatalog.mockResolvedValueOnce({ data: [], total: 0, version: '30', exchangeRate: '1500' })
+      .mockResolvedValueOnce({ data: [], total: 0, version: '31', exchangeRate: '1600' });
+    mockUpdateConfig.mockResolvedValue();
+    mockGetRevision.mockResolvedValue('31');
+    expect(await getCatalog({ sortBy: 'price_desc' })).toMatchObject({ version: '30', exchangeRate: 1500 });
+    expect(await updateConfigValue('usd_to_ars_rate', '1600')).toBe('31');
+    expect(mockUpdateConfig).toHaveBeenCalledWith('usd_to_ars_rate', '1600');
+    expect(await getCatalog({ sortBy: 'price_desc' })).toMatchObject({ version: '31', exchangeRate: 1600 });
+  });
+
+  it('does not misreport a committed rate update if reading its revision fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockUpdateConfig.mockResolvedValue();
+    mockGetRevision.mockRejectedValueOnce(new Error('Temporary read failure'));
+    expect(await updateConfigValue('usd_to_ars_rate', '1600')).toBeNull();
+    expect(log).toHaveBeenCalledWith('[config] Cotización confirmada; no se pudo leer su revisión:', 'Temporary read failure');
+    log.mockRestore();
   });
 });

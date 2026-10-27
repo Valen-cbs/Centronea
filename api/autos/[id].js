@@ -1,5 +1,5 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { toPublicAuto, getAutoDetail, getAutoPhotos, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto } from '../_services/autoService.js';
+import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 import { verifyToken } from '../_lib/auth.js';
 
@@ -18,14 +18,14 @@ export default createRouter({
     }
 
     if (fotosOnly || action === 'fotos') {
-      const fotos = await getAutoPhotos(id, isAdmin);
-      if (fotos === null) throw new HttpError(404, 'Vehículo no encontrado');
+      const snapshot = await getAutoPhotoSnapshot(id, isAdmin);
+      if (snapshot === null) throw new HttpError(404, 'Vehículo no encontrado');
       if (isAdmin) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
       } else {
         res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
       }
-      return res.status(200).json({ fotos });
+      return res.status(200).json(snapshot);
     }
 
     const auto = await getAutoDetail(id, isAdmin);

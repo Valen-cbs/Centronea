@@ -287,7 +287,7 @@ describe('src/lib/apiClient.js', () => {
     });
 
     describe('synthesizeSpeech', () => {
-      it('utiliza GET para textos cortos (< 500 caracteres)', async () => {
+      it('envía incluso textos personales cortos por POST sin caché ni datos en la URL', async () => {
         const fakeBuffer = new ArrayBuffer(8);
         global.fetch = vi.fn().mockResolvedValue({
           ok: true,
@@ -295,10 +295,18 @@ describe('src/lib/apiClient.js', () => {
           arrayBuffer: async () => fakeBuffer,
         });
 
-        const result = await chatApi.synthesizeSpeech({ text: 'Hola, ¿cómo estás?' });
+        const text = 'Miguel, mi teléfono es 3624000000.';
+        const controller = new AbortController();
+        const result = await chatApi.synthesizeSpeech({ text, signal: controller.signal });
         expect(global.fetch).toHaveBeenCalledWith(
-          expect.stringContaining('/api/tts?text='),
-          expect.objectContaining({ method: 'GET' })
+          '/api/tts',
+          expect.objectContaining({
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, voice: 'es-AR-TomasNeural' }),
+            signal: controller.signal,
+          })
         );
         expect(result).toBe(fakeBuffer);
       });
@@ -319,6 +327,7 @@ describe('src/lib/apiClient.js', () => {
           '/api/tts',
           expect.objectContaining({
             method: 'POST',
+            cache: 'no-store',
             body: JSON.stringify({ text: longText, voice: 'es-AR-TomasNeural' }),
           })
         );

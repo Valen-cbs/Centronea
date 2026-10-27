@@ -79,7 +79,7 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     expect(screen.getAllByText(/Purga inminente/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('pasa props correctas a PriceDisplay y conserva año, kilometraje y fotos sin repetir el estado', () => {
+  it('conserva precio, año, kilometraje y galería sin etiqueta de estado en las filas compactas', () => {
     render(<AdminTrashTable autos={sampleTrashCars} />);
 
     // Precio formateado de Golf GTI: US$ 32.000
@@ -90,8 +90,8 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
 
     expect(screen.getAllByText(/35\.000\s*km/)).toHaveLength(2);
     expect(screen.queryByText('Usado')).toBeNull();
-    expect(document.querySelector('.admin-trash-desktop tbody tr [aria-label="1 foto"]')).not.toBeNull();
-    expect(document.querySelector('.admin-trash-desktop tbody tr td .admin-mobile-metadata').textContent).toMatch(/\d{4}/);
+    expect(document.querySelector('.admin-trash-desktop .admin-compact-row .admin-vehicle-photo-count')).toBeNull();
+    expect(document.querySelector('.admin-trash-desktop .admin-compact-year').textContent).toMatch(/\d{4}/);
   });
 
   it('dispara onRestore al hacer clic en Restaurar', () => {
@@ -168,7 +168,7 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     expect(screen.getByText('Eliminado: 21/09')).toBeDefined();
 
     // En desktop debe mostrar la fecha completa "21/09/2026"
-    expect(screen.getByText('21/09/2026')).toBeDefined();
+    expect(screen.getByText('Eliminado: 21/09/2026')).toBeDefined();
   });
 
   it('usa miniaturas compactas y object-cover en las tarjetas móviles y de escritorio', () => {
@@ -190,10 +190,16 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
     });
   });
 
-  it('mantiene la papelera sin selectores de estado ni ordenamiento', () => {
-    render(<AdminTrashTable autos={sampleTrashCars} />);
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Mostrar filtros' })).toBeNull();
+  it('despliega los filtros de fechas y vuelve a ocultarlos', () => {
+    const onSortChange = vi.fn();
+    render(<AdminTrashTable autos={sampleTrashCars} onSortChange={onSortChange} />);
+    expect(screen.queryByRole('group', { name: 'Ordenar papelera' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar papelera: Última actualización' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fecha de carga Más antiguos primero' }));
+    expect(onSortChange).toHaveBeenCalledWith('created_asc');
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar filtros' }));
+    expect(screen.queryByRole('group', { name: 'Ordenar papelera' })).toBeNull();
   });
 
   it('muestra un mensaje de búsqueda cuando no hay resultados en la papelera', () => {

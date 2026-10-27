@@ -1,5 +1,6 @@
 import { HttpError } from '../_lib/httpError.js';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { getThumbnailKey } from '../../shared/photoVariants.js';
 
 let cachedR2Client = null;
 
@@ -64,6 +65,28 @@ export async function uploadImage(buffer, mimeType, key) {
   return `${publicBase}/${key}`;
 }
 
+/** Upload both immutable variants before publishing their original URL. */
+export async function uploadImagePair(image, thumbnail, key) {
+  const thumbnailKey = getThumbnailKey(key);
+  if (!thumbnailKey) throw new HttpError(400, 'Ruta de imagen inválida.');
+  const results = await Promise.allSettled([
+    uploadImage(image.buffer, image.mimeType, key),
+    uploadImage(thumbnail.buffer, thumbnail.mimeType, thumbnailKey),
+  ]);
+  const failure = results.find(result => result.status === 'rejected');
+  if (failure?.status === 'rejected') {
+    const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
+    if (publicBase) {
+      // A failed PUT can have reached R2 before its response was interrupted.
+      // The UUID is new, so compensating both keys cannot affect existing photos.
+      try { await deleteImagesFromR2([`${publicBase}/${key}`]); }
+      catch (error) { console.error('[upload] No se pudo revertir la imagen incompleta:', error.message); }
+    }
+    throw failure.reason;
+  }
+  return results[0].status === 'fulfilled' ? results[0].value : undefined;
+}
+
 /**
  * Elimina una o más imágenes de Cloudflare R2 a partir de sus URLs públicas o keys.
  * @param {string[]} imageUrls - Array de URLs públicas o claves del bucket.
@@ -83,8 +106,9 @@ export async function deleteImagesFromR2(imageUrls = []) {
     if (!key.startsWith('autos/') || key.includes('..') || key.includes('%')) {
       throw new HttpError(400, 'Ruta de imagen inválida.');
     }
-    return key;
-  }))];
+    const thumbnail = getThumbnailKey(key);
+    return thumbnail ? [key, thumbnail] : [key];
+  }).flat())];
   if (!keys.length) return;
   const r2 = getR2Client();
   const bucketName = process.env.R2_BUCKET_NAME;

@@ -23,6 +23,15 @@ export async function getConfigValue(clave, fallback = null) {
   return all[clave] ?? fallback;
 }
 
+// Se consulta después del COMMIT administrativo; no comparte una lectura que
+// pudo comenzar antes de la mutación. El incremento lo realiza el trigger SQL.
+export async function getCatalogRevision() {
+  const rows = await getSql()`
+    SELECT COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
+  `;
+  return rows[0]?.version ?? '0';
+}
+
 export async function updateConfig(clave, valor) {
   await getSql()`
     INSERT INTO configuracion (clave, valor, actualizado_en)

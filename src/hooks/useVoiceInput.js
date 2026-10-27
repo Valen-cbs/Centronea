@@ -11,6 +11,7 @@ import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../
  * Cumple con Open/Closed (OCP) al permitir inyectar estrategias de transcripción o grabadores personalizados.
  * 
  * @param {Object} options
+ * @param {boolean} [options.monitorAudio] - Activa el medidor local del micrófono.
  * @param {(text: string, autoSend?: boolean) => void} [options.onTranscript] - Callback al recibir texto transcripto.
  * @param {() => void} [options.onStop] - Callback al finalizar el ciclo de escucha.
  * @param {(originalText: string) => void} [options.onCancel] - Callback al cancelar voluntariamente la escucha sin procesar.
@@ -25,7 +26,18 @@ export function useVoiceInput({
   recorder: customRecorder,
   transcriptionService = defaultTranscriptionService,
   scrollRef: externalScrollRef,
+  monitorAudio = false,
 } = {}) {
+  const [audioLevel, setAudioLevel] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [hasLiveTranscription, setHasLiveTranscription] = useState(false);
+  const meterRef = useRef(null);
+  const stopMeter = useCallback(() => {
+    const meter = meterRef.current;
+    meterRef.current = null;
+    if (meter) { cancelAnimationFrame(meter.frame); meter.source.disconnect(); meter.context.close().catch(() => {}); }
+  }, []);
+
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
@@ -75,12 +87,12 @@ export function useVoiceInput({
     setIsSupported(supported);
   }, []);
 
-  const clearSilenceTimer = () => {
+  const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
     }
-  };
+  }, []);
 
   /**
    * Detiene la escucha y procesa la transcripción con la estrategia configurada.
@@ -88,6 +100,10 @@ export function useVoiceInput({
    */
   const stopListening = useCallback(async (autoSend = false) => {
     clearSilenceTimer();
+    stopMeter();
+    setAudioLevel(0);
+    setIsSpeaking(false);
+    setHasLiveTranscription(false);
     shouldAutoSendRef.current = autoSend;
     const duration = Date.now() - (startTimeRef.current || 0);
 
@@ -176,7 +192,7 @@ export function useVoiceInput({
         onStopRef.current?.();
       }
     }
-  }, [transcriptionService]);
+  }, [transcriptionService, clearSilenceTimer, stopMeter, scrollToActiveEnd]);
 
   /**
    * Cancela inmediatamente la escucha/grabación descartando el audio
@@ -184,6 +200,10 @@ export function useVoiceInput({
    */
   const cancelListening = useCallback(() => {
     isCancelledRef.current = true;
+    stopMeter();
+    setAudioLevel(0);
+    setIsSpeaking(false);
+    setHasLiveTranscription(false);
     clearSilenceTimer();
     shouldAutoSendRef.current = false;
     liveTextRef.current = '';
@@ -209,7 +229,7 @@ export function useVoiceInput({
 
     onCancelRef.current?.(originalBase);
     onStopRef.current?.();
-  }, []);
+  }, [clearSilenceTimer, stopMeter]);
 
   /**
    * Inicia el proceso de escucha del micrófono.
@@ -245,7 +265,34 @@ export function useVoiceInput({
     const recorder = recorderRef.current;
     let recorderError = null;
     try {
-      await recorder.start();
+      const stream = await recorder.start();
+      if (isCancelledRef.current) { recorder.cancel(); return; }
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (monitorAudio && AudioContext && stream?.getAudioTracks) {
+        try {
+          const context = new AudioContext();
+          const analyser = context.createAnalyser();
+          analyser.fftSize = 256;
+          const source = context.createMediaStreamSource(stream);
+          source.connect(analyser);
+          const samples = new Uint8Array(analyser.fftSize);
+          const meter = { context, source, frame: 0, last: 0 };
+          meterRef.current = meter;
+          context.resume().catch(() => {});
+          const sample = time => {
+            if (meterRef.current !== meter) return;
+            if (time - meter.last >= 80) {
+              analyser.getByteTimeDomainData(samples);
+              let energy = 0;
+              for (const value of samples) energy += ((value - 128) / 128) ** 2;
+              setAudioLevel(Math.min(1, Math.sqrt(energy / samples.length) * 6));
+              meter.last = time;
+            }
+            meter.frame = requestAnimationFrame(sample);
+          };
+          meter.frame = requestAnimationFrame(sample);
+        } catch { /* El dictado sigue disponible si el medidor no está soportado. */ }
+      }
     } catch (err) {
       recorderError = err;
       console.warn('[useVoiceInput] Grabador de audio no iniciado:', err?.message);
@@ -265,6 +312,8 @@ export function useVoiceInput({
           webSpeechRef.current = speechStrategy;
 
           speechStrategy.startListening({
+            onSpeechStart: () => { if (!isCancelledRef.current) setIsSpeaking(true); },
+            onSpeechEnd: () => setIsSpeaking(false),
             onTranscript: (speechPart) => {
               if (isCancelledRef.current) return;
               const cleanPart = (speechPart || '').trim();
@@ -287,11 +336,17 @@ export function useVoiceInput({
               const errType = speechError?.error;
               if (errType === 'not-allowed') {
                 setErrorMessage('El micrófono está bloqueado en tu navegador.');
+                stopMeter();
+                recorder.cancel();
+                webSpeechRef.current?.abortListening();
+                webSpeechRef.current = null;
                 setIsListening(false);
+                setIsSpeaking(false);
               }
             },
           });
           webSpeechActive = true;
+          setHasLiveTranscription(true);
         }
       } catch (speechErr) {
         console.warn('[useVoiceInput] WebSpeech no disponible para previsualización:', speechErr);
@@ -319,12 +374,14 @@ export function useVoiceInput({
       setIsListening(false);
       return;
     }
-  }, [isListening, isSupported, scrollToActiveEnd, stopListening, transcriptionService]);
+  }, [isListening, isSupported, scrollToActiveEnd, stopListening, transcriptionService, monitorAudio, stopMeter]);
 
   // Limpieza al desmontar el componente (evita que el micrófono quede abierto)
   useEffect(() => {
     return () => {
+      isCancelledRef.current = true;
       clearSilenceTimer();
+      stopMeter();
       const recorder = recorderRef.current;
       const webSpeech = webSpeechRef.current;
       if (recorder) {
@@ -334,9 +391,12 @@ export function useVoiceInput({
         webSpeech.abortListening();
       }
     };
-  }, [clearSilenceTimer]);
+  }, [clearSilenceTimer, stopMeter]);
 
   return {
+    audioLevel,
+    isSpeaking: isSpeaking || audioLevel > 0.045,
+    hasLiveTranscription,
     isListening,
     isProcessing,
     isSupported,

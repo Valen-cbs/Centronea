@@ -1,10 +1,11 @@
-import MileageDisplay from '../MileageDisplay.jsx';
-import AdminVehicleThumbnail from './AdminVehicleThumbnail.jsx';
+import { useId, useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import AdminVehicleSummary from './AdminVehicleSummary.jsx';
 import Pagination from '../Pagination.jsx';
-import PriceDisplay from '../PriceDisplay.jsx';
 import SearchBar from '../SearchBar.jsx';
 import AdminCarActions from './AdminCarActions.jsx';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import FilterMenu from '../FilterMenu.jsx';
+import { INVENTORY_SORT_OPTIONS } from '../../lib/adminInventoryNavigation.js';
 
 function SoldDate({ value }) {
   const date = value ? new Date(value) : null;
@@ -17,20 +18,16 @@ function SoldDate({ value }) {
   return <span className="admin-sold-date">Vendido · <time dateTime={date.toISOString()}>{label}</time></span>;
 }
 
-const ADMIN_SORT_OPTIONS = [
-  { value: 'published', label: 'Actualización', accessibleLabel: 'Última actualización' },
-  { value: 'created', label: 'Carga', accessibleLabel: 'Fecha de carga' },
-];
 
 export default function AdminTable({
   autos = [], onEdit, onDelete, saving, loading = false, searchValue = '', onSearch,
   sortBy = 'published_desc', onSortChange,
-  pagination, onPageChange, onMarkSold, onUnmarkSold, isSold = false, showSearch = true,
+  pagination, onPageChange, onMarkSold, onUnmarkSold, isSold = false, showSearch = true, showResultCount = true,
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const sortLabel = isSold ? 'Ordenar vendidos' : 'Ordenar publicados';
   const totalAutos = pagination?.total ?? autos.length;
-  const ascending = sortBy.endsWith('_asc');
-  const sortField = sortBy.startsWith('created_') ? 'created' : 'published';
-  const SortDirection = ascending ? ArrowUp : ArrowDown;
   const hasSearch = Boolean(searchValue.trim());
   const title = isSold ? 'Autos vendidos' : 'Autos publicados';
   const emptyTitle = hasSearch ? 'No encontramos autos' : isSold ? 'Aún no hay autos vendidos' : 'Aún no hay autos publicados';
@@ -38,27 +35,23 @@ export default function AdminTable({
     ? 'Los vehículos que marques como vendidos se conservarán acá con su ficha y sus fotos.'
     : 'Publicá el primer vehículo desde Nuevo vehículo para que aparezca en el catálogo público.';
   const actions = auto => <AdminCarActions auto={auto} onEdit={onEdit} onDelete={onDelete} onMarkSold={onMarkSold} onUnmarkSold={onUnmarkSold} isSold={isSold} disabled={loading || Boolean(saving)} />;
-  const photo = auto => <AdminVehicleThumbnail auto={auto} />;
   return (
     <section className="admin-inventory-list">
-      <div className={'admin-list-toolbar admin-inventory-toolbar' + (!isSold ? ' has-sort' : '')}>
-        <div className="admin-list-title">
+      <div className={`admin-list-toolbar admin-inventory-toolbar has-sort has-filter-toggle${showResultCount ? "" : " has-tab-count"}`}>
+        {!showResultCount && <h2 className="sr-only">{title}</h2>}
+        {showResultCount && <div className="admin-list-title">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-slate-900 dark:text-white">{title}</h2>
               <span className="text-xs text-slate-500 dark:text-dm-400">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>
             </div>
           </div>
-        </div>
-        {showSearch && <div className="admin-inventory-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
-        {!isSold && <div className="admin-inventory-sort" role="group" aria-label="Ordenar publicados">
-          <div className="admin-date-fields" role="group" aria-label="Criterio de ordenamiento">
-            {ADMIN_SORT_OPTIONS.map(option => <button key={option.value} type="button" className="touch-manipulation" aria-label={option.accessibleLabel} aria-pressed={sortField === option.value} onClick={() => onSortChange?.(`${option.value}_${ascending ? 'asc' : 'desc'}`)}>{option.label}</button>)}
-          </div>
-          <button type="button" className="admin-date-direction touch-manipulation" aria-label={ascending ? 'Orden ascendente: más antiguos primero' : 'Orden descendente: más recientes primero'} title={ascending ? 'Cambiar a más recientes primero' : 'Cambiar a más antiguos primero'} onClick={() => onSortChange?.(`${sortField}_${ascending ? 'desc' : 'asc'}`)}>
-            <SortDirection aria-hidden="true" />
-          </button>
         </div>}
+        {showSearch && <div className="admin-inventory-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
+        <button type="button" className="admin-inventory-filter-toggle touch-manipulation" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{sortBy !== 'published_desc' && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
+        <div id={filtersId} hidden={!filtersOpen} className="admin-inventory-sort admin-inventory-filter-panel" role="group" aria-label={sortLabel}>
+          <FilterMenu value={sortBy} options={INVENTORY_SORT_OPTIONS} onChange={onSortChange} label={sortLabel} />
+        </div>
       </div>
       {autos.length === 0 ? (
         <div className="px-6 py-14 text-center">
@@ -67,39 +60,12 @@ export default function AdminTable({
         </div>
       ) : (
         <>
-          <div className="admin-table-mobile lg:hidden">
-            {autos.map(auto => (
-              <article key={auto.id} className="admin-vehicle-mobile">
-                <div className="admin-vehicle-summary">
-                  {photo(auto)}
-                  <div className="admin-vehicle-identity">
-                    <p className="admin-vehicle-name text-slate-900 dark:text-white">{auto.marca} {auto.modelo}</p>
-                    <div className="admin-mobile-metadata"><span>{auto.anio || '—'}</span><span aria-hidden="true">·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} /></div>
-                  </div>
-                  <div className="admin-vehicle-price"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
-                </div>
-                <div className="admin-vehicle-status">{isSold && <SoldDate value={auto.sold_at} />}</div>
-                {actions(auto)}
-              </article>
-            ))}
-          </div>
-          <div className="admin-table-desktop hidden lg:block">
-            <table className="w-full table-fixed text-left text-sm">
-              <colgroup><col className="w-[43%]" /><col className="w-[23%]" /><col className="w-[34%]" /></colgroup>
-              <thead className="border-b border-slate-100 dark:border-dm-800 text-[10px] uppercase tracking-widest text-slate-400 dark:text-dm-500">
-                <tr><th scope="col" className="px-5 py-3 font-medium">Vehículo</th><th scope="col" className="px-4 py-3 font-medium">Precio</th><th scope="col" className="px-5 py-3 text-right font-medium">Acciones</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-dm-800">
-                {autos.map(auto => (
-                  <tr key={auto.id} className="hover:bg-slate-50/70 dark:hover:bg-dm-800/25 transition-colors">
-                    <td className="px-5 py-3"><div className="flex items-center gap-3">{photo(auto)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><div className="admin-mobile-metadata"><span>{auto.anio || '—'}</span><span>·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} /></div>{isSold && <div className="mt-1"><SoldDate value={auto.sold_at} /></div>}</div></div></td>
-                    <td className="px-4 py-3"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
-                    <td className="px-5 py-3">{actions(auto)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {['mobile', 'desktop'].map(layout => <div key={layout} className={`admin-table-${layout} ${layout === 'mobile' ? 'lg:hidden' : 'hidden lg:block'}`}>
+            <div className="admin-compact-list">{autos.map(auto => <article key={auto.id} className="admin-compact-row">
+              <AdminVehicleSummary auto={auto} showCondition={false}>{isSold && <SoldDate value={auto.sold_at} />}</AdminVehicleSummary>
+              {actions(auto)}
+            </article>)}</div>
+          </div>)}
         </>
       )}
       <Pagination page={pagination?.page ?? 1} totalPages={pagination?.totalPages ?? 1} hasMore={pagination?.hasMore} loading={loading || Boolean(saving)} onPageChange={onPageChange} variant="table" />

@@ -1,0 +1,22 @@
+.admin-ui .admin-voice-session { width: 100%; min-width: 0; padding: 12px; border: 1px solid #b6812640; border-radius: 16px; background: var(--admin-surface, #fff); }
+.admin-voice-session-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-voice-status { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.admin-voice-status strong { display: block; color: var(--admin-text, #0f172a); font-size: 12px; font-weight: 600; }
+.admin-voice-status small { display: block; margin-top: 2px; color: var(--admin-muted, #64748b); font-size: 10px; }
+.admin-voice-indicator { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 11px; color: #a66d11; background: #b6812610; transition: box-shadow .18s; }
+.admin-voice-indicator.is-speaking { box-shadow: 0 0 0 4px #b6812614; }
+.admin-voice-level { display: flex; align-items: center; gap: 3px; height: 25px; flex-shrink: 0; }
+.admin-voice-level > span { width: 3px; height: 25px; border-radius: 5px; background: #bd8730; transition: transform .08s linear; }
+.admin-voice-transcript { min-height: 78px; max-height: 160px; overflow-y: auto; margin-top: 12px; padding: 10px; border: 1px solid var(--admin-line, #e2e8f0); border-radius: 11px; background: var(--admin-soft, #f8fafc); color: var(--admin-text, #334155); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.admin-voice-placeholder { color: var(--admin-muted, #64748b); }
+.admin-voice-caret { display: inline-block; width: 2px; height: 13px; margin-left: 3px; background: #b68126; vertical-align: middle; }
+.admin-ui .admin-voice-transcript-editor { width: 100%; min-height: 86px; padding: 0; background: transparent; color: inherit; border: 0; resize: vertical; outline: 0; font-size: 16px; }
+.admin-voice-session-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.admin-voice-session-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; padding: 7px 9px; border: 1px solid var(--admin-line, #e2e8f0); border-radius: 10px; font-size: 11px; color: var(--admin-muted, #64748b); }
+.admin-voice-session-actions .admin-voice-cancel { margin-right: auto; }
+.admin-voice-session-actions .admin-voice-apply { background: #f7c451; color: #33220b; border-color: #e8b341; font-weight: 600; }
+.admin-voice-session-actions button:disabled { opacity: .4; }
+.admin-voice-session-actions button:focus-visible { outline: 2px solid #b68126; outline-offset: 2px; }
+@media (max-width: 360px) { .admin-ui .admin-voice-session { padding: 10px; } .admin-voice-session-actions button { padding-inline: 7px; font-size: 10px; } }
+.admin-form-section-heading:has(.admin-voice-session) { flex-wrap: wrap; }
+.admin-ui .admin-form-assistant-actions:has(.admin-voice-session) { width: 100%; flex-basis: 100%; }

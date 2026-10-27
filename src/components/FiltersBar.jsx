@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowUp, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
+import FilterMenu from './FilterMenu.jsx';
 
 const PRICE_OPTIONS = [
-  { value: 'price_desc', label: 'Mayor', Icon: ArrowDown },
-  { value: 'price_asc', label: 'Menor', Icon: ArrowUp },
+  { value: 'price_desc', label: 'Mayor precio' },
+  { value: 'price_asc', label: 'Menor precio' },
 ];
 
 const CONDITION_OPTIONS = [
@@ -36,8 +37,8 @@ export default function FiltersBar({
         </span>
       </div>
 
-      <div className="flex w-full min-w-0 flex-nowrap items-center gap-2 sm:w-auto lg:shrink-0">
-        <div role="group" aria-label="Estado" className={`flex min-w-0 flex-1 items-center sm:grid sm:flex-none sm:grid-cols-3 ${GROUP_CLASS}`}>
+      <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:w-auto lg:shrink-0">
+        <div role="group" aria-label="Estado" className={`col-span-2 flex min-w-0 flex-1 items-center sm:grid sm:flex-none sm:grid-cols-3 ${GROUP_CLASS}`}>
           {CONDITION_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -51,26 +52,9 @@ export default function FiltersBar({
           ))}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <div role="group" aria-label="Ordenar por precio" className={`inline-flex shrink-0 items-center sm:grid sm:grid-cols-2 ${GROUP_CLASS}`}>
-            {PRICE_OPTIONS.map(({ value, label, Icon }) => (
-              <button
-                key={value}
-                type="button"
-                aria-label={`${label} precio`}
-                title={`${label} precio`}
-                aria-pressed={filters.sortBy === value}
-                onClick={() => onSortChange?.(value)}
-                className={`flex w-[34px] shrink-0 items-center justify-center min-[390px]:w-9 sm:w-auto ${OPTION_CLASS} ${selectedClass(filters.sortBy === value)}`}
-              >
-                <span aria-hidden="true" className="inline-flex items-center gap-0.5 sm:hidden">
-                  <span className="text-[11px]">$</span>
-                  <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </span>
-                <span className="hidden sm:inline">{label} precio</span>
-              </button>
-            ))}
-          </div>
+        <div className="min-w-0 sm:w-[180px]">
+          <FilterMenu value={filters.sortBy} options={PRICE_OPTIONS} onChange={onSortChange} label="Ordenar por precio" />
+        </div>
           <button
             type="button"
             onClick={onResetFilters}
@@ -80,9 +64,8 @@ export default function FiltersBar({
             className="inline-flex min-h-[38px] min-w-[38px] shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-xl text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-600 dark:text-dm-400 dark:hover:bg-white/5 dark:hover:text-white dark:disabled:hover:text-dm-400 sm:min-h-[46px] sm:px-2.5"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Limpiar</span>
+            <span>Limpiar</span>
           </button>
-        </div>
       </div>
     </div>
   );

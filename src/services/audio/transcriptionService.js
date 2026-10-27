@@ -206,8 +206,10 @@ export class WebSpeechTranscriptionStrategy {
    * @param {(error: any) => void} [callbacks.onError]
    * @param {() => void} [callbacks.onStart]
    * @param {() => void} [callbacks.onAudioStart]
+   * @param {() => void} [callbacks.onSpeechStart]
+   * @param {() => void} [callbacks.onSpeechEnd]
    */
-  startListening({ onTranscript, onError, onStart, onAudioStart }) {
+  startListening({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd }) {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return null;
 
@@ -216,10 +218,10 @@ export class WebSpeechTranscriptionStrategy {
     this.isListeningActive = true;
     this.accumulatedTranscript = '';
 
-    return this._initSession({ onTranscript, onError, onStart, onAudioStart });
+    return this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd });
   }
 
-  _initSession({ onTranscript, onError, onStart, onAudioStart }) {
+  _initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd }) {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition || !this.isListeningActive) return null;
 
@@ -241,6 +243,9 @@ export class WebSpeechTranscriptionStrategy {
       recognition.onaudiostart = () => {
         onAudioStart?.();
       };
+
+      recognition.onspeechstart = () => onSpeechStart?.();
+      recognition.onspeechend = () => onSpeechEnd?.();
 
       recognition.onresult = (event) => {
         let interimTranscript = '';
@@ -290,6 +295,7 @@ export class WebSpeechTranscriptionStrategy {
       };
 
       recognition.onend = () => {
+        onSpeechEnd?.();
         // Si sigue activo el puntero a esta misma instancia, guardar sesión y reiniciar para mantener escucha continua
         if (this.isListeningActive && this.recognition === recognition) {
           if (sessionFinal) {
@@ -299,7 +305,7 @@ export class WebSpeechTranscriptionStrategy {
             sessionFinal = '';
           }
           try {
-            this._initSession({ onTranscript, onError, onStart, onAudioStart });
+            this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd });
           } catch (_) {}
         }
       };
@@ -319,6 +325,10 @@ export class WebSpeechTranscriptionStrategy {
       const rec = this.recognition;
       this.recognition = null;
       // Desvincular listeners para evitar que callbacks demorados del navegador emitan texto residual
+      rec.onspeechstart = null;
+      rec.onspeechend = null;
+      rec.onstart = null;
+      rec.onaudiostart = null;
       rec.onresult = null;
       rec.onerror = null;
       rec.onend = null;
@@ -334,6 +344,10 @@ export class WebSpeechTranscriptionStrategy {
     if (this.recognition) {
       const rec = this.recognition;
       this.recognition = null;
+      rec.onspeechstart = null;
+      rec.onspeechend = null;
+      rec.onstart = null;
+      rec.onaudiostart = null;
       rec.onresult = null;
       rec.onerror = null;
       rec.onend = null;

@@ -4,10 +4,11 @@ import { MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
 import {
   saveCatalogVersion,
   getStoredCatalogVersion,
-  clearCatalogSnapshot,
-  clearAutoDetailCache,
+  CATALOG_VERSION_STORAGE_KEY,
+  CATALOG_CHANGED_EVENT,
 } from '../lib/catalogCache.js';
-import { clearCatalogQueryCache, clearPhotosCache } from '../services/catalogService.js';
+import { compareCatalogVersions } from '../lib/catalogRevision.js';
+import { invalidateCatalogCaches } from '../services/catalogInvalidation.js';
 
 const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
@@ -46,6 +47,20 @@ export function ConfigProvider({ children }) {
   });
 
   const [catalogVersion, setCatalogVersion] = useState(() => getStoredCatalogVersion());
+  const rateRef = useRef(usdToArsRate);
+  const mutationGenerationRef = useRef(0);
+  const pendingRefresh = useRef(null);
+  const lastFocusRefreshRef = useRef(Date.now());
+
+  const applyRate = useCallback((rate) => {
+    const changed = rateRef.current != null && rateRef.current !== rate;
+    rateRef.current = rate;
+    setUsdToArsRate(rate);
+    try { localStorage.setItem(RATE_STORAGE_KEY, String(rate)); } catch {
+      try { sessionStorage.setItem(RATE_STORAGE_KEY, String(rate)); } catch {}
+    }
+    return changed;
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -54,28 +69,63 @@ export function ConfigProvider({ children }) {
         setCatalogVersion(e.detail.version);
       }
     };
-    window.addEventListener('centronea:catalog-version-changed', handleVersionChange);
-    return () => window.removeEventListener('centronea:catalog-version-changed', handleVersionChange);
-  }, []);
+    const handleStorage = (event) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) return;
+      if (event.key === CATALOG_VERSION_STORAGE_KEY && event.newValue &&
+          compareCatalogVersions(event.newValue, getStoredCatalogVersion()) >= 0) {
+        // localStorage ya fue actualizado por la otra pestaña. No eliminar su
+        // snapshot compartido; retirar sólo la memoria privada de esta pestaña.
+        invalidateCatalogCaches(event.newValue, { snapshot: false });
+        setCatalogVersion(event.newValue);
+      } else if (event.key === RATE_STORAGE_KEY) {
+        // Los eventos pueden llegar encolados: leer el valor actual evita que
+        // un evento anterior sobrescriba lo que otra pestaña acaba de guardar.
+        let stored = event.newValue;
+        try { stored = localStorage.getItem(RATE_STORAGE_KEY); } catch {}
+        const rate = Number(stored);
+        if (Number.isFinite(rate) && rate > 0 && rateRef.current !== rate) {
+          mutationGenerationRef.current += 1;
+          applyRate(rate);
+          setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate) }));
+          invalidateCatalogCaches(null, { snapshot: false });
+        }
+      } else if (event.key === CAROUSEL_STORAGE_KEY && event.newValue) {
+        try {
+          const stored = localStorage.getItem(CAROUSEL_STORAGE_KEY);
+          if (!stored) return;
+          const carousel = JSON.parse(stored);
+          mutationGenerationRef.current += 1;
+          setCarouselConfig(carousel);
+          setConfigMap(current => ({ ...current, centronea_carousel_config: stored }));
+        } catch {}
+      }
+    };
+    window.addEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [applyRate]);
 
-  const refreshConfig = useCallback(async () => {
+  const refreshConfig = useCallback(() => {
+    if (pendingRefresh.current) return pendingRefresh.current;
+    lastFocusRefreshRef.current = Date.now();
+    const generation = mutationGenerationRef.current;
+    const request = (async () => {
     try {
       const data = await api.get('/api/config');
+      // También protege cambios sin revisión (p. ej. carrusel o una lectura de
+      // revisión fallida después del COMMIT) frente a un GET previo en vuelo.
+      if (generation !== mutationGenerationRef.current) return;
       // El CDN puede devolver una versión anterior a una mutación ya confirmada.
-      if (data?.catalog_version &&
-          Number(data.catalog_version) < Number(getStoredCatalogVersion())) return;
+      if (data?.catalog_version && getStoredCatalogVersion() &&
+          compareCatalogVersions(data.catalog_version, getStoredCatalogVersion()) < 0) return;
       if (data && typeof data === 'object') {
         setConfigMap(data);
       }
       const rate = Number(data?.usd_to_ars_rate);
-      if (Number.isFinite(rate) && rate > 0) {
-        setUsdToArsRate(rate);
-        try {
-          localStorage.setItem(RATE_STORAGE_KEY, String(rate));
-        } catch {
-          try { sessionStorage.setItem(RATE_STORAGE_KEY, String(rate)); } catch {}
-        }
-      }
+      const rateChanged = Number.isFinite(rate) && rate > 0 ? applyRate(rate) : false;
       if (data?.centronea_carousel_config) {
         try {
           const parsed = typeof data.centronea_carousel_config === 'string'
@@ -89,27 +139,31 @@ export function ConfigProvider({ children }) {
         const storedVersion = getStoredCatalogVersion();
         const incomingVersion = String(data.catalog_version);
         if (storedVersion && String(storedVersion) !== incomingVersion) {
-          clearCatalogSnapshot();
-          clearAutoDetailCache();
-          clearCatalogQueryCache();
-          clearPhotosCache();
-          saveCatalogVersion(incomingVersion);
+          invalidateCatalogCaches(incomingVersion);
           setCatalogVersion(incomingVersion);
         } else if (!storedVersion) {
           saveCatalogVersion(incomingVersion);
           setCatalogVersion(incomingVersion);
         }
+        if (rateChanged && storedVersion === incomingVersion) invalidateCatalogCaches(null);
+      } else if (rateChanged) {
+        invalidateCatalogCaches(null);
       }
     } finally {
       setConfigReady(true);
+      pendingRefresh.current = null;
     }
-  }, []);
+    })();
+    pendingRefresh.current = request;
+    return request;
+  }, [applyRate]);
 
   const updateCarouselConfig = useCallback(async (newConfig) => {
     await api.put('/api/config', {
       clave: 'centronea_carousel_config',
       valor: JSON.stringify(newConfig),
     });
+    mutationGenerationRef.current += 1;
     setCarouselConfig(newConfig);
     setConfigMap((current) => ({ ...current, centronea_carousel_config: JSON.stringify(newConfig) }));
     try {
@@ -117,24 +171,25 @@ export function ConfigProvider({ children }) {
     } catch {}
   }, []);
 
-  const updateUsdToArsRate = useCallback((value) => {
+  const updateUsdToArsRate = useCallback((value, version = null) => {
     const rate = Number(value);
     if (!Number.isFinite(rate) || rate <= 0) return;
-    setUsdToArsRate(rate);
-    try { localStorage.setItem(RATE_STORAGE_KEY, String(rate)); } catch {}
-  }, []);
+    mutationGenerationRef.current += 1;
+    applyRate(rate);
+    setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate) }));
+    invalidateCatalogCaches(version);
+  }, [applyRate]);
 
   useEffect(() => {
     refreshConfig().catch(err => console.warn('No se pudo cargar la configuración:', err));
   }, [refreshConfig]);
 
-  const lastFocusRefreshRef = useRef(0);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         const now = Date.now();
-        if (now - lastFocusRefreshRef.current >= 15_000) {
+        if (now - lastFocusRefreshRef.current >= 60_000) {
           lastFocusRefreshRef.current = now;
           refreshConfig().catch(() => {});
         }
@@ -149,7 +204,7 @@ export function ConfigProvider({ children }) {
   }, [refreshConfig]);
 
   const whatsappPhone = configMap?.whatsapp_phone || MIGUEL_WHATSAPP_PHONE;
-  const effectiveCatalogVersion = (Number(catalogVersion) > Number(configMap?.catalog_version || 0))
+  const effectiveCatalogVersion = (catalogVersion && (!configMap?.catalog_version || compareCatalogVersions(catalogVersion, configMap.catalog_version) > 0))
     ? catalogVersion
     : (configMap?.catalog_version || catalogVersion || getStoredCatalogVersion());
 

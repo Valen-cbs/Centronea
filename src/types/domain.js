@@ -30,6 +30,8 @@
  * @property {number} fotos_total - Cantidad total de fotos asociadas al vehículo.
  * @property {boolean} hasMultiplePhotos - Indica si cuenta con más de una fotografía.
  * @property {string|undefined} primaryPhoto - URL de la foto principal de portada.
+ * @property {string} [revision] - Revisión del vehículo que acompaña sus fotos y atributos.
+ * @property {string} [version] - Revisión global del catálogo al leer el detalle.
  * @property {string|null} [deleted_at] - Fecha y hora ISO en que el vehículo fue enviado a la papelera.
  * @property {string|null} [sold_at] - Fecha y hora ISO en que el vehículo fue marcado como vendido.
  */

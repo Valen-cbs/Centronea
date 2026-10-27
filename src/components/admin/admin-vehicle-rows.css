@@ -1,0 +1,24 @@
+.admin-ui .admin-compact-list { display: grid; gap: 8px; }
+.admin-ui .admin-compact-row { min-width: 0; padding: 10px; border: 1px solid var(--admin-line); border-radius: 14px; background: var(--admin-surface); }
+.admin-compact-summary { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.admin-compact-info { min-width: 0; flex: 1; }
+.admin-ui .admin-compact-info .admin-vehicle-name { margin: 0; font-size: 12px; line-height: 1.45; color: var(--admin-text); overflow-wrap: anywhere; }
+.admin-compact-year { font-size: 11px; font-weight: 400; color: var(--admin-muted); white-space: nowrap; }
+.admin-compact-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin-top: 4px; }
+.admin-ui .admin-compact-facts .admin-price { font-size: 11px; font-weight: 550; color: var(--admin-text); }
+.admin-compact-condition { padding: 0 4px; border: 1px solid var(--admin-line); border-radius: 4px; color: var(--admin-muted); background: var(--admin-soft); font-size: 8px; font-weight: 600; text-transform: uppercase; }
+.admin-compact-mileage { font-size: 10px; color: var(--admin-muted); white-space: nowrap; }
+.admin-compact-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; color: var(--admin-muted); font-size: 10px; }
+.admin-ui .admin-compact-status .admin-sold-date { padding: 0; background: transparent; font-size: 10px; color: var(--admin-muted); }
+.admin-ui .admin-compact-row .admin-vehicle-thumbnail { width: 46px; height: 40px; border-radius: 9px; }
+.admin-ui .admin-compact-row .admin-vehicle-actions, .admin-ui .admin-compact-row .admin-trash-actions { margin-top: 8px; }
+.admin-ui .admin-compact-status .admin-retention-badge { padding: 0; border: 0; background: transparent; font-size: 9px; }
+@media (min-width: 640px) {
+  .admin-ui .admin-compact-row .admin-vehicle-thumbnail { width: 56px; height: 44px; }
+  .admin-ui .admin-compact-info .admin-vehicle-name { font-size: 13px; }
+  .admin-ui .admin-compact-facts .admin-price { font-size: 12px; }
+}
+@media (min-width: 1024px) {
+  .admin-ui .admin-compact-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px; }
+  .admin-ui .admin-compact-row .admin-vehicle-actions, .admin-ui .admin-compact-row .admin-trash-actions { margin-top: 0; }
+}

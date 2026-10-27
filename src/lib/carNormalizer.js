@@ -153,6 +153,8 @@ export function normalizeAutoRow(row) {
     fotos_total: fotosTotal,
     hasMultiplePhotos: fotosTotal > 1,
     primaryPhoto: fotos[0],
+    ...(row.revision != null ? { revision: String(row.revision) } : {}),
+    ...(row.version != null ? { version: String(row.version) } : {}),
     ...(Object.hasOwn(row, 'deleted_at') ? { deleted_at: row.deleted_at || null } : {}),
     ...(Object.hasOwn(row, 'sold_at') ? { sold_at: row.sold_at || null } : {}),
   };

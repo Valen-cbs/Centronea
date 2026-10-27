@@ -154,28 +154,18 @@ export const chatApi = {
 
   /**
    * Sintetiza texto a voz neural argentina MP3 (/api/tts)
-   * Usa GET para segmentos breves y POST para textos más largos.
+   * Mantiene el texto de la conversación fuera de URLs y cachés compartidas.
    * @param {{ text: string, voice?: string, signal?: AbortSignal }} params
    * @returns {Promise<ArrayBuffer>}
    */
   async synthesizeSpeech({ text, voice = 'es-AR-TomasNeural', signal }) {
-    const isShortText = typeof text === 'string' && text.length > 0 && text.length < 500;
-
-    let res;
-    if (isShortText) {
-      const params = new URLSearchParams({ text, voice });
-      res = await fetch(`/api/tts?${params.toString()}`, {
-        method: 'GET',
-        signal,
-      });
-    } else {
-      res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voice }),
-        signal,
-      });
-    }
+    const res = await fetch('/api/tts', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voice }),
+      signal,
+    });
 
     if (!res.ok) {
       throw new Error(`Error HTTP ${res.status} al sintetizar voz`);

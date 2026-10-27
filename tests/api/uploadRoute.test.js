@@ -4,6 +4,7 @@ import { SignJWT } from 'jose';
 const { storageMock, autoServiceMock } = vi.hoisted(() => ({
   storageMock: {
     uploadImage: vi.fn(),
+    uploadImagePair: vi.fn(),
   },
   autoServiceMock: {
     removeUnusedImages: vi.fn(),
@@ -12,6 +13,7 @@ const { storageMock, autoServiceMock } = vi.hoisted(() => ({
 
 vi.mock('../../api/_services/storageService.js', () => ({
   uploadImage: storageMock.uploadImage,
+  uploadImagePair: storageMock.uploadImagePair,
 }));
 
 vi.mock('../../api/_services/autoService.js', () => ({
@@ -84,6 +86,33 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
   });
 
   describe('Validación de Magic Bytes y Formatos de Imagen', () => {
+    it('sube las dos variantes validadas y devuelve solamente la URL original', async () => {
+      const dataUrl = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString('base64')}`;
+      storageMock.uploadImagePair.mockResolvedValue('https://photos.example/autos/uploads/photo-full.jpg');
+      const res = createMockResponse();
+      await uploadHandler({ method: 'POST', headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl, thumbnailDataUrl: dataUrl } }, res);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.url).toBe('https://photos.example/autos/uploads/photo-full.jpg');
+      expect(res.body).not.toHaveProperty('thumbnailUrl');
+      expect(storageMock.uploadImage).not.toHaveBeenCalled();
+      expect(storageMock.uploadImagePair).toHaveBeenCalledWith(
+        expect.objectContaining({ mimeType: 'image/jpeg', buffer: expect.any(Buffer) }),
+        expect.objectContaining({ mimeType: 'image/jpeg', buffer: expect.any(Buffer) }),
+        expect.stringMatching(/^autos\/uploads\/foto-[a-f0-9-]{36}-full\.jpg$/)
+      );
+    });
+
+    it('valida los bytes de la miniatura antes de subir cualquiera de las imágenes', async () => {
+      const dataUrl = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString('base64')}`;
+      const res = createMockResponse();
+      await uploadHandler({ method: 'POST', headers: { authorization: `Bearer ${validToken}` },
+        body: { dataUrl, thumbnailDataUrl: 'data:image/jpeg;base64,YmFk' } }, res);
+      expect(res.statusCode).toBe(400);
+      expect(storageMock.uploadImage).not.toHaveBeenCalled();
+      expect(storageMock.uploadImagePair).not.toHaveBeenCalled();
+    });
+
     it('sube exitosamente una imagen WebP válida con cabecera RIFF...WEBP', async () => {
       // Cabecera WebP: RIFF (4 bytes) + longitud (4 bytes) + WEBP (4 bytes)
       const webpHeader = Buffer.concat([
@@ -221,6 +250,15 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
   });
 
   describe('DELETE - Eliminación de Imágenes en R2', () => {
+    it('impide borrar una miniatura directamente y eludir las referencias del original', async () => {
+      const res = createMockResponse();
+      await uploadHandler({ method: 'DELETE', headers: { authorization: `Bearer ${validToken}` }, body: {
+        urls: ['https://photos.example/autos/uploads/foto-00000000-0000-4000-8000-000000000001-thumb.webp'],
+      } }, res);
+      expect(res.statusCode).toBe(400);
+      expect(autoServiceMock.removeUnusedImages).not.toHaveBeenCalled();
+    });
+
     it('elimina imágenes delegando en removeUnusedImages con autorización', async () => {
       autoServiceMock.removeUnusedImages.mockResolvedValue({ ok: true });
 

@@ -1,6 +1,6 @@
 import { getCarSummariesByIds } from '../_repositories/autosRepository.js';
 import { carIdSchema } from '../../shared/carSchemas.js';
-import { getAllConfig, getConfigValue, updateConfig } from '../_repositories/configRepository.js';
+import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
 import { rememberData, invalidateData } from '../_lib/dataCache.js';
 
@@ -65,4 +65,13 @@ export async function getAllAdminConfig() {
 export async function updateConfigValue(clave, valor) {
   await updateConfig(clave, valor);
   invalidateData('config');
+  if (clave === 'usd_to_ars_rate') {
+    invalidateData('vehicles');
+    try {
+      return await getCatalogRevision();
+    } catch (error) {
+      console.error('[config] Cotización confirmada; no se pudo leer su revisión:', error?.message);
+      return null;
+    }
+  }
 }

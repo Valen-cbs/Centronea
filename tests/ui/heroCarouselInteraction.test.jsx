@@ -49,4 +49,19 @@ describe('HeroSlide Gestures & Click Guard', () => {
 
     expect(mockNavigate).not.toHaveBeenCalled();
   });
+
+  it('uses responsive thumbnail variants only for new uploads and preserves loading priority', () => {
+    const original = 'https://images.centronea.com/autos/uploads/foto-11111111-2222-4333-8444-555555555555-full.webp';
+    const { rerender } = render(<HeroSlide car={{ ...sampleCar, fotos: [original] }} priority />);
+    const image = screen.getByAltText('Ford Ranger Raptor');
+    expect(image.getAttribute('src')).toBe(original);
+    expect(image.getAttribute('srcset')).toContain(original.replace('-full.', '-thumb.'));
+    expect(image.getAttribute('loading')).toBe('eager');
+    expect(image.getAttribute('fetchpriority')).toBe('high');
+
+    rerender(<HeroSlide car={sampleCar} />);
+    expect(image.getAttribute('src')).toBe(sampleCar.fotos[0]);
+    expect(image.hasAttribute('srcset')).toBe(false);
+    expect(image.getAttribute('loading')).toBe('lazy');
+  });
 });

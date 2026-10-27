@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ConfigProvider, useConfig } from '../../src/contexts/ConfigContext.jsx';
 import MiguelWhatsAppButton from '../../src/components/MiguelWhatsAppButton.jsx';
 import WhatsAppButton from '../../src/components/WhatsAppButton.jsx';
@@ -13,12 +13,19 @@ import * as catalogCache from '../../src/lib/catalogCache.js';
 import * as catalogService from '../../src/services/catalogService.js';
 
 function TestConsumer() {
-  const { whatsappPhone, usdToArsRate, configReady } = useConfig();
+  const { whatsappPhone, usdToArsRate, configReady, catalogVersion, carouselConfig, configMap, updateUsdToArsRate, updateCarouselConfig, refreshConfig } = useConfig();
   return (
     <div>
       <span data-testid="status">{configReady ? 'ready' : 'loading'}</span>
       <span data-testid="phone">{whatsappPhone}</span>
       <span data-testid="rate">{usdToArsRate}</span>
+      <span data-testid="version">{catalogVersion}</span>
+      <span data-testid="carousel">{JSON.stringify(carouselConfig)}</span>
+      <span data-testid="config-rate">{configMap.usd_to_ars_rate}</span>
+      <button onClick={() => updateUsdToArsRate(1600, '300')}>Actualizar</button>
+      <button onClick={() => updateUsdToArsRate(1700)}>Actualizar sin versión</button>
+      <button onClick={() => updateCarouselConfig({ initialCars: [{ id: 'new-selection' }] })}>Guardar carrusel</button>
+      <button onClick={() => refreshConfig()}>Refrescar</button>
     </div>
   );
 }
@@ -26,6 +33,8 @@ function TestConsumer() {
 describe('ConfigContext & WhatsApp Dynamic Integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -135,7 +144,7 @@ describe('ConfigContext & WhatsApp Dynamic Integration', () => {
     expect(spyClearDetail).toHaveBeenCalled();
     expect(spyClearQuery).toHaveBeenCalled();
     expect(spyClearPhotos).toHaveBeenCalled();
-    expect(spySaveVersion).toHaveBeenCalledWith('200');
+    expect(spySaveVersion).toHaveBeenCalledWith('200', { notify: false });
   });
 
   it('no purga las cachés locales si la versión entrante es idéntica a la almacenada', async () => {
@@ -157,6 +166,172 @@ describe('ConfigContext & WhatsApp Dynamic Integration', () => {
     });
 
     expect(spyClearSnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe('ConfigContext cache coherence and refresh races', () => {
+  const snapshotKey = 'centronea_default_catalog_cache_v3';
+  const rateKey = 'centronea_usd_to_ars_rate';
+  const carouselKey = 'centronea_carousel_config';
+
+  function deferred() {
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    return { promise, resolve };
+  }
+
+  async function mount() {
+    render(<ConfigProvider><TestConsumer /></ConfigProvider>);
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+  }
+
+  async function seedCaches() {
+    await catalogService.fetchAutosRows();
+    await catalogService.fetchAndCachePhotos('one', 'old');
+    catalogCache.saveCachedDetail('one', { id: 'one', revision: 'old' });
+  }
+
+  function emitStorage(key, newValue) {
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }));
+  }
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    catalogService.clearCatalogQueryCache();
+    catalogService.clearPhotosCache();
+    catalogCache.clearAutoDetailCache();
+    vi.spyOn(api, 'get').mockImplementation(async url => {
+      if (url === '/api/config') return { catalog_version: '200', usd_to_ars_rate: '1500' };
+      if (url === '/api/autos') return { data: [{ id: 'one', revision: 'old' }], total: 1, version: '200' };
+      return { fotos: ['cover', 'interior'], revision: 'old', version: '200' };
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['catalog version', catalogCache.CATALOG_VERSION_STORAGE_KEY, '300'],
+    ['rate', rateKey, '1600'],
+  ])('clears tab memory on a cross-tab %s update without deleting the other tab snapshot', async (_name, key, value) => {
+    await mount();
+    await seedCaches();
+    const clearSnapshot = vi.spyOn(catalogCache, 'clearCatalogSnapshot');
+    const clearQuery = vi.spyOn(catalogService, 'clearCatalogQueryCache');
+    const clearPhotos = vi.spyOn(catalogService, 'clearPhotosCache');
+    const sharedSnapshot = JSON.stringify({ data: [{ id: 'fresh' }], total: 1, version: '300', timestamp: Date.now() });
+    localStorage.setItem(snapshotKey, sharedSnapshot);
+    localStorage.setItem(key, value);
+
+    act(() => emitStorage(key, value));
+
+    expect(clearQuery).toHaveBeenCalledOnce();
+    expect(clearPhotos).toHaveBeenCalledOnce();
+    expect(catalogCache.getCachedDetail('one')).toBeNull();
+    expect(catalogService.getCachedPhotos('one', 'old')).toBeNull();
+    expect(clearSnapshot).not.toHaveBeenCalled();
+    expect(localStorage.getItem(snapshotKey)).toBe(sharedSnapshot);
+    expect(screen.getByTestId(key === rateKey ? 'rate' : 'version').textContent).toBe(value);
+  });
+
+  it('publishes a confirmed rate version only after all old catalog caches are empty', async () => {
+    await mount();
+    await seedCaches();
+    const observed = [];
+    const onChange = event => {
+      if (!event.detail.invalidated) return;
+      observed.push({
+        version: event.detail.version,
+        snapshot: localStorage.getItem(snapshotKey),
+        query: catalogService.getCachedCatalogQuery(),
+        photos: catalogService.getCachedPhotos('one', 'old'),
+        detail: catalogCache.getCachedDetail('one'),
+      });
+    };
+    window.addEventListener(catalogCache.CATALOG_CHANGED_EVENT, onChange);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Actualizar', exact: true }));
+      expect(observed).toEqual([{ version: '300', snapshot: null, query: null, photos: null, detail: null }]);
+      expect(screen.getByTestId('rate').textContent).toBe('1600');
+      expect(screen.getByTestId('version').textContent).toBe('300');
+    } finally {
+      window.removeEventListener(catalogCache.CATALOG_CHANGED_EVENT, onChange);
+    }
+  });
+
+  it.each([
+    ['Actualizar', '1600', '300'],
+    ['Actualizar sin versión', '1700', '200'],
+  ])('does not overwrite a confirmed rate when an earlier config refresh completes (%s)', async (button, rate, version) => {
+    await mount();
+    const pending = deferred();
+    api.get.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Refrescar', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: button, exact: true }));
+
+    await act(async () => pending.resolve({ catalog_version: '200', usd_to_ars_rate: '1200' }));
+
+    expect(screen.getByTestId('rate').textContent).toBe(rate);
+    expect(screen.getByTestId('config-rate').textContent).toBe(rate);
+    expect(screen.getByTestId('version').textContent).toBe(version);
+  });
+
+  it('does not replace a confirmed carousel selection with an older in-flight config response', async () => {
+    await mount();
+    const pending = deferred();
+    api.get.mockReturnValueOnce(pending.promise);
+    vi.spyOn(api, 'put').mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Refrescar', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar carrusel', exact: true }));
+    await waitFor(() => expect(screen.getByTestId('carousel').textContent).toContain('new-selection'));
+
+    await act(async () => pending.resolve({
+      catalog_version: '200',
+      centronea_carousel_config: JSON.stringify({ initialCars: [{ id: 'old-selection' }] }),
+    }));
+
+    expect(screen.getByTestId('carousel').textContent).toContain('new-selection');
+    expect(localStorage.getItem(carouselKey)).toContain('new-selection');
+  });
+
+  it('uses the current persisted rate and carousel when queued storage events carry older values', async () => {
+    await mount();
+    localStorage.setItem(rateKey, '1700');
+    localStorage.setItem(carouselKey, JSON.stringify({ initialCars: [{ id: 'latest-selection' }] }));
+    act(() => {
+      emitStorage(rateKey, '1600');
+      emitStorage(carouselKey, JSON.stringify({ initialCars: [{ id: 'older-selection' }] }));
+    });
+    expect(screen.getByTestId('rate').textContent).toBe('1700');
+    expect(localStorage.getItem(rateKey)).toBe('1700');
+    expect(screen.getByTestId('carousel').textContent).toContain('latest-selection');
+  });
+
+  it('throttles focus refreshes to 60 seconds and shares simultaneous refresh requests', async () => {
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    await mount();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    act(() => window.dispatchEvent(new Event('focus')));
+    now += 59_999;
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(api.get).toHaveBeenCalledTimes(1);
+    now += 1;
+    const pending = deferred();
+    api.get.mockReturnValueOnce(pending.promise);
+    act(() => window.dispatchEvent(new Event('focus')));
+    fireEvent.click(screen.getByRole('button', { name: 'Refrescar', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refrescar', exact: true }));
+    expect(api.get).toHaveBeenCalledTimes(2);
+    await act(async () => pending.resolve({ catalog_version: '200', usd_to_ars_rate: '1500' }));
+    now += 60_000;
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(api.get).toHaveBeenCalledTimes(3);
   });
 });
 

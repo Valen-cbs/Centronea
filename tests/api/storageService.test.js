@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@aws-sdk/client-s3', () => ({ S3Client: class { send = send; }, PutObjectCommand: class { constructor(input){this.input=input;} }, DeleteObjectsCommand: class { constructor(input){this.input=input;} } }));
-import { deleteImagesFromR2, uploadImage, resetR2ClientForTests } from '../../api/_services/storageService.js';
+import { deleteImagesFromR2, uploadImage, uploadImagePair, resetR2ClientForTests } from '../../api/_services/storageService.js';
 beforeEach(() => { resetR2ClientForTests(); send.mockReset().mockResolvedValue({}); for(const key of ['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET_NAME']) vi.stubEnv(key,'test'); vi.stubEnv('R2_PUBLIC_URL','https://photos.example'); });
 afterEach(() => { resetR2ClientForTests(); vi.unstubAllEnvs(); });
 it('rejects foreign domains and lookalike URL prefixes', async () => {
@@ -23,4 +23,43 @@ it('does not upload without a configured bucket name', async () => {
   vi.stubEnv('R2_BUCKET_NAME','');
   await expect(uploadImage(Buffer.from('x'),'image/webp','autos/a.webp')).rejects.toThrow();
   expect(send).not.toHaveBeenCalled();
+});
+
+const fullKey = 'autos/uploads/foto-00000000-0000-4000-8000-000000000001-full.webp';
+const thumbnailKey = fullKey.replace('-full.', '-thumb.');
+const image = { buffer: Buffer.from('full'), mimeType: 'image/webp' };
+const thumbnail = { buffer: Buffer.from('thumb'), mimeType: 'image/webp' };
+
+it('uploads both immutable variants before returning the original URL', async () => {
+  await expect(uploadImagePair(image, thumbnail, fullKey)).resolves.toBe(`https://photos.example/${fullKey}`);
+  expect(send.mock.calls.map(([command]) => command.input)).toEqual([
+    expect.objectContaining({ Key: fullKey, Body: image.buffer, CacheControl: 'public, max-age=31536000, immutable' }),
+    expect.objectContaining({ Key: thumbnailKey, Body: thumbnail.buffer, CacheControl: 'public, max-age=31536000, immutable' }),
+  ]);
+});
+
+it.each([0, 1])('compensates both new keys if variant %i fails', async failedIndex => {
+  send.mockImplementationOnce(() => failedIndex === 0 ? Promise.reject(new Error('put failed')) : Promise.resolve({}))
+    .mockImplementationOnce(() => failedIndex === 1 ? Promise.reject(new Error('put failed')) : Promise.resolve({}));
+  await expect(uploadImagePair(image, thumbnail, fullKey)).rejects.toThrow('put failed');
+  expect(send.mock.calls[2][0].input.Delete.Objects).toEqual([{ Key: fullKey }, { Key: thumbnailKey }]);
+});
+
+it('expands cleanup only for the explicit new full-photo contract', async () => {
+  await deleteImagesFromR2([`https://photos.example/${fullKey}`, 'https://photos.example/autos/old-full.webp']);
+  expect(send.mock.calls[0][0].input.Delete.Objects).toEqual([
+    { Key: fullKey }, { Key: thumbnailKey }, { Key: 'autos/old-full.webp' },
+  ]);
+});
+
+it('logs rollback failure and preserves the original upload error', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  send.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('put failed'))
+    .mockRejectedValueOnce(new Error('delete failed'));
+  try {
+    await expect(uploadImagePair(image, thumbnail, fullKey)).rejects.toThrow('put failed');
+    expect(log).toHaveBeenCalledWith('[upload] No se pudo revertir la imagen incompleta:', 'delete failed');
+  } finally {
+    log.mockRestore();
+  }
 });

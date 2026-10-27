@@ -63,13 +63,33 @@ it.each(['GET', 'POST'])('keeps the %s audio contract and releases the response 
   expect(res.listenerCount('close')).toBe(0);
 });
 
-it('keeps a 503 JSON response for audio failure before streaming starts', async () => {
+it.each([
+  ['GET', 'Miguel, tu teléfono es 3624000000.'],
+  ['GET', '[Hola](https://example.com/datos-personales)'],
+  ['POST', 'Hola'],
+])('keeps %s speech private for text outside the public GET allowlist', async (method, text) => {
+  mocks.speech.mockImplementation(async function* () { yield Buffer.from([1]); });
+  const res = response();
+  await tts({ method, headers: {}, query: { text }, body: { text } }, res);
+  expect(res.headers['Cache-Control']).toBe('private, no-store');
+  expect(res.chunks).toHaveLength(1);
+});
+
+it('allows shared GET caching only for an exact generic phrase', async () => {
+  mocks.speech.mockImplementation(async function* () { yield Buffer.from([1]); });
+  const res = response();
+  await tts({ method: 'GET', headers: {}, query: { text: 'Hola' } }, res);
+  expect(res.headers['Cache-Control']).toBe('public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800');
+});
+
+it.each(['GET', 'POST'])('keeps %s audio failures private before streaming starts', async (method) => {
   mocks.speech.mockReturnValue({
     [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error('provider failed')) }),
   });
   const res = response();
-  await tts({ method: 'POST', headers: {}, body: { text: 'Hola' } }, res);
+  await tts({ method, headers: {}, query: { text: 'Hola' }, body: { text: 'Hola' } }, res);
   expect(res.statusCode).toBe(503);
   expect(res.body).toEqual({ error: 'No se pudo generar el audio de voz.' });
+  expect(res.headers['Cache-Control']).toBe('private, no-store');
   expect(res.listenerCount('close')).toBe(0);
 });

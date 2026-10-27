@@ -39,9 +39,14 @@ export async function rememberData(namespace, keyParts, producer, { ttlSeconds =
 
   const request = (async () => {
     const value = await producer();
-    pruneLocal(now);
+    // No devolver ni guardar una lectura que terminó después de invalidarse.
+    if (getVersion(namespace) !== version) {
+      return rememberData(namespace, keyParts, producer, { ttlSeconds });
+    }
+    const completedAt = Date.now();
+    pruneLocal(completedAt);
     const ttlMs = Math.max(1000, Math.min(ttlSeconds * 1000, MAX_LOCAL_TTL_MS));
-    localEntries.set(identity, { value, expiresAt: now + ttlMs });
+    localEntries.set(identity, { value, expiresAt: completedAt + ttlMs });
     return value;
   })();
 

@@ -17,12 +17,12 @@ export default function AdminHeader({
   const menuRef = useRef(null);
   const navRef = useRef(null);
   const drawerRef = useRef(null);
+  const drawerSwipe = useRef(null);
   const drawerCloseRef = useRef(null);
   const goHome = () => onHome ? onHome() : navigate('/admin');
-  const goInventory = () => onViewChange ? onViewChange('catalog') : navigate('/admin', { state: { adminView: 'catalog' } });
-  const newVehicle = () => onNewVehicle ? onNewVehicle() : navigate('/admin', { state: { newVehicle: true } });
+  const goInventory = () => onViewChange ? onViewChange('catalog') : navigate('/admin/vehiculos');
+  const newVehicle = () => onNewVehicle ? onNewVehicle() : navigate('/admin/vehiculos', { state: { newVehicle: true } });
   const shortcuts = [
-    { value: 'activity', label: 'Actividad', title: 'Actividad del sitio', icon: ChartNoAxesCombined, onClick: () => onOpenActivity ? onOpenActivity() : navigate('/admin/actividad') },
     { value: 'home', label: 'Inicio', title: 'Inicio', icon: House, onClick: goHome },
     { value: 'carousel', label: 'Carrusel de portada', title: 'Configurar Carrusel', icon: LayoutGrid, onClick: () => onOpenCarouselConfig ? onOpenCarouselConfig() : navigate('/admin/carrusel') },
     { value: 'agent', label: 'CentroAI', title: 'CentroAI (Asesor IA)', icon: Bot, onClick: () => onOpenAgentConfig ? onOpenAgentConfig() : navigate('/admin/asesor') },
@@ -83,7 +83,7 @@ export default function AdminHeader({
         <button type="button" aria-label="Abrir inventario" aria-pressed={isInventory} disabled={saving} onClick={goInventory}><CarFront className="admin-view-icon" /><span>Autos publicados</span></button>
       </nav></>}
       <div ref={drawerRef} id="admin-tools-menu" className={'admin-sidebar-tools' + (menuOpen ? ' is-open' : '')} role={menuOpen ? 'dialog' : undefined} aria-modal={menuOpen ? true : undefined} aria-labelledby={menuOpen ? 'admin-drawer-title' : undefined}>
-        <div className="admin-drawer-heading"><h2 id="admin-drawer-title">Accesos rápidos</h2><button ref={drawerCloseRef} type="button" onClick={() => setMenuOpen(false)} aria-label="Cerrar herramientas"><X /></button></div>
+        <div className="admin-drawer-heading" onTouchStart={event => { drawerSwipe.current = event.touches[0]?.clientX; }} onTouchEnd={event => { if (drawerSwipe.current != null && event.changedTouches[0]?.clientX - drawerSwipe.current > 65) setMenuOpen(false); drawerSwipe.current = null; }}><h2 id="admin-drawer-title">Accesos rápidos</h2><button ref={drawerCloseRef} type="button" onClick={() => setMenuOpen(false)} aria-label="Cerrar herramientas"><X /></button></div>
         <p className="admin-sidebar-label admin-tools-desktop-label">Herramientas</p>
         <nav aria-label="Herramientas de administración">
           {shortcuts.map(({ value, label, title: shortcutTitle, icon: Icon, onClick }) => <button key={label} className={value === 'home' ? 'admin-tool-home' : undefined} type="button" disabled={saving} onClick={() => { setMenuOpen(false); if (!value || value !== activeTool) onClick(); }} aria-current={value && value === activeTool ? 'page' : undefined} aria-label={shortcutTitle} title={shortcutTitle}><Icon /><span>{label}</span></button>)}
@@ -102,7 +102,7 @@ export default function AdminHeader({
         </div>
         <div className="admin-page-toolbar admin-dashboard-page-actions"><div className="admin-heading-actions">
           {headerActions}
-          {showThemeToggle && <button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} className="admin-theme-toggle rounded-xl touch-manipulation">
+          {showThemeToggle && isHome && <button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} className="admin-theme-toggle rounded-xl touch-manipulation">
             {theme === 'dark' ? <Sun /> : <Moon />}
           </button>}
           {!formExpanded && onNewVehicle && <button type="button" className="admin-sidebar-new admin-header-new" onClick={newVehicle} disabled={saving} aria-label="Nuevo vehículo" aria-controls="admin-new-car-form" aria-expanded={formExpanded}><Plus /><span>Nuevo vehículo</span></button>}

@@ -90,10 +90,10 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
     : isAdmin && sold === 'only'
       ? 'deleted_at IS NULL AND sold_at IS NOT NULL'
       : "deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
-  // Cada lista de archivo conserva el orden del evento, aunque después se edite el auto.
-  const orderBy = isAdmin && trash === 'only'
+  // Los archivos admiten el orden por fechas elegido en el admin; sin él conservan el orden del evento.
+  const orderBy = isAdmin && trash === 'only' && !['published_desc', 'published_asc', 'created_desc', 'created_asc'].includes(sortBy)
     ? 'deleted_at DESC, id DESC'
-    : isAdmin && sold === 'only'
+    : isAdmin && sold === 'only' && !['published_desc', 'published_asc', 'created_desc', 'created_asc'].includes(sortBy)
       ? 'sold_at DESC, id DESC'
       : ORDER_BY[sortBy] || ORDER_BY.price_desc;
   const corpusSql = needCorpus
@@ -112,12 +112,24 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
     : `''::text AS clean_corpus`;
 
   const rows = await sql`
-    WITH with_corpus AS (
+    WITH catalog_config AS (
+      SELECT COALESCE(MAX(valor) FILTER (WHERE clave = 'catalog_version'), '0') AS version,
+        MAX(valor) FILTER (WHERE clave = 'usd_to_ars_rate') AS raw_rate
+      FROM configuracion WHERE clave IN ('catalog_version', 'usd_to_ars_rate')
+    ), catalog_state AS (
+      SELECT version, CASE
+        WHEN ${isAdmin}::boolean THEN ${rate}::numeric
+        WHEN raw_rate ~ '^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$' THEN raw_rate::numeric
+        ELSE NULL END AS exchange_rate
+      FROM catalog_config
+    ), with_corpus AS (
       SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo,
         ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, fecha_agregacion, updated_at, deleted_at, sold_at,
-        COALESCE(precio_ars, precio * ${rate}::numeric) AS effective_price,
+        COALESCE(updated_at, fecha_agregacion)::text AS revision,
+        catalog_state.exchange_rate AS catalog_exchange_rate,
+        COALESCE(precio_ars, precio * catalog_state.exchange_rate) AS effective_price,
         ${sql.unsafe(corpusSql)}
-      FROM autos
+      FROM autos CROSS JOIN catalog_state
       WHERE ${sql.unsafe(availabilityCondition)}
     ), filtered AS (
       SELECT * FROM with_corpus
@@ -151,17 +163,19 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
         AND (${state}::text IS NULL OR estado = ${state})
         AND (${tipo_vehiculo}::text IS NULL OR tipo_vehiculo = ${tipo_vehiculo})
         AND (${minPrice}::numeric IS NULL OR
-          CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * ${rate}::numeric)
-            ELSE COALESCE(precio, precio_ars / NULLIF(${rate}::numeric, 0)) END >= ${minPrice}::numeric)
+          CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * catalog_exchange_rate)
+            ELSE COALESCE(precio, precio_ars / NULLIF(catalog_exchange_rate, 0)) END >= ${minPrice}::numeric)
         AND (${maxPrice}::numeric IS NULL OR
-          CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * ${rate}::numeric)
-            ELSE COALESCE(precio, precio_ars / NULLIF(${rate}::numeric, 0)) END <= ${maxPrice}::numeric)
+          CASE WHEN ${currency} = 'ARS' THEN COALESCE(precio_ars, precio * catalog_exchange_rate)
+            ELSE COALESCE(precio, precio_ars / NULLIF(catalog_exchange_rate, 0)) END <= ${maxPrice}::numeric)
     ), paged AS (
       SELECT * FROM filtered ORDER BY ${sql.unsafe(orderBy)}
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     )
     SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
-      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'fecha_agregacion' - 'updated_at' - 'clean_corpus' ORDER BY ${sql.unsafe(orderBy)}) FROM paged), '[]'::jsonb) AS data
+      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'fecha_agregacion' - 'updated_at' - 'clean_corpus' - 'catalog_exchange_rate' ORDER BY ${sql.unsafe(orderBy)}) FROM paged), '[]'::jsonb) AS data,
+      (SELECT version FROM catalog_state) AS version,
+      (SELECT exchange_rate FROM catalog_state) AS "exchangeRate"
   `;
   return rows[0] || { data: [], total: 0 };
 }
@@ -170,7 +184,9 @@ export async function getAutoById(id, includeArchived = false) {
   const sql = getSql();
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
-    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, deleted_at, sold_at
+    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, deleted_at, sold_at,
+      COALESCE(updated_at, fecha_agregacion)::text AS revision,
+      COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
     FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
   `;
   return rows[0] || null;
@@ -305,10 +321,22 @@ export async function purgeExpiredTrash(retentionDays = 30) {
 }
 
 export async function getFotosByAutoId(id, includeArchived = false) {
+  const snapshot = await getAutoPhotoSnapshot(id, includeArchived);
+  return snapshot?.fotos ?? null;
+}
+
+// Fotos y revisión viajan juntas: una respuesta antigua de CDN nunca debe
+// etiquetarse con la revisión que otro endpoint acaba de publicar.
+export async function getAutoPhotoSnapshot(id, includeArchived = false) {
   const sql = getSql();
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
-  const rows = await sql`SELECT fotos FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1`;
-  return rows[0] ? rows[0].fotos || [] : null;
+  const rows = await sql`
+    SELECT COALESCE(fotos, ARRAY[]::text[]) AS fotos,
+      COALESCE(updated_at, fecha_agregacion)::text AS revision,
+      COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
+    FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
+  `;
+  return rows[0] || null;
 }
 
 export async function getReferencedPhotos(urls) {
@@ -340,7 +368,8 @@ export async function getCarSummariesByIds(ids) {
   return getSql()`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,
       CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos,
-      COALESCE(cardinality(fotos), 0) AS fotos_total
+      COALESCE(cardinality(fotos), 0) AS fotos_total,
+      COALESCE(updated_at, fecha_agregacion)::text AS revision
     FROM autos WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido')
   `;
 }

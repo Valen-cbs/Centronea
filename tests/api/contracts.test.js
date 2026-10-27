@@ -152,28 +152,34 @@ describe('HTTP contracts through services and repository', () => {
 
     log.mockRestore();
   });
-  it('uses current configuration for each catalog query and ignores client rate', async () => {
-    sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
-      .mockResolvedValueOnce([{ total: 1, data: [car] }])
+  it('reads data, revision and price conversion in one SQL snapshot and ignores client rate', async () => {
+    sql.mockResolvedValueOnce([{ total: 1, data: [car], version: '20', exchangeRate: '1500' }])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1600' }])
-      .mockResolvedValueOnce([{ total: 0, data: [] }]);
+      .mockResolvedValueOnce([{ version: '21' }])
+      .mockResolvedValueOnce([{ total: 0, data: [], version: '21', exchangeRate: '1600' }]);
     const first = await call(autos, { query: { rate: '1' } });
-    expect(first.body.total).toBe(1);
+    expect(first.body).toMatchObject({ total: 1, version: '20', exchangeRate: 1500 });
+    expect(sql).toHaveBeenCalledOnce();
+    const catalogSql = sql.mock.calls[0][0].join(' ');
+    expect(catalogSql).toContain('FROM configuracion');
+    expect(catalogSql).toContain('FROM autos CROSS JOIN catalog_state');
+    expect(catalogSql).toContain('precio * catalog_state.exchange_rate');
+    expect(sql.mock.calls[0].slice(1)).not.toContain('1');
     expect(first.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=120, stale-while-revalidate=86400');
     expect((await call(autos, { method: 'HEAD' })).statusCode).toBe(200);
     expect((await call(config, { method: 'PUT', auth: true,
-      body: { clave: 'usd_to_ars_rate', valor: '1600' } })).body).toEqual({ ok: true });
+      body: { clave: 'usd_to_ars_rate', valor: '1600' } })).body).toEqual({ ok: true, version: '21' });
     const second = await call(autos);
-    expect(second.body.total).toBe(0);
-    expect(sql.mock.calls[1].slice(1)).toContain(1500);
-    expect(sql.mock.calls[4].slice(1)).toContain(1600);
+    expect(second.body).toEqual({ total: 0, data: [], version: '21', exchangeRate: 1600 });
+    expect(sql).toHaveBeenCalledTimes(4);
   });
   it('serves active vehicle photos with Edge CDN cache headers', async () => {
-    sql.mockResolvedValueOnce([{ fotos: car.fotos }]);
+    sql.mockResolvedValueOnce([{ fotos: car.fotos, revision: '2026-10-26 12:00:00+00', version: '21' }]);
     const result = await call(detail, { query: { id, fotosOnly: '1' } });
     expect(result.statusCode).toBe(200);
-    expect(result.body).toEqual({ fotos: car.fotos });
+    expect(result.body).toEqual({ fotos: car.fotos, revision: '2026-10-26 12:00:00+00', version: '21' });
+    expect(sql).toHaveBeenCalledOnce();
+    expect(sql.mock.calls[0][0].join(' ')).toContain("WHERE clave = 'catalog_version'");
     expect(result.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
     expect(sql.unsafe).toHaveBeenCalledWith("AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')");
   });
@@ -184,8 +190,7 @@ describe('HTTP contracts through services and repository', () => {
     expect(sql.unsafe).toHaveBeenCalledWith("AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')");
   });
   it('never performs maintenance on the publicly cached catalog based on spoofable cron headers', async () => {
-    sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
-      .mockResolvedValueOnce([{ total: 0, data: [] }]);
+    sql.mockResolvedValueOnce([{ total: 0, data: [], version: '21', exchangeRate: '1500' }]);
     const result = await call(autos, { headers: { 'x-vercel-cron': '1', 'user-agent': 'vercel-cron/1.0' } });
     expect(result.statusCode).toBe(200);
     expect(result.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=120, stale-while-revalidate=86400');
@@ -264,8 +269,12 @@ describe('sold vehicles and archive transitions', () => {
     [{ photos: 'all', sortBy: 'created_asc' }, 'fecha_agregacion ASC NULLS LAST, id ASC'],
     [{ photos: 'all', sortBy: 'published_asc' }, 'COALESCE(updated_at, fecha_agregacion) ASC NULLS LAST, id ASC'],
     [{ photos: 'all', sortBy: 'published_desc' }, 'COALESCE(updated_at, fecha_agregacion) DESC NULLS LAST, id DESC'],
-    [{ sold: 'only', sortBy: 'created_desc' }, 'sold_at DESC, id DESC'],
-    [{ trash: 'only', sortBy: 'published_desc' }, 'deleted_at DESC, id DESC'],
+    [{ sold: 'only', sortBy: 'created_desc' }, 'fecha_agregacion DESC NULLS LAST, id DESC'],
+    [{ sold: 'only', sortBy: 'published_asc' }, 'COALESCE(updated_at, fecha_agregacion) ASC NULLS LAST, id ASC'],
+    [{ sold: 'only', sortBy: 'year_desc' }, 'sold_at DESC, id DESC'],
+    [{ trash: 'only', sortBy: 'published_desc' }, 'COALESCE(updated_at, fecha_agregacion) DESC NULLS LAST, id DESC'],
+    [{ trash: 'only', sortBy: 'created_asc' }, 'fecha_agregacion ASC NULLS LAST, id ASC'],
+    [{ trash: 'only', sortBy: 'year_desc' }, 'deleted_at DESC, id DESC'],
   ])('orders the full inventory and its page consistently for %j', async (query, order) => {
     sql.mockResolvedValueOnce([{ total: 0, data: [] }]);
     const result = await call(autos, { query: { ...query, page: 2 }, auth: true });
@@ -296,9 +305,9 @@ describe('sold vehicles and archive transitions', () => {
   });
 
   it('excludes sold records from public catalog rows and totals', async () => {
-    sql.mockResolvedValueOnce([{ total: 0, data: [] }]);
+    sql.mockResolvedValueOnce([{ total: 0, data: [], version: '21', exchangeRate: '1500' }]);
     const result = await call(autos, { query: { sortBy: 'published_desc' } });
-    expect(result.body).toEqual({ total: 0, data: [] });
+    expect(result.body).toEqual({ total: 0, data: [], version: '21', exchangeRate: 1500 });
     expect(sql.unsafe).toHaveBeenCalledWith("deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')");
     expect(result.headers['Cache-Control']).toContain('stale-while-revalidate=86400');
   });
@@ -396,8 +405,7 @@ describe('sold vehicles and archive transitions', () => {
 
 it('omite fechas internas de catálogo y detalle públicos y las conserva para admin', async () => {
   const internalCar = { ...car, id, sold_at: null, deleted_at: null };
-  sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
-    .mockResolvedValueOnce([{ data: [internalCar], total: 1 }]);
+  sql.mockResolvedValueOnce([{ data: [internalCar], total: 1, version: '21', exchangeRate: '1500' }]);
   const catalog = await call(autos);
   expect(catalog.statusCode).toBe(200);
   expect(catalog.body.data[0]).not.toHaveProperty('sold_at');

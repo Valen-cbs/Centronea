@@ -1,9 +1,10 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invalidateData, rememberData, resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 
 beforeEach(() => {
   resetDataCacheForTests();
 });
+afterEach(() => vi.useRealTimers());
 
 it('shares simultaneous work and returns isolated values', async () => {
   let resolve;
@@ -23,5 +24,42 @@ it('invalidates every key variant in a namespace', async () => {
   expect(await rememberData('cars', { page: 1 }, producer)).toBe('old');
   await invalidateData('cars');
   expect(await rememberData('cars', { page: 1 }, producer)).toBe('new');
+  expect(producer).toHaveBeenCalledTimes(2);
+});
+
+it('does not return or store an invalidated in-flight result and joins the new generation', async () => {
+  let resolveOld;
+  let resolveFresh;
+  const producer = vi.fn()
+    .mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
+    .mockImplementationOnce(() => new Promise(resolve => { resolveFresh = resolve; }));
+  const old = rememberData('cars', { page: 1 }, producer);
+  const otherOld = rememberData('cars', { page: 1 }, producer);
+  invalidateData('cars');
+  const fresh = rememberData('cars', { page: 1 }, producer);
+  resolveOld({ data: ['old'] });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(producer).toHaveBeenCalledTimes(2);
+  resolveFresh({ data: ['new'] });
+  expect(await Promise.all([old, otherOld, fresh])).toEqual(Array(3).fill({ data: ['new'] }));
+  expect(await rememberData('cars', { page: 1 }, producer)).toEqual({ data: ['new'] });
+  expect(producer).toHaveBeenCalledTimes(2);
+});
+
+it('counts its bounded TTL from producer completion rather than the start of a slow read', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1_000_000);
+  let complete;
+  const producer = vi.fn().mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }))
+    .mockResolvedValueOnce('refreshed');
+  const pending = rememberData('cars', {}, producer, { ttlSeconds: 9999 });
+  vi.advanceTimersByTime(180_000);
+  complete('slow-result');
+  expect(await pending).toBe('slow-result');
+  vi.advanceTimersByTime(119_999);
+  expect(await rememberData('cars', {}, producer)).toBe('slow-result');
+  vi.advanceTimersByTime(1);
+  expect(await rememberData('cars', {}, producer)).toBe('refreshed');
   expect(producer).toHaveBeenCalledTimes(2);
 });

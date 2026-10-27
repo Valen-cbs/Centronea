@@ -31,7 +31,7 @@ describe('AdminReport View - Responsive & Mobile Integration', () => {
     mockNavigate.mockClear();
     render(<MemoryRouter><AdminReport /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir inventario', exact: true }));
-    expect(mockNavigate).toHaveBeenCalledWith('/admin', { state: { adminView: 'catalog' } });
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/vehiculos');
   });
   it('renderiza la barra de navegación compacta para móvil y la sección desktop', () => {
     const { container } = render(

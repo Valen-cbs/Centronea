@@ -16,20 +16,22 @@ import { useToast } from '../contexts/ToastContext.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 import { useAdminAutos } from '../hooks/useAdminAutos.js';
 
+import { inventoryUrl, readInventoryLocation } from '../lib/adminInventoryNavigation.js';
+
 const ADMIN_PAGE_SIZE = 12;
 
 export default function AdminPanel() {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAdminAuth();
-  const [adminView, setAdminView] = useState(() => location.state?.newVehicle ? 'catalog' : ['catalog', 'sold', 'trash'].includes(location.state?.adminView) ? location.state.adminView : 'home');
-  const [adminSearch, setAdminSearch] = useState('');
-  const [adminSortBy, setAdminSortBy] = useState('published_desc');
-  const [adminPage, setAdminPage] = useState(1);
+  const [adminView, setAdminView] = useState(() => location.state?.newVehicle ? 'catalog' : ['catalog', 'sold', 'trash'].includes(location.state?.adminView) ? location.state.adminView : readInventoryLocation(location).view);
+  const [adminSearch, setAdminSearch] = useState(() => readInventoryLocation(location).query);
+  const [adminSortBy, setAdminSortBy] = useState(() => readInventoryLocation(location).sort);
+  const [adminPage, setAdminPage] = useState(() => readInventoryLocation(location).page);
 
   const { autos, loading, saving, error, pagination, createAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete } = useAdminAutos({
     query: adminSearch,
-    ...(adminView === 'catalog' ? { sortBy: adminSortBy } : {}),
+    sortBy: adminSortBy,
     page: adminPage,
     pageSize: ADMIN_PAGE_SIZE,
     trash: adminView === 'trash' ? 'only' : 'exclude',
@@ -51,10 +53,28 @@ export default function AdminPanel() {
   const [configModalOpen, setConfigModalOpen] = useState(Boolean(location.state?.openRateConfig));
 
   useEffect(() => {
-    if (location.state?.newVehicle || location.state?.adminView || location.state?.openRateConfig) {
-      navigate(location.pathname, { replace: true, state: null });
+    if (location.state?.adminView || location.state?.newVehicle) {
+      if (location.state.newVehicle) setFormExpanded(true);
+      navigate(inventoryUrl({ view: location.state.adminView || 'catalog' }), { replace: true, state: null });
+      return;
     }
-  }, [location.pathname, location.state, navigate]);
+    const current = readInventoryLocation(location);
+    setAdminView(current.view);
+    setAdminSearch(current.query);
+    setAdminSortBy(current.sort);
+    setAdminPage(current.page);
+  }, [location.pathname, location.search, location.state, navigate]);
+
+  const returnScroll = useRef(location.state?.inventoryScroll);
+  useEffect(() => {
+    if (loading || returnScroll.current == null) return;
+    const scroll = returnScroll.current;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: scroll, behavior: 'instant' });
+      returnScroll.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loading]);
 
   useEffect(() => {
     if (location.hash === '#actividad') navigate('/admin/actividad', { replace: true });
@@ -67,8 +87,8 @@ export default function AdminPanel() {
   }, [adminPage, loading, pagination.total, pagination.totalPages]);
 
   const handleEdit = useCallback((auto) => {
-    navigate(`/admin/editar/${auto.id}`, { state: { auto } });
-  }, [navigate]);
+    navigate(`/admin/editar/${auto.id}`, { state: { auto, returnTo: inventoryUrl({ view: adminView, query: adminSearch, sort: adminSortBy, page: adminPage }), inventoryScroll: window.scrollY } });
+  }, [navigate, adminView, adminSearch, adminSortBy, adminPage]);
 
   const handleSubmit = async ({ values, newFiles }) => {
     try {
@@ -84,18 +104,21 @@ export default function AdminPanel() {
   const handleSearch = useCallback((next) => {
     setAdminSearch(next);
     setAdminPage(1);
-  }, []);
+    navigate(inventoryUrl({ view: adminView, query: next, sort: adminSortBy }), { replace: true });
+  }, [navigate, adminView, adminSortBy]);
 
   const handleSortChange = useCallback((next) => {
     setAdminSortBy(next);
     setAdminPage(1);
-  }, []);
+    navigate(inventoryUrl({ view: adminView, query: adminSearch, sort: next }), { replace: true });
+  }, [navigate, adminView, adminSearch]);
 
   const handlePageChange = useCallback((nextPage) => {
     const target = Math.min(Math.max(nextPage, 1), pagination.totalPages);
     if (loading || target === adminPage) return;
     setAdminPage(target);
-  }, [adminPage, loading, pagination.totalPages]);
+    navigate(inventoryUrl({ view: adminView, query: adminSearch, sort: adminSortBy, page: target }));
+  }, [navigate, adminView, adminSearch, adminSortBy, adminPage, loading, pagination.totalPages]);
 
   const handleViewChange = useCallback((nextView) => {
     if (draftDirty && formExpanded) {
@@ -106,7 +129,8 @@ export default function AdminPanel() {
     setAdminView(nextView);
     setAdminPage(1);
     setAdminSearch('');
-  }, [draftDirty, formExpanded]);
+    navigate(nextView === 'home' ? '/admin' : inventoryUrl({ view: nextView, sort: adminSortBy }));
+  }, [navigate, adminSortBy, draftDirty, formExpanded]);
 
   const handleNewVehicle = () => {
     handleViewChange('catalog');
@@ -248,13 +272,16 @@ export default function AdminPanel() {
 
       {!formExpanded && adminView !== 'home' && <section className="admin-inventory-section" aria-label="Inventario de vehículos">
         <nav className="admin-inventory-tabs" aria-label="Estado de los vehículos">
-          {[{ value: 'catalog', label: 'Publicados', icon: CarFront }, { value: 'sold', label: 'Vendidos', icon: CircleCheck }, { value: 'trash', label: 'Papelera', icon: Trash2 }].map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-pressed={adminView === value} disabled={saving} onClick={() => handleViewChange(value)}><Icon aria-hidden="true" /><span>{label}</span></button>)}
+          {[{ value: 'catalog', label: 'Publicados', icon: CarFront }, { value: 'sold', label: 'Vendidos', icon: CircleCheck }, { value: 'trash', label: 'Papelera', icon: Trash2 }].map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-label={label} aria-pressed={adminView === value} disabled={saving} onClick={() => handleViewChange(value)}><Icon aria-hidden="true" /><span>{label}</span>{adminView === value && !loading && <span className="admin-inventory-tab-count" aria-label={`${pagination.total} ${pagination.total === 1 ? 'resultado' : 'resultados'}`}>{pagination.total}</span>}</button>)}
         </nav>
       {adminView === 'trash' ? (
         loading ? (
           <LoadingGrid items={3} />
         ) : (
           <AdminTrashTable
+            showResultCount={false}
+            sortBy={adminSortBy}
+            onSortChange={handleSortChange}
             autos={autos}
             onRestore={handleRestore}
             onPermanentDelete={handleDelete}
@@ -272,6 +299,8 @@ export default function AdminPanel() {
         <LoadingGrid items={3} />
       ) : (
         <AdminTable
+          key={adminView}
+          showResultCount={false}
           autos={autos}
           onEdit={handleEdit}
           onDelete={handleDelete}
@@ -303,6 +332,7 @@ export default function AdminPanel() {
           setAdminView(destination === '/admin' ? 'home' : destination.slice(5));
           setAdminPage(1);
           setAdminSearch('');
+          navigate(destination === '/admin' || destination === 'view:home' ? '/admin' : inventoryUrl({ view: destination.slice(5) }));
         } else navigate(destination);
       }} />
 

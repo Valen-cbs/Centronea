@@ -2,17 +2,20 @@ import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
 import { fetchAutosRows, getCachedCatalogQuery } from '../services/catalogService.js';
-import { readCatalogSnapshot, saveCatalogSnapshot, getStoredCatalogVersion } from '../lib/catalogCache.js';
+import { readCatalogSnapshot, getStoredCatalogVersion, CATALOG_CHANGED_EVENT } from '../lib/catalogCache.js';
+import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
+import { useCatalogRevalidation } from './useCatalogRevalidation.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 
-/**
- * Hook para el catálogo público de vehículos.
- * Muestra el último snapshot disponible mientras revalida los datos de la API.
- */
+/** Muestra el snapshot inmediatamente y revalida con la URL pública limpia. */
 export function useAutosCatalog(filters = {}) {
   const { catalogVersion } = useConfig() || {};
-  const activeVersion = catalogVersion || getStoredCatalogVersion();
+  const activeVersion = getStoredCatalogVersion() || catalogVersion;
+  const requestKey = JSON.stringify(filters);
+  const queryRef = useRef(null);
+  const fetchedRevision = useRef({ received: false, version: null });
+  const { observe, reset } = useCatalogRevalidation(() => queryRef.current?.refetch(), requestKey);
 
   const isDefaultView =
     !filters.query?.trim() &&
@@ -27,71 +30,54 @@ export function useAutosCatalog(filters = {}) {
 
   const [initialSnapshot] = useState(() => {
     if (!isDefaultView) return null;
-    const inMemory = getCachedCatalogQuery({});
-    if (inMemory && Array.isArray(inMemory.data) && Number.isFinite(inMemory.total)) {
-      return inMemory;
-    }
-    return readCatalogSnapshot();
+    return getCachedCatalogQuery({}) || readCatalogSnapshot();
   });
 
-  // Las visitas públicas utilizan la URL limpia "/api/autos" para aprovechar al máximo
-  // la caché Edge CDN de Vercel (SWR en ~20ms). No inyectamos parámetros de versión dinámicos
-  // que obligarían a consultar Neon DB en frío (2-3s de espera innecesaria).
-  const effectiveFilters = filters;
-
-  const handleDataFetched = useCallback(
-    (result) => {
-      if (isDefaultView && Array.isArray(result?.data)) {
-        saveCatalogSnapshot(result.data, result.total, activeVersion);
-      }
-    },
-    [isDefaultView, activeVersion],
-  );
+  const handleDataFetched = useCallback((result) => {
+    fetchedRevision.current = { received: true, version: result?.version ?? null };
+    // El servicio persiste sólo la versión que vino junto con los datos.
+    observe(result?.version, getStoredCatalogVersion());
+  }, [observe]);
 
   const queryResult = useVehiclesQuery({
-    filters: effectiveFilters,
+    filters,
     fetcher: fetchAutosRows,
     defaultSortBy: 'price_desc',
     initialSnapshot,
     isDefaultView,
     onDataFetched: handleDataFetched,
   });
-
+  queryRef.current = queryResult;
   const { refetch } = queryResult;
-  const lastKnownVersionRef = useRef(activeVersion);
+  const lastKnownVersion = useRef(activeVersion);
 
   useEffect(() => {
-    if (!activeVersion) return;
-    if (!lastKnownVersionRef.current) {
-      // Primera vez que el hook conoce la versión: registrar sin refetchear.
-      // El fetch inicial de useVehiclesQuery ya está en curso.
-      lastKnownVersionRef.current = activeVersion;
-      return;
-    }
-    if (String(activeVersion) !== String(lastKnownVersionRef.current)) {
-      lastKnownVersionRef.current = activeVersion;
+    if (!activeVersion || activeVersion === lastKnownVersion.current) return;
+    const hadVersion = lastKnownVersion.current != null;
+    lastKnownVersion.current = activeVersion;
+    // Si /config termina primero, el fetch inicial ya verificará esta versión.
+    if (hadVersion || (fetchedRevision.current.received &&
+        isCatalogVersionBehind(fetchedRevision.current.version, activeVersion))) {
+      reset();
       refetch();
     }
-  }, [activeVersion, refetch]);
+  }, [activeVersion, refetch, reset]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleVersionEvent = (e) => {
-      const newVersion = e.detail?.version;
-      if (!newVersion) return;
-      if (!lastKnownVersionRef.current) {
-        // Primera vez que se entera de la versión: registrar sin refetchear.
-        lastKnownVersionRef.current = newVersion;
-        return;
-      }
-      if (String(newVersion) !== String(lastKnownVersionRef.current)) {
-        lastKnownVersionRef.current = newVersion;
+    const handleVersionEvent = (event) => {
+      const version = event.detail?.version;
+      const changed = version && lastKnownVersion.current && version !== lastKnownVersion.current;
+      const initialMismatch = version && fetchedRevision.current.received &&
+        isCatalogVersionBehind(fetchedRevision.current.version, version);
+      lastKnownVersion.current = version || lastKnownVersion.current;
+      if (event.detail?.invalidated || changed || initialMismatch) {
+        reset();
         refetch();
       }
     };
-    window.addEventListener('centronea:catalog-version-changed', handleVersionEvent);
-    return () => window.removeEventListener('centronea:catalog-version-changed', handleVersionEvent);
-  }, [refetch]);
+    window.addEventListener(CATALOG_CHANGED_EVENT, handleVersionEvent);
+    return () => window.removeEventListener(CATALOG_CHANGED_EVENT, handleVersionEvent);
+  }, [refetch, reset]);
 
   return queryResult;
 }

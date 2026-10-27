@@ -2,18 +2,11 @@ import { api } from '../lib/apiClient.js';
 import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
-import { clearCatalogSnapshot, clearAutoDetailCache, saveCatalogVersion } from '../lib/catalogCache.js';
-import { clearCatalogQueryCache, clearPhotosCache } from './catalogService.js';
+import { invalidateCatalogCaches } from './catalogInvalidation.js';
 import { notifyAdminInventoryChange } from './adminInventoryEvents.js';
 
 function invalidateAllLocalCaches(version) {
-  if (version) {
-    saveCatalogVersion(version);
-  }
-  clearCatalogSnapshot();
-  clearCatalogQueryCache();
-  clearAutoDetailCache();
-  clearPhotosCache();
+  invalidateCatalogCaches(version);
 }
 
 export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {

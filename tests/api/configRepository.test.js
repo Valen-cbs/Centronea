@@ -35,3 +35,15 @@ it('shares concurrent reads and retries after a failed read', async () => {
   expect(sql).toHaveBeenCalledTimes(1);
   expect(await repository.getAllConfig()).toEqual({ rate: '1500' });
 });
+
+it('reads a committed revision without joining a configuration read started before the write', async () => {
+  let resolveRead;
+  sql.mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }))
+    .mockResolvedValueOnce([{ version: '31' }]);
+  const repository = await import('../../api/_repositories/configRepository.js');
+  const oldConfig = repository.getAllConfig();
+  expect(await repository.getCatalogRevision()).toBe('31');
+  resolveRead([{ clave: 'catalog_version', valor: '30' }]);
+  expect(await oldConfig).toEqual({ catalog_version: '30' });
+  expect(sql).toHaveBeenCalledTimes(2);
+});

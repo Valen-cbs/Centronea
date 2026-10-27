@@ -2,6 +2,7 @@ import { api } from './apiClient.js';
 
 // Configuración de optimización visual
 const MAX_IMAGE_SIZE = 1600; // Máximo ancho/alto en píxeles (ideal para pantallas 4K y retina)
+const THUMBNAIL_SIZE = 640;
 const INITIAL_QUALITY = 0.82; // Calidad inicial equilibrada
 const MAX_TARGET_BYTES = 700 * 1024; // Límite estricto recomendado: ~700 KB (la mayoría quedará en 200-350 KB)
 
@@ -40,14 +41,14 @@ function loadImage(dataUrl) {
   });
 }
 
-function getScaledDimensions(width, height) {
+function getScaledDimensions(width, height, maxSize = MAX_IMAGE_SIZE) {
   const largestSide = Math.max(width, height);
 
-  if (!largestSide || largestSide <= MAX_IMAGE_SIZE) {
+  if (!largestSide || largestSide <= maxSize) {
     return { width, height };
   }
 
-  const scale = MAX_IMAGE_SIZE / largestSide;
+  const scale = maxSize / largestSide;
 
   return {
     width: Math.max(1, Math.round(width * scale)),
@@ -67,12 +68,14 @@ function estimateDataUrlSize(dataUrl) {
  * 1. Redimensiona a un máximo de 1600px.
  * 2. Convierte preferentemente a WebP (con fallback a JPEG).
  * 3. Si supera el tamaño ideal, reduce calidad gradualmente hasta que sea liviana.
+ * 4. Genera una miniatura para tarjetas sin volver a decodificar el archivo.
  */
-async function compressImageToDataUrl(file) {
+async function compressImageVariants(file) {
   const originalDataUrl = await readFileAsDataUrl(file);
+  let dataUrl = originalDataUrl;
 
   if (typeof document === 'undefined') {
-    return originalDataUrl;
+    return { dataUrl: originalDataUrl };
   }
 
   try {
@@ -83,7 +86,7 @@ async function compressImageToDataUrl(file) {
     const context = canvas.getContext('2d', { alpha: false });
 
     if (!context) {
-      return originalDataUrl;
+      return { dataUrl: originalDataUrl };
     }
 
     canvas.width = width;
@@ -105,10 +108,18 @@ async function compressImageToDataUrl(file) {
       result = canvas.toDataURL(outputType, quality);
       estimatedSize = estimateDataUrlSize(result);
     }
+    dataUrl = result;
 
-    return result;
+    const thumbnailDimensions = getScaledDimensions(width, height, THUMBNAIL_SIZE);
+    const thumbnailCanvas = document.createElement('canvas');
+    thumbnailCanvas.width = thumbnailDimensions.width;
+    thumbnailCanvas.height = thumbnailDimensions.height;
+    const thumbnailContext = thumbnailCanvas.getContext('2d', { alpha: false });
+    if (!thumbnailContext) return { dataUrl: result };
+    thumbnailContext.drawImage(canvas, 0, 0, thumbnailCanvas.width, thumbnailCanvas.height);
+    return { dataUrl: result, thumbnailDataUrl: thumbnailCanvas.toDataURL(outputType, INITIAL_QUALITY) };
   } catch {
-    return originalDataUrl;
+    return { dataUrl };
   }
 }
 
@@ -120,8 +131,8 @@ export async function uploadCarImages(files = [], autoId = null) {
   const urls = [];
   for (let index = 0; index < files.length; index += 3) {
     const results = await Promise.allSettled(files.slice(index, index + 3).map(async file => {
-      const dataUrl = await compressImageToDataUrl(file);
-      return (await api.post('/api/upload', { dataUrl, autoId })).url;
+      const images = await compressImageVariants(file);
+      return (await api.post('/api/upload', { ...images, autoId })).url;
     }));
     for (const result of results) if (result.status === 'fulfilled') urls.push(result.value);
     const failure = results.find(result => result.status === 'rejected');

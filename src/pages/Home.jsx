@@ -1,5 +1,5 @@
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import CatalogSection from '../components/CatalogSection.jsx';
@@ -45,7 +45,6 @@ export default function Home() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const catalogSectionRef = useRef(null);
-  const shouldScrollToCatalogRef = useRef(false);
 
   usePageSeo(HOME_SEO);
 
@@ -130,18 +129,6 @@ export default function Home() {
     return () => window.clearTimeout(tid);
   }, [location.hash, loading]);
 
-  // Auto-scroll to catalog on page change or search submission
-  useEffect(() => {
-    if (!shouldScrollToCatalogRef.current || loading || pagination.page !== page) return;
-    const tid = window.setTimeout(() => {
-      window.requestAnimationFrame(() => {
-        scrollToCatalog();
-        shouldScrollToCatalogRef.current = false;
-      });
-    }, 0);
-    return () => window.clearTimeout(tid);
-  }, [loading, page, pagination.page, scrollToCatalog]);
-
   const handlePageChange = useCallback(
     (nextPage) => {
       const target = Math.min(Math.max(nextPage, 1), pagination.totalPages);
@@ -153,68 +140,39 @@ export default function Home() {
     [filters, loading, page, pagination.totalPages, scrollToCatalog, updateUrlParams],
   );
 
+  // Cada aplicación de filtros es una navegación explícita al catálogo.
+  // Mantener este punto único para búsqueda, tipo, estado, orden y restablecer.
+  const applyCatalogFilters = useCallback((updated) => {
+    setPage(1);
+    setFilters(updated);
+    updateUrlParams(updated, 1);
+    window.requestAnimationFrame(() => scrollToCatalog());
+  }, [scrollToCatalog, updateUrlParams]);
+
   const handleSearch = useCallback(
-    (query) => {
+    query => {
       const next = query.trim();
-      if (next === filters.query) {
-        shouldScrollToCatalogRef.current = false;
-        window.requestAnimationFrame(() => scrollToCatalog());
-        return;
-      }
-      shouldScrollToCatalogRef.current = true;
-      const updated = { ...filters, query: next };
-      startTransition(() => {
-        setPage(1);
-        setFilters(updated);
-      });
-      updateUrlParams(updated, 1);
+      if (next === filters.query) window.requestAnimationFrame(() => scrollToCatalog());
+      else applyCatalogFilters({ ...filters, query: next });
     },
-    [filters, scrollToCatalog, updateUrlParams],
+    [filters, applyCatalogFilters, scrollToCatalog],
   );
 
   const handleEstadoChange = useCallback(
-    (estado) => {
-      const updated = { ...filters, estado };
-      setPage(1);
-      setFilters(updated);
-      updateUrlParams(updated, 1);
-    },
-    [filters, updateUrlParams],
+    estado => applyCatalogFilters({ ...filters, estado }),
+    [filters, applyCatalogFilters],
   );
-
   const handleTipoChange = useCallback(
-    (tipo_vehiculo) => {
-      const updated = { ...filters, tipo_vehiculo };
-      setPage(1);
-      setFilters(updated);
-      updateUrlParams(updated, 1);
-    },
-    [filters, updateUrlParams],
+    tipo_vehiculo => applyCatalogFilters({ ...filters, tipo_vehiculo }),
+    [filters, applyCatalogFilters],
   );
-
   const handleSortChange = useCallback(
-    (sortBy) => {
-      const updated = { ...filters, sortBy };
-      setPage(1);
-      setFilters(updated);
-      updateUrlParams(updated, 1);
-    },
-    [filters, updateUrlParams],
+    sortBy => applyCatalogFilters({ ...filters, sortBy }),
+    [filters, applyCatalogFilters],
   );
-
   const handleResetFilters = useCallback(() => {
-    const reset = {
-      query: '',
-      estado: 'Todos',
-      tipo_vehiculo: '',
-      sortBy: 'price_desc',
-    };
-    startTransition(() => {
-      setFilters(reset);
-      setPage(1);
-    });
-    updateUrlParams(reset, 1);
-  }, [updateUrlParams]);
+    applyCatalogFilters({ query: '', estado: 'Todos', tipo_vehiculo: '', sortBy: 'price_desc' });
+  }, [applyCatalogFilters]);
 
   return (
     <div className="space-y-2.5 sm:space-y-5">

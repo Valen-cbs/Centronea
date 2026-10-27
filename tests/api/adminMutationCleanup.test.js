@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ update: vi.fn(), remove: vi.fn(), empty: vi.fn(), purge: vi.fn(), referenced: vi.fn(), pending: vi.fn(), complete: vi.fn(), failed: vi.fn(), storage: vi.fn(), waitUntil: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), remove: vi.fn(), empty: vi.fn(), purge: vi.fn(), revision: vi.fn(), referenced: vi.fn(), pending: vi.fn(), complete: vi.fn(), failed: vi.fn(), storage: vi.fn(), waitUntil: vi.fn() }));
 vi.mock('../../api/_repositories/autosRepository.js', () => ({ updateAuto: mocks.update, permanentlyDeleteAuto: mocks.remove, emptyTrash: mocks.empty, purgeExpiredTrash: mocks.purge, getReferencedPhotos: mocks.referenced }));
-vi.mock('../../api/_repositories/configRepository.js', () => ({ updateConfig: vi.fn() }));
+vi.mock('../../api/_repositories/configRepository.js', () => ({ getCatalogRevision: mocks.revision }));
 vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: vi.fn() }));
 vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ scanCarForFinancing: vi.fn() }));
 vi.mock('../../api/_lib/dataCache.js', () => ({ invalidateData: vi.fn(), rememberData: vi.fn() }));
@@ -21,6 +21,7 @@ beforeEach(() => {
   mocks.pending.mockResolvedValue([{ id: 8, urls }]);
   mocks.complete.mockResolvedValue();
   mocks.failed.mockResolvedValue();
+  mocks.revision.mockResolvedValue('31');
 });
 
 it.each(['update', 'permanent-delete', 'empty-trash'])('confirms %s without waiting for R2 and keeps cleanup alive with waitUntil', async action => {
@@ -28,7 +29,7 @@ it.each(['update', 'permanent-delete', 'empty-trash'])('confirms %s without wait
   mocks.storage.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   const result = action === 'update' ? await updateAuto('one', { fotos: [] }) : action === 'permanent-delete' ? await permanentlyDeleteAuto('one') : await emptyTrash();
   expect(result.ok).toBe(true);
-  expect(result.version).toBeDefined();
+  expect(result.version).toBe('31');
   expect(mocks.waitUntil).toHaveBeenCalledOnce();
   await vi.waitFor(() => expect(mocks.storage).toHaveBeenCalledWith(urls));
   expect(mocks.complete).not.toHaveBeenCalled();
@@ -73,4 +74,20 @@ it('keeps a successful purge successful if the durable media queue is temporaril
   await expect(mocks.waitUntil.mock.calls[0][0]).resolves.toBeUndefined();
   expect(log).toHaveBeenCalledWith('[media cleanup] Reintento durable pendiente:', 'Queue temporarily unavailable');
   log.mockRestore();
+});
+
+it('confirms a committed write if the auxiliary revision read fails without inventing a version', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  mocks.storage.mockResolvedValue();
+  mocks.revision.mockRejectedValueOnce(new Error('Temporary read failure'));
+  await expect(updateAuto('one', { fotos: [] })).resolves.toMatchObject({ ok: true, version: null });
+  expect(log).toHaveBeenCalledWith('[catalog] Mutación confirmada; no se pudo leer su revisión:', 'Temporary read failure');
+  await mocks.waitUntil.mock.calls[0][0];
+  log.mockRestore();
+});
+
+it('does not acknowledge a mutation whose SQL transaction failed', async () => {
+  mocks.update.mockRejectedValueOnce(new Error('Atomic revision trigger failed'));
+  await expect(updateAuto('one', { fotos: [] })).rejects.toThrow('Atomic revision trigger failed');
+  expect(mocks.revision).not.toHaveBeenCalled();
 });

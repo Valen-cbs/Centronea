@@ -5,7 +5,7 @@ vi.mock('../../src/lib/apiClient.js', () => ({api:deps.api}));
 vi.mock('../../src/lib/storage.js', () => ({uploadCarImages:deps.upload,removeCarImages:deps.remove}));
 import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarSold, permanentlyDeleteCar } from '../../src/services/carService.js';
 import { readCatalogSnapshot, saveCatalogSnapshot } from '../../src/lib/catalogCache.js';
-const input = {values:{marca:'Ford',modelo:'Ranger',anio:2023,precio:100,estado:'Usado'},newFiles:[{}]};
+const input = {values:{marca:'Ford',modelo:'Ranger',anio:2023,kilometros:100,precio:100,estado:'Usado'},newFiles:[{}]};
 beforeEach(() => { for(const fn of Object.values(deps.api)) fn.mockReset(); deps.upload.mockReset().mockResolvedValue(['https://photos.example/autos/a.webp']);deps.remove.mockReset().mockResolvedValue(); });
 it('compensates uploads after a confirmed rejection', async () => {
   deps.api.post.mockRejectedValue(Object.assign(new Error('invalid'),{status:400}));

@@ -53,6 +53,19 @@ describe('Auto Schemas (autoCreateSchema & autoUpdateSchema)', () => {
     fotos: ['https://pub-ejemplo.r2.dev/foto1.webp'],
   };
 
+  it.each([null, undefined, '', '  ', -1, 1.5, true])('rechaza kilometraje ausente o inválido: %s', kilometros => {
+    for (const schema of [autoCreateSchema, autoUpdateSchema]) {
+      const result = schema.safeParse({ ...validAuto, kilometros });
+      expect(result.success).toBe(false);
+      expect(result.error.issues.some(issue => issue.path[0] === 'kilometros')).toBe(true);
+    }
+  });
+
+  it('acepta kilometraje cero tanto en creación como edición', () => {
+    expect(autoCreateSchema.parse({ ...validAuto, kilometros: 0 }).kilometros).toBe(0);
+    expect(autoUpdateSchema.parse({ ...validAuto, kilometros: '0' }).kilometros).toBe(0);
+  });
+
   it('debe validar y coercer los tipos numéricos correctamente en autoCreateSchema', () => {
     const result = autoCreateSchema.safeParse(validAuto);
     expect(result.success).toBe(true);

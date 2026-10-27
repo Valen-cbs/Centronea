@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(), markSold: vi.fn(), unmarkSold: vi.fn(), permanentlyDelete: vi.fn(),
@@ -39,7 +39,34 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-const renderPanel = (view = 'catalog') => render(<MemoryRouter initialEntries={[{ pathname: '/admin', state: view ? { adminView: view } : null }]}><Routes><Route path="/admin" element={<AdminPanel />} /><Route path="/admin/actividad" element={<h1>Actividad del sitio</h1>} /></Routes></MemoryRouter>);
+const renderPanel = (view = 'catalog') => render(<MemoryRouter initialEntries={[{ pathname: '/admin', state: view ? { adminView: view } : null }]}><Routes><Route path="/admin" element={<AdminPanel />} /><Route path="/admin/vehiculos" element={<AdminPanel />} /><Route path="/admin/actividad" element={<h1>Actividad del sitio</h1>} /></Routes></MemoryRouter>);
+
+function EditOrigin() {
+  const location = useLocation();
+  return <output aria-label="Origen de edición">{JSON.stringify(location.state)}</output>;
+}
+
+it('abre una URL directa del inventario y conserva su contexto al editar', () => {
+  render(<MemoryRouter initialEntries={['/admin/vehiculos?vista=vendidos&q=Toyota&orden=created_asc&pagina=2']}><Routes><Route path="/admin/vehiculos" element={<AdminPanel />} /><Route path="/admin/editar/:id" element={<EditOrigin />} /></Routes></MemoryRouter>);
+  expect(screen.getByRole('button', { name: 'Vendidos', exact: true }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('textbox', { name: 'Buscar autos', exact: true }).value).toBe('Toyota');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Editar', exact: true })[0]);
+  const origin = JSON.parse(screen.getByLabelText('Origen de edición').textContent);
+  expect(origin.returnTo).toContain('/admin/vehiculos?vista=vendidos&q=Toyota&orden=created_asc');
+});
+
+it.each([false, true])('despliega y oculta los filtros de fechas (vendidos: %s)', isSold => {
+  const onSortChange = vi.fn();
+  render(<MemoryRouter><AdminTable autos={[car]} isSold={isSold} onSortChange={onSortChange} /></MemoryRouter>);
+  const label = isSold ? 'Ordenar vendidos' : 'Ordenar publicados';
+  expect(screen.queryByRole('group', { name: label })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
+  fireEvent.click(screen.getByRole('button', { name: `${label}: Última actualización` }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fecha de carga Más antiguos primero' }));
+  expect(onSortChange).toHaveBeenCalledWith('created_asc');
+  fireEvent.click(screen.getByRole('button', { name: 'Ocultar filtros' }));
+  expect(screen.queryByRole('group', { name: label })).toBeNull();
+});
 
 describe('inventory sections and sale confirmations', () => {
   it.each(['catalog', 'sold', 'trash'])('returns from %s to the dashboard using the header back button', view => {
@@ -84,7 +111,7 @@ describe('inventory sections and sale confirmations', () => {
       expect(date.getAttribute('datetime')).toBe(value);
     });
     expect(container.querySelector('.admin-table-mobile .admin-sold-date').textContent.replace(/\s+/g, ' ').trim()).toBe('Vendido · 09/10/2026');
-    expect(container.querySelector('.admin-table-desktop time').closest('td').cellIndex).toBe(0);
+    expect(container.querySelector('.admin-table-desktop time').closest('.admin-compact-info')).not.toBeNull();
     rerender(<AdminTable autos={[car]} />);
     expect(screen.queryByRole('columnheader', { name: 'Fecha de venta' })).toBeNull();
     expect(container.querySelector('time')).toBeNull();
@@ -210,40 +237,51 @@ describe('inventory sections and sale confirmations', () => {
       pagination: { total: 36, page: filters.page, totalPages: 3 },
     }));
     renderPanel();
+    expect(screen.queryByRole('group', { name: 'Ordenar publicados' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
     const sort = screen.getByRole('group', { name: 'Ordenar publicados' });
-    expect(within(sort).getByRole('button', { name: 'Última actualización' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(sort).getAllByRole('button')).toHaveLength(3);
+    expect(within(sort).getByRole('button', { name: 'Ordenar publicados: Última actualización' })).toBeDefined();
+    expect(within(sort).getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Mostrar filtros' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ocultar filtros' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: '2', exact: true }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
-    fireEvent.click(within(sort).getByRole('button', { name: 'Fecha de carga' }));
+    fireEvent.click(within(sort).getByRole('button'));
+    fireEvent.click(within(sort).getByRole('menuitemradio', { name: 'Fecha de carga Más recientes primero' }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'created_desc', page: 1 }));
-    fireEvent.click(within(sort).getByRole('button', { name: 'Orden descendente: más recientes primero' }));
+    fireEvent.click(within(sort).getByRole('button'));
+    fireEvent.click(within(sort).getByRole('menuitemradio', { name: 'Fecha de carga Más antiguos primero' }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'created_asc', page: 1 }));
-    fireEvent.click(within(sort).getByRole('button', { name: 'Última actualización' }));
+    fireEvent.click(within(sort).getByRole('button'));
+    fireEvent.click(within(sort).getByRole('menuitemradio', { name: 'Última actualización Más antiguos primero' }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'published_asc', page: 1 }));
-    fireEvent.click(within(sort).getByRole('button', { name: 'Orden ascendente: más antiguos primero' }));
+    fireEvent.click(within(sort).getByRole('button'));
+    fireEvent.click(within(sort).getByRole('menuitemradio', { name: 'Última actualización Más recientes primero' }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'published_desc', page: 1 }));
     expect(mocks.query.mock.lastCall[0]).not.toHaveProperty('estado');
   });
 
   it('keeps the published order when visiting archives and removes all archive selectors', () => {
     renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Fecha de carga' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar publicados: Última actualización' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fecha de carga Más recientes primero' }));
     for (const view of ['Vendidos', 'Papelera']) {
       fireEvent.click(screen.getByRole('button', { name: view, exact: true }));
       expect(screen.queryByRole('combobox')).toBeNull();
       expect(screen.queryByRole('group', { name: 'Ordenar publicados' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Mostrar filtros' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
+      expect(screen.getByRole('button', { name: `Ordenar ${view === 'Vendidos' ? 'vendidos' : 'papelera'}: Fecha de carga` })).toBeDefined();
       expect(screen.getByRole('textbox', { name: 'Buscar autos', exact: true })).toBeDefined();
-      expect(mocks.query.mock.lastCall[0]).not.toHaveProperty('sortBy');
+      expect(mocks.query.mock.lastCall[0].sortBy).toBe('created_desc');
       expect(mocks.query.mock.lastCall[0]).not.toHaveProperty('estado');
     }
     fireEvent.click(screen.getByRole('button', { name: 'Publicados', exact: true }));
-    expect(screen.getByRole('button', { name: 'Fecha de carga' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
+    expect(screen.getByRole('button', { name: 'Ordenar publicados: Fecha de carga' })).toBeDefined();
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'created_desc', page: 1 }));
-    fireEvent.click(screen.getByRole('button', { name: 'Última actualización' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar publicados: Fecha de carga' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Última actualización Más recientes primero' }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: 'published_desc', page: 1 }));
   });
 

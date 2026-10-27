@@ -202,7 +202,7 @@ Toyota Corolla XEI 2022 Automático.
 ` : `REGLAS DE ESTILO: SIN HABLAR MUCHO. No agregues clichés como "cumple con todos los estándares".
 En esta edición no se pidió cambiar la descripción: devolvé "descripcion": null y no redactes una ficha nueva.`}
 
-En "respuestaAsistente": redactá una confirmación directa, amigable y ultra-corta de 1 sola oración (ej: "Listo Miguel, cargué Toyota Corolla 2022"). Si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, estado nuevo/usado, o precio), consultáselo brevemente.
+En "respuestaAsistente": redactá una confirmación directa, amigable y ultra-corta de 1 sola oración (ej: "Listo Miguel, cargué Toyota Corolla 2022"). Si falta alguno de los datos prioritarios obligatorios (marca, modelo, año, kilometraje, estado nuevo/usado, o precio), consultáselo brevemente.
 
 Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdown extra fuera del JSON):
 {

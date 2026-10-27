@@ -9,7 +9,9 @@ import { fetchAutosRows } from './services/catalogService.js';
 
 // Prefetch silencioso al cargar el bundle: precalienta el Edge CDN (/api/autos)
 // y llena el queryCache para que el catálogo aparezca instantáneo en 0-20ms.
-fetchAutosRows().catch(() => {});
+if (typeof window !== 'undefined' && window.location.pathname === '/') {
+  fetchAutosRows().catch(() => {});
+}
 
 // Pre-carga inmediata del bundle de la portada para eliminar la cascada
 const homePromise = import('./pages/Home.jsx');
@@ -47,6 +49,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/admin/vehiculos" element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
         <Route path="/admin/actividad" element={<ProtectedRoute><AdminActivity /></ProtectedRoute>} />
         <Route
           path="/admin/editar/:id"

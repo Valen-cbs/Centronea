@@ -18,6 +18,14 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
     descripcion: '',
   };
 
+  it('marca kilometraje como obligatorio y permite cero', () => {
+    render(<CarFieldsGrid values={{ ...defaultValues, kilometros: 0 }} onChange={vi.fn()} />);
+    const input = screen.getByRole('spinbutton', { name: 'Kilómetros *' });
+    expect(input.required).toBe(true);
+    expect(input.min).toBe('0');
+    expect(input.value).toBe('0');
+  });
+
   it('renders input fields with initial values', () => {
     const { container } = render(<CarFieldsGrid values={defaultValues} errors={{}} onChange={vi.fn()} />);
 
@@ -76,9 +84,40 @@ describe('CarFieldsGrid Component (Real DOM & Accessibility)', () => {
     const onChange = vi.fn();
     render(<CarFieldsGrid values={{ ...defaultValues, tipo_vehiculo: 'camioneta' }} errors={{}} onChange={onChange} />);
     const typeSelect = screen.getByLabelText('Tipo de vehículo *');
-    expect(typeSelect.value).toBe('camioneta');
-    fireEvent.change(typeSelect, { target: { value: 'utilitario' } });
+    expect(typeSelect.textContent).toContain('Camioneta');
+    fireEvent.click(typeSelect);
+    fireEvent.click(screen.getByRole('option', { name: 'Utilitario' }));
     expect(onChange).toHaveBeenCalledWith('tipo_vehiculo', 'utilitario');
+  });
+
+  it('usa menús propios para las opciones fijas, permite elegir sin enviar y cancelar con Escape', () => {
+    const onChange = vi.fn();
+    const submit = vi.fn(event => event.preventDefault());
+    const { container } = render(<form onSubmit={submit}><CarFieldsGrid values={defaultValues} onChange={onChange} /></form>);
+    expect(container.querySelectorAll('select')).toHaveLength(0);
+    for (const [field, label, choice, value] of [
+      ['combustible', 'Combustible', 'Diésel', 'Diésel'],
+      ['transmision', 'Transmisión', 'Automática (CVT)', 'Automática (CVT)'],
+      ['estado', 'Estado *', 'Nuevo (0km)', 'Nuevo'],
+    ]) {
+      const trigger = screen.getByLabelText(label);
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('option', { name: choice }));
+      expect(onChange).toHaveBeenLastCalledWith(field, value);
+      expect(screen.queryByRole('listbox')).toBeNull();
+    }
+    expect(submit).not.toHaveBeenCalled();
+    onChange.mockClear();
+    const fuel = screen.getByLabelText('Combustible');
+    fireEvent.keyDown(fuel, { key: 'ArrowDown' });
+    fireEvent.keyDown(fuel, { key: 'ArrowDown' });
+    fireEvent.keyDown(fuel, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('combustible', 'Nafta');
+    onChange.mockClear();
+    fireEvent.click(fuel);
+    fireEvent.keyDown(fuel, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('aplica padding izquierdo adecuado en los campos de precio (USD y ARS) para evitar solapamiento con el signo $ en PC y mobile', () => {

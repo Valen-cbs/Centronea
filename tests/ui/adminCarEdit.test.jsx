@@ -78,6 +78,14 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     expect(brand.value).toBe('Toyota modificada');
   });
 
+  it.each(['publicados', 'vendidos', 'papelera'])('regresa a %s con la búsqueda, el orden y la página originales', view => {
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({ auto: mockCar, loading: false, error: '' });
+    const returnTo = `/admin/vehiculos?vista=${view}&q=Toyota&orden=created_asc&pagina=2`;
+    render(<MemoryRouter initialEntries={[{ pathname: '/admin/editar/car-123', state: { returnTo, inventoryScroll: 480 } }]}><Routes><Route path="/admin/editar/:id" element={<AdminCarEdit />} /></Routes></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver al panel' }));
+    expect(mockNavigate).toHaveBeenCalledWith(returnTo, { state: { inventoryScroll: 480 } });
+  });
+
   it('muestra estado de carga mientras obtiene el vehículo', () => {
     vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
       auto: null,
@@ -114,7 +122,7 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     expect(screen.getByText('El vehículo no fue encontrado.')).toBeTruthy();
     const backBtn = screen.getByRole('button', { name: /Volver a autos/i });
     fireEvent.click(backBtn);
-    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/vehiculos', { state: { inventoryScroll: undefined } });
   });
 
   it('renderiza la cabecera sobria y el formulario con los datos del vehículo', () => {
@@ -141,7 +149,7 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     expect(screen.getByDisplayValue('Corolla')).toBeTruthy();
   });
 
-  it('vuelve al panel principal al hacer clic en Cancelar o Volver', () => {
+  it('vuelve al inventario al hacer clic en Cancelar o Volver', () => {
     vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
       auto: mockCar,
       loading: false,
@@ -158,14 +166,14 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
 
     const backBtns = screen.getAllByRole('button', { name: /Volver/i });
     fireEvent.click(backBtns[0]);
-    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/vehiculos', { state: { inventoryScroll: undefined } });
 
     const cancelBtns = screen.getAllByRole('button', { name: /Cancelar edición/i });
     fireEvent.click(cancelBtns[0]);
-    expect(mockNavigate).toHaveBeenCalledWith('/admin');
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/vehiculos', { state: { inventoryScroll: undefined } });
   });
 
-  it('guarda los cambios y navega a /admin con toast de confirmación', async () => {
+  it('guarda los cambios y navega al inventario con toast de confirmación', async () => {
     vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
       auto: mockCar,
       loading: false,
@@ -187,7 +195,7 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     await waitFor(() => {
       expect(carService.saveCar).toHaveBeenCalled();
       expect(mockShowToast).toHaveBeenCalledWith('Cambios guardados correctamente', 'success');
-      expect(mockNavigate).toHaveBeenCalledWith('/admin');
+      expect(mockNavigate).toHaveBeenCalledWith('/admin/vehiculos', { state: { inventoryScroll: undefined } });
     });
   });
 

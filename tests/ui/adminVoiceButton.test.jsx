@@ -92,18 +92,19 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
     // El botón inteligente muestra texto de escucha activa
-    const activeBtn = screen.getByRole('button', { name: /escuchando/i });
+    const activeBtn = screen.getByRole('button', { name: 'Cargar' });
+    expect(screen.getByText('Micrófono activo')).toBeDefined();
     expect(activeBtn).toBeDefined();
 
     // Muestra la barra con sugerencia inicial o transcripción en tiempo real
-    expect(screen.getByText(/hablá ahora/i)).toBeDefined();
+    expect(screen.getByText(/hablá con naturalidad/i)).toBeDefined();
 
     // Contiene el botón directo para cargar datos
     const loadBtn = screen.getByRole('button', { name: /cargar/i });
     expect(loadBtn).toBeDefined();
 
     // Contiene el botón para cancelar dictado
-    const cancelBtn = screen.getByTitle(/cancelar dictado/i);
+    const cancelBtn = screen.getByRole('button', { name: 'Cancelar dictado' });
     expect(cancelBtn).toBeDefined();
 
     // Al pulsar el botón de escucha, detiene la grabación para enviar
@@ -122,7 +123,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
     // Muestra indicador de procesamiento
-    expect(screen.getByText(/procesando datos/i)).toBeDefined();
+    expect(screen.getByText(/transcribiendo audio|completando ficha/i)).toBeDefined();
 
     // Muestra el botón de Detener real
     const stopBtn = screen.getByRole('button', { name: /detener/i });
@@ -149,7 +150,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     expect(screen.getByText(/Toyota Corolla año 2022/i)).toBeDefined();
 
     // El contenedor debe ser un ticker de una sola línea (whitespace-nowrap y overflow-hidden)
-    const ticker = container.querySelector('.overflow-hidden.whitespace-nowrap');
+    const ticker = container.querySelector('.admin-voice-transcript');
     expect(ticker).not.toBeNull();
 
     // Comprobar que window.scrollY sigue inalterado en 0
@@ -283,7 +284,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
 
     const { container } = render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
-    const ticker = container.querySelector('.overflow-hidden.whitespace-nowrap');
+    const ticker = container.querySelector('.admin-voice-transcript');
     expect(ticker).not.toBeNull();
 
     // Simular que el ancho del contenido (scrollWidth) supera el ancho visible (clientWidth)
@@ -294,7 +295,8 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
       AdminVoiceAssistant._lastVoiceOptions.onTranscript('Una frase muy larga con muchos detalles técnicos del auto');
     });
 
-    expect(ticker.className).toContain('mask-image');
+    expect(ticker.textContent).toContain('Una frase muy larga');
+    expect(window.scrollY).toBe(0);
   });
 
   it('permite al usuario activar el modo edición, modificar el texto dictado y enviar la corrección a la IA', async () => {
@@ -311,7 +313,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     });
 
     // Activar edición mediante el botón de editar texto
-    const editBtn = screen.getByTitle(/editar texto/i);
+    const editBtn = screen.getByRole('button', { name: 'Editar texto' });
     fireEvent.click(editBtn);
 
     // Debe mostrarse el input con el texto dictado

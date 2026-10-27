@@ -235,3 +235,50 @@
 @media (min-width: 1100px) {
   .admin-ui .admin-table-desktop .admin-vehicle-thumbnail, .admin-ui .admin-trash-desktop .admin-vehicle-thumbnail { width: 84px; height: 62px; }
 }
+
+.admin-ui .admin-inventory-toolbar .admin-inventory-sort { max-width: none; }
+.admin-ui .admin-inventory-sort .filter-menu-panel { left: 0; right: auto; transform-origin: top left; }
+@media (max-width: 380px) {
+  .admin-ui .admin-inventory-toolbar.has-sort { grid-template-columns: minmax(0, 1fr); }
+  .admin-ui .admin-inventory-toolbar.has-sort > .admin-list-title { grid-column: 1; grid-row: 3; }
+}
+
+.admin-ui.admin-dashboard .admin-inventory-toolbar.has-filter-toggle { grid-template-columns: minmax(0, 1fr) auto; }
+.admin-ui .has-filter-toggle .admin-inventory-search { grid-column: 1; grid-row: 1; }
+.admin-ui .has-filter-toggle > .admin-list-title { grid-column: 1 / -1; grid-row: 2; }
+.admin-inventory-filter-toggle { grid-column: 2; grid-row: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 11px; border: 1px solid var(--admin-line); border-radius: 12px; color: var(--admin-muted); font-size: 12px; transition: background .18s, border-color .18s; }
+.admin-inventory-filter-toggle > svg { width: 15px; height: 15px; }
+.admin-inventory-filter-toggle[aria-expanded='true'] { background: #b6812610; border-color: #b6812660; color: var(--admin-gold); }
+.admin-ui .has-filter-toggle .admin-inventory-filter-panel { grid-column: 1 / -1; grid-row: 3; width: 100%; max-width: none; animation: filter-menu-enter .18s ease-out; }
+.admin-ui .admin-inventory-filter-panel[hidden] { display: none; }
+@media (min-width: 768px) {
+  .admin-ui.admin-dashboard .admin-inventory-toolbar.has-filter-toggle { grid-template-columns: minmax(180px, 1fr) auto auto; }
+  .admin-ui .has-filter-toggle > .admin-list-title { grid-column: 3; grid-row: 1; }
+  .admin-ui .has-filter-toggle .admin-inventory-filter-panel { grid-row: 2; max-width: 320px; }
+}
+@media (prefers-reduced-motion: reduce) { .admin-ui .has-filter-toggle .admin-inventory-filter-panel { animation: none; } }
+
+.admin-inventory-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 19px; padding: 0 4px; border-radius: 6px; background: #b6812612; color: var(--admin-gold); font-size: 10px; font-variant-numeric: tabular-nums; }
+.admin-ui .has-filter-toggle.has-tab-count .admin-inventory-filter-panel { grid-row: 2; }
+@media (min-width: 768px) {
+  .admin-ui.admin-dashboard .admin-inventory-toolbar.has-tab-count { grid-template-columns: minmax(180px, 1fr) auto; }
+}
+@media (max-width: 420px) {
+  .admin-inventory-tabs > button:has(.admin-inventory-tab-count) > svg { display: none; }
+}
+
+.admin-ui.admin-dashboard .admin-inventory-toolbar.has-trash-actions { grid-template-columns: minmax(0, 1fr) auto auto; }
+.admin-trash-empty-compact { grid-column: 3; grid-row: 1; display: inline-flex; align-items: center; justify-content: center; width: 40px; min-height: 40px; border: 1px solid #fda4af50; border-radius: 12px; color: #e11d48; transition: background .18s; }
+.admin-trash-empty-compact:hover { background: #f43f5e0a; }
+.admin-trash-empty-compact > svg { width: 15px; height: 15px; }
+
+@media (max-width: 1099px) {
+  .admin-ui .admin-sidebar-tools { left: auto; right: 0; border-right: 0; border-left: 1px solid var(--admin-line); border-radius: 22px 0 0 22px; box-shadow: -16px 0 50px #09090b25; transform: translateX(105%); opacity: 0; transition: transform .28s cubic-bezier(.22,.8,.25,1), opacity .2s, visibility 0s .28s; }
+  .admin-ui .admin-sidebar-tools.is-open { transform: translateX(0); opacity: 1; visibility: visible; transition-delay: 0s; }
+  .admin-tools-backdrop { animation: admin-drawer-backdrop .2s ease-out; }
+  .admin-ui .admin-sidebar-tools nav > button:active { transform: scale(.98); background: var(--admin-gold-soft); }
+  .admin-ui .admin-sidebar-tools nav > button { transition: background .18s, transform .18s; }
+  .admin-drawer-heading { touch-action: pan-y; }
+}
+@keyframes admin-drawer-backdrop { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .admin-ui .admin-sidebar-tools { transition: none; } .admin-tools-backdrop { animation: none; } }

@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CarCard from '../../src/components/CarCard.jsx';
@@ -10,6 +10,7 @@ import CarCardSlider from '../../src/components/CarCardSlider.jsx';
 import * as catalogService from '../../src/services/catalogService.js';
 
 describe('CarCard Component (Real DOM & UX Interactions)', () => {
+  afterEach(() => vi.restoreAllMocks());
   const sampleCar = {
     id: '00000000-0000-4000-8000-000000000001',
     marca: 'Volkswagen',
@@ -192,6 +193,179 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       cachedSpy.mockRestore();
       fetchSpy.mockRestore();
     }
+  });
+
+  describe('authoritative photo updates', () => {
+    const view = (auto) => <MemoryRouter><CarCard auto={auto} /></MemoryRouter>;
+
+    it('removes deleted photos when the catalog supplies a smaller gallery', () => {
+      const auto = { ...sampleCar, fotos: [...sampleCar.fotos, '/deleted.webp'], fotos_total: 3 };
+      const { container, rerender } = render(view(auto));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+      expect(screen.getByText('3/3')).toBeDefined();
+
+      rerender(view({ ...auto, fotos: [auto.fotos[0]], fotos_total: 1 }));
+
+      expect(screen.getByText('1/1')).toBeDefined();
+      expect(container.querySelector('img[src="/deleted.webp"]')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ver foto siguiente' })).toBeNull();
+    });
+
+    it('discards old URLs even when the replacement gallery has the same length', () => {
+      const { container, rerender } = render(view(sampleCar));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto siguiente' }));
+      const fotos = ['/replacement-1.webp', '/replacement-2.webp'];
+      rerender(view({ ...sampleCar, fotos, primaryPhoto: fotos[0] }));
+
+      expect(screen.getByText('1/2')).toBeDefined();
+      expect(container.querySelector(`img[src="${sampleCar.fotos[1]}"]`)).toBeNull();
+      expect(container.querySelector('img[src="/replacement-1.webp"]')).not.toBeNull();
+    });
+
+    it('clears the displayed image when every photo is removed', () => {
+      const { container, rerender } = render(view(sampleCar));
+      rerender(view({ ...sampleCar, fotos: [], fotos_total: 0, primaryPhoto: undefined }));
+      expect(screen.getByText('0/0')).toBeDefined();
+      expect(container.querySelector('img[src]')).toBeNull();
+    });
+
+    it('keeps the loaded full gallery when an unchanged three-photo preview is revalidated', async () => {
+      const fotos = [...sampleCar.fotos, '/preview-3.webp'];
+      const fullPhotos = [...fotos, '/photo-4.webp', '/photo-5.webp'];
+      vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);
+      vi.spyOn(catalogService, 'fetchAndCachePhotos').mockResolvedValue(fullPhotos);
+      const auto = { ...sampleCar, fotos, fotos_total: 5, revision: 'revision-1' };
+      const { container, rerender } = render(view(auto));
+      await act(async () => fireEvent.mouseEnter(container.querySelector('article')));
+
+      rerender(view({ ...auto, fotos: [...fotos], precio: 39000 }));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+
+      expect(screen.getByText('5/5')).toBeDefined();
+      expect(container.querySelector('img[src="/photo-5.webp"]')).not.toBeNull();
+    });
+
+    it('resets a full gallery for a new revision even if its preview and count are unchanged', async () => {
+      const fotos = [...sampleCar.fotos, '/preview-3.webp'];
+      vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);
+      const fetchSpy = vi.spyOn(catalogService, 'fetchAndCachePhotos')
+        .mockResolvedValue([...fotos, '/old-interior.webp']);
+      const auto = { ...sampleCar, fotos, fotos_total: 4, revision: 'revision-1' };
+      const { container, rerender } = render(view(auto));
+      await act(async () => fireEvent.mouseEnter(container.querySelector('article')));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+      expect(container.querySelector('img[src="/old-interior.webp"]')).not.toBeNull();
+
+      rerender(view({ ...auto, revision: 'revision-2' }));
+
+      expect(screen.getByText('1/4')).toBeDefined();
+      expect(container.querySelector('img[src="/old-interior.webp"]')).toBeNull();
+      expect(fetchSpy).toHaveBeenCalledWith(auto.id, 'revision-1');
+    });
+
+    it('ignores an older async gallery after the current revision has already loaded', async () => {
+      let resolveOld;
+      let resolveCurrent;
+      const oldRequest = new Promise((resolve) => { resolveOld = resolve; });
+      const currentRequest = new Promise((resolve) => { resolveCurrent = resolve; });
+      const fotos = [...sampleCar.fotos, '/preview-3.webp'];
+      vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);
+      vi.spyOn(catalogService, 'fetchAndCachePhotos')
+        .mockReturnValueOnce(oldRequest).mockReturnValue(currentRequest);
+      const auto = { ...sampleCar, fotos, fotos_total: 4, revision: 'revision-1' };
+      const { container, rerender } = render(view(auto));
+      fireEvent.mouseEnter(container.querySelector('article'));
+      rerender(view({ ...auto, revision: 'revision-2' }));
+      fireEvent.mouseEnter(container.querySelector('article'));
+      await act(async () => resolveCurrent([...fotos, '/current-interior.webp']));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+      expect(screen.getByText('4/4')).toBeDefined();
+
+      await act(async () => resolveOld([...fotos, '/deleted-interior.webp']));
+
+      expect(screen.getByText('4/4')).toBeDefined();
+      expect(container.querySelector('img[src="/current-interior.webp"]')).not.toBeNull();
+      expect(container.querySelector('img[src="/deleted-interior.webp"]')).toBeNull();
+    });
+
+    it('cancels pending photo navigation when the catalog row changes', async () => {
+      let resolvePhotos;
+      const pending = new Promise((resolve) => { resolvePhotos = resolve; });
+      vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);
+      vi.spyOn(catalogService, 'fetchAndCachePhotos').mockReturnValue(pending);
+      const auto = { ...sampleCar, fotos_total: 4, revision: 'revision-1' };
+      const { container, rerender } = render(view(auto));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+      const fotos = ['/replacement.webp'];
+      rerender(view({ ...auto, fotos, fotos_total: 1, primaryPhoto: fotos[0], revision: 'revision-2' }));
+      await act(async () => resolvePhotos([...sampleCar.fotos, '/old-3.webp', '/old-4.webp']));
+
+      expect(screen.getByText('1/1')).toBeDefined();
+      expect(container.querySelector('img[src="/replacement.webp"]')).not.toBeNull();
+      expect(container.querySelector('img[src="/old-4.webp"]')).toBeNull();
+    });
+
+    it('does not display cached full photos that disagree with the current preview', async () => {
+      const fotos = ['/new-cover.webp', '/new-preview.webp'];
+      vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue([...sampleCar.fotos, '/old-interior.webp']);
+      const fetchSpy = vi.spyOn(catalogService, 'fetchAndCachePhotos').mockResolvedValue([...fotos, '/new-interior.webp']);
+      const auto = { ...sampleCar, fotos, fotos_total: 3, primaryPhoto: fotos[0], revision: 'revision-2' };
+      const { container } = render(view(auto));
+      await act(async () => fireEvent.mouseEnter(container.querySelector('article')));
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+
+      expect(fetchSpy).toHaveBeenCalledWith(auto.id, 'revision-2');
+      expect(container.querySelector('img[src="/new-interior.webp"]')).not.toBeNull();
+      expect(container.querySelector('img[src="/old-interior.webp"]')).toBeNull();
+    });
+  });
+
+  describe('image loading priority', () => {
+    const sliderProps = {
+      photos: ['/cover.webp', '/second.webp', '/third.webp'],
+      marca: 'Toyota', modelo: 'Corolla', totalPhotos: 3,
+      onNext: () => {}, onPrev: () => {}, onOpenModal: () => {},
+    };
+
+    it('leaves inactive multi-photo covers lazy instead of eagerly loading every card', () => {
+      render(<CarCardSlider {...sliderProps} />);
+      expect(screen.getByAltText('Toyota Corolla 1').getAttribute('loading')).toBe('lazy');
+      expect(screen.getByAltText('Toyota Corolla 1').getAttribute('fetchpriority')).toBe('auto');
+      expect(screen.queryByAltText('Toyota Corolla 2')).toBeNull();
+    });
+
+    it('eagerly loads the priority cover with high fetch priority', () => {
+      render(<CarCardSlider {...sliderProps} priority />);
+      expect(screen.getByAltText('Toyota Corolla 1').getAttribute('loading')).toBe('eager');
+      expect(screen.getByAltText('Toyota Corolla 1').getAttribute('fetchpriority')).toBe('high');
+      expect(screen.getByAltText('Toyota Corolla 2').getAttribute('fetchpriority')).toBe('auto');
+    });
+
+    it('loads adjacent photos eagerly after an explicit arrow interaction', () => {
+      render(<CarCardSlider {...sliderProps} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Ver foto siguiente' }));
+      expect(screen.getByAltText('Toyota Corolla 2').getAttribute('loading')).toBe('eager');
+    });
+
+    it('keeps a single-photo cover lazy unless the card is prioritized', () => {
+      const { rerender } = render(<CarCardSlider {...sliderProps} photos={['/cover.webp']} totalPhotos={1} />);
+      expect(screen.getByAltText('Toyota Corolla').getAttribute('loading')).toBe('lazy');
+      rerender(<CarCardSlider {...sliderProps} photos={['/cover.webp']} totalPhotos={1} priority />);
+      expect(screen.getByAltText('Toyota Corolla').getAttribute('loading')).toBe('eager');
+    });
+
+    it('offers new thumbnails while keeping the original photo URL and old uploads intact', () => {
+      const original = 'https://images.centronea.com/autos/uploads/foto-11111111-2222-4333-8444-555555555555-full.webp';
+      const thumbnail = original.replace('-full.', '-thumb.');
+      const { rerender } = render(<CarCardSlider {...sliderProps} photos={[original]} totalPhotos={1} />);
+      const image = screen.getByAltText('Toyota Corolla');
+      expect(image.getAttribute('src')).toBe(original);
+      expect(image.getAttribute('srcset')).toBe(`${thumbnail} 640w, ${original} 1600w`);
+
+      rerender(<CarCardSlider {...sliderProps} photos={['https://images.centronea.com/autos/old.webp']} totalPhotos={1} />);
+      expect(image.getAttribute('src')).toBe('https://images.centronea.com/autos/old.webp');
+      expect(image.hasAttribute('srcset')).toBe(false);
+    });
   });
 
   describe('CarCard Photo Prefetch Contract', () => {

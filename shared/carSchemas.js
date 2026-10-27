@@ -27,7 +27,10 @@ const carFields = {
   ),
   anio: z.union([z.string(), z.number()]).transform(Number)
     .pipe(z.number().int('El año debe ser entero').min(1900, 'Año inválido').max(2099, 'Año inválido')),
-  kilometros: optionalNumber(z.coerce.number().int().min(0, 'Los kilómetros no pueden ser negativos').max(Number.MAX_SAFE_INTEGER)),
+  kilometros: z.preprocess(
+    value => value === null || value === undefined || (typeof value === 'string' && !value.trim()) || !['number', 'string'].includes(typeof value) ? undefined : value,
+    z.coerce.number({ error: 'El kilometraje es obligatorio' }).int('Los kilómetros deben ser enteros').min(0, 'Los kilómetros no pueden ser negativos').max(Number.MAX_SAFE_INTEGER),
+  ),
   precio: optionalNumber(z.coerce.number().positive('El precio debe ser mayor a 0')),
   precio_ars: optionalNumber(z.coerce.number().positive('El precio en ARS debe ser mayor a 0')),
   descripcion: z.string().max(10000).optional().default(''),
@@ -41,18 +44,15 @@ function requirePrice(car, ctx) {
     ctx.addIssue({ code: 'custom', path: ['precio'], message: 'Debés ingresar al menos un precio en USD o ARS.' });
   }
 }
-function normalizeNewCar(car) {
-  return { ...car, kilometros: car.estado === 'Nuevo' && car.kilometros === null ? 0 : car.kilometros };
-}
 
-export const carFieldsSchema = z.object(carFields).superRefine(requirePrice).transform(normalizeNewCar);
+export const carFieldsSchema = z.object(carFields).superRefine(requirePrice);
 export const photoUrlSchema = z.string().url().max(2048).refine(
   (value) => /^https?:\/\//i.test(value), 'La foto debe ser una URL HTTP o HTTPS.',
 );
 const carPayloadSchema = z.object({
   ...carFields,
   fotos: z.array(photoUrlSchema).min(1, 'El vehículo debe tener al menos una foto.').max(MAX_CAR_PHOTOS),
-}).superRefine(requirePrice).transform(normalizeNewCar);
+}).superRefine(requirePrice);
 export const carWriteSchema = carPayloadSchema.transform(
   (car) => ({ ...car, tipo_vehiculo: car.tipo_vehiculo ?? 'auto' }),
 );

@@ -30,7 +30,7 @@ export default createRouter({
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const { clave, valor } = req.body;
-    await updateConfigValue(clave, valor);
-    return res.status(200).json({ ok: true });
+    const version = await updateConfigValue(clave, valor);
+    return res.status(200).json({ ok: true, ...(version === undefined ? {} : { version }) });
   }),
 });

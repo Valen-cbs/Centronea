@@ -1,7 +1,8 @@
-import { RotateCcw, Trash2, Clock, AlertTriangle } from 'lucide-react';
-import MileageDisplay from '../MileageDisplay.jsx';
-import AdminVehicleThumbnail from './AdminVehicleThumbnail.jsx';
-import PriceDisplay from '../PriceDisplay.jsx';
+import { useId, useState } from 'react';
+import FilterMenu from '../FilterMenu.jsx';
+import { INVENTORY_SORT_OPTIONS } from '../../lib/adminInventoryNavigation.js';
+import { RotateCcw, Trash2, Clock, AlertTriangle, SlidersHorizontal } from 'lucide-react';
+import AdminVehicleSummary from './AdminVehicleSummary.jsx';
 import Pagination from '../Pagination.jsx';
 import SearchBar from '../SearchBar.jsx';
 
@@ -47,7 +48,12 @@ export default function AdminTrashTable({
   pagination,
   onPageChange,
   showSearch = false,
+  showResultCount = true,
+  sortBy = 'published_desc',
+  onSortChange,
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
   const totalAutos = pagination?.total ?? autos.length;
   const hasSearch = Boolean(searchValue.trim());
   const emptyTitle = hasSearch ? 'No encontramos autos en la papelera' : 'La papelera está vacía';
@@ -65,37 +71,19 @@ export default function AdminTrashTable({
       <button type="button" onClick={() => onPermanentDelete?.(auto)} disabled={saving || loading} className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/25 bg-rose-50/50 dark:bg-rose-500/5 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/10 disabled:opacity-50" title="Eliminar permanentemente de la base de datos"><Trash2 className="h-3.5 w-3.5 shrink-0" />Eliminar</button>
     </div>
   );
-  const photo = auto => <AdminVehicleThumbnail auto={auto} />;
   return (
     <section className="admin-inventory-list">
-      <div className="admin-list-toolbar admin-inventory-toolbar">
-        <div className="admin-trash-heading-row">
-          <div className="admin-list-title">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-slate-900 dark:text-white">Papelera</h2>
-                <span className="text-xs text-slate-500 dark:text-dm-400">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>
-              </div>
-            </div>
-          </div>
-          {autos.length > 0 && onEmptyTrash && (
-            <button
-              type="button"
-              onClick={onEmptyTrash}
-              disabled={saving || loading}
-              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/25 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
-              aria-label="Vaciar papelera"
-              title="Vaciar papelera"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span className="sm:hidden">Vaciar</span>
-              <span className="hidden sm:inline">Vaciar papelera</span>
-            </button>
-          )}
-        </div>
+      <h2 className="sr-only">Papelera</h2>
+      <div className="admin-list-toolbar admin-inventory-toolbar has-sort has-filter-toggle has-tab-count has-trash-actions">
+        {showResultCount && <span className="sr-only">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>}
         {showSearch && onSearch && <div className="admin-inventory-search">
           <SearchBar id="admin-trash-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" />
         </div>}
+        <button type="button" className="admin-inventory-filter-toggle touch-manipulation" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{sortBy !== 'published_desc' && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
+        {autos.length > 0 && onEmptyTrash && <button type="button" onClick={onEmptyTrash} disabled={saving || loading} className="admin-trash-empty-compact touch-manipulation" aria-label="Vaciar papelera" title="Vaciar papelera"><Trash2 aria-hidden="true" /></button>}
+        <div id={filtersId} hidden={!filtersOpen} className="admin-inventory-sort admin-inventory-filter-panel" role="group" aria-label="Ordenar papelera">
+          <FilterMenu value={sortBy} options={INVENTORY_SORT_OPTIONS} onChange={onSortChange} label="Ordenar papelera" />
+        </div>
       </div>
       {autos.length === 0 ? (
         <div className="px-5 py-14 text-center">
@@ -105,36 +93,12 @@ export default function AdminTrashTable({
         </div>
       ) : (
         <>
-          <div className="admin-trash-mobile lg:hidden">
-            {autos.map(auto => (
-              <article key={auto.id} className="admin-vehicle-mobile">
-                <div className="admin-vehicle-summary">
-                  {photo(auto)}
-                  <div className="admin-vehicle-identity">
-                    <p className="admin-vehicle-name text-slate-900 dark:text-white">{auto.marca} {auto.modelo}</p>
-                    <div className="admin-mobile-metadata"><span>{auto.anio || '—'}</span><span aria-hidden="true">·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} /></div>
-                  </div>
-                  <div className="admin-vehicle-price"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-[11px] text-slate-500 dark:text-dm-400" /></div>
-                </div>
-                <div className="admin-vehicle-status"><span className="admin-deleted-date" title={'Eliminado el ' + formatDeletedDate(auto.deleted_at)}>Eliminado: {formatDeletedDate(auto.deleted_at, true)}</span>{retention(auto, true)}</div>
-                {actions(auto, true)}
-              </article>
-            ))}
-          </div>
-          <div className="admin-trash-desktop hidden lg:block">
-            <table className="w-full table-fixed text-left text-sm">
-              <colgroup><col className="w-[38%]" /><col className="w-[20%]" /><col className="w-[21%]" /><col className="w-[21%]" /></colgroup>
-              <thead className="border-b border-slate-100 dark:border-dm-800 text-[10px] uppercase tracking-widest text-slate-400 dark:text-dm-500"><tr><th className="px-5 py-3 font-medium">Vehículo</th><th className="px-4 py-3 font-medium">Precio</th><th className="px-4 py-3 font-medium">Eliminación</th><th className="px-5 py-3 font-medium text-right">Acciones</th></tr></thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-dm-800">
-                {autos.map(auto => <tr key={auto.id} className="hover:bg-slate-50/70 dark:hover:bg-dm-800/25 transition-colors">
-                  <td className="px-5 py-3"><div className="flex items-center gap-3">{photo(auto)}<div className="min-w-0"><p className="font-semibold text-slate-900 dark:text-white break-words">{auto.marca} {auto.modelo}</p><div className="admin-mobile-metadata"><span>{auto.anio || '—'}</span><span>·</span><MileageDisplay value={auto.kilometros} estado={auto.estado} /></div></div></div></td>
-                  <td className="px-4 py-3"><PriceDisplay precioUSD={auto.precio} precioARS={auto.precio_ars} primaryClassName="admin-price font-semibold text-accent-600 dark:text-accent-400" secondaryClassName="text-xs text-slate-500 dark:text-dm-400" /></td>
-                  <td className="px-4 py-3"><div className="grid justify-items-start gap-1"><span className="text-xs text-slate-500 dark:text-dm-400">{formatDeletedDate(auto.deleted_at)}</span>{retention(auto)}</div></td>
-                  <td className="px-5 py-3">{actions(auto)}</td>
-                </tr>)}
-              </tbody>
-            </table>
-          </div>
+          {['mobile', 'desktop'].map(layout => <div key={layout} className={`admin-trash-${layout} ${layout === 'mobile' ? 'lg:hidden' : 'hidden lg:block'}`}>
+            <div className="admin-compact-list">{autos.map(auto => <article key={auto.id} className="admin-compact-row">
+              <AdminVehicleSummary auto={auto} showCondition={false}><span className="admin-deleted-date" title={'Eliminado el ' + formatDeletedDate(auto.deleted_at)}>Eliminado: {formatDeletedDate(auto.deleted_at, layout === 'mobile')}</span>{retention(auto, layout === 'mobile')}</AdminVehicleSummary>
+              {actions(auto, true)}
+            </article>)}</div>
+          </div>)}
         </>
       )}
       <Pagination

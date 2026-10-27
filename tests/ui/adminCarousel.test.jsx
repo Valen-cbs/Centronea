@@ -177,10 +177,11 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(onSearchChange).toHaveBeenCalledWith('Hilux');
 
     // Desplegable de Ordenamiento (por defecto mayor a menor precio)
-    const sortSelect = screen.getByLabelText(/ordenar vehículos/i);
-    fireEvent.change(sortSelect, { target: { value: 'price_asc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar vehículos: Mayor precio' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Menor precio' }));
     expect(onSortChange).toHaveBeenCalledWith('price_asc');
-    expect([...sortSelect.options].some((option) => option.value === 'selected_first')).toBe(false);
+    expect(screen.queryByRole('combobox')).toBeNull();
 
     // Botón de solo marcados / seleccionados
     const onlySelectedBtn = screen.getByRole('button', { name: /marcados/i });
@@ -337,19 +338,18 @@ describe('AdminCarousel View & Filter Features', () => {
     }
   });
 
-  it('los controles de filtros poseen la estructura modular y la clase filter-select para móviles', () => {
+  it('despliega los filtros con un menú consistente y conserva precio descendente por defecto', () => {
     const { container } = renderAdminCarousel();
-
-    // Selector con clase filter-select (Ordenamiento de precio)
-    const filterSelect = container.querySelector('select.filter-select');
-    expect(filterSelect).not.toBeNull();
-
-    // Barra de filtros en móvil en 2 columnas al 50% (Ordenamiento + Botón Marcados)
-    expect(filterSelect.getAttribute('aria-label')).toBe('Ordenar vehículos');
-
-    // Botón para filtrar solo marcados
-    const markedBtn = screen.getByRole('button', { name: /marcados/i });
-    expect(markedBtn).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Ordenar vehículos: Mayor precio' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
+    const order = screen.getByRole('button', { name: 'Ordenar vehículos: Mayor precio' });
+    fireEvent.click(order);
+    expect(screen.getByRole('menuitemradio', { name: 'Mayor precio' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(4);
+    fireEvent.click(order);
+    expect(screen.getByRole('button', { name: /marcados/i })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar filtros' }));
+    expect(screen.queryByRole('button', { name: 'Ordenar vehículos: Mayor precio' })).toBeNull();
 
     // Las pestañas superiores poseen flex-1 para equilibrarse en móviles
     const tabButtons = container.querySelectorAll('div.border-b button');

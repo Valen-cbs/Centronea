@@ -16,7 +16,7 @@ describe('Admin Design Consistency & UI Invariants', () => {
   const indexCssPath = path.join(rootDir, 'src/index.css');
   const footerPath = path.join(rootDir, 'src/components/Footer.jsx');
 
-  it('CarFieldsGrid aplica la clase admin-input en todos sus inputs y en el select de Estado', () => {
+  it('CarFieldsGrid aplica la clase admin-input en todos sus inputs y selectores de opciones', () => {
     const { container } = render(
       <CarFieldsGrid
         values={{ estado: 'Usado' }}
@@ -31,10 +31,9 @@ describe('Admin Design Consistency & UI Invariants', () => {
       expect(input.className).toContain('admin-input');
     });
 
-    const select = container.querySelector('select');
-    expect(select).not.toBeNull();
-    expect(select.className).toContain('admin-input');
-    expect(select.className).toContain('appearance-none');
+    const selectors = screen.getAllByRole('combobox');
+    expect(selectors).toHaveLength(4);
+    selectors.forEach(selector => expect(selector.className).toContain('admin-input'));
   });
 
   it('SearchBar con variant="admin" aplica la clase admin-input', () => {

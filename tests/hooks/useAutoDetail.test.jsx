@@ -1,8 +1,8 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { useAutoDetail } from '../../src/hooks/useAutoDetail.js';
@@ -24,11 +24,16 @@ vi.mock('../../src/services/catalogService.js', () => ({
 
 describe('useAutoDetail Hook', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.resetAllMocks();
+    catalogCache.clearAutoDetailCache();
+    localStorage.clear();
+    sessionStorage.clear();
     vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue(null);
     vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue(null);
     catalogService.getCachedPhotos.mockReturnValue(null);
   });
+  afterEach(() => vi.useRealTimers());
 
   const wrapper = ({ children }) => (
     <MemoryRouter initialEntries={['/auto/123']}>
@@ -247,5 +252,168 @@ describe('useAutoDetail Hook', () => {
     });
 
     expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  describe('revision-aware public detail', () => {
+    const car = {
+      id: '123', marca: 'Toyota', modelo: 'Corolla', estado: 'Usado', precio: 25000,
+      fotos: ['/cover.webp', '/preview-2.webp', '/preview-3.webp'], fotos_total: 5,
+      revision: '2026-10-26 12:00:00+00', version: '200',
+    };
+    const fullPhotos = [...car.fotos, '/interior-4.webp', '/interior-5.webp'];
+    const withState = (auto) => ({ children }) => (
+      <MemoryRouter initialEntries={[{ pathname: '/auto/123', state: { auto } }]}>
+        {children}
+      </MemoryRouter>
+    );
+
+    it('preserves a full cached detail when the same revision only has a three-photo snapshot', () => {
+      catalogCache.saveCachedDetail('123', { ...car, fotos: fullPhotos });
+      vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue({ data: [car], version: '200' });
+      const saveSpy = vi.spyOn(catalogCache, 'saveCachedDetail');
+      api.get.mockReturnValue(new Promise(() => {}));
+
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+
+      expect(result.current.loading).toBe(false);
+      expect(result.current.auto.fotos).toEqual(fullPhotos);
+      expect(catalogCache.getCachedDetail('123', car.revision).fotos).toEqual(fullPhotos);
+      expect(saveSpy).not.toHaveBeenCalled();
+      expect(catalogService.getCachedPhotos).toHaveBeenCalledWith('123', car.revision);
+    });
+
+    it('prefers the newer catalog revision over old navigation state and old full detail', async () => {
+      const oldCar = { ...car, revision: '2026-10-25 12:00:00+00', precio: 22000 };
+      catalogCache.saveCachedDetail('123', { ...oldCar, fotos: [...car.fotos, '/deleted-interior.webp', '/old-5.webp'] });
+      vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue({ data: [car], version: '200' });
+      api.get.mockResolvedValue(oldCar);
+
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper: withState(oldCar) });
+
+      expect(result.current.auto.precio).toBe(25000);
+      expect(result.current.auto.fotos).toEqual(car.fotos);
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.auto.revision).toBe(car.revision);
+      expect(result.current.auto.fotos).not.toContain('/deleted-interior.webp');
+    });
+
+    it('rejects a cached photo gallery with a different preview even if it is longer', () => {
+      catalogService.getCachedPhotos.mockReturnValue(['/deleted-cover.webp', ...fullPhotos.slice(1)]);
+      api.get.mockReturnValue(new Promise(() => {}));
+
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper: withState(car) });
+
+      expect(result.current.auto.fotos).toEqual(car.fotos);
+      expect(catalogService.getCachedPhotos).toHaveBeenCalledWith('123', car.revision);
+    });
+
+    it('keeps visible data and bounds retries when the detail CDN version stays behind', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(catalogCache, 'getStoredCatalogVersion').mockReturnValue('200');
+      const saveSpy = vi.spyOn(catalogCache, 'saveCachedDetail');
+      api.get.mockResolvedValue({ ...car, version: '100', precio: 22000, fotos: fullPhotos });
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper: withState(car) });
+      await act(async () => {});
+
+      expect(result.current.auto.precio).toBe(25000);
+      expect(saveSpy).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTimeAsync(239_999));
+      expect(api.get).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(api.get).toHaveBeenCalledTimes(2);
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(api.get).toHaveBeenCalledTimes(3);
+      await act(async () => vi.advanceTimersByTimeAsync(600_000));
+      expect(api.get).toHaveBeenCalledTimes(3);
+      expect(result.current.auto.precio).toBe(25000);
+      expect(api.get.mock.calls.every(args => args[0] === '/api/autos/123' && args.length === 1)).toBe(true);
+    });
+
+    it('stops retrying when the CDN returns the current detail version', async () => {
+      vi.useFakeTimers();
+      const fresh = { ...car, fotos: fullPhotos };
+      api.get.mockResolvedValueOnce({ ...car, version: '100' }).mockResolvedValue(fresh);
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper: withState(car) });
+      await act(async () => {});
+
+      await act(async () => vi.advanceTimersByTimeAsync(240_000));
+      expect(api.get).toHaveBeenCalledTimes(2);
+      expect(result.current.auto.fotos).toEqual(fullPhotos);
+      await act(async () => vi.advanceTimersByTimeAsync(600_000));
+      expect(api.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows a published SWR fallback on a first visit without marking it as current', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(catalogCache, 'getStoredCatalogVersion').mockReturnValue('200');
+      const saveSpy = vi.spyOn(catalogCache, 'saveCachedDetail');
+      api.get.mockResolvedValue({ ...car, version: '100', fotos: fullPhotos });
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+      expect(result.current.auto).toBeNull();
+
+      await act(async () => {});
+
+      expect(result.current.loading).toBe(false);
+      expect(result.current.auto.modelo).toBe('Corolla');
+      expect(result.current.auto.version).toBe('100');
+      expect(saveSpy).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('does not use an archived old response as a first-visit SWR fallback', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(catalogCache, 'getStoredCatalogVersion').mockReturnValue('200');
+      api.get.mockResolvedValue({ ...car, version: '100', sold_at: '2026-10-26T12:00:00Z' });
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+
+      await act(async () => {});
+
+      expect(result.current.auto).toBeNull();
+      expect(catalogCache.getCachedDetail('123')).toBeNull();
+    });
+
+    it('revalidates explicit invalidation even when no new version was supplied', async () => {
+      api.get.mockResolvedValueOnce(car).mockResolvedValueOnce({ ...car, color: 'Rojo' });
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+      await waitFor(() => expect(result.current.auto?.modelo).toBe('Corolla'));
+      const clearSpy = vi.spyOn(catalogCache, 'clearAutoDetailCache');
+
+      await act(async () => window.dispatchEvent(new CustomEvent(catalogCache.CATALOG_CHANGED_EVENT, {
+        detail: { version: null, invalidated: true },
+      })));
+
+      expect(api.get).toHaveBeenCalledTimes(2);
+      expect(result.current.auto.color).toBe('Rojo');
+      expect(clearSpy).not.toHaveBeenCalled();
+    });
+
+    it('ignores a pending detail response after navigating to another vehicle', async () => {
+      let resolveFirst;
+      api.get.mockReturnValueOnce(new Promise(resolve => { resolveFirst = resolve; }))
+        .mockResolvedValue({ ...car, id: '456', modelo: 'Hilux' });
+      const { result, rerender } = renderHook(({ id }) => useAutoDetail(id), { wrapper, initialProps: { id: '123' } });
+      rerender({ id: '456' });
+      await waitFor(() => expect(result.current.auto?.modelo).toBe('Hilux'));
+
+      await act(async () => resolveFirst(car));
+
+      expect(result.current.auto.id).toBe('456');
+      expect(result.current.auto.modelo).toBe('Hilux');
+    });
+
+    it('does not revalidate administrator details in response to public invalidations', async () => {
+      vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin-token' });
+      api.get.mockResolvedValue({ ...car, sold_at: '2026-10-26T12:00:00Z' });
+      const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await act(async () => window.dispatchEvent(new CustomEvent(catalogCache.CATALOG_CHANGED_EVENT, {
+        detail: { version: null, invalidated: true },
+      })));
+
+      expect(result.current.auto.sold_at).toBe('2026-10-26T12:00:00Z');
+      expect(api.get).toHaveBeenCalledTimes(1);
+      expect(api.get).toHaveBeenCalledWith('/api/autos/123', {}, { admin: true });
+    });
   });
 });

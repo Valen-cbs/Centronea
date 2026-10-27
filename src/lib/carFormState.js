@@ -10,7 +10,7 @@ export function createCarFormValues(car = {}) {
     transmision: safeCar.transmision ?? '',
     ubicacion: safeCar.ubicacion ?? 'Resistencia, Chaco',
     anio: safeCar.anio ?? '',
-    kilometros: safeCar.kilometros ?? (estado === 'Nuevo' ? 0 : ''),
+    kilometros: safeCar.kilometros ?? (safeCar.id || estado === 'Nuevo' ? 0 : ''),
     precio: safeCar.precio ?? '',
     precio_ars: safeCar.precio_ars ?? '',
     descripcion: safeCar.descripcion ?? '',

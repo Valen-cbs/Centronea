@@ -1,0 +1,23 @@
+.filter-menu { position: relative; min-width: 0; width: 100%; color: #334155; font-size: 13px; }
+.filter-menu-trigger { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 10px 13px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; text-align: left; transition: border-color .18s, box-shadow .18s, transform .18s; }
+.filter-menu-trigger > span { flex: 1; min-width: 0; font-weight: 500; }
+.filter-menu small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: #64748b; }
+.filter-menu-trigger > svg { flex-shrink: 0; color: #94702e; }
+.filter-menu-trigger:hover, .filter-menu-trigger[aria-expanded='true'] { border-color: #c49a4e; box-shadow: 0 0 0 3px #b6812610; }
+.filter-menu-trigger:active { transform: scale(.985); }
+.filter-menu-chevron { transition: transform .2s; }
+.filter-menu-trigger[aria-expanded='true'] .filter-menu-chevron { transform: rotate(180deg); }
+.filter-menu-panel { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; width: max(100%, 240px); max-width: calc(100vw - 32px); padding: 6px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; box-shadow: 0 12px 35px #0f172a20; transform-origin: top left; animation: filter-menu-enter .18s ease-out; }
+.filter-menu-caption { padding: 7px 10px; color: #64748b; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+.filter-menu-option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 10px; border-radius: 10px; text-align: left; transition: background .15s; }
+.filter-menu-option:hover { background: #f1f5f9; }
+.filter-menu-option[aria-checked='true'] { background: #b6812610; color: #986311; }
+.filter-menu button:focus-visible { outline: 2px solid #b68126; outline-offset: 2px; }
+.dark .filter-menu { color: #e4e4e7; }
+.dark .filter-menu-trigger, .dark .filter-menu-panel { background: #18181b; border-color: #ffffff20; }
+.dark .filter-menu small, .dark .filter-menu-caption { color: #a1a1aa; }
+.dark .filter-menu-option:hover { background: #ffffff08; }
+.dark .filter-menu-option[aria-checked='true'] { color: #f4c66b; background: #f4c66b12; }
+.dark .filter-menu-trigger[aria-expanded='true'] { border-color: #b68126; }
+@keyframes filter-menu-enter { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .filter-menu *, .filter-menu-panel { animation: none; transition: none; } }
