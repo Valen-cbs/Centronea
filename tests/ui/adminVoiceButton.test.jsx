@@ -5,7 +5,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
-const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceState, mockRequestCarDraft } = vi.hoisted(() => ({
+const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceState, mockRequestCarDraft, mockConfig } = vi.hoisted(() => ({
+  mockConfig: { usdToArsRate: 1200 },
   mockStartListening: vi.fn(),
   mockStopListening: vi.fn(),
   mockCancelListening: vi.fn(),
@@ -20,7 +21,7 @@ const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceSta
 
 // Mock del ConfigContext para usdToArsRate
 vi.mock('../../src/contexts/ConfigContext.jsx', () => ({
-  useConfig: () => ({ usdToArsRate: 1200 }),
+  useConfig: () => mockConfig,
 }));
 
 // Mock del servicio de borrador de autos
@@ -46,6 +47,7 @@ import AdminVoiceAssistant from '../../src/components/admin/AdminVoiceAssistant.
 describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConfig.usdToArsRate = 1200;
     mockVoiceState.isListening = false;
     mockVoiceState.isProcessing = false;
     mockVoiceState.isSupported = true;
@@ -73,6 +75,16 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     expect(container.querySelector('.z-40')).toBeNull();
     expect(container.querySelector('.backdrop-blur-xl')).toBeNull();
     expect(screen.queryByTitle(/cerrar/i)).toBeNull();
+  });
+
+  it('does not invent an exchange rate before the central config is available', async () => {
+    mockConfig.usdToArsRate = null;
+    mockRequestCarDraft.mockResolvedValueOnce({ changes: {} });
+    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /escribir orden para la ia/i }));
+    fireEvent.change(screen.getByPlaceholderText(/escribí los cambios/i), { target: { value: 'Convertí el precio a dólares' } });
+    fireEvent.click(screen.getByRole('button', { name: /cargar orden/i }));
+    await waitFor(() => expect(mockRequestCarDraft).toHaveBeenCalledWith(expect.objectContaining({ rate: null }), expect.any(Object)));
   });
 
   it('al hacer clic en idle, activa directamente la escucha de audio', () => {

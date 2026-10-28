@@ -39,6 +39,34 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('protects a dirty new-car form after it is folded and preserves it when navigation is cancelled', async () => {
+  const { container } = renderPanel();
+  fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
+  fireEvent.change(screen.getByLabelText('Marca del borrador'), { target: { value: 'Toyota pendiente' } });
+  const details = container.querySelector('#admin-new-car-form');
+  details.open = false;
+  fireEvent(details, new Event('toggle'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Vendidos', exact: true })).toBeDefined());
+  fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
+  expect(screen.getByRole('dialog', { name: '¿Guardar antes de salir?' })).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
+  expect(screen.getByLabelText('Marca del borrador').value).toBe('Toyota pendiente');
+  fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
+  expect(screen.getByRole('button', { name: 'Vendidos', exact: true }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('warns on document exit only while the new vehicle has pending changes', () => {
+  const { unmount } = renderPanel();
+  const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+  expect(unload()).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
+  fireEvent.change(screen.getByLabelText('Marca del borrador'), { target: { value: 'Toyota pendiente' } });
+  expect(unload()).toBe(true);
+  unmount();
+  expect(unload()).toBe(false);
+});
+
 const renderPanel = (view = 'catalog') => render(<MemoryRouter initialEntries={[{ pathname: '/admin', state: view ? { adminView: view } : null }]}><Routes><Route path="/admin" element={<AdminPanel />} /><Route path="/admin/vehiculos" element={<AdminPanel />} /><Route path="/admin/actividad" element={<h1>Actividad del sitio</h1>} /></Routes></MemoryRouter>);
 
 function EditOrigin() {

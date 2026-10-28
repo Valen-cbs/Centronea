@@ -21,6 +21,7 @@ vi.mock('../../api/_lib/db.js', () => ({
 import {
   analyzeImageForFlyer,
   scanCarForFinancing,
+  processPendingFlyerJobs,
   FLYER_SYSTEM_PROMPT,
 } from '../../api/_services/flyerAnalysisService.js';
 
@@ -29,12 +30,15 @@ describe('flyerAnalysisService - Analizador de Flyers de Financiación con Gemin
 
   beforeEach(() => {
     vi.clearAllMocks();
+    deps.generateText.mockReset();
+    deps.getSql.mockReturnValue(vi.fn().mockResolvedValue([]));
     process.env = { ...originalEnv, GOOGLE_GENERATIVE_AI_API_KEY: 'test-google-key' };
   });
 
   afterEach(() => {
     process.env = originalEnv;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('FLYER_SYSTEM_PROMPT contiene directivas explícitas de detección y formato viñetas', () => {
@@ -167,5 +171,47 @@ describe('flyerAnalysisService - Analizador de Flyers de Financiación con Gemin
 
     expect(summary).toBeNull();
     expect(deps.updateFinanciacionDetalle).toHaveBeenCalledWith(autoId, null);
+  });
+
+  it.each(['{}', '{"es_flyer":"false"}', '{"es_flyer":true,"resumen_markdown":" "}', 'sin JSON'])('reports invalid model output as an error: %s', async text => {
+    deps.generateText.mockResolvedValue({ text });
+    expect((await analyzeImageForFlyer(Buffer.from('photo'))).error).toBeTruthy();
+  });
+
+  it.each(['provider', 'download', 'credentials', 'truncated'])('preserves financing and does not complete jobs on %s failure', async failure => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => new ArrayBuffer(3) }));
+    deps.generateText.mockResolvedValue({ text: '{"es_flyer":false}' });
+    if (failure === 'provider') deps.generateText.mockRejectedValue(new Error('Provider unavailable'));
+    if (failure === 'download') globalThis.fetch.mockRejectedValue(new Error('Download failed'));
+    if (failure === 'credentials') { delete process.env.GOOGLE_GENERATIVE_AI_API_KEY; delete process.env.GEMINI_API_KEY; }
+    if (failure === 'truncated') deps.generateText.mockResolvedValue({ text: '{"es_flyer":false}', finishReason: 'length' });
+    await expect(scanCarForFinancing('one', ['https://photos.example/a.jpg'])).rejects.toThrow();
+    expect(deps.updateFinanciacionDetalle).not.toHaveBeenCalled();
+    expect(deps.getSql()).not.toHaveBeenCalled();
+  });
+
+  it('does not infer absence when one download fails and another photo is a valid negative', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('Download failed')).mockResolvedValue({ ok: true, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => new ArrayBuffer(3) }));
+    deps.generateText.mockResolvedValue({ text: '{"es_flyer":false}' });
+    await expect(scanCarForFinancing('one', ['https://photos.example/a.jpg','https://photos.example/b.jpg'])).rejects.toThrow('Download failed');
+    expect(deps.updateFinanciacionDetalle).not.toHaveBeenCalled();
+  });
+
+  it('keeps the existing negative-result behavior after successful analysis', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => new ArrayBuffer(3) }));
+    deps.generateText.mockResolvedValue({ text: '{"es_flyer":false}' });
+    await expect(scanCarForFinancing('one', ['https://photos.example/a.jpg'])).resolves.toBeNull();
+    expect(deps.updateFinanciacionDetalle).toHaveBeenCalledWith('one', null);
+  });
+
+  it('records an analysis failure instead of completing the maintenance job', async () => {
+    const sql = vi.fn().mockResolvedValueOnce([{ id: 7, auto_id: 'one', fotos: ['https://photos.example/a.jpg'] }]).mockResolvedValue([]);
+    deps.getSql.mockReturnValue(sql);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Download failed')));
+    await processPendingFlyerJobs(1);
+    const statements = sql.mock.calls.map(([strings]) => strings.join(''));
+    expect(statements.some(statement => statement.includes("status = 'failed'"))).toBe(true);
+    expect(statements.some(statement => statement.includes("status = 'completed'"))).toBe(false);
+    expect(deps.updateFinanciacionDetalle).not.toHaveBeenCalled();
   });
 });

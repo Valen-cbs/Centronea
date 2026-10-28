@@ -91,10 +91,11 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
         abortSignal: AbortSignal.timeout(45000),
       });
 
+      if (response.finishReason === 'length') throw new Error('Respuesta de análisis truncada.');
       const text = response.text || '';
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
-        continue;
+        throw new Error('El análisis no devolvió un JSON válido.');
       }
 
       let parsed;
@@ -105,11 +106,11 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
           const cleaned = jsonMatch[0].replace(/,\s*([}\]])/g, '$1');
           parsed = JSON.parse(cleaned);
         } catch {
-          continue;
+          throw new Error('El análisis devolvió un JSON inválido.');
         }
       }
 
-      if (parsed.es_flyer && parsed.resumen_markdown) {
+      if (parsed?.es_flyer === true && typeof parsed.resumen_markdown === 'string' && parsed.resumen_markdown.trim()) {
         return {
           isFlyer: true,
           summary: parsed.resumen_markdown.trim(),
@@ -117,7 +118,8 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
         };
       }
 
-      return { isFlyer: false };
+      if (parsed?.es_flyer === false) return { isFlyer: false };
+      throw new Error('El análisis devolvió un resultado incompleto.');
     } catch (err) {
       lastError = err;
       console.warn(`[FlyerAnalysis] Modelo ${modelName} falló: ${err?.message}, probando siguiente...`);
@@ -125,7 +127,7 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
   }
 
   console.error('[FlyerAnalysis] No se pudo analizar la imagen con los modelos disponibles:', lastError?.message);
-  return { isFlyer: false, error: lastError?.message };
+  return { isFlyer: false, error: lastError?.message || 'No se pudo analizar la imagen.' };
 }
 
 /**
@@ -165,6 +167,7 @@ export async function scanCarForFinancing(autoId, fotos = []) {
     candidateIndices.push(fotos.length - 2);
   }
 
+  let lastError = null;
   for (const index of candidateIndices) {
     const photoUrl = fotos[index];
     if (!photoUrl || typeof photoUrl !== 'string') continue;
@@ -172,6 +175,7 @@ export async function scanCarForFinancing(autoId, fotos = []) {
     try {
       const { buffer, mimeType } = await fetchImageBuffer(photoUrl);
       const analysis = await analyzeImageForFlyer(buffer, mimeType);
+      if (analysis.error) throw new Error(analysis.error);
 
       if (analysis.isFlyer && analysis.summary) {
         await updateFinanciacionDetalle(autoId, analysis.summary);
@@ -187,9 +191,13 @@ export async function scanCarForFinancing(autoId, fotos = []) {
         return analysis.summary;
       }
     } catch (err) {
+      lastError = err;
       console.warn(`[FlyerAnalysis] Error al evaluar foto índice ${index} para auto ${autoId}:`, err?.message);
     }
   }
+
+  // Un fallo no demuestra ausencia: conservar el resumen y no completar el trabajo.
+  if (lastError) throw lastError;
 
   // Si ninguna de las fotos evaluadas fue un flyer, aseguramos que la columna quede en null
   try {

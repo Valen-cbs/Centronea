@@ -15,6 +15,7 @@ import LoadingGrid from '../components/LoadingGrid.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 import { useAdminAutos } from '../hooks/useAdminAutos.js';
+import { useBeforeUnloadWarning } from '../hooks/useBeforeUnloadWarning.js';
 
 import { inventoryUrl, readInventoryLocation } from '../lib/adminInventoryNavigation.js';
 
@@ -43,6 +44,7 @@ export default function AdminPanel() {
   const [carToSell, setCarToSell] = useState(null);
   const [formExpanded, setFormExpanded] = useState(Boolean(location.state?.newVehicle));
   const [draftDirty, setDraftDirty] = useState(false);
+  const allowNextUnload = useBeforeUnloadWarning(draftDirty || saving);
   const [formKey, setFormKey] = useState(0);
   const [pendingDestination, setPendingDestination] = useState(null);
   const [deletingAutoState, setDeletingAutoState] = useState(false);
@@ -121,7 +123,7 @@ export default function AdminPanel() {
   }, [navigate, adminView, adminSearch, adminSortBy, adminPage, loading, pagination.totalPages]);
 
   const handleViewChange = useCallback((nextView) => {
-    if (draftDirty && formExpanded) {
+    if (draftDirty) {
       setPendingDestination(`view:${nextView}`);
       return;
     }
@@ -130,7 +132,7 @@ export default function AdminPanel() {
     setAdminPage(1);
     setAdminSearch('');
     navigate(nextView === 'home' ? '/admin' : inventoryUrl({ view: nextView, sort: adminSortBy }));
-  }, [navigate, adminSortBy, draftDirty, formExpanded]);
+  }, [navigate, adminSortBy, draftDirty]);
 
   const handleNewVehicle = () => {
     handleViewChange('catalog');
@@ -326,7 +328,7 @@ export default function AdminPanel() {
         setPendingDestination(null);
         setDraftDirty(false);
         setFormKey(value => value + 1);
-        if (destination === '/logout') logout('/');
+        if (destination === '/logout') { allowNextUnload(); logout('/'); }
         else if (destination.startsWith('view:') || destination === '/admin') {
           setFormExpanded(false);
           setAdminView(destination === '/admin' ? 'home' : destination.slice(5));

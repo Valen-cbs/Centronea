@@ -4,11 +4,19 @@ vi.mock('@aws-sdk/client-s3', () => ({ S3Client: class { send = send; }, PutObje
 import { deleteImagesFromR2, uploadImage, uploadImagePair, resetR2ClientForTests } from '../../api/_services/storageService.js';
 beforeEach(() => { resetR2ClientForTests(); send.mockReset().mockResolvedValue({}); for(const key of ['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET_NAME']) vi.stubEnv(key,'test'); vi.stubEnv('R2_PUBLIC_URL','https://photos.example'); });
 afterEach(() => { resetR2ClientForTests(); vi.unstubAllEnvs(); });
-it('rejects foreign domains and lookalike URL prefixes', async () => {
-  for(const url of ['https://foreign.example/autos/a.webp','https://photos.example.evil/autos/a.webp','https://photos.example/private/key']) {
+it('skips external references without sending deletion requests to another origin', async () => {
+  await expect(deleteImagesFromR2(['https://foreign.example/autos/a.webp','https://photos.example.evil/autos/a.webp'])).resolves.toBeUndefined();
+  expect(send).not.toHaveBeenCalled();
+});
+it('still rejects invalid paths and query strings on the owned origin', async () => {
+  for(const url of ['https://photos.example/private/key','https://photos.example/autos/a.webp?v=1']) {
     await expect(deleteImagesFromR2([url])).rejects.toMatchObject({status:400});
   }
   expect(send).not.toHaveBeenCalled();
+});
+it('cleans owned photos in a mixed batch without foreign references blocking them', async () => {
+  await deleteImagesFromR2(['https://foreign.example/a.webp','https://photos.example/autos/old.webp']);
+  expect(send.mock.calls[0][0].input.Delete.Objects).toEqual([{ Key:'autos/old.webp' }]);
 });
 it('propagates per-object R2 deletion errors', async () => {
   send.mockResolvedValue({ Errors: [{ Key:'autos/a.webp',Code:'AccessDenied' }] });

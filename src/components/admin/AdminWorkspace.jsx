@@ -8,7 +8,7 @@ import UnsavedChangesModal from './UnsavedChangesModal.jsx';
 import './admin-tools.css';
 import { inventoryUrl } from '../../lib/adminInventoryNavigation.js';
 
-export default function AdminWorkspace({ title, mobileTitle, description, activeTool, onNavigate, onBack, isDirty = false, showDirtyIndicator = true, saving = false, actions, children }) {
+export default function AdminWorkspace({ title, mobileTitle, description, activeTool, onNavigate, onBack, onDiscardChanges = null, isDirty = false, showDirtyIndicator = true, saving = false, actions, children }) {
   const navigate = useNavigate();
   const { logout } = useAdminAuth();
   const [rateOpen, setRateOpen] = useState(false);
@@ -35,7 +35,7 @@ export default function AdminWorkspace({ title, mobileTitle, description, active
         {children}
       </div>
       {rateOpen && <RateConfigModal onClose={() => setRateOpen(false)} />}
-      <UnsavedChangesModal isOpen={logoutOpen} isSaving={saving} onClose={() => setLogoutOpen(false)} onDiscard={() => logout('/')} />
+      <UnsavedChangesModal isOpen={logoutOpen} isSaving={saving} onClose={() => setLogoutOpen(false)} onDiscard={() => { onDiscardChanges?.(); logout('/'); }} />
     </main>
   );
 }

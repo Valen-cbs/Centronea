@@ -88,8 +88,8 @@ export async function uploadImagePair(image, thumbnail, key) {
 }
 
 /**
- * Elimina una o más imágenes de Cloudflare R2 a partir de sus URLs públicas o keys.
- * @param {string[]} imageUrls - Array de URLs públicas o claves del bucket.
+ * Elimina imágenes propias por URL pública y omite referencias externas.
+ * @param {string[]} imageUrls - URLs públicas de imágenes.
  */
 export async function deleteImagesFromR2(imageUrls = []) {
   if (!Array.isArray(imageUrls) || !imageUrls.length) return;
@@ -97,9 +97,11 @@ export async function deleteImagesFromR2(imageUrls = []) {
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
   if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
   const base = new URL(`${publicBase}/`);
+  let skippedExternal = 0;
   const keys = [...new Set(imageUrls.map(value => {
     const url = new URL(value);
-    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.search || url.hash) {
+    if (url.origin !== base.origin) { skippedExternal++; return []; }
+    if (!url.pathname.startsWith(base.pathname) || url.search || url.hash) {
       throw new HttpError(400, 'La imagen no pertenece al almacenamiento de Centronea.');
     }
     const key = url.pathname.slice(base.pathname.length);
@@ -109,6 +111,7 @@ export async function deleteImagesFromR2(imageUrls = []) {
     const thumbnail = getThumbnailKey(key);
     return thumbnail ? [key, thumbnail] : [key];
   }).flat())];
+  if (skippedExternal) console.info('[media cleanup] Referencias externas omitidas:', skippedExternal);
   if (!keys.length) return;
   const r2 = getR2Client();
   const bucketName = process.env.R2_BUCKET_NAME;

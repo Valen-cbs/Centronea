@@ -1,18 +1,20 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ update: vi.fn(), remove: vi.fn(), empty: vi.fn(), purge: vi.fn(), revision: vi.fn(), referenced: vi.fn(), pending: vi.fn(), complete: vi.fn(), failed: vi.fn(), storage: vi.fn(), waitUntil: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), remove: vi.fn(), empty: vi.fn(), purge: vi.fn(), revision: vi.fn(), referenced: vi.fn(), pending: vi.fn(), complete: vi.fn(), failed: vi.fn(), storage: vi.fn(), flyer: vi.fn(), waitUntil: vi.fn() }));
 vi.mock('../../api/_repositories/autosRepository.js', () => ({ updateAuto: mocks.update, permanentlyDeleteAuto: mocks.remove, emptyTrash: mocks.empty, purgeExpiredTrash: mocks.purge, getReferencedPhotos: mocks.referenced }));
 vi.mock('../../api/_repositories/configRepository.js', () => ({ getCatalogRevision: mocks.revision }));
 vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: vi.fn() }));
-vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ scanCarForFinancing: vi.fn() }));
+vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ scanCarForFinancing: mocks.flyer }));
 vi.mock('../../api/_lib/dataCache.js', () => ({ invalidateData: vi.fn(), rememberData: vi.fn() }));
 vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({ getPendingMediaCleanupJobs: mocks.pending, markMediaCleanupComplete: mocks.complete, markMediaCleanupFailed: mocks.failed }));
 vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: mocks.storage }));
 vi.mock('@vercel/functions', () => ({ waitUntil: mocks.waitUntil }));
-import { updateAuto, permanentlyDeleteAuto, emptyTrash, purgeExpiredTrash } from '../../api/_services/autoService.js';
+import { updateAuto, permanentlyDeleteAuto, emptyTrash, purgeExpiredTrash, retryPendingMediaCleanup } from '../../api/_services/autoService.js';
 
 const urls = ['https://photos.example/autos/old.webp'];
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.storage.mockReset().mockResolvedValue();
+  mocks.flyer.mockReset().mockResolvedValue(null);
   mocks.update.mockResolvedValue({ id: 'one', cleanup_job_id: 8, cleanup_urls: urls });
   mocks.remove.mockResolvedValue({ id: 'one' });
   mocks.empty.mockResolvedValue({ count: 3 });
@@ -90,4 +92,27 @@ it('does not acknowledge a mutation whose SQL transaction failed', async () => {
   mocks.update.mockRejectedValueOnce(new Error('Atomic revision trigger failed'));
   await expect(updateAuto('one', { fotos: [] })).rejects.toThrow('Atomic revision trigger failed');
   expect(mocks.revision).not.toHaveBeenCalled();
+});
+
+it('completes an external-only cleanup job using the real storage filter', async () => {
+  const { deleteImagesFromR2 } = await vi.importActual('../../api/_services/storageService.js');
+  vi.stubEnv('R2_PUBLIC_URL', 'https://photos.example');
+  mocks.storage.mockImplementation(deleteImagesFromR2);
+  mocks.pending.mockResolvedValueOnce([{ id: 11, urls: ['https://external.example/old.webp'] }]);
+  try {
+    await expect(retryPendingMediaCleanup()).resolves.toEqual({ processed: 1, completed: 1, pending: 0 });
+    expect(mocks.complete).toHaveBeenCalledWith(11);
+    expect(mocks.failed).not.toHaveBeenCalled();
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it('handles a failed background flyer task without rejecting a successful vehicle save', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  mocks.update.mockResolvedValueOnce({ id: 'one', added_urls: ['https://photos.example/autos/new.webp'] });
+  mocks.flyer.mockRejectedValueOnce(new Error('Provider unavailable'));
+  try {
+    await expect(updateAuto('one', { fotos: ['https://photos.example/autos/new.webp'] })).resolves.toMatchObject({ ok: true });
+    await Promise.all(mocks.waitUntil.mock.calls.map(([task]) => task));
+    expect(log).toHaveBeenCalledWith('[Flyer Scan Background Error]:', 'Provider unavailable');
+  } finally { log.mockRestore(); }
 });

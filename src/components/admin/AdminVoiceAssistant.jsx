@@ -107,7 +107,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         {
           text: cleanText,
           currentState,
-          rate: usdToArsRate || 1500,
+          rate: usdToArsRate,
         },
         { signal: controller.signal }
       );

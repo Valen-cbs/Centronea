@@ -45,6 +45,28 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     vi.clearAllMocks();
   });
 
+  it('warns on reload with dirty edits, allows an explicit logout and rearms the warning afterwards', () => {
+    const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    const logout = vi.fn(() => expect(unload()).toBe(false));
+    const auth = vi.spyOn(authHook, 'useAdminAuth').mockReturnValue({ logout });
+    vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({ auto: mockCar, loading: false, error: '' });
+    const { unmount } = render(<MemoryRouter initialEntries={['/admin/editar/car-123']}><Routes><Route path="/admin/editar/:id" element={<AdminCarEdit />} /></Routes></MemoryRouter>);
+    expect(unload()).toBe(false);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Marca *' }), { target: { value: 'Toyota pendiente' } });
+    expect(unload()).toBe(true);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Marca *' }), { target: { value: 'Toyota' } });
+    expect(unload()).toBe(false);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Marca *' }), { target: { value: 'Toyota pendiente' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir herramientas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
+    expect(logout).toHaveBeenCalledOnce();
+    expect(unload()).toBe(true);
+    unmount();
+    expect(unload()).toBe(false);
+    auth.mockRestore();
+  });
+
   it('protects unsaved edits when signing out from the sidebar', () => {
     const logout = vi.fn();
     const auth = vi.spyOn(authHook, 'useAdminAuth').mockReturnValue({ logout });

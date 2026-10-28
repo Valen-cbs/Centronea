@@ -5,6 +5,7 @@ import AdminWorkspace from '../components/admin/AdminWorkspace.jsx';
 import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
 import { useAutoDetail } from '../hooks/useAutoDetail.js';
+import { useBeforeUnloadWarning } from '../hooks/useBeforeUnloadWarning.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { safeInventoryReturn } from '../lib/adminInventoryNavigation.js';
 import { saveCar } from '../services/carService.js';
@@ -19,6 +20,7 @@ export default function AdminCarEdit() {
   const { auto, loading, error } = useAutoDetail(id);
   const [saving, setSaving] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
+  const allowNextUnload = useBeforeUnloadWarning(formDirty || saving);
   const [pendingNavigation, setPendingNavigation] = useState(null);
 
   const requestNavigation = (path, options) => {
@@ -76,7 +78,7 @@ export default function AdminCarEdit() {
   }
 
   return (
-    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation(returnTo, returnOptions)} isDirty={formDirty} saving={saving} actions={
+    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation(returnTo, returnOptions)} onDiscardChanges={allowNextUnload} isDirty={formDirty} saving={saving} actions={
       <button type="button" onClick={handleTriggerSubmit} disabled={saving} className="btn-primary admin-tool-action admin-tool-primary gap-2" aria-label="Guardar">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>

@@ -101,12 +101,12 @@ async function readCommittedCatalogVersion() {
 
 function dispatchBackgroundFlyerScan(autoId, fotos) {
   if (!autoId || !Array.isArray(fotos) || fotos.length === 0) return;
-  const task = scanCarForFinancing(autoId, fotos);
+  const task = scanCarForFinancing(autoId, fotos).catch(err => {
+    console.error('[Flyer Scan Background Error]:', err?.message);
+  });
   try {
     waitUntil(task);
-  } catch {
-    task.catch((err) => console.error('[Flyer Scan Background Error]:', err?.message));
-  }
+  } catch { /* El servidor local deja completar la promesa. */ }
 }
 
 export async function createAuto(data) {
