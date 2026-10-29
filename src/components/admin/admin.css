@@ -317,8 +317,7 @@
   border-top: 1px solid var(--admin-line);
 }
 
-.admin-voice-controls button,
-.admin-save-bar button {
+.admin-voice-controls button {
   min-height: 40px;
 }
 
@@ -1558,21 +1557,7 @@
 .admin-ui .admin-vehicle-name { font-size: var(--admin-body-size); font-weight: 600; }
 .admin-ui .admin-price { font-size: var(--admin-price-size); font-weight: 600; }
 .admin-ui .editor-textarea { font-size: var(--admin-editor-size) !important; line-height: 1.55 !important; }
-.admin-sort-display {
-  display: flex; align-items: center; width: 100%; height: 40px;
-  border: 1px solid #e2e8f0; border-radius: 12px;
-  background: white; color: #1e293b;
-  font-size: var(--admin-input-font-size, 13px); font-weight: 400;
-  white-space: nowrap;
-}
-.dark .admin-sort-display { background: #09090b; color: #f4f4f5; border-color: #3f3f46; }
-.admin-sort-select:focus-within .admin-sort-display { border-color: #d69e36; box-shadow: 0 0 0 2px rgb(214 158 54 / .15); }
-.admin-sort-select .admin-sort-native {
-  position: absolute; inset: 0; opacity: 0;
-  font-size: 16px !important; cursor: pointer;
-}
 @media (max-width: 639px) {
-  .admin-sort-display { height: 38px; border-radius: 9px; }
   .admin-ui :is(input.admin-input, textarea.admin-input, select.admin-input):focus { font-size: 16px !important; }
 }
 .admin-ui .text-xs { font-size: var(--admin-meta-size); }

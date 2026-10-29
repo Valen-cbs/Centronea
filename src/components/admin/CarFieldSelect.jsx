@@ -4,7 +4,10 @@ import { Check, ChevronDown } from 'lucide-react';
 import '../filter-menu.css';
 import './car-field-select.css';
 
-const CarFieldSelect = forwardRef(function CarFieldSelect({ id, label, value, options, onChange, className, invalid = false }, ref) {
+const CarFieldSelect = forwardRef(/**
+ * @param {{id: string, label: string, value: string, options: Array<{value: string, label: string}>, onChange: (value: string) => void, className?: string, invalid?: boolean}} props
+ * @param {import('react').ForwardedRef<HTMLButtonElement>} ref
+ */ function CarFieldSelect({ id, label, value, options, onChange, className, invalid = false }, ref) {
   const trigger = useRef(null);
   const panel = useRef(null);
   const [open, setOpen] = useState(false);

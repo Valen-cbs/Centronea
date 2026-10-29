@@ -1,20 +1,16 @@
-import { useEffect } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus.js';
+import { useRef } from 'react';
 import { Loader2, Trash2, X, AlertTriangle } from 'lucide-react';
 
 export default function EmptyTrashModal({ count = 0, isDeleting, onClose, onConfirm }) {
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !isDeleting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, isDeleting]);
+  const dialogRef = useRef(null);
+  useDialogFocus({ isOpen: true, dialogRef, onClose, canClose: !isDeleting });
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="empty-trash-dialog-title"

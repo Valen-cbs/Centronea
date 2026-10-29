@@ -5,7 +5,9 @@ import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 
-const CarDetailGallery = forwardRef(function CarDetailGallery(
+const CarDetailGallery = forwardRef(/**
+ * @param {{photos?: string[], totalPhotos?: number, marca?: string, modelo?: string, carId?: string|number, primaryPhoto?: string, onIndexChange?: (index: number) => void}} props
+ */ function CarDetailGallery(
   {
     photos = [],
     totalPhotos = null,
@@ -17,7 +19,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
   },
   ref,
 ) {
-  const [selectedImage, setSelectedImage] = useState(0);
+  const [selection, setSelection] = useState({ carId, index: 0, photo: '' });
   const dragX = useMotionValue(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const mainImageRef = useRef(null);
@@ -25,12 +27,15 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
   const pointerRef = useRef(null);
   const didDragRef = useRef(false);
 
-  useEffect(() => {
-    setSelectedImage(0);
-  }, [carId]);
-
   const displayPhotos = photos.length > 0 ? photos : [primaryPhoto].filter(Boolean);
+  const matchingIndex = selection.photo ? displayPhotos.indexOf(selection.photo) : -1;
+  const selectedImage = selection.carId !== carId ? 0 : matchingIndex >= 0
+    ? matchingIndex : Math.min(selection.index, Math.max(0, displayPhotos.length - 1));
   const activePhoto = displayPhotos[selectedImage] || primaryPhoto || '';
+  useEffect(() => {
+    setSelection(current => current.carId === carId && current.index === selectedImage && current.photo === activePhoto
+      ? current : { carId, index: selectedImage, photo: activePhoto });
+  }, [carId, selectedImage, activePhoto]);
   const effectiveTotalPhotos = (typeof totalPhotos === 'number' && totalPhotos > 0)
     ? totalPhotos
     : displayPhotos.length;
@@ -58,11 +63,12 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     });
   }, [displayPhotos, selectedImage]);
 
+  /** @param {number} index @param {number} _direction @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigateTo = (index, _direction = 0, method = 'arrow') => {
     if (index < 0 || index >= displayPhotos.length || index === selectedImage) return;
     dragX.stop();
     dragX.set(0);
-    setSelectedImage(index);
+    setSelection({ carId, index, photo: displayPhotos[index] });
     onIndexChange?.(index);
     trackCarPhotoNavigation({
       carId,
@@ -83,6 +89,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     getSelectedIndex: () => selectedImage,
   }));
 
+  /** @param {import('react').SyntheticEvent} e @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const handlePrev = (e, method = 'arrow') => {
     e?.stopPropagation();
     e?.preventDefault();
@@ -90,6 +97,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
     navigateTo(prevIndex, -1, method);
   };
 
+  /** @param {import('react').SyntheticEvent} e @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const handleNext = (e, method = 'arrow') => {
     e?.stopPropagation();
     e?.preventDefault();
@@ -251,7 +259,7 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
                 return (
                   <button
                     key={`${carId}-detail-photo-${index}`}
-                    ref={(el) => (thumbnailRefs.current[index] = el)}
+                    ref={(el) => { thumbnailRefs.current[index] = el; }}
                     type="button"
                     onClick={(e) => handleThumbnailClick(index, e)}
                     aria-label={`Ver foto ${index + 1} de ${effectiveTotalPhotos}`}
@@ -288,12 +296,12 @@ const CarDetailGallery = forwardRef(function CarDetailGallery(
             photos={displayPhotos}
             currentIndex={selectedImage}
             onNavigate={(nextIndex) => {
-              setSelectedImage(nextIndex);
+              setSelection({ carId, index: nextIndex, photo: displayPhotos[nextIndex] });
               onIndexChange?.(nextIndex);
             }}
             autoTitle={`${marca} ${modelo}`}
             totalCount={displayPhotos.length}
-            carId={carId}
+            carId={String(carId)}
           />
         </Suspense>
       )}

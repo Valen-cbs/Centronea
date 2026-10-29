@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Home from '../../src/pages/Home.jsx';
+import { useHeroCarousel } from '../../src/hooks/useHeroCarousel.js';
 
 vi.mock('../../src/hooks/useAutosCatalog.js', () => ({
   useAutosCatalog: () => ({
@@ -19,9 +20,9 @@ vi.mock('../../src/hooks/useAutosCatalog.js', () => ({
 }));
 
 vi.mock('../../src/hooks/useHeroCarousel.js', () => ({
-  useHeroCarousel: () => ({
+  useHeroCarousel: vi.fn(() => ({
     heroCars: [],
-  }),
+  })),
 }));
 
 vi.mock('../../src/hooks/usePageSeo.js', () => ({
@@ -44,6 +45,11 @@ describe('Home Page - Catalog Filters Section Navigation', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each(['q=Toyota', 'estado=Nuevo', 'tipo=moto', 'sortBy=price_asc'])('keeps the Hero independent from the filtered view: %s', search => {
+    render(<MemoryRouter initialEntries={[`/?${search}`]}><Home /></MemoryRouter>);
+    expect(useHeroCarousel).toHaveBeenLastCalledWith(expect.objectContaining({ totalAutos: 0, forceUnfiltered: true }));
   });
 
   it('navega al catálogo al aplicar búsqueda, tipo, estado, orden y limpiar filtros', async () => {

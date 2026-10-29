@@ -19,7 +19,11 @@ export const DEFAULT_GREETING =
 export function extractCarIdFromPath(pathname) {
   if (!pathname || typeof pathname !== 'string') return null;
   const match = pathname.match(/^\/auto\/([^/?#]+)/i);
-  return match ? decodeURIComponent(match[1]) : null;
+  try {
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

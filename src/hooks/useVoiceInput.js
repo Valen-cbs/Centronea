@@ -1,3 +1,4 @@
+import { useVoiceMeter } from './useVoiceMeter.js';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { AudioRecorder } from '../services/audio/audioRecorder.js';
 import { defaultTranscriptionService, WebSpeechTranscriptionStrategy } from '../services/audio/transcriptionService.js';
@@ -28,15 +29,9 @@ export function useVoiceInput({
   scrollRef: externalScrollRef,
   monitorAudio = false,
 } = {}) {
-  const [audioLevel, setAudioLevel] = useState(0);
+  const { audioLevel, startMeter, stopMeter } = useVoiceMeter(monitorAudio);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [hasLiveTranscription, setHasLiveTranscription] = useState(false);
-  const meterRef = useRef(null);
-  const stopMeter = useCallback(() => {
-    const meter = meterRef.current;
-    meterRef.current = null;
-    if (meter) { cancelAnimationFrame(meter.frame); meter.source.disconnect(); meter.context.close().catch(() => {}); }
-  }, []);
 
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -79,7 +74,8 @@ export function useVoiceInput({
   const shouldAutoSendRef = useRef(false);
   const silenceTimerRef = useRef(null);
   const startTimeRef = useRef(0);
-  const isCancelledRef = useRef(false);
+  const sessionGenerationRef = useRef(0);
+  const transcriptionControllerRef = useRef(null);
 
   // Verificación de soporte de hardware o speech
   useEffect(() => {
@@ -99,9 +95,12 @@ export function useVoiceInput({
    * @param {boolean} [autoSend=false] - Si es true, activa la bandera para enviar automáticamente.
    */
   const stopListening = useCallback(async (autoSend = false) => {
+    const generation = sessionGenerationRef.current;
+    const controller = transcriptionControllerRef.current;
+    const isCurrent = () => generation === sessionGenerationRef.current && !controller?.signal.aborted;
+    if (!isCurrent()) return;
     clearSilenceTimer();
     stopMeter();
-    setAudioLevel(0);
     setIsSpeaking(false);
     setHasLiveTranscription(false);
     shouldAutoSendRef.current = autoSend;
@@ -147,6 +146,7 @@ export function useVoiceInput({
       recorder.releaseHardware();
     }
 
+    if (!isCurrent()) return;
     setIsListening(false);
 
     // 4. Detección de click accidental o silencio sin voz
@@ -162,11 +162,11 @@ export function useVoiceInput({
     }
 
     // 5. Si hay audio grabado con tamaño y duración válidos, transcribimos con IA
-    if (isCancelledRef.current) return;
+    if (!isCurrent()) return;
     setIsProcessing(true);
     try {
-      const transcribedText = (await transcriptionService.transcribe(audioBlob))?.trim();
-      if (isCancelledRef.current) return;
+      const transcribedText = (await transcriptionService.transcribe(audioBlob, { signal: controller?.signal }))?.trim();
+      if (!isCurrent()) return;
 
       const isSilence = !transcribedText || 
         transcribedText.toUpperCase().includes('SILENCE') || 
@@ -181,11 +181,11 @@ export function useVoiceInput({
         setErrorMessage('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
       }
     } catch (transcribeErr) {
-      if (isCancelledRef.current) return;
+      if (!isCurrent()) return;
       console.warn('[useVoiceInput] Transcripción no completada:', transcribeErr?.message);
       setErrorMessage('No pudimos procesar el audio. Por favor intentá de nuevo.');
     } finally {
-      if (!isCancelledRef.current) {
+      if (isCurrent()) {
         liveTextRef.current = '';
         baseTextRef.current = '';
         setIsProcessing(false);
@@ -198,38 +198,30 @@ export function useVoiceInput({
    * Cancela inmediatamente la escucha/grabación descartando el audio
    * sin procesarlo por IA ni enviar ningún mensaje.
    */
-  const cancelListening = useCallback(() => {
-    isCancelledRef.current = true;
+  const releaseSession = useCallback(() => {
+    sessionGenerationRef.current += 1;
+    transcriptionControllerRef.current?.abort();
+    clearSilenceTimer();
     stopMeter();
-    setAudioLevel(0);
+    webSpeechRef.current?.abortListening();
+    webSpeechRef.current = null;
+    recorderRef.current?.cancel();
+  }, [clearSilenceTimer, stopMeter]);
+
+  const cancelListening = useCallback(() => {
+    releaseSession();
     setIsSpeaking(false);
     setHasLiveTranscription(false);
-    clearSilenceTimer();
     shouldAutoSendRef.current = false;
     liveTextRef.current = '';
-
-    // 1. Abortar dictado en vivo
-    if (webSpeechRef.current) {
-      webSpeechRef.current.abortListening();
-      webSpeechRef.current = null;
-    }
-
-    // 2. Cancelar el grabador de audio liberando el micrófono
-    const recorder = recorderRef.current;
-    if (recorder) {
-      recorder.cancel();
-    }
-
     setIsListening(false);
     setIsProcessing(false);
     setErrorMessage('');
-
     const originalBase = baseTextRef.current;
     baseTextRef.current = '';
-
     onCancelRef.current?.(originalBase);
     onStopRef.current?.();
-  }, [clearSilenceTimer, stopMeter]);
+  }, [releaseSession]);
 
   /**
    * Inicia el proceso de escucha del micrófono.
@@ -251,7 +243,11 @@ export function useVoiceInput({
       return;
     }
 
-    isCancelledRef.current = false;
+    const generation = ++sessionGenerationRef.current;
+    transcriptionControllerRef.current?.abort();
+    const controller = new AbortController();
+    transcriptionControllerRef.current = controller;
+    const isCurrent = () => generation === sessionGenerationRef.current && !controller.signal.aborted;
     setErrorMessage('');
     liveTextRef.current = '';
     shouldAutoSendRef.current = false;
@@ -266,37 +262,14 @@ export function useVoiceInput({
     let recorderError = null;
     try {
       const stream = await recorder.start();
-      if (isCancelledRef.current) { recorder.cancel(); return; }
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (monitorAudio && AudioContext && stream?.getAudioTracks) {
-        try {
-          const context = new AudioContext();
-          const analyser = context.createAnalyser();
-          analyser.fftSize = 256;
-          const source = context.createMediaStreamSource(stream);
-          source.connect(analyser);
-          const samples = new Uint8Array(analyser.fftSize);
-          const meter = { context, source, frame: 0, last: 0 };
-          meterRef.current = meter;
-          context.resume().catch(() => {});
-          const sample = time => {
-            if (meterRef.current !== meter) return;
-            if (time - meter.last >= 80) {
-              analyser.getByteTimeDomainData(samples);
-              let energy = 0;
-              for (const value of samples) energy += ((value - 128) / 128) ** 2;
-              setAudioLevel(Math.min(1, Math.sqrt(energy / samples.length) * 6));
-              meter.last = time;
-            }
-            meter.frame = requestAnimationFrame(sample);
-          };
-          meter.frame = requestAnimationFrame(sample);
-        } catch { /* El dictado sigue disponible si el medidor no está soportado. */ }
-      }
+      if (!isCurrent()) return;
+      startMeter(stream);
     } catch (err) {
       recorderError = err;
       console.warn('[useVoiceInput] Grabador de audio no iniciado:', err?.message);
     }
+
+    if (!isCurrent()) return;
 
     // 2. Iniciar WebSpeech concurrentemente si está soportado para previsualización o reconocimiento
     let webSpeechActive = false;
@@ -312,10 +285,10 @@ export function useVoiceInput({
           webSpeechRef.current = speechStrategy;
 
           speechStrategy.startListening({
-            onSpeechStart: () => { if (!isCancelledRef.current) setIsSpeaking(true); },
-            onSpeechEnd: () => setIsSpeaking(false),
+            onSpeechStart: () => { if (isCurrent()) setIsSpeaking(true); },
+            onSpeechEnd: () => { if (isCurrent()) setIsSpeaking(false); },
             onTranscript: (speechPart) => {
-              if (isCancelledRef.current) return;
+              if (!isCurrent()) return;
               const cleanPart = (speechPart || '').trim();
               if (!cleanPart) return;
 
@@ -328,10 +301,11 @@ export function useVoiceInput({
               // Timeout de seguridad generoso (60s) para no cortar al usuario mientras habla o piensa
               clearSilenceTimer();
               silenceTimerRef.current = setTimeout(() => {
-                stopListening(false);
+                if (isCurrent()) stopListening(false);
               }, 60000);
             },
             onError: (speechError) => {
+              if (!isCurrent()) return;
               console.warn('[useVoiceInput] Web Speech info:', speechError?.error || speechError);
               const errType = speechError?.error;
               if (errType === 'not-allowed') {
@@ -374,24 +348,10 @@ export function useVoiceInput({
       setIsListening(false);
       return;
     }
-  }, [isListening, isSupported, scrollToActiveEnd, stopListening, transcriptionService, monitorAudio, stopMeter]);
+  }, [isListening, isSupported, scrollToActiveEnd, stopListening, transcriptionService, startMeter, stopMeter, clearSilenceTimer]);
 
-  // Limpieza al desmontar el componente (evita que el micrófono quede abierto)
-  useEffect(() => {
-    return () => {
-      isCancelledRef.current = true;
-      clearSilenceTimer();
-      stopMeter();
-      const recorder = recorderRef.current;
-      const webSpeech = webSpeechRef.current;
-      if (recorder) {
-        recorder.cancel();
-      }
-      if (webSpeech) {
-        webSpeech.abortListening();
-      }
-    };
-  }, [clearSilenceTimer, stopMeter]);
+  // El mismo finalizador cancela permisos, hardware y peticiones al desmontar.
+  useEffect(() => () => releaseSession(), [releaseSession]);
 
   return {
     audioLevel,

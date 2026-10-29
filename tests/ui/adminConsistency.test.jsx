@@ -3,13 +3,12 @@
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 import CarFieldsGrid from '../../src/components/admin/CarFieldsGrid.jsx';
 import AdminTable from '../../src/components/admin/AdminTable.jsx';
 import SearchBar from '../../src/components/SearchBar.jsx';
-import SortSelect from '../../src/components/SortSelect.jsx';
 
 describe('Admin Design Consistency & UI Invariants', () => {
   const rootDir = process.cwd();
@@ -40,30 +39,6 @@ describe('Admin Design Consistency & UI Invariants', () => {
     render(<SearchBar variant="admin" onSearch={vi.fn()} />);
     const input = screen.getByRole('textbox');
     expect(input.className).toContain('admin-input');
-  });
-
-  it('SortSelect con size="admin" aplica la clase admin-input', () => {
-    const options = [
-      { value: 'recientes', label: 'Más recientes' },
-      { value: 'precio_desc', label: 'Mayor precio' },
-    ];
-    render(<SortSelect size="admin" options={options} value="recientes" onChange={vi.fn()} />);
-    const select = screen.getByRole('combobox');
-    expect(select.className).toContain('admin-input');
-  });
-
-  it('keeps the compact visible label synchronized with the accessible native select', () => {
-    const options = [{ value: 'recent', label: 'Recientes' }, { value: 'price', label: 'Mayor precio' }];
-    const onChange = vi.fn();
-    const { container, rerender } = render(<SortSelect size="admin" options={options} value="recent" onChange={onChange} />);
-    const select = screen.getByRole('combobox', { name: 'Ordenar resultados' });
-    expect(container.querySelector('.admin-sort-display').textContent).toBe('Recientes');
-    fireEvent.change(select, { target: { value: 'price' } });
-    expect(onChange).toHaveBeenCalledWith('price');
-    rerender(<SortSelect size="admin" options={options} value="price" onChange={onChange} />);
-    expect(select.value).toBe('price');
-    expect(container.querySelector('.admin-sort-display').textContent).toBe('Mayor precio');
-    expect(container.querySelector('.admin-sort-display').getAttribute('aria-hidden')).toBe('true');
   });
 
   it('src/index.css mantiene controles admin de 40px y fuentes legibles sin alterar los filtros públicos', () => {

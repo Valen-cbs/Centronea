@@ -1,5 +1,6 @@
 import { HttpError } from '../_lib/httpError.js';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.js';
 import { getThumbnailKey } from '../../shared/photoVariants.js';
 
 let cachedR2Client = null;
@@ -80,7 +81,18 @@ export async function uploadImagePair(image, thumbnail, key) {
       // A failed PUT can have reached R2 before its response was interrupted.
       // The UUID is new, so compensating both keys cannot affect existing photos.
       try { await deleteImagesFromR2([`${publicBase}/${key}`]); }
-      catch (error) { console.error('[upload] No se pudo revertir la imagen incompleta:', error.message); }
+      catch (error) {
+        try {
+          await enqueueMediaCleanup([`${publicBase}/${key}`], error.message);
+        } catch (queueError) {
+          // Conservar ambos diagnósticos sin sustituir el fallo original de subida.
+          console.error('[upload] No se pudo encolar la limpieza de la imagen incompleta:', {
+            urls: [`${publicBase}/${key}`],
+            cleanupError: error.message,
+            queueError: queueError.message,
+          });
+        }
+      }
     }
     throw failure.reason;
   }

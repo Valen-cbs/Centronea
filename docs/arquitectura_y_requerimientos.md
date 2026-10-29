@@ -343,9 +343,15 @@ Antes de realizar despliegues o considerar completada cualquier tarea técnica e
    ```sh
    npm run check:performance
    ```
-   *Comprobar que el bundle inicial permanezca optimizado (< 125 kB gzip) y que no se incluyan dependencias pesadas en la portada.*
+   *Comprobar que el bundle inicial permanezca optimizado (máximo 150 KiB gzip, medidos por archivo) y que no se incluyan dependencias pesadas en la portada.*
 5. **Auditoría de Variables de Entorno**:
    ```sh
    npm run check:production-env
    ```
    *Validar la presencia y consistencia de todas las variables críticas de producción.*
+
+### Actualización del detalle de financiación y consultas de stock
+
+El detalle de financiación identifica su origen mediante `autos.financiacion_foto_url`. La migración `010_financing_photo_tracking.sql` sustituye el disparador que comparaba el orden del arreglo por una comparación del contenido de sus URLs. Las candidatas y negativas verificadas se guardan en `flyer_analysis_jobs`; no se agrega una función pública ni otra cola. Retirar la placa invalida el detalle en la misma transacción. Retirar una foto diferente conserva un origen vigente; incorporar fotos revisa las nuevas. El barrido recorre desde la última hacia la primera, sin limitarse a dos posiciones, y sólo publica resultados de una reserva propia y de fotos vigentes. Un error de visión no se transforma en ausencia de financiación.
+
+Para el stock de hasta 100 vehículos, la respuesta canónica pública incluye `catalogData` junto con la primera página compatible. Filtros y paginación usan ese conjunto completo en memoria; comparten normalización de términos con SQL y conservan cotización y revisión del snapshot. La persistencia pública mantiene la clave v3 y 24 h de retención. El admin usa RAM por sesión y sección, sin escribir información privada en el snapshot público. Las mutaciones, las revisiones nuevas y la vuelta al admin invalidan las consultas correspondientes. No hay cache-busting, nuevos crons, virtualización o índices adicionales.

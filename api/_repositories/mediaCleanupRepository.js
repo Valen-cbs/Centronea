@@ -1,5 +1,15 @@
 import { getSql } from '../_lib/db.js';
 
+/** Persiste compensaciones de subidas que todavía no pertenecen a un vehículo. */
+export async function enqueueMediaCleanup(urls, errorMessage) {
+  const rows = await getSql()`
+    INSERT INTO media_cleanup_jobs (urls, last_error)
+    VALUES (${urls}::text[], ${String(errorMessage).slice(0, 1000)})
+    RETURNING id
+  `;
+  return rows[0]?.id;
+}
+
 export async function getPendingMediaCleanupJobs(limit = 25) {
   const rows = await getSql()`
     SELECT id, urls, attempts

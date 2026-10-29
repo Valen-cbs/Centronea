@@ -1,3 +1,4 @@
+import { CLICK_PHRASES } from '../lib/robotCopy.js';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getThinkingText } from '../lib/robotIntents.js';
@@ -5,16 +6,7 @@ import RobotSvgDefs, { getRobotDefIds } from './robot/RobotSvgDefs.jsx';
 
 const SITTING_DEF_IDS = getRobotDefIds('sitting_robot');
 
-const CLICK_PHRASES = [
-  '¡Tomamos tu usado en parte de pago! 🔄',
-  '¡Financiación con cuotas accesibles! 💳',
-  '¡Todos nuestros autos tienen garantía! 🛡️',
-  '¡Aceptamos USD billete o pesos al día! 💵',
-  '¿Buscás un 0km o usado seleccionado? 🚗',
-  '¡Visitanos en Av. Alvear 599, Resistencia! 📍',
-  '¡Estoy acá para lo que necesites! 🤖✨',
-  '¿Querés coordinar directo con Miguel Cabás? 📲',
-];
+
 
 const PARTICLE_GLYPHS = ['✨', '⚡', '💙', '⭐', '🚗'];
 

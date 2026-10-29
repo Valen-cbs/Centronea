@@ -79,7 +79,6 @@ export default function ChatWindow({ isOpen, onClose }) {
   const {
     isListening,
     isProcessing: isVoiceProcessing,
-    isSupported: isVoiceSupported,
     errorMessage: voiceError,
     setErrorMessage: setVoiceError,
     startListening,
@@ -99,9 +98,22 @@ export default function ChatWindow({ isOpen, onClose }) {
       setInput(preVoiceInputRef.current ?? originalText ?? '');
     },
     onStop: () => {
-      inputRef.current?.focus();
+      if (isOpen) inputRef.current?.focus({ preventScroll: true });
     },
   });
+
+  // La ventana se conserva montada; ocultarla también debe liberar la voz.
+  useEffect(() => {
+    if (isOpen) return;
+    if (isListening || isVoiceProcessing) cancelListening();
+    setIsLiveOpen(false);
+  }, [isOpen, isListening, isVoiceProcessing, cancelListening]);
+
+  const handleClose = () => {
+    if (isListening || isVoiceProcessing) cancelListening();
+    setIsLiveOpen(false);
+    onClose();
+  };
 
   const handleStartVoice = () => {
     preVoiceInputRef.current = input;
@@ -240,7 +252,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (isListening) stopListening(false);
+                      if (isListening || isVoiceProcessing) cancelListening();
                       resetChat();
                     }}
                     title="Reiniciar chat"
@@ -251,7 +263,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                   </button>
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={handleClose}
                     className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 active:bg-rose-500/20 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
                     aria-label="Cerrar chat"
                     title="Cerrar chat"
@@ -279,7 +291,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                       isLoading={isLoading}
                       messagesLength={messages.length}
                       onRegenerate={regenerateLastResponse}
-                      onCloseChat={onClose}
+                      onCloseChat={handleClose}
                       activeCar={activeCar}
                       messages={messages}
                     />
@@ -363,7 +375,6 @@ export default function ChatWindow({ isOpen, onClose }) {
                 isLoading={isLoading}
                 isListening={isListening}
                 isVoiceProcessing={isVoiceProcessing}
-                isVoiceSupported={isVoiceSupported}
                 onSubmit={() => {
                   if (isLoading) {
                     cancelResponse();
@@ -386,7 +397,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                   }
                 }}
                 onOpenLive={() => {
-                  if (isListening) handleCancelVoice();
+                  if (isListening || isVoiceProcessing) handleCancelVoice();
                   setIsLiveOpen(true);
                 }}
               />

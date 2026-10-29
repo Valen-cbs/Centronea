@@ -10,7 +10,7 @@ import { Check, AlertCircle, Info, X } from 'lucide-react';
  * - Iconografía minimalista sin recuadros toscos ni colores estridentes.
  * - Descarte automático y manual accesible.
  */
-export default function Toast({ message, type = 'success', onClose, duration, action }) {
+export default function Toast({ message, type = 'success', onClose, duration = null, action = null }) {
   useEffect(() => {
     if (!duration || !onClose) return;
     const timer = setTimeout(() => {

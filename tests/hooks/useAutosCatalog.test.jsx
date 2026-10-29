@@ -89,3 +89,25 @@ it('cancela el reintento pendiente al cambiar filtros y al desmontar', async () 
   await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
   expect(mocks.get).toHaveBeenCalledTimes(2);
 });
+
+it('restaura una búsqueda filtrada inmediatamente desde un snapshot completo persistido', async () => {
+  const { saveCatalogSnapshot } = await import('../../src/lib/catalogCache.js');
+  saveCatalogSnapshot([{ id: 'ford', marca: 'Ford', fotos: [] }, { id: 'honda', marca: 'Honda', fotos: [] }], 2, '200', 1200);
+  mocks.get.mockReturnValue(new Promise(() => {}));
+  const { result, unmount } = renderHook(() => useAutosCatalog({ query: 'Honda' }));
+  expect(result.current.autos.map(car => car.id)).toEqual(['honda']);
+  expect(result.current.loading).toBe(false);
+  expect(mocks.get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
+  unmount();
+});
+
+it('restaura también la página y sus metadatos sin esperar la revalidación', async () => {
+  const { saveCatalogSnapshot } = await import('../../src/lib/catalogCache.js');
+  const cars = Array.from({ length: 30 }, (_, id) => ({ id: String(id), marca: 'Toyota', fotos: [], precio: 30000 - id }));
+  saveCatalogSnapshot(cars, 30, '200', 1200);
+  mocks.get.mockReturnValue(new Promise(() => {}));
+  const { result, unmount } = renderHook(() => useAutosCatalog({ page: 2, pageSize: 12 }));
+  expect(result.current.autos[0].id).toBe('12');
+  expect(result.current.pagination).toMatchObject({ page: 2, pageSize: 12, total: 30, totalPages: 3, hasMore: true });
+  unmount();
+});

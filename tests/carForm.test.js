@@ -68,9 +68,11 @@ describe('validateCarForm (Reglas de negocio y Usabilidad)', () => {
 });
 
 it.each([
-  { anio: '2023.5' }, { anio: '20x3' }, { precio: -1 }, { precio: 0 },
-  { kilometros: 1.5 }, { estado: 'inventado' },
-])('rejects invalid vehicle values consistently: %j', change => {
-  const values = { marca:'Ford', modelo:'Ranger', anio:2023, precio:10000, estado:'Usado', ...change };
-  expect(validateCarForm(values, 1).isValid).toBe(false);
+  ['anio', '2023.5'], ['anio', '20x3'], ['precio', -1], ['precio', 0],
+  ['kilometros', 1.5], ['estado', 'inventado'],
+])('rejects invalid vehicle values consistently: %s=%j', (field, value) => {
+  const values = { marca:'Ford', modelo:'Ranger', anio:2023, precio:10000, kilometros:10, estado:'Usado', [field]: value };
+  const result = validateCarForm(values, 1);
+  expect(result.isValid).toBe(false);
+  expect(result.errors[field]).toBeTruthy();
 });

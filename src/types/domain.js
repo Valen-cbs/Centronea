@@ -6,7 +6,7 @@
  */
 
 /**
- * @typedef {'Nuevo' | 'Usado' | 'Reservado' | 'Vendido'} CarState
+ * @typedef {'Nuevo' | 'Usado'} CarState
  */
 
 /**

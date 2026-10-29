@@ -186,6 +186,20 @@ describe('Upload Schemas (uploadSchema & uploadDeleteSchema)', () => {
 });
 
 describe('parsedCarSchema (AI extraction coercion)', () => {
+  it.each(['-500', -500, '$-500', 'USD -500', 'texto 500', true])('rejects invalid price instead of making it positive: %s', precio => {
+    expect(parsedCarSchema.safeParse({ precio, respuestaAsistente: 'Listo' }).success).toBe(false);
+  });
+
+  it.each(['-500', -500, '25,5', 25.5, '25.5', '800 km', true])('rejects invalid mileage without changing its value: %s', kilometros => {
+    expect(parsedCarSchema.safeParse({ kilometros, respuestaAsistente: 'Listo' }).success).toBe(false);
+  });
+
+  it('preserves supported decimal prices and localized thousands', () => {
+    const result = parsedCarSchema.parse({ precio: 'USD 25.500,50', precio_ars: '25,5', kilometros: '80.000', respuestaAsistente: 'Listo' });
+    expect(result).toMatchObject({ precio: 25500.5, precio_ars: 25.5, kilometros: 80000 });
+    expect(parsedCarSchema.safeParse({ anio: 2023.5, respuestaAsistente: 'Listo' }).success).toBe(false);
+  });
+
   it('debe validar y coercer números enviados como cadenas por el modelo de IA', () => {
     const result = parsedCarSchema.safeParse({
       marca: 'Toyota',

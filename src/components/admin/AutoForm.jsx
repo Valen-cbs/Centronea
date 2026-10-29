@@ -11,7 +11,7 @@ import './admin-tools.css';
 
 export default function AutoForm({
   currentAuto,
-  onCancel,
+  onCancel = null,
   onSubmit,
   saving,
   hideHeaderTitle = false,
@@ -30,8 +30,12 @@ export default function AutoForm({
   const prevAutoIdRef = useRef(currentAutoId);
 
   const [values, setValues] = useState(() => createCarFormValues(currentAuto));
-  const [fieldErrors, setFieldErrors] = useState({});
+  const [fieldErrors, setFieldErrors] = useState(/** @type {Record<string, string>} */ ({}));
   const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submissionRef = useRef(false);
+  const isBusy = Boolean(saving || submitting);
+  const guardEdit = action => (...args) => { if (!saving && !submissionRef.current) action(...args); };
 
   const {
     existingPhotos,
@@ -76,6 +80,7 @@ export default function AutoForm({
   );
 
   const handleFieldChange = (field, nextValue) => {
+    if (saving || submissionRef.current) return;
     setValues((previous) => changeCarField(previous, field, nextValue));
     if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
       setFieldErrors((previous) => clearCarFieldError(previous, field));
@@ -83,6 +88,7 @@ export default function AutoForm({
   };
 
   const onFilesSelected = (files) => {
+    if (saving || submissionRef.current) return;
     handleFilesSelected(files);
     if (fieldErrors.fotos) {
       setFieldErrors((prev) => {
@@ -101,11 +107,13 @@ export default function AutoForm({
   };
 
   const handleCancel = () => {
+    if (saving || submissionRef.current) return;
     onCancel?.();
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (saving || submissionRef.current) return;
     setFieldErrors({});
     setServerError('');
 
@@ -122,6 +130,8 @@ export default function AutoForm({
       return;
     }
 
+    submissionRef.current = true;
+    setSubmitting(true);
     try {
       await onSubmit({
         id: currentAuto?.id,
@@ -136,10 +146,14 @@ export default function AutoForm({
       }
     } catch (error) {
       setServerError(error.message || 'Ocurrió un error inesperado al guardar el vehículo.');
+    } finally {
+      submissionRef.current = false;
+      setSubmitting(false);
     }
   };
 
   const handleApplyAiDraft = (changes) => {
+    if (saving || submissionRef.current) return;
     setValues((prev) => ({ ...prev, ...changes }));
     setFieldErrors((prev) => {
       const next = { ...prev };
@@ -162,10 +176,12 @@ export default function AutoForm({
       )}
 
       <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+        <fieldset disabled={isBusy} className="min-w-0 space-y-4 sm:space-y-5" aria-label="Ficha del vehículo">
         <div className="admin-form-section-heading">
           <h3 className="admin-form-section-label">Ficha del vehículo</h3>
           <div className="admin-form-assistant-actions flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
             <AdminVoiceAssistant
+              disabled={isBusy}
               currentState={values}
               onApplyDraft={handleApplyAiDraft}
               label={currentAuto ? 'Editar con voz' : 'Cargar con voz'}
@@ -206,11 +222,11 @@ export default function AutoForm({
           <ImageManager
             newFiles={newFiles}
             onFilesSelected={onFilesSelected}
-            onRemoveNewFile={handleRemoveNewFile}
-            onReorderNewFiles={handleReorderNewFiles}
+            onRemoveNewFile={guardEdit(handleRemoveNewFile)}
+            onReorderNewFiles={guardEdit(handleReorderNewFiles)}
             existingPhotos={existingPhotos}
-            onRemoveExistingPhoto={handleRemoveExistingPhoto}
-            onReorderExistingPhotos={handleReorderExistingPhotos}
+            onRemoveExistingPhoto={guardEdit(handleRemoveExistingPhoto)}
+            onReorderExistingPhotos={guardEdit(handleReorderExistingPhotos)}
           />
           {fieldErrors.fotos && (
             <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">
@@ -229,17 +245,18 @@ export default function AutoForm({
         )}
 
         <div className="admin-form-footer">
-          <button type="submit" disabled={saving} className="btn-primary">
-            {saving ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
+          <button type="submit" disabled={isBusy} className="btn-primary">
+            {isBusy ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
           </button>
           <button
             type="button"
-            onClick={currentAuto ? handleCancel : resetForm}
+            onClick={guardEdit(currentAuto ? handleCancel : resetForm)}
             className="btn-secondary"
           >
             {currentAuto ? 'Cancelar edición' : 'Limpiar formulario'}
           </button>
         </div>
+        </fieldset>
       </form>
     </section>
   );

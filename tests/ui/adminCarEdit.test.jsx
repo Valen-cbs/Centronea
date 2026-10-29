@@ -1,10 +1,11 @@
+import { TestRouter as MemoryRouter } from '../helpers/TestRouter.jsx';
 /**
  * @vitest-environment happy-dom
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import AdminCarEdit from '../../src/pages/AdminCarEdit.jsx';
 import * as carService from '../../src/services/carService.js';
 import * as autoDetailHook from '../../src/hooks/useAutoDetail.js';

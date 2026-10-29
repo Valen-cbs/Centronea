@@ -222,9 +222,9 @@ export function useChatAgent(isOpen, activeCar = null) {
         isStreamingRef.current = false;
       }
     }
-  }, [setShowScrollBottom]);
+  }, [setShowScrollBottom, isAutoScrollActiveRef]);
 
-  const handleSendMessage = useCallback(async (textToSend) => {
+  const handleSendMessage = useCallback(async (textToSend = '') => {
     const isDirectText = typeof textToSend === 'string' && textToSend.trim() !== '';
     const text = (isDirectText ? textToSend : input || '').trim();
     if (!text || isLoading) return;
@@ -235,7 +235,7 @@ export function useChatAgent(isOpen, activeCar = null) {
 
     const userMsg = { id: `user-${Date.now()}`, role: 'user', content: text };
     await streamAssistantResponse([...messages, userMsg]);
-  }, [input, isLoading, messages, setShowScrollBottom, streamAssistantResponse]);
+  }, [input, isLoading, messages, setShowScrollBottom, streamAssistantResponse, isAutoScrollActiveRef]);
 
   const regenerateLastResponse = useCallback(async () => {
     if (isLoading || messages.length < 2) return;
@@ -256,7 +256,7 @@ export function useChatAgent(isOpen, activeCar = null) {
     // Descartar la última respuesta del asistente y re-ejecutar desde el último mensaje de usuario
     const historyUntilUser = messages.slice(0, lastUserIndex + 1);
     await streamAssistantResponse(historyUntilUser);
-  }, [isLoading, messages, setShowScrollBottom, streamAssistantResponse]);
+  }, [isLoading, messages, setShowScrollBottom, streamAssistantResponse, isAutoScrollActiveRef]);
 
   const resetChat = useCallback(() => {
     // Detener y abortar inmediatamente cualquier prompt o streaming en vuelo
@@ -282,7 +282,7 @@ export function useChatAgent(isOpen, activeCar = null) {
       },
     ]);
     setInput('');
-  }, [setShowScrollBottom]);
+  }, [setShowScrollBottom, isAutoScrollActiveRef]);
 
   return {
     messages,

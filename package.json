@@ -11,10 +11,12 @@
     "check:performance": "vite build --manifest && node scripts/check-initial-bundle.mjs",
     "lint": "eslint . --max-warnings=0",
     "check:types": "tsc -p tsconfig.json",
-    "quality": "npm run lint && npm run check:types && npm test && npm run check:performance",
+    "quality": "npm run lint && npm run check:types && npm test && npm run check:performance && npm run check:dependencies",
     "migrate": "node scripts/migrate.mjs",
     "check:production-env": "node scripts/check-production-env.mjs",
-    "test:integration": "node scripts/verify-api-readonly.mjs && node scripts/verify-integrations.mjs"
+    "test:integration": "node scripts/verify-api-readonly.mjs && node scripts/verify-integrations.mjs",
+    "test:database": "vitest run --config vitest.database.config.js",
+    "check:dependencies": "npm audit --audit-level=high"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.64",
@@ -36,11 +38,13 @@
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.18.3",
     "swiper": "^14.2.0",
-    "zod": "^4.5.4"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.4.1",
     "autoprefixer": "^10.4.21",
     "dotenv": "^17.4.2",
@@ -48,11 +52,17 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.12.0",
-    "happy-dom": "^20.14.5",
+    "happy-dom": "^21.0.4",
+    "pg": "^8.23.1",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
     "typescript": "^7.0.2",
     "vite": "^6.3.5",
     "vitest": "^5.0.0"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    }
   }
 }

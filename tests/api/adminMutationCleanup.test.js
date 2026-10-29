@@ -116,3 +116,10 @@ it('handles a failed background flyer task without rejecting a successful vehicl
     expect(log).toHaveBeenCalledWith('[Flyer Scan Background Error]:', 'Provider unavailable');
   } finally { log.mockRestore(); }
 });
+
+it.each(['reorder', 'remove-normal'])('does not dispatch OCR after %s when SQL confirms it is unnecessary', async scenario => {
+  mocks.update.mockResolvedValueOnce({ id: 'one', needs_flyer_scan: false, photos_changed: scenario !== 'reorder', cleanup_urls: scenario === 'reorder' ? [] : urls });
+  await updateAuto('one', { fotos: ['https://photos.example/autos/plate.webp'] });
+  await Promise.all(mocks.waitUntil.mock.calls.map(([task]) => task));
+  expect(mocks.flyer).not.toHaveBeenCalled();
+});

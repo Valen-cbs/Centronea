@@ -1,7 +1,8 @@
 import { ArrowLeft, CalendarDays, Gauge, Fuel, Cog, Palette, MapPin } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 
+import { safeCatalogReturn } from '../lib/catalogNavigation.js';
 import CarDetailGallery from '../components/CarDetailGallery.jsx';
 import CarDetailSkeleton from '../components/CarDetailSkeleton.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -34,14 +35,10 @@ function VehicleDetail({ icon: Icon, label, value, capitalize = false }) {
 
 export default function CarDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const location = useLocation();
+  const catalogReturn = safeCatalogReturn(location.state?.catalogReturn);
   const { auto, loading, error } = useAutoDetail(id);
-  const handleBackToCatalog = (e) => {
-    if (window.history.length > 1) {
-      e.preventDefault();
-      navigate(-1, { viewTransition: true });
-    }
-  };
+
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -107,9 +104,8 @@ export default function CarDetail() {
     return (
       <div className="section-shell !px-2.5 xs:!px-3 sm:!px-6 lg:!px-8 space-y-3.5 sm:space-y-4">
         <Link
-          to="/"
+          to={catalogReturn}
           viewTransition
-          onClick={handleBackToCatalog}
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-dm-700 bg-white/90 dark:bg-dm-900/80 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-200 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs backdrop-blur transition active:scale-95 touch-manipulation w-fit"
         >
           <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-500 dark:text-dm-400" />
@@ -127,9 +123,8 @@ export default function CarDetail() {
     return (
       <div className="section-shell !px-2.5 xs:!px-3 sm:!px-6 lg:!px-8 space-y-3.5 sm:space-y-4">
         <Link
-          to="/"
+          to={catalogReturn}
           viewTransition
-          onClick={handleBackToCatalog}
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-dm-700 bg-white/90 dark:bg-dm-900/80 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-dm-200 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs backdrop-blur transition active:scale-95 touch-manipulation w-fit"
         >
           <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-500 dark:text-dm-400" />
@@ -153,9 +148,8 @@ export default function CarDetail() {
       <nav aria-label="Navegación del vehículo">
         <Link
           aria-label="Volver al catálogo"
-          to="/"
+          to={catalogReturn}
           viewTransition
-          onClick={handleBackToCatalog}
           className="inline-flex min-h-[38px] max-w-full touch-manipulation items-center gap-1.5 rounded-md px-1 text-[13px] font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:text-dm-400 dark:hover:text-white sm:text-sm"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

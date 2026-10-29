@@ -3,13 +3,16 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import AdminCarousel from '../../src/pages/AdminCarousel.jsx';
 import CarouselSelectionTab from '../../src/components/admin/CarouselSelectionTab.jsx';
-import { ToastProvider } from '../../src/contexts/ToastContext.jsx';
+import { ToastProvider as ActualToastProvider } from '../../src/contexts/ToastContext.jsx';
+import { TestRouter } from '../helpers/TestRouter.jsx';
+const ToastProvider = ({ children }) => <TestRouter><ActualToastProvider>{children}</ActualToastProvider></TestRouter>;
 
 const mockNavigate = vi.fn();
-vi.mock('react-router-dom', () => ({
+vi.mock('react-router-dom', async () => ({
+  ...await vi.importActual('react-router-dom'),
   useNavigate: () => mockNavigate,
 }));
 
@@ -61,6 +64,48 @@ const renderAdminCarousel = (ui = <AdminCarousel />) =>
   );
 
 describe('AdminCarousel View & Filter Features', () => {
+  it('permite retirar selecciones que salieron del catálogo y evita volver a publicarlas', async () => {
+    mockConfigValue.carouselConfig = { ...mockCarouselConfig, cycle1Cars: [{ id: 'retired', marca: 'Auto', modelo: 'Retirado', precio: 1000 }] };
+    renderAdminCarousel();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar', exact: true }));
+    await screen.findByText('Retirá de los ciclos los vehículos que ya no están en el catálogo.');
+    expect(mockUpdateCarouselConfig).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Ciclo 1 1\/5/ }));
+    const retired = screen.getByRole('checkbox', { name: /Auto Retirado/ });
+    expect(retired.checked).toBe(true);
+    expect(retired.disabled).toBe(false);
+    fireEvent.click(retired);
+    expect(screen.queryByText('Fuera de catálogo')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar', exact: true }));
+    await waitFor(() => expect(mockUpdateCarouselConfig).toHaveBeenCalledTimes(1));
+    expect(mockUpdateCarouselConfig.mock.calls[0][0].cycle1Cars).toEqual([]);
+  });
+
+  it.each([false, true])('preserves a dirty selection when config revalidates (remote change: %s)', remoteChanged => {
+    const view = renderAdminCarousel();
+    fireEvent.click(screen.getAllByRole('checkbox').find(input => !input.checked));
+    expect(screen.getAllByRole('checkbox').filter(input => input.checked)).toHaveLength(4);
+    mockConfigValue.carouselConfig = { ...mockCarouselConfig, ...(remoteChanged ? { initialCars: sampleAutos.slice(1) } : {}) };
+    view.rerender(<ToastProvider><AdminCarousel /></ToastProvider>);
+    expect(screen.getAllByRole('checkbox').filter(input => input.checked)).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: /Volver al panel/i }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
+  it('does not apply another selection or start a second save while publishing', async () => {
+    let finish;
+    mockUpdateCarouselConfig.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    renderAdminCarousel();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar', exact: true }));
+    const group = screen.getByRole('group', { name: 'Configuración del carrusel' });
+    expect(group.disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole('checkbox').find(input => !input.checked));
+    expect(screen.getAllByRole('checkbox').filter(input => input.checked)).toHaveLength(3);
+    expect(mockUpdateCarouselConfig).toHaveBeenCalledOnce();
+    await act(async () => { finish(); });
+    expect(group.disabled).toBe(false);
+  });
+
   it('asks before changing tools with unsaved selections and keeps the selected navigation destination', () => {
     renderAdminCarousel();
     const checkbox = screen.getAllByRole('checkbox').find(input => !input.checked);

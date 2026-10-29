@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useState,
 import { flushSync } from 'react-dom';
 import './theme-transition.css';
 
-const ThemeContext = createContext({ theme: 'light', toggleTheme: () => {} });
+const ThemeContext = createContext({ theme: 'light', toggleTheme: (_event = null) => {} });
 const TRANSITION_DURATION = 300;
 
 export function ThemeProvider({ children }) {

@@ -1,8 +1,10 @@
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { getSql } from '../_lib/db.js';
-import { updateFinanciacionDetalle } from '../_repositories/autosRepository.js';
+import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.js';
 import { invalidateData } from '../_lib/dataCache.js';
+
+// Dejar margen de persistencia antes del límite de 300 s de las rutas de autos.
+export const FLYER_SCAN_BUDGET_MS = 270_000;
 
 export const FLYER_SYSTEM_PROMPT = `
 Sos un analizador experto de placas publicitarias y flyers comerciales para concesionarias de autos (Centronea Automotores).
@@ -61,7 +63,7 @@ export function getVisionCandidateModels() {
  * @param {string} mimeType - Tipo MIME (image/jpeg, image/png, image/webp)
  * @returns {Promise<{ isFlyer: boolean, summary?: string, raw?: any, error?: string }>}
  */
-export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
+export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg', { signal = undefined } = {}) {
   const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   if (!apiKey) {
     console.warn('[FlyerAnalysis] Falta GOOGLE_GENERATIVE_AI_API_KEY para visión.');
@@ -73,6 +75,7 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
   let lastError = null;
 
   for (const modelName of candidates) {
+    signal?.throwIfAborted();
     try {
       const response = await generateText({
         model: google(modelName),
@@ -88,7 +91,7 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
         ],
         temperature: 0.1,
         maxOutputTokens: 850,
-        abortSignal: AbortSignal.timeout(45000),
+        abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
       });
 
       if (response.finishReason === 'length') throw new Error('Respuesta de análisis truncada.');
@@ -121,6 +124,7 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
       if (parsed?.es_flyer === false) return { isFlyer: false };
       throw new Error('El análisis devolvió un resultado incompleto.');
     } catch (err) {
+      signal?.throwIfAborted();
       lastError = err;
       console.warn(`[FlyerAnalysis] Modelo ${modelName} falló: ${err?.message}, probando siguiente...`);
     }
@@ -133,8 +137,9 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg') {
 /**
  * Descarga una imagen desde una URL pública con timeout y control de errores.
  */
-async function fetchImageBuffer(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+async function fetchImageBuffer(url, signal) {
+  const timeout = AbortSignal.timeout(10000);
+  const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} al descargar imagen: ${url}`);
   }
@@ -144,106 +149,81 @@ async function fetchImageBuffer(url) {
   return { buffer, mimeType };
 }
 
-/**
- * Escanea las fotos de un auto de atrás hacia adelante para detectar y guardar
- * la información de financiación en la columna `financiacion_detalle`.
- *
- * @param {string} autoId - UUID del vehículo
- * @param {string[]} fotos - Arreglo de URLs de fotos del auto
- * @returns {Promise<string|null>} El resumen de financiación guardado o null
- */
-export async function scanCarForFinancing(autoId, fotos = []) {
-  if (!autoId || !Array.isArray(fotos) || fotos.length === 0) {
-    try {
-      await updateFinanciacionDetalle(autoId, null);
-      invalidateData('vehicles');
-    } catch {}
-    return null;
-  }
-
-  // Orden inverso: última foto primero, luego penúltima si existe (máximo 2 fotos para cuidar tokens)
-  const candidateIndices = [fotos.length - 1];
-  if (fotos.length > 1) {
-    candidateIndices.push(fotos.length - 2);
-  }
-
-  let lastError = null;
-  for (const index of candidateIndices) {
-    const photoUrl = fotos[index];
-    if (!photoUrl || typeof photoUrl !== 'string') continue;
-
-    try {
-      const { buffer, mimeType } = await fetchImageBuffer(photoUrl);
-      const analysis = await analyzeImageForFlyer(buffer, mimeType);
-      if (analysis.error) throw new Error(analysis.error);
-
-      if (analysis.isFlyer && analysis.summary) {
-        await updateFinanciacionDetalle(autoId, analysis.summary);
-        invalidateData('vehicles');
-        try {
-          const sql = getSql();
-          await sql`
-            UPDATE flyer_analysis_jobs 
-            SET status = 'completed', processed_at = NOW() 
-            WHERE auto_id = ${autoId} AND status = 'pending'
-          `;
-        } catch (_) {}
-        return analysis.summary;
-      }
-    } catch (err) {
-      lastError = err;
-      console.warn(`[FlyerAnalysis] Error al evaluar foto índice ${index} para auto ${autoId}:`, err?.message);
+/** Recorre las candidatas desde el final y reutiliza negativas ya comprobadas. */
+async function analyzeCarPhotos(fotos, job, signal, progress) {
+  const checked = new Set(job.checked_urls || []);
+  const candidates = new Set(job.candidate_urls || fotos);
+  for (const photoUrl of [...new Set(fotos)].reverse()) {
+    if (!photoUrl || !candidates.has(photoUrl) || checked.has(photoUrl)) continue;
+    signal.throwIfAborted();
+    const { buffer, mimeType } = await fetchImageBuffer(photoUrl, signal);
+    const analysis = await analyzeImageForFlyer(buffer, mimeType, { signal });
+    if (analysis.error) throw new Error(analysis.error);
+    if (analysis.isFlyer && analysis.summary) {
+      return { summary: analysis.summary, photoUrl };
     }
+    // Una respuesta negativa válida se reutiliza también tras un timeout.
+    if (await recordNonFinancingPhoto(job, photoUrl) === false) {
+      throw new Error('El análisis fue reemplazado por otra edición.');
+    }
+    checked.add(photoUrl);
+    progress.checked++;
   }
-
-  // Un fallo no demuestra ausencia: conservar el resumen y no completar el trabajo.
-  if (lastError) throw lastError;
-
-  // Si ninguna de las fotos evaluadas fue un flyer, aseguramos que la columna quede en null
-  try {
-    await updateFinanciacionDetalle(autoId, null);
-    invalidateData('vehicles');
-    const sql = getSql();
-    await sql`
-      UPDATE flyer_analysis_jobs 
-      SET status = 'completed', processed_at = NOW() 
-      WHERE auto_id = ${autoId} AND status = 'pending'
-    `;
-  } catch (dbErr) {
-    console.warn(`[FlyerAnalysis] Error al limpiar financiacion_detalle para auto ${autoId}:`, dbErr?.message);
-  }
-
-  return null;
+  const sourceKept = job.financiacion_detalle && job.financiacion_foto_url && fotos.includes(job.financiacion_foto_url);
+  return sourceKept
+    ? { summary: job.financiacion_detalle, photoUrl: job.financiacion_foto_url }
+    : { summary: null, photoUrl: null };
 }
 
-/**
- * Procesa trabajos pendientes de la tabla outbox `flyer_analysis_jobs`.
- */
-export async function processPendingFlyerJobs(limit = 10) {
-  const sql = getSql();
-  const jobs = await sql`
-    SELECT j.id, j.auto_id, a.fotos
-    FROM flyer_analysis_jobs j
-    JOIN autos a ON a.id = j.auto_id
-    WHERE j.status = 'pending' AND j.attempts < 3
-    ORDER BY j.created_at ASC
-    LIMIT ${limit}
-  `;
+export async function scanCarForFinancing(autoId, fotos = [], claimedJob = null, { signal = AbortSignal.timeout(FLYER_SCAN_BUDGET_MS) } = {}) {
+  if (!autoId || !Array.isArray(fotos)) return null;
+  let job = claimedJob;
+  const progress = { checked: 0 };
+  try {
+    // Una señal vencida no debe reservar trabajo nuevo. Si ya se reservó,
+    // también este control queda dentro de la finalización del intento.
+    signal.throwIfAborted();
+    job ||= (await claimFlyerJobs(1, { autoId, fotos }))[0];
+    if (!job) return null;
+    signal.throwIfAborted();
+    const photos = job.fotos || fotos;
+    const { summary, photoUrl } = await analyzeCarPhotos(photos, job, signal, progress);
+    signal.throwIfAborted();
+    const applied = await completeFlyerAnalysis(autoId, photos, summary, job, photoUrl);
+    if (applied && (summary !== (job.financiacion_detalle ?? null) || photoUrl !== (job.financiacion_foto_url ?? null))) {
+      invalidateData('vehicles');
+    }
+    return applied ? summary : null;
+  } catch (error) {
+    if (job) {
+      try {
+        // Continuar un barrido largo con progreso no consume los intentos de
+        // errores del proveedor ni vuelve a analizar las mismas imágenes.
+        await failFlyerJob(job, error.message, { continueScan: signal.aborted && progress.checked > 0 });
+      } catch (queueError) {
+        console.error('[FlyerJobs] No se pudo registrar el reintento:', queueError.message);
+      }
+    }
+    throw error;
+  }
+}
 
-  if (!jobs || jobs.length === 0) return { processed: 0 };
-
+/** Procesa la outbox con un presupuesto total y recuperación durable. */
+export async function processPendingFlyerJobs(limit = 10, { budgetMs = FLYER_SCAN_BUDGET_MS, signal = AbortSignal.timeout(budgetMs) } = {}) {
+  let processed = 0;
   let completed = 0;
-  for (const job of jobs) {
+  const deadline = Date.now() + budgetMs;
+  for (let index = 0; index < limit; index++) {
+    if (signal.aborted || Date.now() >= deadline) break;
+    const [job] = await claimFlyerJobs(1);
+    if (!job) break;
+    processed++;
     try {
-      await sql`UPDATE flyer_analysis_jobs SET status = 'processing', attempts = attempts + 1 WHERE id = ${job.id}`;
-      await scanCarForFinancing(job.auto_id, job.fotos || []);
-      await sql`UPDATE flyer_analysis_jobs SET status = 'completed', processed_at = NOW() WHERE id = ${job.id}`;
+      await scanCarForFinancing(job.auto_id, job.fotos || [], job, { signal });
       completed++;
     } catch (err) {
       console.error(`[FlyerJobs] Error procesando job ${job.id}:`, err?.message);
-      await sql`UPDATE flyer_analysis_jobs SET status = 'failed', last_error = ${err?.message || 'Error desconocido'} WHERE id = ${job.id}`;
     }
   }
-
-  return { processed: jobs.length, completed };
+  return { processed, completed };
 }

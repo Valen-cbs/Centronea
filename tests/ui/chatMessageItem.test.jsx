@@ -9,6 +9,24 @@ import ChatMessageItem, { renderMessageContent } from '../../src/components/chat
 
 describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
   describe('renderMessageContent parser', () => {
+    it.each([
+      'https://example.invalid/?whatsapp',
+      'https://wa.me.example.invalid/123',
+      'https://example.invalid/wa.me',
+      'https://wa.me@example.invalid/123',
+    ])('mantiene externo un destino que sólo se parece a WhatsApp: %s', url => {
+      render(<div>{renderMessageContent(`[Consultar](${url})`)}</div>);
+      expect(screen.queryByText('Hablar con Miguel')).toBeNull();
+      expect(screen.getByRole('link').getAttribute('href')).toBe(url);
+    });
+
+    it('reconstruye WhatsApp con el número oficial y tolera porcentajes en la referencia', () => {
+      render(<div>{renderMessageContent('[WhatsApp](https://wa.me/000000?text=cuotas%20al%2010%25)')}</div>);
+      const link = screen.getByRole('link');
+      expect(link.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/5493624966677\?/);
+      expect(screen.getByText('Hablar con Miguel')).toBeDefined();
+    });
+
     it('returns null if content is empty or null', () => {
       expect(renderMessageContent('')).toBeNull();
       expect(renderMessageContent(null)).toBeNull();

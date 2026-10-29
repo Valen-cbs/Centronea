@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { neuralSpeechPlayer as player } from '../../src/services/audio/neuralSpeechPlayer.js';
 import { chatApi } from '../../src/lib/apiClient.js';
 
-afterEach(() => { player.stop(); vi.restoreAllMocks(); });
+afterEach(() => { player.stop(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('synthesizes labels together with their values and preserves numbers split across chunks', () => {
   const enqueue = vi.spyOn(player, 'enqueueSentence').mockImplementation(() => {});
@@ -45,4 +45,31 @@ it('ignores audio from an interrupted stream without resetting the new queue', a
   await Promise.resolve();
   expect(player.playAudioItem).not.toHaveBeenCalled();
   expect(player.isProcessingQueue).toBe(true);
+});
+
+it('settles interrupted HTML Audio playback and revokes its URL exactly once', async () => {
+  vi.spyOn(player, 'getAudioContext').mockReturnValue(null);
+  const revoke = vi.fn();
+  const OriginalURL = URL;
+  vi.stubGlobal('URL', class extends OriginalURL {
+    static createObjectURL = () => 'blob:audio-test';
+    static revokeObjectURL = revoke;
+  });
+  let audio;
+  vi.stubGlobal('Audio', class {
+    constructor(url) { this.src = url; audio = this; }
+    play() { return Promise.resolve(); }
+    pause = vi.fn();
+  });
+  player.startStream();
+  const pending = player.playAudioItem(new ArrayBuffer(10));
+  const onEnded = audio.onended;
+  player.stop();
+  await expect(pending).resolves.toBeUndefined();
+  expect(audio.pause).toHaveBeenCalledOnce();
+  expect(audio.onended).toBeNull();
+  expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:audio-test');
+  onEnded();
+  player.stop();
+  expect(revoke).toHaveBeenCalledOnce();
 });

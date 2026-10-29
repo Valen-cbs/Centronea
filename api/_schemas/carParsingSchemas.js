@@ -7,23 +7,23 @@ export const parseRequestSchema = z.object({
   rate: z.number().positive().optional(),
 });
 
-const coerceNullableInt = z.preprocess((val) => {
-  if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'string') {
-    const cleaned = val.replace(/[^0-9]/g, '');
-    return cleaned ? parseInt(cleaned, 10) : null;
+// Admitir números JSON y miles argentinos; nunca quitar signos o decimales.
+function parseDraftNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string') return value;
+  const text = value.trim();
+  if (!text) return null;
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(text)) {
+    return Number(text.replace(/\./g, '').replace(',', '.'));
   }
-  return typeof val === 'number' ? Math.round(val) : val;
-}, z.number().int().nullable().optional());
+  if (/^[+-]?\d+(?:[.,]\d+)?$/.test(text)) return Number(text.replace(',', '.'));
+  return NaN;
+}
 
-const coerceNullablePositive = z.preprocess((val) => {
-  if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'string') {
-    const cleaned = val.replace(/[^0-9]/g, '');
-    return cleaned ? parseInt(cleaned, 10) : null;
-  }
-  return typeof val === 'number' ? Math.round(val) : val;
-}, z.number().positive().nullable().optional());
+const coerceNullableInt = z.preprocess(parseDraftNumber, z.number().int().max(Number.MAX_SAFE_INTEGER).nullable().optional());
+const coerceNullablePositive = z.preprocess(value => parseDraftNumber(
+  typeof value === 'string' ? value.trim().replace(/^(?:USD|ARS|U\$D|\$)\s*/i, '') : value,
+), z.number().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional());
 
 export const parsedCarSchema = z.object({
   marca: z.string().max(100).nullable().optional(),

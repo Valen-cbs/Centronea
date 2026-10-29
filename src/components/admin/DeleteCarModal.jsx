@@ -1,16 +1,10 @@
-import { useEffect } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus.js';
+import { useRef } from 'react';
 import { Loader2, Trash2, X } from 'lucide-react';
 
 export default function DeleteCarModal({ car, isDeleting, isPermanent = false, onClose, onConfirm }) {
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !isDeleting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, isDeleting]);
+  const dialogRef = useRef(null);
+  useDialogFocus({ isOpen: Boolean(car), dialogRef, onClose, canClose: !isDeleting });
 
   if (!car) return null;
 
@@ -19,6 +13,8 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-dialog-title"

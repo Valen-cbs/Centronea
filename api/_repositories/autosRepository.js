@@ -1,5 +1,7 @@
 import { getSql } from '../_lib/db.js';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
+import { extractSearchCriteria } from '../../shared/catalogSearch.js';
+export { parseSearchTokens } from '../../shared/catalogSearch.js';
 
 const ORDER_BY = {
   // Los registros históricos pueden no tener updated_at. En ese caso, su
@@ -14,11 +16,6 @@ const ORDER_BY = {
   year_asc: 'anio ASC NULLS LAST, id DESC',
   year_desc: 'anio DESC NULLS LAST, id DESC',
 };
-
-const SPANISH_STOP_WORDS = new Set([
-  'de', 'del', 'la', 'las', 'el', 'los', 'en', 'con', 'y', 'o', 'un', 'una', 'unos', 'unas',
-  'por', 'para', 'caja', 'auto', 'autos', 'vehiculo', 'vehiculos',
-]);
 
 // Resumen administrativo de todos los registros conservados, sin paginación ni fotos.
 export async function getAdminInventorySummary() {
@@ -38,47 +35,9 @@ export async function getAnalyticsVehicleNames(ids) {
   return getSql()`SELECT id, marca, modelo, anio FROM autos WHERE id = ANY(${ids}::uuid[])`;
 }
 
-export function parseSearchTokens(rawQuery) {
-  const clean = (rawQuery || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/(\d+),(\d+)/g, '$1.$2')
-    .replace(/[^\w\s.]/g, ' ')
-    .replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
-
-  const rawTokens = clean.split(/\s+/).filter(Boolean);
-  const filtered = rawTokens.filter((t) => !SPANISH_STOP_WORDS.has(t));
-  return filtered.length > 0 ? filtered : rawTokens;
-}
-
-function extractSearchCriteria(rawQuery) {
-  const tokens = parseSearchTokens(rawQuery);
-  let isAuto = false;
-  let isManual = false;
-  const textTokens = [];
-
-  for (const t of tokens) {
-    if (['automatica', 'automatico', 'automaticas', 'automaticos', 'automat'].includes(t)) {
-      isAuto = true;
-    } else if (['manual', 'mecanica', 'mecanico'].includes(t)) {
-      isManual = true;
-    } else {
-      textTokens.push(t);
-    }
-  }
-
-  return {
-    tokens,
-    patterns: textTokens.map((t) => `%${t}%`),
-    isAuto,
-    isManual,
-  };
-}
-
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_vehiculo = null, sortBy = 'price_desc', page = 1,
-  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude' }, isAdmin = false, rate = null) {
+  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude' }, isAdmin = false) {
   const sql = getSql();
   const { patterns, isAuto, isManual } = extractSearchCriteria(query);
   const noPatterns = patterns.length === 0;
@@ -118,7 +77,6 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
       FROM configuracion WHERE clave IN ('catalog_version', 'usd_to_ars_rate')
     ), catalog_state AS (
       SELECT version, CASE
-        WHEN ${isAdmin}::boolean THEN ${rate}::numeric
         WHEN raw_rate ~ '^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$' THEN raw_rate::numeric
         ELSE NULL END AS exchange_rate
       FROM catalog_config
@@ -173,7 +131,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     )
     SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
-      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - 'fecha_agregacion' - 'updated_at' - 'clean_corpus' - 'catalog_exchange_rate' ORDER BY ${sql.unsafe(orderBy)}) FROM paged), '[]'::jsonb) AS data,
+      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - CASE WHEN ${isAdmin} THEN ARRAY[]::text[] ELSE ARRAY['fecha_agregacion', 'updated_at'] END - 'clean_corpus' - 'catalog_exchange_rate' ORDER BY ${sql.unsafe(orderBy)}) FROM paged), '[]'::jsonb) AS data,
       (SELECT version FROM catalog_state) AS version,
       (SELECT exchange_rate FROM catalog_state) AS "exchangeRate"
   `;
@@ -204,7 +162,10 @@ export async function createAuto({ marca, modelo, color = null, combustible = nu
 export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = null, fotos, financiacion_detalle }) {
   const rows = await getSql()`
     WITH previous AS (
-      SELECT fotos FROM autos WHERE id = ${id} FOR UPDATE
+      SELECT fotos, financiacion_foto_url,
+        COALESCE((SELECT status <> 'completed' FROM flyer_analysis_jobs
+          WHERE auto_id = ${id} ORDER BY id DESC LIMIT 1), false) AS analysis_pending
+      FROM autos WHERE id = ${id} FOR UPDATE
     ), updated AS (
       UPDATE autos SET marca = ${marca}, modelo = ${modelo}, color = ${color || null}, combustible = ${combustible || null},
         transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
@@ -232,6 +193,10 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
     )
     SELECT updated.id, removed.urls AS cleanup_urls,
       added.urls AS added_urls,
+      (cardinality(added.urls) > 0 OR cardinality(removed.urls) > 0) AS photos_changed,
+      (cardinality(added.urls) > 0 OR (cardinality(removed.urls) > 0 AND
+        (SELECT financiacion_foto_url IS NULL OR NOT financiacion_foto_url = ANY(${fotos}::text[])
+          OR analysis_pending FROM previous))) AS needs_flyer_scan,
       (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
     FROM updated CROSS JOIN removed CROSS JOIN added
   `;
@@ -320,11 +285,6 @@ export async function purgeExpiredTrash(retentionDays = 30) {
   return rows[0]?.count || 0;
 }
 
-export async function getFotosByAutoId(id, includeArchived = false) {
-  const snapshot = await getAutoPhotoSnapshot(id, includeArchived);
-  return snapshot?.fotos ?? null;
-}
-
 // Fotos y revisión viajan juntas: una respuesta antigua de CDN nunca debe
 // etiquetarse con la revisión que otro endpoint acaba de publicar.
 export async function getAutoPhotoSnapshot(id, includeArchived = false) {
@@ -342,14 +302,6 @@ export async function getAutoPhotoSnapshot(id, includeArchived = false) {
 export async function getReferencedPhotos(urls) {
   const rows = await getSql()`SELECT DISTINCT unnest(fotos) AS url FROM autos WHERE fotos && ${urls}::text[]`;
   return rows.map(row => row.url);
-}
-
-export async function updateFinanciacionDetalle(id, financiacion_detalle) {
-  await getSql()`
-    UPDATE autos
-    SET financiacion_detalle = ${financiacion_detalle}, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ${id}
-  `;
 }
 
 export async function getAllAvailableCarsForAgent() {

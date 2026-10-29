@@ -11,7 +11,7 @@ import './admin-voice.css';
  * cancelación real de la consulta a la IA (AbortController, patrón CentroAI),
  * y carga directa de datos en la ficha sin desplegables ni notificaciones invasivas.
  */
-export default function AdminVoiceAssistant({ currentState, onApplyDraft, className = '', label = 'Cargar con voz' }) {
+export default function AdminVoiceAssistant({ currentState, onApplyDraft, className = '', label = 'Cargar con voz', disabled = false }) {
   const { usdToArsRate } = useConfig();
   const [transcript, setTranscript] = useState('');
   const [isDrafting, setIsDrafting] = useState(false);
@@ -77,6 +77,18 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   });
 
   useEffect(() => {
+    if (!disabled) return;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    cancelListening();
+    setIsDrafting(false);
+    setTranscript('');
+    transcriptRef.current = '';
+    setIsEditing(false);
+    setIsManualTyping(false);
+  }, [disabled, cancelListening]);
+
+  useEffect(() => {
     if (voiceError) {
       showFeedback(voiceError);
     }
@@ -87,6 +99,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
    * Asigna un AbortController para permitir la detención real de la petición HTTP.
    */
   const processVoice = async (textToProcess) => {
+    if (disabled) return;
     const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
     if (!cleanText) {
       showFeedback('No se detectó voz');
@@ -186,7 +199,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   };
 
   const handleClickStart = () => {
-    if (isBusy) return;
+    if (isBusy || disabled) return;
 
     if (!isVoiceSupported) {
       showFeedback('Navegador no compatible');
@@ -199,6 +212,10 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setIsEditing(false);
     startListening('');
   };
+
+  if (disabled) {
+    return <button type="button" disabled className={`btn-secondary ${className}`}><Mic className="h-4 w-4" />{label}</button>;
+  }
 
   // 1. Estado: Procesando con IA (con botón lateral para Detener real - Patrón CentroAI)
   if (isBusy) {

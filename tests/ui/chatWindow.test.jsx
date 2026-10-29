@@ -7,6 +7,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import ChatWindow from '../../src/components/chat/ChatWindow.jsx';
 import { chatApi } from '../../src/lib/apiClient.js';
+import { AudioRecorder } from '../../src/services/audio/audioRecorder.js';
 
 vi.mock('../../src/lib/apiClient.js', () => ({
   chatApi: {
@@ -91,6 +92,21 @@ describe('ChatWindow Component (Integration with active car context)', () => {
     fireEvent.click(closeBtn);
 
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it.each(['button', 'external'])('cancels microphone capture when closed through %s', async method => {
+    vi.spyOn(AudioRecorder, 'isSupported').mockReturnValue(true);
+    vi.spyOn(AudioRecorder.prototype, 'start').mockResolvedValue(null);
+    const cancel = vi.spyOn(AudioRecorder.prototype, 'cancel');
+    const onClose = vi.fn();
+    const view = render(<MemoryRouter><ChatWindow isOpen onClose={onClose} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /dictar mensaje|micrófono|grabar/i }));
+    await act(async () => {});
+    cancel.mockClear();
+    if (method === 'button') fireEvent.click(screen.getByRole('button', { name: /cerrar chat/i }));
+    view.rerender(<MemoryRouter><ChatWindow isOpen={false} onClose={onClose} /></MemoryRouter>);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('heading', { name: 'CentroAI' })).toBeNull();
   });
 
   it('muestra el robot pensando hasta el primer texto y permite cancelar el streaming', async () => {

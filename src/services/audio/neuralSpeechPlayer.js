@@ -27,6 +27,7 @@ class NeuralSpeechPlayer {
     this.analyser = null;
     this.currentSource = null;
     this.currentAudioEl = null;
+    this.finishCurrentItem = null;
     this.abortController = null;
     this.isPlaying = false;
     this.rafId = null;
@@ -271,17 +272,12 @@ class NeuralSpeechPlayer {
         this.currentSource = source;
         this.isPlaying = true;
 
-        if (!this.hasStarted) {
-          this.hasStarted = true;
-          this.streamCallbacks.onStart?.();
-        }
-
-        this.startVisualizer();
-
         let resolved = false;
         const finishCurrentItem = () => {
           if (resolved) return;
           resolved = true;
+          clearTimeout(safetyTimeout);
+          if (this.finishCurrentItem === finishCurrentItem) this.finishCurrentItem = null;
           if (this.currentSource === source) {
             this.currentSource = null;
             this.isPlaying = false;
@@ -289,12 +285,20 @@ class NeuralSpeechPlayer {
           resolve();
         };
 
+        let safetyTimeout;
         source.onended = finishCurrentItem;
+        this.finishCurrentItem = finishCurrentItem;
 
         // Timer de seguridad: garantiza resolución ante cualquier eventualidad del navegador
         const safetyTimeoutMs = Math.max(400, Math.ceil((audioData.duration || 1) * 1000) + 250);
-        setTimeout(finishCurrentItem, safetyTimeoutMs);
+        safetyTimeout = setTimeout(finishCurrentItem, safetyTimeoutMs);
 
+        if (!this.hasStarted) {
+          this.hasStarted = true;
+          this.streamCallbacks.onStart?.();
+        }
+        if (signal?.aborted) return;
+        this.startVisualizer();
         source.start(0);
       } else {
         // Fallback HTML5 Audio si Web Audio está bloqueado
@@ -305,24 +309,30 @@ class NeuralSpeechPlayer {
           this.currentAudioEl = audio;
           this.isPlaying = true;
 
-          if (!this.hasStarted) {
-            this.hasStarted = true;
-            this.streamCallbacks.onStart?.();
-          }
-
           let resolved = false;
           const finishFallback = () => {
             if (resolved) return;
             resolved = true;
             URL.revokeObjectURL(url);
-            this.currentAudioEl = null;
-            this.isPlaying = false;
+            audio.onended = null;
+            audio.onerror = null;
+            if (this.finishCurrentItem === finishFallback) this.finishCurrentItem = null;
+            if (this.currentAudioEl === audio) {
+              this.currentAudioEl = null;
+              this.isPlaying = false;
+            }
             resolve();
           };
 
           audio.onended = finishFallback;
           audio.onerror = finishFallback;
+          this.finishCurrentItem = finishFallback;
 
+          if (!this.hasStarted) {
+            this.hasStarted = true;
+            this.streamCallbacks.onStart?.();
+          }
+          if (signal?.aborted) return;
           audio.play().catch(() => finishFallback());
         } catch {
           this.isPlaying = false;
@@ -421,6 +431,7 @@ class NeuralSpeechPlayer {
       } catch (_) {}
       this.currentAudioEl = null;
     }
+    this.finishCurrentItem?.();
 
     this.isPlaying = false;
     this.emitVolume(0);

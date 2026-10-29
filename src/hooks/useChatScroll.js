@@ -22,13 +22,13 @@ export function useChatScroll({ isOpen, messages, isLoading, isStreaming = false
   const programmaticScrollTimerRef = useRef(null);
   const prevIsOpenRef = useRef(isOpen);
 
-  const getIsStreaming = () => {
+  const getIsStreaming = useCallback(() => {
     if (typeof isStreaming === 'boolean') return isStreaming;
     if (isStreaming && typeof isStreaming === 'object' && 'current' in isStreaming) {
       return Boolean(isStreaming.current);
     }
     return false;
-  };
+  }, [isStreaming]);
 
   /**
    * Scrollear al fondo de forma controlada (instantáneo durante streaming, suave para acciones discretas de usuario).
@@ -125,7 +125,7 @@ export function useChatScroll({ isOpen, messages, isLoading, isStreaming = false
         });
       }
     }
-  }, [messages, isLoading, isOpen]);
+  }, [messages, isLoading, isOpen, getIsStreaming]);
 
   // Limpieza de timers al desmontar
   useEffect(() => {

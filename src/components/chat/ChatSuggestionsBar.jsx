@@ -41,7 +41,7 @@ function buildContextualSuggestions(activeCar) {
  * ChatSuggestionsBar - Barra de Sugerencias Rápidas de CentroAI (SRP).
  * Componente puro que renderiza las consultas frecuentes y delega la selección.
  */
-export default function ChatSuggestionsBar({ suggestions, activeCar, onSelect }) {
+export default function ChatSuggestionsBar({ suggestions = undefined, activeCar, onSelect }) {
   const items = suggestions !== undefined ? suggestions : (activeCar ? buildContextualSuggestions(activeCar) : DEFAULT_SUGGESTIONS);
   if (!items || items.length === 0) return null;
 

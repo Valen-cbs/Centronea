@@ -17,7 +17,7 @@ export default [
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'off',
+      'react-hooks/exhaustive-deps': 'error',
       'react-refresh/only-export-components': 'off',
       'no-unused-vars': ['error', {
         argsIgnorePattern: '^_', varsIgnorePattern: '^(_|React$)',

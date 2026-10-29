@@ -7,6 +7,8 @@ import { verifyToken } from './_lib/auth.js';
 import { HttpError } from './_lib/httpError.js';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.js';
 
+export const config = { maxDuration: 300 };
+
 export default createRouter({
   GET: apiHandler(async (req, res) => {
     // URL fija exclusiva del cron diario; el catálogo público conserva su caché.
@@ -28,13 +30,17 @@ export default createRouter({
       return res.json(purge);
     }
 
+    const rawQuery = req.query || {};
     req.query = autoQuerySchema.parse(req.query || {});
+    const canonicalCatalog = Object.keys(rawQuery).every(key => !(key in req.query));
     const isAdmin = req.query.photos === 'all' || req.query.trash === 'only' || req.query.sold === 'only';
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
-    const result = await getCatalog(req.query, isAdmin);
+    // El stock completo cabe holgadamente en una respuesta. Una URL compartida
+    // por todos los visitantes evita consultas por cada filtro y cada página.
+    const result = await getCatalog(canonicalCatalog ? { ...req.query, pageSize: 100 } : req.query, isAdmin);
     if (!isAdmin) {
       const q = req.query;
       const isDefault = !q.query && !q.tipo_vehiculo && (!q.estado || q.estado === 'Todos') &&
@@ -44,7 +50,11 @@ export default createRouter({
       const sMaxAge = isDefault ? 120 : 60;
       res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=86400`);
     }
-    return res.json(result);
+    // Conservar la primera página para clientes ya abiertos con el bundle
+    // anterior; el cliente actual guarda catalogData y pagina localmente.
+    return res.json(canonicalCatalog ? {
+      ...result, data: result.data.slice(0, DEFAULT_PAGE_SIZE), catalogData: result.data,
+    } : result);
   }),
   POST: apiHandler({ auth: true }, async (req, res) => {
     const action = req.query?.action;

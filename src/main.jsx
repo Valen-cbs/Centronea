@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import App from './App.jsx';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import { ConfigProvider } from './contexts/ConfigContext.jsx';
@@ -16,16 +16,18 @@ if (typeof window !== 'undefined') {
   }
 }
 
+const router = createBrowserRouter([{ path: '*', element: (
+  <ConfigProvider>
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>
+  </ConfigProvider>
+) }]);
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AppErrorBoundary>
-      <BrowserRouter>
-        <ConfigProvider>
-          <ThemeProvider>
-            <App />
-          </ThemeProvider>
-        </ConfigProvider>
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </AppErrorBoundary>
   </StrictMode>,
 );

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSearchTokens, getPaginatedCatalog } from '../api/_repositories/autosRepository.js';
+import { parseSearchTokens } from '../api/_repositories/autosRepository.js';
 
 describe('catalogSearch - Tokenización y Búsqueda Inteligente', () => {
   describe('parseSearchTokens', () => {
@@ -35,45 +35,4 @@ describe('catalogSearch - Tokenización y Búsqueda Inteligente', () => {
     });
   });
 
-  describe('Integración con base de datos (si DATABASE_URL está configurada)', () => {
-    const hasDb = Boolean(process.env.DATABASE_URL);
-
-    it.runIf(hasDb)('permite combinar marca con términos de la descripción ("renault cvt")', async () => {
-      const result = await getPaginatedCatalog({ query: 'renault cvt', pageSize: 50 }, false);
-      expect(result.total).toBeGreaterThan(0);
-      for (const car of result.data) {
-        expect(car.marca.toLowerCase()).toContain('renault');
-        const descAndModel = `${car.modelo} ${car.descripcion || ''}`.toLowerCase();
-        expect(descAndModel).toContain('cvt');
-      }
-    });
-
-    it.runIf(hasDb)('búsqueda de "cvt" y "caja automatica cvt" devuelven vehículos automáticos CVT', async () => {
-      const resultCvt = await getPaginatedCatalog({ query: 'cvt', pageSize: 50 }, false);
-      const resultAutoCvt = await getPaginatedCatalog({ query: 'caja automatica cvt', pageSize: 50 }, false);
-      expect(resultCvt.total).toBeGreaterThan(0);
-      expect(resultAutoCvt.total).toBe(resultCvt.total);
-    });
-
-    it.runIf(hasDb)('permite combinar marca con atributos de confort ("toyota cuero")', async () => {
-      const result = await getPaginatedCatalog({ query: 'toyota cuero', pageSize: 50 }, false);
-      expect(result.total).toBeGreaterThan(0);
-      for (const car of result.data) {
-        expect(car.marca.toLowerCase()).toContain('toyota');
-        expect((car.descripcion || '').toLowerCase()).toContain('cuero');
-      }
-    });
-
-    it.runIf(hasDb)('búsqueda vacía retorna el catálogo completo con campos esperados', async () => {
-      const result = await getPaginatedCatalog({ query: '', pageSize: 12 }, false);
-      expect(result.total).toBeGreaterThan(0);
-      expect(result.data.length).toBeLessThanOrEqual(12);
-      const car = result.data[0];
-      expect(car).toHaveProperty('id');
-      expect(car).toHaveProperty('marca');
-      expect(car).toHaveProperty('modelo');
-      expect(car).toHaveProperty('fotos');
-      expect(car).not.toHaveProperty('clean_corpus');
-    });
-  });
 });

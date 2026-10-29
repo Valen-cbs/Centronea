@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import NeuralVoiceOrb from './NeuralVoiceOrb.jsx';
 import { useLiveSession } from '../hooks/useLiveSession.js';
+import { useDialogFocus } from '../hooks/useDialogFocus.js';
 import { useScrollIsolation } from '../hooks/useScrollIsolation.js';
 
 /**
@@ -49,18 +50,7 @@ export default function CentroAILiveModal({
     onClose();
   }, [stopAllAudio, onClose]);
 
-  // Cerrar de inmediato y cortar todo audio al presionar Escape
-  React.useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        handleClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleClose]);
+  useDialogFocus({ isOpen, dialogRef: modalRef, onClose: handleClose });
 
   // Asegurar liberación de hardware si el usuario recarga o cierra la pestaña
   React.useEffect(() => {
@@ -76,6 +66,10 @@ export default function CentroAILiveModal({
       {isOpen && (
         <motion.div
           ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="live-dialog-title"
+          tabIndex={-1}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               handleClose();
@@ -119,7 +113,7 @@ export default function CentroAILiveModal({
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold bg-gradient-to-r from-white via-amber-100 to-accent-400 bg-clip-text text-transparent tracking-wide">
+                    <h3 id="live-dialog-title" className="text-base font-bold bg-gradient-to-r from-white via-amber-100 to-accent-400 bg-clip-text text-transparent tracking-wide">
                       CentroAI
                     </h3>
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-colors ${

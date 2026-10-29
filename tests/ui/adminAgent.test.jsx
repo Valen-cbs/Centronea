@@ -4,7 +4,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { within, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { TestRouter as MemoryRouter } from '../helpers/TestRouter.jsx';
 import AdminAgent from '../../src/pages/AdminAgent.jsx';
 import { ToastProvider } from '../../src/contexts/ToastContext.jsx';
 
@@ -37,6 +37,21 @@ const renderAdminAgent = () =>
       </MemoryRouter>
     </ToastProvider>
   );
+
+it('bloquea la edición y escritura tras una lectura fallida y permite reintentar', async () => {
+  mockApiGet.mockReset().mockRejectedValueOnce(new Error('Network unavailable')).mockResolvedValueOnce({ agent_business_guide: 'Guía real guardada' });
+  mockApiPut.mockClear();
+  renderAdminAgent();
+  await screen.findByRole('alert');
+  const save = screen.getByRole('button', { name: 'Guardar', exact: true });
+  expect(save.disabled).toBe(true);
+  expect(screen.queryByRole('textbox')).toBeNull();
+  fireEvent.click(save);
+  expect(mockApiPut).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  await screen.findByDisplayValue('Guía real guardada');
+  expect(save.disabled).toBe(false);
+});
 
 describe('AdminAgent Page - Responsive, Modular & Top-Header Save Layout', () => {
   it('keeps pending edits when switching tools and navigates to the selected tool after discarding', async () => {

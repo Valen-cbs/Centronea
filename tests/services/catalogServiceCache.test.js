@@ -94,26 +94,16 @@ describe('catalogServiceCache - Memoria, TTL, Desalojo y Concurrencia', () => {
       expect(apiMock.get).toHaveBeenCalledTimes(2);
     });
 
-    it('desaloja la consulta más antigua cuando supera el límite de 60 entradas', async () => {
-      apiMock.get.mockResolvedValue({
-        data: [],
-        total: 0,
-      });
-
-      // Llenar la caché con 60 consultas diferentes
+    it('resuelve sesenta búsquedas con una sola respuesta completa, sin almacenar sesenta consultas', async () => {
+      apiMock.get.mockResolvedValue({ data: [{ id: '1', marca: 'Toyota', modelo: 'Corolla' }], total: 1 });
       for (let i = 1; i <= 60; i++) {
-        await fetchAutosRows({ query: `query-${i}` });
+        const result = await fetchAutosRows({ query: `query-${i}` });
+        expect(result.total).toBe(0);
       }
-
-      // La query-1 debe estar presente en caché
-      expect(getCachedCatalogQuery({ query: 'query-1' })).not.toBeNull();
-
-      // Insertar la consulta 61: debe forzar el desalojo de la entrada más antigua (query-1)
-      await fetchAutosRows({ query: 'query-61' });
-
-      expect(getCachedCatalogQuery({ query: 'query-1' })).toBeNull();
-      expect(getCachedCatalogQuery({ query: 'query-61' })).not.toBeNull();
+      expect(apiMock.get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
+      expect(getCachedCatalogQuery()).not.toBeNull();
     });
+
   });
 
   describe('inFlightPhotos - Deduplicación Concurrente de Fotos', () => {
@@ -167,7 +157,7 @@ it('revalida una respuesta de catálogo invalidada antes de guardar el snapshot'
   expect(await pending).toEqual(fresh);
   expect(getCachedCatalogQuery()).toEqual(fresh);
   expect(saveCatalogSnapshot).toHaveBeenCalledTimes(1);
-  expect(saveCatalogSnapshot).toHaveBeenCalledWith(fresh.data, 1, '200');
+  expect(saveCatalogSnapshot).toHaveBeenCalledWith(fresh.data, 1, '200', null);
 });
 
 it('una respuesta antigua de fotos no reemplaza ni elimina la petición nueva', async () => {
@@ -201,7 +191,7 @@ it('persiste únicamente la revisión que vino junto a los datos, sin estampar l
   const fresh = { data: [{ id: 'new' }], total: 1, version: '200' };
   apiMock.get.mockResolvedValueOnce(fresh);
   await fetchAutosRows();
-  expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(fresh.data, 1, '200');
+  expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(fresh.data, 1, '200', null);
 });
 
 it('descarta consultas cacheadas al conocer una revisión posterior', async () => {
@@ -224,7 +214,7 @@ it('una respuesta tardía no hace retroceder una consulta más nueva si config t
   old.resolve({ data: [{ id: 'old' }], total: 1, version: '200' });
   expect(await first).toEqual(latest);
   expect(getCachedCatalogQuery()).toEqual(latest);
-  expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(latest.data, 1, '300');
+  expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(latest.data, 1, '300', null);
 });
 
 it('la lista de fotos expira a los cinco minutos aunque los archivos sean inmutables', async () => {
@@ -244,4 +234,15 @@ it('una revisión distinta invalida las fotos y una respuesta atrasada no se gua
   expect(getCachedPhotos('revision', '200')).toBeNull();
   await expect(fetchAndCachePhotos('revision', '200')).rejects.toMatchObject({ code: 'STALE_PHOTO_REVISION' });
   expect(getCachedPhotos('revision')).toBeNull();
+});
+
+it('usa el stock completo adjunto a la primera página y encuentra autos fuera de las primeras doce filas', async () => {
+  const cars = Array.from({ length: 40 }, (_, index) => ({ id: String(index), marca: index === 39 ? 'Honda' : 'Ford', tipo_vehiculo: index === 39 ? 'moto' : 'auto', precio: 10000 + index }));
+  apiMock.get.mockResolvedValue({ data: cars.slice(0, 12), catalogData: cars, total: 40, version: '40', exchangeRate: 1200 });
+  const first = await fetchAutosRows();
+  expect(first.data).toHaveLength(12);
+  const filtered = await fetchAutosRows({ query: 'Honda', tipo_vehiculo: 'moto' });
+  expect(filtered.data.map(car => car.id)).toEqual(['39']);
+  expect(apiMock.get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
+  expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(cars, 40, '40', 1200);
 });

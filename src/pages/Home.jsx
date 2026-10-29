@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
+import { DEFAULT_PAGE_SIZE, MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
@@ -12,6 +12,7 @@ import { readCatalogSnapshot } from '../lib/catalogCache.js';
 import { isVehicleType } from '../../shared/vehicleTypes.js';
 import { parsePositiveInteger } from '../lib/carNormalizer.js';
 import { scrollToSection } from '../lib/sectionNavigation.js';
+import { hasActiveCatalogFilters } from '../lib/catalogFilters.js';
 
 import HeroSection from '../components/HeroSection.jsx';
 
@@ -27,7 +28,7 @@ const HOME_SEO = {
     name: 'Centronea Automotores',
     image: 'https://centronea.com/og-image.webp',
     url: 'https://centronea.com',
-    telephone: '+5493624000000',
+    telephone: `+${MIGUEL_WHATSAPP_PHONE}`,
     description:
       'Catálogo de venta de autos nuevos y usados seleccionados en Resistencia, Chaco. Financiación prendaria y toma de usados.',
     address: {
@@ -108,11 +109,11 @@ export default function Home() {
   }, [pageOutOfRange, pagination.totalPages, filters, updateUrlParams]);
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
-  const categoryActive = Boolean(filters.tipo_vehiculo);
+  const heroNeedsUnfiltered = hasActiveCatalogFilters(filters);
   const { heroCars } = useHeroCarousel({
-    autos: categoryActive ? unfilteredHeroSnapshot : autos,
-    totalAutos: categoryActive ? 0 : pagination.total,
-    forceUnfiltered: categoryActive,
+    autos: heroNeedsUnfiltered ? unfilteredHeroSnapshot : autos,
+    totalAutos: heroNeedsUnfiltered ? 0 : pagination.total,
+    forceUnfiltered: heroNeedsUnfiltered,
   });
 
   const scrollToCatalog = useCallback((options = {}) => {

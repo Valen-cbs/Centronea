@@ -12,29 +12,38 @@ it('preserves the canonical URL for the default public catalog', async () => {
   expect(get).toHaveBeenCalledWith('/api/autos', {});
 });
 
-it('preserves zero-valued price filters, currency and non-default pagination', async () => {
+it('applies zero prices, currency, search and pagination locally without changing the input', async () => {
+  get.mockResolvedValue({ data: [
+    { id: 'one', marca: 'Ford', modelo: 'Ka', estado: 'Nuevo', precio: 5000 },
+    { id: 'two', marca: 'Ford', modelo: 'Focus', estado: 'Nuevo', precio: 9000 },
+    { id: 'three', marca: 'Toyota', estado: 'Usado', precio: 20000 },
+  ], total: 3, exchangeRate: 1200 });
   const filters = { query: '  Ford  ', estado: 'Nuevo', sortBy: 'price_asc', page: 2,
-    pageSize: 20, minPrice: 0, maxPrice: 10000, currency: 'USD', photos: 'all' };
-  await fetchAutosRows(filters);
-  expect(get).toHaveBeenCalledWith('/api/autos', { ...filters, query: 'Ford' });
+    pageSize: 1, minPrice: 0, maxPrice: 10000, currency: 'USD' };
+  const result = await fetchAutosRows(filters);
+  expect(result.total).toBe(2);
+  expect(result.data.map(car => car.id)).toEqual(['two']);
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
   expect(filters.query).toBe('  Ford  ');
 });
 
-it('sends a vehicle type only for category-filtered requests', async () => {
-  get.mockResolvedValue({ data: [], total: 0 });
-  await fetchAutosRows({ tipo_vehiculo: 'moto' });
-  expect(get).toHaveBeenCalledWith('/api/autos', { tipo_vehiculo: 'moto' });
+it('filters vehicle type without another request', async () => {
+  get.mockResolvedValue({ data: [{ id: 'one', tipo_vehiculo: 'moto' }, { id: 'two', tipo_vehiculo: 'auto' }], total: 2 });
+  await fetchAutosRows();
+  const result = await fetchAutosRows({ tipo_vehiculo: 'moto' });
+  expect(result.data.map(car => car.id)).toEqual(['one']);
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
 });
 
-it('keeps the administrative all-photos request contract', async () => {
-  const filters = { query: '', estado: 'Todos', sortBy: 'published_desc', page: 1,
-    pageSize: 12, minPrice: undefined, maxPrice: undefined };
-  await fetchAdminAutosRows(filters);
-  expect(get).toHaveBeenCalledWith('/api/autos', { ...filters, photos: 'all' });
+it('loads complete administrative photos once and derives the requested page locally', async () => {
+  get.mockResolvedValue({ data: [{ id: 'one' }], total: 1 });
+  await fetchAdminAutosRows({ query: '', estado: 'Todos', sortBy: 'published_desc', page: 1, pageSize: 12 });
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', { sortBy: 'price_desc', pageSize: 100, photos: 'all' });
 });
-it('transports the sold archive filter while retaining administrative authentication', async () => {
+it('keeps archives private and separate when downloading the complete administrative list', async () => {
+  get.mockResolvedValue({ data: [], total: 0 });
   await fetchAdminAutosRows({ sold: 'only', trash: 'exclude' });
-  expect(get).toHaveBeenCalledWith('/api/autos', expect.objectContaining({ photos: 'all', sold: 'only', trash: 'exclude' }));
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', expect.objectContaining({ photos: 'all', sold: 'only', trash: 'exclude' }));
 });
 
 it('normalizes photos and reuses only populated cached results', async () => {

@@ -4,7 +4,7 @@ import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarS
 export function useAutosMutations(onSuccess) {
   const [saving, setSaving] = useState(false);
   const [mutationError, setMutationError] = useState('');
-  const mutate = useCallback(async (operation, input) => {
+  const mutate = useCallback(async (operation, input = undefined) => {
     setSaving(true);
     setMutationError('');
     try {

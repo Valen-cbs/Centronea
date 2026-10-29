@@ -1,3 +1,4 @@
+import { CATALOG_PHRASES, DETAIL_PHRASES } from '../lib/robotCopy.js';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
@@ -6,23 +7,8 @@ import RobotSvgDefs from './robot/RobotSvgDefs.jsx';
 import RobotEyes from './robot/RobotEyes.jsx';
 import RobotHead from './robot/RobotHead.jsx';
 
-const CATALOG_PHRASES = [
-  '¡Hola! 👋 ¿Buscás tu próximo auto?',
-  '¡Psst! 🚗 ¿Querés conocer las cuotas?',
-  '¡Mirá qué naves! ✨ ¿Tenés alguna duda?',
-  '¡Hola! 🤖 ¿Tenés un usado para permutar?',
-  '¡Hola! 👋 Todos con garantía de 3 meses',
-  '¡Acá estoy! 🚗 ¿Te ayudo a elegir?',
-];
-
-const DETAIL_PHRASES = [
-  '¡Hola! 👋 ¿Te interesa este vehículo?',
-  '¡Psst! 🚗 ¿Querés calcular las cuotas?',
-  '¡Hola! 🤖 ¿Tenés un auto para permutar?',
-  '¡Acá estoy! 👋 Consultame lo que necesites',
-];
-
 const MESSAGE_INTERVAL = 10000;
+/** @type {Array<[string, number]>} */
 const SEQUENCE = [
   ['emerge', 700],
   ['look_left', 1000],

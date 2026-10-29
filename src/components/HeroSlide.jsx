@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { catalogReturnFromLocation } from '../lib/catalogNavigation.js';
 import heroImage from '../assets/hero-car.webp';
 import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
@@ -12,7 +13,7 @@ const preloadCarDetail = (id, revision) => {
 };
 
 export default function HeroSlide({ car, priority = false }) {
-  const navigate = useNavigate();
+  const location = useLocation();
   const pointerDownPos = useRef({ x: 0, y: 0 });
   const imageUrl = car.fotos?.[0] || heroImage;
 
@@ -21,26 +22,25 @@ export default function HeroSlide({ car, priority = false }) {
   };
 
   const handleClick = (e) => {
-    if (e.detail === 0) {
-      navigate(`/auto/${car.id}`, { state: { auto: car }, viewTransition: true });
-      return;
-    }
+    if (e.detail === 0) return;
     const dist = Math.hypot(e.clientX - pointerDownPos.current.x, e.clientY - pointerDownPos.current.y);
     if (dist > 8) {
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    navigate(`/auto/${car.id}`, { state: { auto: car }, viewTransition: true });
   };
 
   return (
-    <div
+    <Link
+      to={`/auto/${car.id}`}
+      state={{ auto: car, catalogReturn: catalogReturnFromLocation(location) }}
+      viewTransition
       onPointerDown={handlePointerDown}
       onClick={handleClick}
       onMouseEnter={() => preloadCarDetail(car?.id, car?.revision)}
       onTouchStart={() => preloadCarDetail(car?.id, car?.revision)}
-      className="relative h-full w-full cursor-pointer group select-none overflow-hidden"
+      className="relative block h-full w-full cursor-pointer group select-none overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-500"
     >
       {/* Imagen principal de fondo con optimización de LCP y composición GPU */}
       <img
@@ -73,6 +73,6 @@ export default function HeroSlide({ car, priority = false }) {
           </p>
         </div>
       </div>
-    </div>
+    </Link>
   );
 }

@@ -46,10 +46,14 @@ class RemoteAITranscriptionStrategy {
       return '';
     }
 
+    options.signal?.throwIfAborted();
     const base64Audio = await blobToBase64(audioBlob);
+    options.signal?.throwIfAborted();
     if (!base64Audio) return '';
 
     const controller = new AbortController();
+    const abort = () => controller.abort(options.signal?.reason);
+    options.signal?.addEventListener('abort', abort, { once: true });
     const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     try {
@@ -65,8 +69,6 @@ class RemoteAITranscriptionStrategy {
         }),
       });
 
-      clearTimeout(timeoutId);
-
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || `Error en transcripción (${response.status})`);
@@ -75,12 +77,15 @@ class RemoteAITranscriptionStrategy {
       const data = await response.json();
       return (data.text || '').trim();
     } catch (err) {
-      clearTimeout(timeoutId);
+      if (options.signal?.aborted) throw err;
       if (err.name === 'AbortError') {
         console.warn('[RemoteAITranscriptionStrategy] Timeout de transcripción alcanzado.');
         return '';
       }
       throw err;
+    } finally {
+      clearTimeout(timeoutId);
+      options.signal?.removeEventListener('abort', abort);
     }
   }
 }

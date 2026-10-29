@@ -1,7 +1,7 @@
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
-import { fetchAutosRows, getCachedCatalogQuery } from '../services/catalogService.js';
+import { fetchAutosRows, getCachedCatalogQuery, getCatalogSnapshotForFilters } from '../services/catalogService.js';
 import { readCatalogSnapshot, getStoredCatalogVersion, CATALOG_CHANGED_EVENT } from '../lib/catalogCache.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
@@ -29,6 +29,8 @@ export function useAutosCatalog(filters = {}) {
     !filters.currency;
 
   const [initialSnapshot] = useState(() => {
+    const filteredSnapshot = getCatalogSnapshotForFilters(filters);
+    if (filteredSnapshot) return filteredSnapshot;
     if (!isDefaultView) return null;
     return getCachedCatalogQuery({}) || readCatalogSnapshot();
   });

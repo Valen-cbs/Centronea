@@ -81,12 +81,18 @@ export function buildCarouselCycles({
   maxCycles = 4,
   carsPerCycle = 5,
   rate = null,
+  catalogComplete = false,
 }) {
   const published = (cars) => dedupeCarsById(cars).filter((car) => !car.deleted_at && !car.sold_at && car.estado !== 'Vendido');
-  initialCars = published(initialCars);
-  cycle1Cars = published(cycle1Cars);
-  cycle2Cars = published(cycle2Cars);
-  cycle3Cars = published(cycle3Cars);
+  const currentCars = new Map(dedupeCarsById(catalogCars).map(car => [String(car.id), car]));
+  const resolveSelection = cars => published(cars).flatMap(car => {
+    const current = currentCars.get(String(car.id));
+    return current ? published([current]) : catalogComplete ? [] : [car];
+  });
+  initialCars = resolveSelection(initialCars);
+  cycle1Cars = resolveSelection(cycle1Cars);
+  cycle2Cars = resolveSelection(cycle2Cars);
+  cycle3Cars = resolveSelection(cycle3Cars);
   // 1. Ordenamos todo el catálogo dinámicamente por precio descendente
   const sortedCatalog = sortCarsByPriceDesc(published(catalogCars), rate);
 

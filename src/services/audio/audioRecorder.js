@@ -12,6 +12,9 @@ export class AudioRecorder {
     this.mediaRecorder = null;
     this.chunks = [];
     this.mimeType = '';
+    this.generation = 0;
+    this.finishStop = null;
+    this.stopPromise = null;
   }
 
   /**
@@ -63,6 +66,8 @@ export class AudioRecorder {
     if (this.isRecording()) {
       return this.stream;
     }
+    this.finishStop?.(true);
+    const generation = ++this.generation;
 
     if (typeof window !== 'undefined' && !window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
       throw new Error('El micrófono requiere conexión segura (HTTPS).');
@@ -85,8 +90,14 @@ export class AudioRecorder {
     } else {
       this.isSharedStream = false;
       try {
-        this.stream = await getUserMediaFn({ audio: true });
+        const stream = await getUserMediaFn({ audio: true });
+        if (generation !== this.generation) {
+          stream.getTracks().forEach(track => track.stop());
+          throw new DOMException('Grabación cancelada.', 'AbortError');
+        }
+        this.stream = stream;
       } catch (err) {
+        if (err?.name === 'AbortError') throw err;
         const errName = err?.name || '';
         const errMsg = (err?.message || '').toLowerCase();
 
@@ -126,26 +137,37 @@ export class AudioRecorder {
    * @returns {Promise<Blob>}
    */
   async stop() {
-    return new Promise((resolve) => {
+    if (this.finishStop) return this.stopPromise;
+    this.stopPromise = new Promise((resolve) => {
       if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
         this.releaseHardware();
         resolve(new Blob([], { type: this.mimeType || 'audio/webm' }));
         return;
       }
 
-      this.mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(this.chunks, { type: this.mimeType || 'audio/webm' });
-        this.releaseHardware();
-        resolve(audioBlob);
+      const recorder = this.mediaRecorder;
+      const chunks = this.chunks;
+      const mimeType = this.mimeType || 'audio/webm';
+      let finished = false;
+      const finish = (discard = false) => {
+        if (finished) return;
+        finished = true;
+        recorder.onstop = null;
+        recorder.ondataavailable = null;
+        if (this.mediaRecorder === recorder) this.releaseHardware();
+        if (this.finishStop === finish) this.finishStop = null;
+        resolve(new Blob(discard ? [] : chunks, { type: mimeType }));
       };
+      this.finishStop = finish;
+      recorder.onstop = () => finish();
 
       try {
-        this.mediaRecorder.stop();
+        recorder.stop();
       } catch {
-        this.releaseHardware();
-        resolve(new Blob(this.chunks, { type: this.mimeType || 'audio/webm' }));
+        finish();
       }
     });
+    return this.stopPromise;
   }
 
   /**
@@ -163,6 +185,7 @@ export class AudioRecorder {
     }
     this.chunks = [];
     this.releaseHardware(true);
+    this.finishStop?.(true);
   }
 
   /**
@@ -170,6 +193,7 @@ export class AudioRecorder {
    * @param {boolean} [force=false] Si es true, detiene las pistas incluso en streams compartidos.
    */
   releaseHardware(force = false) {
+    this.generation += 1;
     if (this.stream && (!this.isSharedStream || force)) {
       try {
         this.stream.getTracks().forEach((track) => {

@@ -1,12 +1,22 @@
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { api } from '../lib/apiClient.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
-import { saveCatalogSnapshot, getStoredCatalogVersion } from '../lib/catalogCache.js';
+import { saveCatalogSnapshot, readCatalogSnapshot, getStoredCatalogVersion } from '../lib/catalogCache.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
+import { isCompleteCatalog, selectCatalog } from '../lib/catalogQuery.js';
+import { getAdminSession } from '../lib/adminAuth.js';
 
 const queryCache = new Map();
 let queryCacheGeneration = 0;
 const QUERY_CACHE_TTL_MS = 300_000; // 5 minutos (desalojado automáticamente en mutaciones o al cambiar de versión)
+const adminCatalogs = new Map();
+let adminGeneration = 0;
+let adminSessionToken = null;
+
+export function clearAdminCatalogCache() {
+  adminGeneration++;
+  adminCatalogs.clear();
+}
 
 export function getCachedCatalogQuery(filters = {}) {
   const key = JSON.stringify(filters);
@@ -33,6 +43,13 @@ export function clearCatalogQueryCache() {
   queryCacheGeneration += 1;
   api.invalidateCatalogRequests();
   queryCache.clear();
+  clearAdminCatalogCache();
+}
+
+/** Render inmediato de cualquier filtro, sólo si el snapshot contiene todo el stock. */
+export function getCatalogSnapshotForFilters(filters = {}) {
+  const snapshot = getCachedCatalogQuery({}) || getCachedCatalogQuery({ pageSize: 100 }) || readCatalogSnapshot();
+  return isCompleteCatalog(snapshot) ? selectCatalog(snapshot, filters) : null;
 }
 
 /**
@@ -40,7 +57,7 @@ export function clearCatalogQueryCache() {
  * Omitimos parámetros por defecto para que la URL sea limpia ("/api/autos")
  * y las solicitudes públicas simultáneas puedan compartir la petición en vuelo.
  */
-export async function fetchAutosRows(filters = {}) {
+async function fetchCatalogPage(filters = {}) {
   const cleanParams = {};
 
   if (filters.query?.trim()) cleanParams.query = filters.query.trim();
@@ -60,9 +77,11 @@ export async function fetchAutosRows(filters = {}) {
   }
 
   const generation = queryCacheGeneration;
-  const result = await api.get('/api/autos', cleanParams);
+  const response = await api.get('/api/autos', cleanParams);
+  const { catalogData, ...page } = response || {};
+  const result = Array.isArray(catalogData) ? { ...page, data: catalogData } : response;
   // Una mutación invalidó esta petición: revalidar antes de publicar o guardar su respuesta.
-  if (generation !== queryCacheGeneration) return fetchAutosRows(filters);
+  if (generation !== queryCacheGeneration) return fetchCatalogPage(filters);
   const newer = getCachedCatalogQuery(cleanParams);
   if (newer && isCatalogVersionBehind(result?.version, newer.version)) return newer;
   if (result && Array.isArray(result.data) &&
@@ -70,11 +89,22 @@ export async function fetchAutosRows(filters = {}) {
     setCachedCatalogQuery(cleanParams, result);
     // Sincronizar el snapshot persistente si es la vista inicial por defecto
     const isDefaultCatalog = Object.keys(cleanParams).length === 0;
-    if (isDefaultCatalog) {
-      saveCatalogSnapshot(result.data, result.total, result.version ?? null);
+    const isFullDefault = Object.keys(cleanParams).every(key => key === 'pageSize') && isCompleteCatalog(result);
+    if (isDefaultCatalog || isFullDefault) {
+      if (isFullDefault) setCachedCatalogQuery({}, result);
+      saveCatalogSnapshot(result.data, result.total, result.version ?? null, result.exchangeRate ?? null);
     }
   }
   return result;
+}
+
+/** Una respuesta pública compartida; filtros, orden y páginas se resuelven en memoria. */
+export async function fetchAutosRows(filters = {}) {
+  if (filters.photos === 'all') return fetchAdminAutosRows(filters);
+  let catalog = await fetchCatalogPage();
+  // Compatibilidad con un CDN/snapshot del deploy anterior que aún entrega 12.
+  if (Array.isArray(catalog?.data) && !isCompleteCatalog(catalog)) catalog = await fetchCatalogPage({ pageSize: 100 });
+  return isCompleteCatalog(catalog) ? selectCatalog(catalog, filters) : fetchCatalogPage(filters);
 }
 
 
@@ -141,18 +171,47 @@ export async function fetchAndCachePhotos(id, revision) {
 }
 
 
-export async function fetchAdminAutosRows(filters) {
+export async function fetchAdminAutosRows(filters = {}) {
+  const token = getAdminSession()?.token ?? null;
+  if (adminSessionToken !== token) {
+    clearAdminCatalogCache();
+    adminSessionToken = token;
+  }
+  const key = `${filters.trash || 'exclude'}:${filters.sold || 'exclude'}`;
+  const cached = token ? adminCatalogs.get(key) : null;
+  if (cached && Date.now() - cached.timestamp < QUERY_CACHE_TTL_MS) {
+    const generation = adminGeneration;
+    const catalog = await cached.promise;
+    if ((getAdminSession()?.token ?? null) !== token) throw new Error('La sesión administrativa cambió.');
+    if (generation !== adminGeneration) return fetchAdminAutosRows(filters);
+    if (!isCatalogVersionBehind(catalog?.version, getStoredCatalogVersion())) {
+      return selectCatalog(catalog, filters, { admin: true });
+    }
+    adminCatalogs.delete(key);
+  }
+  const generation = adminGeneration;
   const params = {
-    query: filters.query,
-    estado: filters.estado,
-    sortBy: filters.sortBy,
-    page: filters.page,
-    pageSize: filters.pageSize,
-    minPrice: filters.minPrice,
-    maxPrice: filters.maxPrice,
+    sortBy: 'price_desc',
+    pageSize: 100,
     photos: 'all',
   };
   if (filters.trash) params.trash = filters.trash;
   if (filters.sold) params.sold = filters.sold;
-  return api.get('/api/autos', params);
+  const promise = api.get('/api/autos', params);
+  const entry = { promise, timestamp: Date.now() };
+  if (token) adminCatalogs.set(key, entry);
+  try {
+    const catalog = await promise;
+    if ((getAdminSession()?.token ?? null) !== token) throw new Error('La sesión administrativa cambió.');
+    if (generation !== adminGeneration) return fetchAdminAutosRows(filters);
+    // Mantener una salida segura si el inventario supera el techo previsto.
+    if (!isCompleteCatalog(catalog)) {
+      if (adminCatalogs.get(key) === entry) adminCatalogs.delete(key);
+      return api.get('/api/autos', { ...filters, photos: 'all' });
+    }
+    return selectCatalog(catalog, filters, { admin: true });
+  } catch (error) {
+    if (adminCatalogs.get(key) === entry) adminCatalogs.delete(key);
+    throw error;
+  }
 }

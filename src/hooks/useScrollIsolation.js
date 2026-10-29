@@ -11,7 +11,7 @@ import { useEffect } from 'react';
  * 
  * @param {Object} params
  * @param {import('react').RefObject<any>} params.containerRef - Ref al contenedor principal de la ventana de chat
- * @param {import('react').RefObject<any>} params.scrollableRef - Ref al elemento interno con scroll (lista de mensajes)
+ * @param {import('react').RefObject<any>} [params.scrollableRef] - Ref al elemento interno con scroll (lista de mensajes)
  * @param {boolean} params.isActive - Indica si el chat está abierto
  * @param {boolean} [params.isExpanded] - Indica si la ventana está en pantalla agrandada
  */

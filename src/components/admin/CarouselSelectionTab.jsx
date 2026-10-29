@@ -19,12 +19,12 @@ const ORDER_OPTIONS = [
 
 export default function CarouselSelectionTab({
   activeSlot = 0,
-  onSlotChange = () => {},
+  onSlotChange = (_slot) => {},
   cyclesCars = {},
   searchQuery,
   onSearchChange,
   onlySelected = false,
-  onOnlySelectedChange = () => {},
+  onOnlySelectedChange = (_selected) => {},
   sortBy = 'price_desc',
   onSortChange,
   onResetFilters,
@@ -252,6 +252,7 @@ export default function CarouselSelectionTab({
                         ? `US$ ${formatPrice(car.precio)}`
                         : 'Sin precio'}
                     </span>
+                    {car.unavailable && <span className="text-[10px] text-amber-700 dark:text-amber-300">Fuera de catálogo</span>}
                     {car.estado && (
                       <span className="text-[8px] sm:text-[9px] uppercase font-semibold px-1 sm:px-1.5 py-0.2 rounded bg-slate-100 dark:bg-dm-800 text-slate-500 dark:text-dm-400 border border-slate-200 dark:border-dm-700">
                         {car.estado}

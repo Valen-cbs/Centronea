@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import AutoForm from '../../src/components/admin/AutoForm.jsx';
 import { ToastProvider } from '../../src/contexts/ToastContext.jsx';
 
@@ -21,6 +21,27 @@ function renderAutoForm(props = {}) {
 }
 
 describe('AutoForm State & Photo Upload Integrity', () => {
+  it('freezes the submitted draft and rejects repeated submits until saving finishes', async () => {
+    let finish;
+    const onSubmit = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    const onCancel = vi.fn();
+    const currentAuto = { id: 'one', marca: 'Ford', modelo: 'Focus', anio: 2020, kilometros: 45000, precio: 16000, fotos: ['https://photos.example/focus.webp'] };
+    const { container } = renderAutoForm({ currentAuto, onSubmit, onCancel });
+    const form = container.querySelector('form');
+    const modelo = screen.getByLabelText(/modelo/i);
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(screen.getByRole('group', { name: 'Ficha del vehículo' }).disabled).toBe(true);
+    fireEvent.change(modelo, { target: { value: 'Cambio tardío' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancelar edición', exact: true })[0]);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(modelo.value).toBe('Focus');
+    await act(async () => { finish(); });
+    expect(screen.getByRole('group', { name: 'Ficha del vehículo' }).disabled).toBe(false);
+    expect(modelo.value).toBe('Focus');
+  });
+
   it('preserves user input values and photos when parent re-renders or updates', async () => {
     const { container, rerender } = renderAutoForm({ currentAuto: null });
 

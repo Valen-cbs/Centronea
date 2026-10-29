@@ -8,7 +8,7 @@ import UnsavedChangesModal from './UnsavedChangesModal.jsx';
 import './admin-tools.css';
 import { inventoryUrl } from '../../lib/adminInventoryNavigation.js';
 
-export default function AdminWorkspace({ title, mobileTitle, description, activeTool, onNavigate, onBack, onDiscardChanges = null, isDirty = false, showDirtyIndicator = true, saving = false, actions, children }) {
+export default function AdminWorkspace({ title, mobileTitle, description = '', activeTool = null, onNavigate = null, onBack = null, onRequestAction = null, onDiscardChanges = null, isDirty = false, showDirtyIndicator = true, saving = false, actions = null, children }) {
   const navigate = useNavigate();
   const { logout } = useAdminAuth();
   const [rateOpen, setRateOpen] = useState(false);
@@ -16,16 +16,16 @@ export default function AdminWorkspace({ title, mobileTitle, description, active
   const go = (path, options) => onNavigate ? onNavigate(path, options) : options ? navigate(path, options) : navigate(path);
   const goToInventory = (view) => go(inventoryUrl({ view }));
   const headerActions = <>
-    <button type="button" onClick={onBack || (() => go('/admin'))} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al panel"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button>
+    <button type="button" onClick={onBack || (() => go('/admin'))} disabled={saving} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al panel"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button>
     {actions}
   </>;
   return (
     <main className="admin-ui admin-dashboard admin-tool-workspace admin-desktop-wide">
-      <AdminHeader title={title} mobileTitle={mobileTitle} description={description} activeTool={activeTool} adminView={null} onViewChange={goToInventory} saving={saving} showSearch={false} showInventoryViews showThemeToggle headerActions={headerActions}
+      <AdminHeader title={title} mobileTitle={mobileTitle} description={description} activeTool={activeTool} adminView={null} onViewChange={goToInventory} saving={saving} showInventoryViews showThemeToggle headerActions={headerActions}
         onHome={() => go('/admin')}
         onOpenActivity={() => go('/admin/actividad')}
         onNewVehicle={() => go('/admin/vehiculos', { state: { newVehicle: true } })}
-        onLogout={() => isDirty ? setLogoutOpen(true) : logout('/')}
+        onLogout={() => onRequestAction ? onRequestAction(() => logout('/')) : isDirty ? setLogoutOpen(true) : logout('/')}
         onOpenCarouselConfig={() => go('/admin/carrusel')}
         onOpenAgentConfig={() => go('/admin/asesor')}
         onOpenReport={() => go('/admin/report')}

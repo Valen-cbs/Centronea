@@ -61,6 +61,7 @@ export default function AdminHeader({
     if (!media.matches) return;
     const previousOverflow = document.body.style.overflow;
     const trigger = menuRef.current;
+    const drawer = drawerRef.current;
     document.body.style.overflow = 'hidden';
     drawerCloseRef.current?.focus({ preventScroll: true });
     const closeOnDesktop = event => { if (!event.matches) setMenuOpen(false); };
@@ -68,7 +69,7 @@ export default function AdminHeader({
     return () => {
       document.body.style.overflow = previousOverflow;
       media.removeEventListener('change', closeOnDesktop);
-      if (trigger?.isConnected && (drawerRef.current?.contains(document.activeElement) || document.activeElement === document.body)) trigger.focus({ preventScroll: true });
+      if (trigger?.isConnected && (drawer?.contains(document.activeElement) || document.activeElement === document.body)) trigger.focus({ preventScroll: true });
     };
   }, [menuOpen]);
 

@@ -9,9 +9,25 @@
     "module": "Preserve",
     "target": "ES2023",
     "jsx": "react-jsx",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node",
+      "vite/client"
+    ]
   },
-  "include": ["src/types/**/*.d.ts", "src/services/**/*.js", "src/lib/**/*.js", "src/hooks/**/*.js", "api/**/*.js", "shared/**/*.js", "scripts/**/*.mjs"],
-  "exclude": ["dist", "node_modules", "backups"]
+  "include": [
+    "src/**/*",
+    "api/**/*.js",
+    "shared/**/*.js",
+    "scripts/**/*.mjs"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "backups"
+  ]
 }

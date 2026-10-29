@@ -1,5 +1,4 @@
 import * as repository from '../_repositories/autosRepository.js';
-import { getExchangeRate } from './configService.js';
 import { getCatalogRevision } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
 import { invalidateData, rememberData } from '../_lib/dataCache.js';
@@ -14,20 +13,18 @@ export function toPublicAuto(auto) {
 
 export async function getCatalog(query, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
-  if (isAdmin) {
-    const rate = needsRate ? await getExchangeRate() : null;
-    return repository.getPaginatedCatalog(query, true, rate);
-  }
   // Datos, orden, cotización y revisión pertenecen al mismo snapshot SQL y se
   // conservan juntos durante el TTL local. No estamparles configuración nueva.
-  const catalog = await rememberData('vehicles', { type: 'catalog', query }, async () => {
-    const result = await repository.getPaginatedCatalog(query);
+  const load = async () => {
+    const result = await repository.getPaginatedCatalog(query, isAdmin);
     const rate = Number(result.exchangeRate);
     const validRate = Number.isFinite(rate) && rate > 0;
     if (needsRate && !validRate) throw new HttpError(503, 'La cotización no está disponible. Reintentá en unos instantes.');
     return { ...result, exchangeRate: validRate ? rate : null };
-  }, { ttlSeconds: 90 });
-  return { ...catalog, data: catalog.data.map(toPublicAuto) };
+  };
+  const catalog = isAdmin ? await load()
+    : await rememberData('vehicles', { type: 'catalog', query }, load, { ttlSeconds: 90 });
+  return isAdmin ? catalog : { ...catalog, data: catalog.data.map(toPublicAuto) };
 }
 
 export async function getAutoDetail(id, isAdmin = false) {
@@ -122,8 +119,9 @@ export async function updateAuto(id, data) {
   invalidateData('vehicles');
   scheduleMediaCleanup(cleanupPhotos(updated));
   const version = await readCommittedCatalogVersion();
-  const photosChanged = (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||
-                        (Array.isArray(updated.cleanup_urls) && updated.cleanup_urls.length > 0);
+  const photosChanged = updated.needs_flyer_scan ?? (updated.photos_changed ||
+    (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||
+    (Array.isArray(updated.cleanup_urls) && updated.cleanup_urls.length > 0));
   if (photosChanged) {
     dispatchBackgroundFlyerScan(id, data.fotos);
   }

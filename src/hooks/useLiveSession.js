@@ -19,7 +19,7 @@ import { extractCarIdFromPath } from '../lib/activeCarContext.js';
  */
 export function useLiveSession({ isOpen, initialMessages = [] }) {
   // Estados del ciclo de vida LIVE: 'listening' | 'thinking' | 'speaking' | 'muted' | 'idle'
-  const [sessionState, setSessionState] = useState('listening');
+  const [sessionState, setSessionState] = useState(/** @type {import('../types/domain.js').LiveSessionState} */ ('listening'));
   const [isMuted, setIsMuted] = useState(false);
   const [liveVolume, setLiveVolume] = useState(0);
   const [userTranscript, setUserTranscript] = useState('');
@@ -126,7 +126,7 @@ export function useLiveSession({ isOpen, initialMessages = [] }) {
 
     setLiveVolume(0);
     setSessionState('idle');
-  }, [clearAllTimers, stopMicAnalysis]);
+  }, [clearAllTimers]);
 
   // Finalizar turno del usuario y procesar respuesta con IA (100% Manos Libres)
   const handleFinishUserTurn = useCallback(async (textFromWebSpeech = '') => {

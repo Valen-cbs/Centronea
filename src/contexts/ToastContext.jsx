@@ -20,6 +20,7 @@ export function ToastProvider({ children }) {
     setToast(null);
   }, []);
 
+  /** @type {(message: string, type?: string|{type?: string, duration?: number, action?: {label: string, onClick: () => void}}, duration?: number|{duration?: number, action?: {label: string, onClick: () => void}}, action?: {label: string, onClick: () => void}) => void} */
   const showToast = useCallback((message, type = 'success', duration = 3200, action = null) => {
     if (!message) return;
     if (timerRef.current) {
@@ -27,7 +28,7 @@ export function ToastProvider({ children }) {
     }
 
     let toastAction = action;
-    let toastDuration = duration;
+    let toastDuration = typeof duration === 'number' ? duration : 3200;
     let toastType = type;
 
     if (typeof type === 'object' && type !== null) {

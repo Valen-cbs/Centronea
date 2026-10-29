@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ExternalLink, RotateCcw } from 'lucide-react';
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
 import { cleanChatMarkdown } from '../../lib/chatMarkdownCleaner.js';
+import { getWhatsAppReference } from '../../lib/chatContactLink.js';
 
 /**
  * Renderizador de Markdown simple para links, WhatsApp y negrita.
@@ -35,28 +36,9 @@ export const renderMessageContent = (content, setIsOpen, messages = null, active
       }
 
       const isInternalCar = linkUrl.startsWith('/auto/');
-      const isWhatsApp = linkUrl.startsWith('whatsapp:') || linkUrl.includes('wa.me') || linkUrl.toLowerCase().includes('whatsapp');
+      const explicitRef = getWhatsAppReference(linkUrl);
 
-      if (isWhatsApp) {
-        let customUrl = null;
-        let explicitRef = '';
-        if (linkUrl.startsWith('http')) {
-          customUrl = linkUrl;
-        } else if (linkUrl.includes('?')) {
-          try {
-            const query = linkUrl.split('?')[1];
-            const searchParams = new URLSearchParams(query);
-            explicitRef =
-              searchParams.get('ref') ||
-              searchParams.get('context') ||
-              searchParams.get('tema') ||
-              searchParams.get('text') ||
-              '';
-          } catch {
-            explicitRef = '';
-          }
-        }
-
+      if (explicitRef !== null) {
         const isGenericLabel =
           /^hablar con miguel/i.test(linkText.trim()) ||
           /^consultar por whatsapp/i.test(linkText.trim()) ||
@@ -65,7 +47,6 @@ export const renderMessageContent = (content, setIsOpen, messages = null, active
         parts.push(
           <MiguelWhatsAppButton
             key={`${lineIdx}-${matchStart}`}
-            customUrl={customUrl}
             explicitRef={explicitRef}
             customText={!isGenericLabel ? linkText : undefined}
             messages={messages}
@@ -136,7 +117,9 @@ export const renderMessageContent = (content, setIsOpen, messages = null, active
  * ChatMessageItem - Componente Atómico de Mensaje (SRP).
  * Responsabilidad Única: Renderizar una burbuja individual de mensaje y su opción de reintento.
  */
-const ChatMessageItem = React.memo(function ChatMessageItem({
+const ChatMessageItem = React.memo(/**
+ * @param {{message: import('../../types/domain.js').ChatMessage, isUser?: boolean, isLast?: boolean, isLoading?: boolean, messagesLength?: number, onRegenerate?: () => void, onCloseChat?: () => void, activeCar?: import('../../types/domain.js').AutoCatalogItem, messages?: import('../../types/domain.js').ChatMessage[]}} props
+ */ function ChatMessageItem({
   message,
   isUser,
   isLast,

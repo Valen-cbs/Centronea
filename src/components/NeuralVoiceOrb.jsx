@@ -76,8 +76,10 @@ function NeuralVoiceOrb({
   return (
     <div className="relative flex flex-col items-center justify-center select-none py-8">
       {/* Contenedor central del Orbe - 100% Acelerado por GPU */}
-      <motion.div
-        className="relative flex items-center justify-center cursor-pointer group"
+      <motion.button
+        type="button"
+        aria-label={state === 'speaking' ? 'Interrumpir respuesta' : state === 'listening' ? 'Enviar consulta de voz' : state === 'muted' ? 'Reactivar micrófono' : 'Iniciar consulta de voz'}
+        className="relative flex items-center justify-center cursor-pointer group rounded-full border-0 bg-transparent p-0 touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-400"
         style={{ width: size, height: size, willChange: 'transform' }}
         animate={{ scale: reactiveScale }}
         transition={{ duration: 0.15, ease: 'easeOut' }}
@@ -159,7 +161,7 @@ function NeuralVoiceOrb({
             {state === 'speaking' ? 'Interrumpir' : state === 'listening' ? 'Tocá para enviar' : 'Tocá para consultar'}
           </span>
         </div>
-      </motion.div>
+      </motion.button>
 
       {/* Etiqueta de Estado Dinámica */}
       <div className="mt-8 flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-slate-900/60 border border-white/10 backdrop-blur-xl shadow-lg">

@@ -11,6 +11,7 @@ export default defineConfig({
       ['tests/components/**', 'happy-dom'],
       ['tests/hooks/**', 'happy-dom'],
     ],
+    exclude: ['tests/integration/**'],
     include: ['tests/**/*.{test,spec}.{js,mjs,cjs,ts,jsx,tsx}'],
   },
 });

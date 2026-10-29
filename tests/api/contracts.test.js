@@ -170,7 +170,7 @@ describe('HTTP contracts through services and repository', () => {
     expect((await call(config, { method: 'PUT', auth: true,
       body: { clave: 'usd_to_ars_rate', valor: '1600' } })).body).toEqual({ ok: true, version: '21' });
     const second = await call(autos);
-    expect(second.body).toEqual({ total: 0, data: [], version: '21', exchangeRate: 1600 });
+    expect(second.body).toEqual({ total: 0, data: [], catalogData: [], version: '21', exchangeRate: 1600 });
     expect(sql).toHaveBeenCalledTimes(4);
   });
   it('serves active vehicle photos with Edge CDN cache headers', async () => {
@@ -284,7 +284,7 @@ describe('sold vehicles and archive transitions', () => {
     expect(sql.unsafe.mock.calls.filter(([value]) => value === order)).toHaveLength(2);
     const statement = sql.mock.calls[0][0].join(' ');
     expect(statement).toContain('fotos_total, fecha_agregacion, updated_at');
-    expect(statement).toContain("- 'fecha_agregacion' - 'updated_at'");
+    expect(statement).toContain("ELSE ARRAY['fecha_agregacion', 'updated_at'] END");
   });
 
   it('requires authentication for sold lists and all section changes', async () => {

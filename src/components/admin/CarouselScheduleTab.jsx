@@ -4,7 +4,7 @@ import { formatPrice } from '../../lib/carNormalizer.js';
 
 export default function CarouselScheduleTab({
   previewCycles = [],
-  activeCycleInfo = {},
+  activeCycleInfo = { activeCycleIndex: null },
 }) {
   return (
     <div className="space-y-4 admin-panel-body overflow-y-auto max-h-[75dvh] sm:max-h-[620px]">

@@ -76,12 +76,12 @@ export function readCatalogSnapshot(maxAge = MAX_AGE_MS) {
   return null;
 }
 
-export function saveCatalogSnapshot(data, total, version = null) {
+export function saveCatalogSnapshot(data, total, version = null, exchangeRate = null) {
   if (!Array.isArray(data) || !Number.isFinite(total)) return;
   // Una respuesta vieja del CDN no puede convertirse en nueva por conocer la
   // revisión de /config. El snapshot conserva únicamente su versión de origen.
   if (isCatalogVersionBehind(version, getStoredCatalogVersion())) return;
-  const payload = JSON.stringify({ data, total, version, timestamp: Date.now() });
+  const payload = JSON.stringify({ data, total, version, exchangeRate, timestamp: Date.now() });
   const storages = getAvailableStorages();
   for (const storage of storages) {
     try {

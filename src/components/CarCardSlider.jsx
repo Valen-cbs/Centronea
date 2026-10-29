@@ -236,14 +236,14 @@ export default function CarCardSlider({
         if (!hasInteracted) setHasInteracted(true);
       }}
       onTouchStart={(e) => {
-        if (e.target.closest?.('[data-gallery-control]')) return;
+        if (e.target instanceof Element && e.target.closest('[data-gallery-control]')) return;
         handleTouchStart(e);
       }}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
       onMouseDown={(e) => {
-        if (e.target.closest?.('[data-gallery-control]')) return;
+        if (e.target instanceof Element && e.target.closest('[data-gallery-control]')) return;
         handleMouseDown(e);
       }}
       onMouseMove={handleMouseMove}

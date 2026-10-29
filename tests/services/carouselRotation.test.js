@@ -11,6 +11,21 @@ import {
   shuffleCarsByHour,
 } from '../../src/lib/carouselRotation.js';
 
+it('actualiza selecciones con la ficha vigente y retira autos ausentes sólo con un catálogo completo', () => {
+  const cars = Array.from({ length: 20 }, (_, index) => ({ id: String(index), marca: 'Toyota', modelo: `Auto ${index}`, precio: 30000 - index }));
+  const retired = { id: 'retired', precio: 99999 };
+  const current = { ...cars[0], precio: 22000, fotos: ['current-photo'] };
+  const selection = [{ ...cars[0], precio: 1 }, ...cars.slice(1, 5)];
+  const cycles = buildCarouselCycles({ catalogCars: [current, ...cars.slice(1)], initialCars: selection, cycle1Cars: [retired], catalogComplete: true });
+  const all = cycles.flatMap(cycle => cycle.cars);
+  expect(all).toHaveLength(20);
+  expect(new Set(all.map(car => car.id)).size).toBe(20);
+  expect(all.some(car => car.id === 'retired')).toBe(false);
+  expect(all.find(car => car.id === current.id)).toEqual(current);
+  const partial = buildCarouselCycles({ catalogCars: cars.slice(0, 5), cycle1Cars: [retired] });
+  expect(partial.flatMap(cycle => cycle.cars).some(car => car.id === 'retired')).toBe(true);
+});
+
 describe('carouselRotation - getEffectiveCarPrice & sortCarsByPriceDesc', () => {
   it('prioritizes precio_ars over precio in USD', () => {
     const car = { precio: 20000, precio_ars: 30000000 };

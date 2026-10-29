@@ -3,6 +3,8 @@ import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAu
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 import { verifyToken } from '../_lib/auth.js';
 
+export const config = { maxDuration: 300 };
+
 export default createRouter({
   // GET: Obtener detalle del auto o solo fotos
   GET: apiHandler({ query: autoIdQuerySchema }, async (req, res) => {

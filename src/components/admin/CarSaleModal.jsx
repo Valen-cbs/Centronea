@@ -10,7 +10,7 @@ export default function CarSaleModal({ car, isSaving = false, onClose, onConfirm
   useEffect(() => {
     const previousFocus = document.activeElement;
     closeRef.current?.focus({ preventScroll: true });
-    return () => previousFocus?.focus?.({ preventScroll: true });
+    return () => { if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true }); };
   }, []);
 
   useEffect(() => {

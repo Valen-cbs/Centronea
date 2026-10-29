@@ -1,7 +1,9 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { fetchAutosRows } from '../services/catalogService.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import { readCatalogSnapshot } from '../lib/catalogCache.js';
+import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
+import { useCatalogRevalidation } from './useCatalogRevalidation.js';
 import {
   buildCarouselCycles,
   getActiveCycleInfo,
@@ -14,6 +16,12 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
   const { carouselConfig: contextConfig, usdToArsRate, configReady, catalogVersion } = useConfig();
   const loadedVersionRef = useRef(catalogVersion);
   const catalogTotalRef = useRef(null);
+  const [refreshAttempt, setRefreshAttempt] = useState(0);
+  const consumedAttemptRef = useRef(0);
+  const { observe, reset } = useCatalogRevalidation(
+    () => setRefreshAttempt(attempt => attempt + 1),
+    `hero:${catalogVersion ?? ''}`,
+  );
   
   const [topCatalogCars, setTopCatalogCars] = useState(() => {
     if (Array.isArray(initialCatalog) && initialCatalog.length >= 20) return initialCatalog;
@@ -22,20 +30,13 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     return Array.isArray(initialCatalog) ? initialCatalog : [];
   });
   const [currentTime, setCurrentTime] = useState(Date.now());
-  const [localConfig, setLocalConfig] = useState(() => {
+  const [localConfig] = useState(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) return JSON.parse(stored);
     } catch {}
     return DEFAULT_CAROUSEL_CONFIG;
   });
-
-  // Sincronizar con el contexto global o cambios en localStorage
-  useEffect(() => {
-    if (contextConfig) {
-      setLocalConfig(contextConfig);
-    }
-  }, [contextConfig]);
 
   // Timer para comprobar rotación cada 30 segundos
   useEffect(() => {
@@ -70,12 +71,14 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     }
   }, [initialCatalog, totalAutos]);
 
-  // Carga diferida en tiempo ocioso para ciclos secundarios, garantizando 25-30 autos para los 4 ciclos
+  // El catálogo completo permite retirar selecciones vendidas sin confundirlas con una página parcial.
   useEffect(() => {
     if (!configReady) return;
-    const versionChanged = loadedVersionRef.current !== catalogVersion;
-    const knownTotal = catalogTotalRef.current ?? (totalAutos > 0 ? totalAutos : null);
-    if (!versionChanged && (topCatalogCars.length >= 25 || (knownTotal !== null && topCatalogCars.length >= knownTotal))) return;
+    const versionChanged = isCatalogVersionBehind(loadedVersionRef.current, catalogVersion);
+    const knownTotal = catalogTotalRef.current ?? (!forceUnfiltered && totalAutos > 0 ? totalAutos : null);
+    const retryRequested = consumedAttemptRef.current !== refreshAttempt;
+    if (!retryRequested && !versionChanged && (knownTotal === null ? topCatalogCars.length >= 25 : topCatalogCars.length >= knownTotal)) return;
+    consumedAttemptRef.current = refreshAttempt;
 
     let active = true;
     // Si el ciclo activo no es Ciclo 0 o el catalogo actual tiene menos de 20 autos necesarios,
@@ -83,9 +86,16 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     const delay = activeCycleInfo.activeCycleIndex === 0 && topCatalogCars.length >= 5 ? 2000 : 0;
     const timer = setTimeout(async () => {
       try {
-        const result = await fetchAutosRows({ pageSize: 30, sortBy: 'price_desc' });
+        const result = await fetchAutosRows({ pageSize: 100, sortBy: 'price_desc' });
         if (active && Array.isArray(result?.data)) {
-          loadedVersionRef.current = catalogVersion;
+          const expectedVersion = isCatalogVersionBehind(catalogVersion, loadedVersionRef.current)
+            ? loadedVersionRef.current : catalogVersion;
+          if (isCatalogVersionBehind(result.version, expectedVersion)) {
+            observe(result.version, expectedVersion);
+            return;
+          }
+          reset();
+          loadedVersionRef.current = result.version ?? null;
           catalogTotalRef.current = Number.isFinite(result.total) ? result.total : null;
           setTopCatalogCars(result.data);
         }
@@ -98,9 +108,11 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
       active = false;
       clearTimeout(timer);
     };
-  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos, activeCycleInfo.activeCycleIndex, catalogVersion]);
+  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos, activeCycleInfo.activeCycleIndex, catalogVersion, refreshAttempt, observe, reset]);
 
   // Construir los 4 ciclos dinámicos
+  const knownCatalogTotal = catalogTotalRef.current ?? (!forceUnfiltered && totalAutos > 0 ? totalAutos : null);
+  const catalogComplete = knownCatalogTotal !== null && topCatalogCars.length >= knownCatalogTotal;
   const cycles = useMemo(() => {
     return buildCarouselCycles({
       catalogCars: topCatalogCars,
@@ -111,6 +123,7 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
       maxCycles: activeConfig.maxCycles || 4,
       carsPerCycle: activeConfig.carsPerCycle || 5,
       rate: usdToArsRate,
+      catalogComplete,
     });
   }, [
     topCatalogCars,
@@ -121,6 +134,7 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     activeConfig.maxCycles,
     activeConfig.carsPerCycle,
     usdToArsRate,
+    catalogComplete,
   ]);
 
   // Hora actual en bucket para rotación determinista estable durante los 60 minutos
@@ -134,25 +148,11 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     return shuffleCarsByHour(cars, currentHour * 3600 * 1000);
   }, [cycles, activeCycleInfo.activeCycleIndex, currentHour]);
 
-
-  // Función para forzar o simular un ciclo en modo de prueba
-  const setCycleOverride = useCallback((cycleIndex) => {
-    const nextConfig = {
-      ...activeConfig,
-      cycleOverride: cycleIndex === null || cycleIndex === undefined || cycleIndex === '' ? null : Number(cycleIndex),
-    };
-    setLocalConfig(nextConfig);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextConfig));
-    } catch {}
-  }, [activeConfig]);
-
   return {
     heroCars,
     cycles,
     activeCycleIndex: activeCycleInfo.activeCycleIndex,
     activeCycleInfo,
     config: activeConfig,
-    setCycleOverride,
   };
 }

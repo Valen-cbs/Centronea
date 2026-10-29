@@ -30,7 +30,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
   };
 
   it('renders car brand, model, year and badge in details section, NOT on the photo slider', () => {
-    const { container } = render(
+    render(
       <MemoryRouter>
         <CarCard auto={sampleCar} />
       </MemoryRouter>
@@ -45,10 +45,9 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     expect(estadoBadge).toBeDefined();
 
     // Verificación no genérica: El badge NO debe estar dentro del contenedor del slider/foto
-    const sliderContainer = container.querySelector('.group\\/slider') || container.querySelector('[aria-label="Fotos de Volkswagen Amarok V6"]')?.closest('.relative');
-    if (sliderContainer) {
-      expect(sliderContainer.textContent).not.toContain('Usado');
-    }
+    const sliderContainer = screen.getByRole('button', { name: 'Abrir galería de Volkswagen Amarok V6' });
+    expect(sliderContainer).not.toBeNull();
+    expect(sliderContainer.textContent).not.toContain('Usado');
 
     // El estado y el kilometraje pertenecen a la misma ficha del vehículo
     const detailsContainer = estadoBadge.closest('article');
@@ -76,7 +75,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       kilometros: null,
     };
 
-    const { container } = render(
+    render(
       <MemoryRouter>
         <CarCard auto={newCar} />
       </MemoryRouter>
@@ -91,10 +90,9 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     expect(detailsContainer).not.toBeNull();
     expect(detailsContainer.textContent).toContain('Nuevo');
 
-    const sliderContainer = container.querySelector('[aria-label="Fotos de Volkswagen Amarok V6"]')?.closest('.relative');
-    if (sliderContainer) {
-      expect(sliderContainer.textContent).not.toContain('Nuevo');
-    }
+    const sliderContainer = screen.getByRole('button', { name: 'Abrir galería de Volkswagen Amarok V6' });
+    expect(sliderContainer).not.toBeNull();
+    expect(sliderContainer.textContent).not.toContain('Nuevo');
   });
 
   it('links to car detail page with car state passed', () => {

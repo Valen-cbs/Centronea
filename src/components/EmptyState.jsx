@@ -1,4 +1,4 @@
-export default function EmptyState({ title, description, action }) {
+export default function EmptyState({ title, description = '', action = null }) {
   return (
     <div className="glass-panel px-6 py-14 text-center">
       <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-100 dark:bg-dm-800 text-slate-700 dark:text-accent-400 border border-slate-200/80 dark:border-dm-700">

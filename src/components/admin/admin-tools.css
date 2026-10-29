@@ -83,17 +83,12 @@
   color: #f4c66f;
 }
 
-.admin-tool-workspace .admin-editor-toolbar,
 .admin-tool-workspace .admin-editor-footer {
   flex-shrink: 0;
   padding: 7px 0;
   border-radius: 0;
   border-color: var(--admin-line);
   background: transparent;
-}
-
-.admin-tool-workspace .admin-editor-toolbar > div > svg {
-  color: #9b7ad1;
 }
 
 .admin-tool-workspace .admin-editor {
@@ -103,13 +98,6 @@
 
 .admin-tool-workspace .editor-textarea {
   padding: 12px 0;
-}
-
-.admin-tool-workspace .admin-save-bar {
-  padding: 10px 0 0;
-  border-color: var(--admin-line);
-  border-radius: 0;
-  background: transparent;
 }
 
 .admin-tool-workspace .admin-report-frame {

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useMemo, useCallback } from 'react';
+import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
 import { SlidersHorizontal, Clock, Save, Loader2, Eye } from 'lucide-react';
 import { fetchAdminAutosRows } from '../services/catalogService.js';
 import { useVehiclesQuery } from '../hooks/useVehiclesQuery.js';
@@ -8,118 +8,29 @@ import {
   buildCarouselCycles,
   getActiveCycleInfo,
   getEffectiveCarPrice,
-  DEFAULT_CAROUSEL_CONFIG,
 } from '../lib/carouselRotation.js';
 import AdminWorkspace from '../components/admin/AdminWorkspace.jsx';
 import CarouselSelectionTab from '../components/admin/CarouselSelectionTab.jsx';
 import CarouselScheduleTab from '../components/admin/CarouselScheduleTab.jsx';
 import CarouselHelpTab from '../components/admin/CarouselHelpTab.jsx';
 import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
-import { useToast } from '../contexts/ToastContext.jsx';
-
-const serializeSlotCars = (cars = []) => (cars || []).map((c) => c.id).sort().join(',');
-
-const parseCycleCars = (source = {}) => {
-  const assigned = new Set();
-  const clean = (arr) => {
-    if (!Array.isArray(arr)) return [];
-    const result = [];
-    for (const car of arr) {
-      if (car && car.id && !assigned.has(car.id)) {
-        assigned.add(car.id);
-        result.push(car);
-      }
-    }
-    return result;
-  };
-  return {
-    0: clean(source.initialCars),
-    1: clean(source.cycle1Cars),
-    2: clean(source.cycle2Cars),
-    3: clean(source.cycle3Cars),
-  };
-};
-
-const createCarouselSnapshot = (cycles = {}, override = null) => ({
-  0: serializeSlotCars(cycles[0]),
-  1: serializeSlotCars(cycles[1]),
-  2: serializeSlotCars(cycles[2]),
-  3: serializeSlotCars(cycles[3]),
-  override: override === null || override === undefined ? null : Number(override),
-});
-
-const isCarouselDirty = (snapA, snapB) => {
-  if (!snapA || !snapB) return false;
-  return (
-    snapA[0] !== snapB[0] ||
-    snapA[1] !== snapB[1] ||
-    snapA[2] !== snapB[2] ||
-    snapA[3] !== snapB[3] ||
-    snapA.override !== snapB.override
-  );
-};
+import { useCarouselEditor } from '../hooks/useCarouselEditor.js';
 
 export default function AdminCarousel() {
-  const navigate = useNavigate();
   const { autos, loading } = useVehiclesQuery({
     filters: { pageSize: 100, sortBy: 'price_desc', photos: 'all' },
     fetcher: fetchAdminAutosRows,
     defaultSortBy: 'price_desc',
   });
   const { carouselConfig, updateCarouselConfig, usdToArsRate } = useConfig();
+  const { cyclesCars, loadedSelectionIds, testOverride, setTestOverride, isDirty, isSaving, toggleCar, save: handleSave } = useCarouselEditor({ carouselConfig, updateCarouselConfig, autos });
 
   const [activeTab, setActiveTab] = useState('selection'); // 'selection' | 'schedule'
-  const [activeSlot, setActiveSlot] = useState(0); // 0 = Pico, 1 = Noche, 2 = Madrugada, 3 = Mañana
-  const [cyclesCars, setCyclesCars] = useState({
-    0: [],
-    1: [],
-    2: [],
-    3: [],
-  });
-  const [loadedSelectionIds, setLoadedSelectionIds] = useState({ 0: [], 1: [], 2: [], 3: [] });
-  const selectionBaselineLoaded = useRef(false);
-  const [testOverride, setTestOverride] = useState(null);
-
+  const [activeSlot, setActiveSlot] = useState(0);
   // Estados de Filtros
   const [searchQuery, setSearchQuery] = useState('');
   const [onlySelected, setOnlySelected] = useState(false);
   const [sortBy, setSortBy] = useState('price_desc');
-
-  // Estado de Guardado y Detección de Cambios
-  const { success, error } = useToast();
-  const [isSaving, setIsSaving] = useState(false);
-  const [savedSnapshot, setSavedSnapshot] = useState(null);
-  const [showUnsavedModal, setShowUnsavedModal] = useState(false);
-
-  // Inicializar estado desde la configuración en la nube o localStorage
-  useEffect(() => {
-    try {
-      const source =
-        carouselConfig || JSON.parse(localStorage.getItem('centronea_carousel_config') || 'null');
-      if (source) {
-        const nextCycles = parseCycleCars(source);
-        const override = source.cycleOverride !== undefined && source.cycleOverride !== null ? Number(source.cycleOverride) : null;
-        setCyclesCars(nextCycles);
-        if (!selectionBaselineLoaded.current) {
-          setLoadedSelectionIds(Object.fromEntries(
-            Object.entries(nextCycles).map(([slot, cars]) => [slot, cars.map((car) => car.id)]),
-          ));
-          if (carouselConfig) selectionBaselineLoaded.current = true;
-        }
-        setTestOverride(override);
-        setSavedSnapshot(createCarouselSnapshot(nextCycles, override));
-      } else {
-        // La clave antigua sólo guardaba el ciclo activo, sin identificar su selección.
-        setCyclesCars({ 0: [], 1: [], 2: [], 3: [] });
-        setTestOverride(null);
-        setSavedSnapshot(createCarouselSnapshot({}, null));
-      }
-    } catch {
-      setCyclesCars({ 0: [], 1: [], 2: [], 3: [] });
-      setTestOverride(null);
-      setSavedSnapshot(createCarouselSnapshot({}, null));
-    }
-  }, [carouselConfig]);
 
   // Indicador de filtros activos
   const hasActiveFilters = useMemo(() => {
@@ -140,7 +51,9 @@ export default function AdminCarousel() {
 
   // Filtrado y ordenamiento de vehículos (por defecto: mayor a menor precio)
   const filteredAutos = useMemo(() => {
-    let list = autos;
+    const availableIds = new Set(autos.map(car => car.id));
+    // Conservar los seleccionados fuera de stock para que el usuario pueda retirarlos.
+    let list = [...autos, ...selectedCars.filter(car => !availableIds.has(car.id)).map(car => ({ ...car, unavailable: true }))];
 
     if (onlySelected) {
       list = list.filter((a) => selectedCars.some((p) => p.id === a.id));
@@ -182,23 +95,6 @@ export default function AdminCarousel() {
     return sorted;
   }, [autos, onlySelected, selectedCars, searchQuery, sortBy, usdToArsRate, loadedSelectionIds, activeSlot]);
 
-  const toggleCar = useCallback((car) => {
-    setCyclesCars((prev) => {
-      const list = prev[activeSlot] || [];
-      const isSelected = list.some((p) => p.id === car.id);
-      if (isSelected) return { ...prev, [activeSlot]: list.filter((p) => p.id !== car.id) };
-
-      // Mutuamente excluyente: no permitir marcar si ya está en otro ciclo
-      const isAssignedElsewhere = Object.entries(prev).some(
-        ([slot, cars]) => Number(slot) !== activeSlot && Array.isArray(cars) && cars.some((c) => c.id === car.id)
-      );
-      if (isAssignedElsewhere) return prev;
-
-      if (list.length >= 5) return prev;
-      return { ...prev, [activeSlot]: [...list, car] };
-    });
-  }, [activeSlot]);
-
   // Previsualización de los 4 ciclos calculados
   const previewCycles = useMemo(() => {
     return buildCarouselCycles({
@@ -210,8 +106,9 @@ export default function AdminCarousel() {
       maxCycles: 4,
       carsPerCycle: 5,
       rate: usdToArsRate,
+      catalogComplete: !loading,
     });
-  }, [autos, cyclesCars, usdToArsRate]);
+  }, [autos, cyclesCars, usdToArsRate, loading]);
 
   // Ciclo activo según horario o test override
   const activeCycleInfo = useMemo(() => {
@@ -222,113 +119,26 @@ export default function AdminCarousel() {
     });
   }, [carouselConfig, testOverride]);
 
-  // Identificador de estado actual para detectar cambios sin guardar en las 4 franjas
-  const currentSnapshots = useMemo(() =>
-    createCarouselSnapshot(cyclesCars, testOverride),
-  [cyclesCars, testOverride]);
-
-  const isDirty = useMemo(() => isCarouselDirty(savedSnapshot, currentSnapshots), [savedSnapshot, currentSnapshots]);
-
-  // Alerta nativa del navegador al recargar o cerrar pestaña con cambios pendientes
-  useEffect(() => {
-    const handleBeforeUnload = (e) => {
-      if (isDirty) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isDirty]);
-
-  const [pendingNavigation, setPendingNavigation] = useState({ path: '/admin', options: null });
-  const requestNavigation = (path, options = null) => {
-    if (isDirty) {
-      setPendingNavigation({ path, options });
-      setShowUnsavedModal(true);
-    } else if (options) navigate(path, options);
-    else navigate(path);
-  };
+  const navigation = useUnsavedNavigation({ isDirty, isSaving });
+  const { requestNavigation } = navigation;
   const handleBack = () => requestNavigation('/admin');
-  const navigatePending = () => pendingNavigation.options
-    ? navigate(pendingNavigation.path, pendingNavigation.options)
-    : navigate(pendingNavigation.path);
-  const handleDiscardAndExit = () => {
-    setShowUnsavedModal(false);
-    navigatePending();
-  };
-
-  const handleSave = async () => {
-    const picoCars = cyclesCars[0] || [];
-    if (picoCars.length < 3) {
-      error('Debes seleccionar al menos 3 vehículos (entre 3 y 5) para el Ciclo 0 (Selección Principal).');
-      return false;
-    }
-
-    if (picoCars.length > 5) {
-      error('El Ciclo 0 admite un máximo de 5 vehículos base.');
-      return false;
-    }
-
-    for (let i = 1; i <= 3; i++) {
-      if ((cyclesCars[i] || []).length > 5) {
-        error(`La franja ${i} admite un máximo de 5 vehículos.`);
-        return false;
-      }
-    }
-
-    setIsSaving(true);
-    // A successful save takes effect on the next entry, not by moving rows now.
-    selectionBaselineLoaded.current = true;
-
-    const newConfig = {
-      ...DEFAULT_CAROUSEL_CONFIG,
-      ...(carouselConfig || {}),
-      initialCars: picoCars,
-      cycle1Cars: cyclesCars[1] || [],
-      cycle2Cars: cyclesCars[2] || [],
-      cycle3Cars: cyclesCars[3] || [],
-      savedAt: carouselConfig?.savedAt || Date.now(),
-      intervalHours: 6,
-      resetHours: 24,
-      maxCycles: 4,
-      carsPerCycle: 5,
-      cycleOverride: testOverride === null ? null : Number(testOverride),
-    };
-
-    try {
-      if (typeof updateCarouselConfig === 'function') {
-        await updateCarouselConfig(newConfig);
-      }
-      setSavedSnapshot({ ...currentSnapshots });
-
-      success('Carrusel actualizado correctamente');
-      return true;
-    } catch {
-      error('Ocurrió un error al guardar la configuración del carrusel.');
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   const handleSaveAndExit = async () => {
     const isSuccess = await handleSave();
     if (isSuccess) {
-      setShowUnsavedModal(false);
-      navigatePending();
+      navigation.proceed();
     }
   };
 
   return (
-    <AdminWorkspace title="Carrusel de portada" mobileTitle="Carrusel" description="Vehículos destacados y rotación por ciclos." activeTool="carousel" onNavigate={requestNavigation} onBack={handleBack} isDirty={isDirty} showDirtyIndicator={false} saving={isSaving} actions={
-      <button type="button" onClick={handleSave} disabled={isSaving} className="btn-secondary admin-tool-action admin-tool-primary gap-2">
+    <AdminWorkspace title="Carrusel de portada" mobileTitle="Carrusel" description="Vehículos destacados y rotación por ciclos." activeTool="carousel" onNavigate={requestNavigation} onBack={handleBack} onRequestAction={navigation.requestAction} onDiscardChanges={navigation.allowNextUnload} isDirty={isDirty} showDirtyIndicator={false} saving={isSaving} actions={
+      <button type="button" onClick={handleSave} disabled={isSaving || loading} className="btn-secondary admin-tool-action admin-tool-primary gap-2">
         {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{isSaving ? 'Guardando...' : 'Guardar'}</span>
       </button>
     }>
       {/* Panel Principal */}
-      <section className="admin-tool-panel admin-carousel-panel">
+      <fieldset disabled={isSaving} className="admin-tool-panel admin-carousel-panel min-w-0" aria-label="Configuración del carrusel">
         {/* Pestañas de Navegación */}
         <div className="admin-tabs flex items-center gap-1 sm:gap-2 border-b border-slate-100 dark:border-dm-800 w-full">
           <button
@@ -402,7 +212,7 @@ export default function AdminCarousel() {
             loading={loading}
             filteredAutos={filteredAutos}
             selectedCars={selectedCars}
-            onToggleCar={toggleCar}
+            onToggleCar={car => toggleCar(activeSlot, car)}
           />
         )}
 
@@ -423,14 +233,14 @@ export default function AdminCarousel() {
         )}
 
 
-      </section>
+      </fieldset>
 
       {/* Modal de confirmación para cambios sin guardar */}
       <UnsavedChangesModal
-        isOpen={showUnsavedModal}
+        isOpen={navigation.isOpen}
         isSaving={isSaving}
-        onClose={() => setShowUnsavedModal(false)}
-        onDiscard={handleDiscardAndExit}
+        onClose={navigation.cancel}
+        onDiscard={navigation.discard}
         onSaveAndExit={handleSaveAndExit}
       />
     </AdminWorkspace>

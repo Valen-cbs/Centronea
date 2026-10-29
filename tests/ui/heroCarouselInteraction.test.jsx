@@ -2,14 +2,13 @@
  * @vitest-environment happy-dom
  */
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { render as renderUI, screen, fireEvent } from '@testing-library/react';
 import HeroSlide from '../../src/components/HeroSlide.jsx';
 
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate,
-}));
+import { MemoryRouter, useLocation } from 'react-router-dom';
+function Location() { const location = useLocation(); return <output data-testid="location">{location.pathname}</output>; }
+const render = ui => renderUI(<MemoryRouter>{ui}<Location /></MemoryRouter>);
 
 describe('HeroSlide Gestures & Click Guard', () => {
   const sampleCar = {
@@ -21,33 +20,27 @@ describe('HeroSlide Gestures & Click Guard', () => {
   };
 
   it('navigates to car details when clicked without dragging', () => {
-    mockNavigate.mockClear();
     render(<HeroSlide car={sampleCar} priority />);
 
-    const slide = screen.getByText('Ranger Raptor').closest('div[class*="cursor-pointer"]');
+    const slide = screen.getByRole('link');
     expect(slide).toBeDefined();
 
     fireEvent.pointerDown(slide, { clientX: 100, clientY: 100 });
     fireEvent.click(slide, { clientX: 100, clientY: 100, detail: 1 });
 
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('/auto/test-car-hero-1', {
-      state: { auto: sampleCar },
-      viewTransition: true,
-    });
+    expect(screen.getByTestId('location').textContent).toBe('/auto/test-car-hero-1');
   });
 
   it('does NOT navigate to car details when dragging horizontally (dist > 8px)', () => {
-    mockNavigate.mockClear();
     render(<HeroSlide car={sampleCar} priority />);
 
-    const slide = screen.getByText('Ranger Raptor').closest('div[class*="cursor-pointer"]');
+    const slide = screen.getByRole('link');
 
     fireEvent.pointerDown(slide, { clientX: 100, clientY: 100 });
     // User dragged 50px horizontally to swipe carousel slide
     fireEvent.click(slide, { clientX: 150, clientY: 100, detail: 1 });
 
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('location').textContent).toBe('/');
   });
 
   it('uses responsive thumbnail variants only for new uploads and preserves loading priority', () => {
@@ -59,7 +52,7 @@ describe('HeroSlide Gestures & Click Guard', () => {
     expect(image.getAttribute('loading')).toBe('eager');
     expect(image.getAttribute('fetchpriority')).toBe('high');
 
-    rerender(<HeroSlide car={sampleCar} />);
+    rerender(<MemoryRouter><HeroSlide car={sampleCar} /></MemoryRouter>);
     expect(image.getAttribute('src')).toBe(sampleCar.fotos[0]);
     expect(image.hasAttribute('srcset')).toBe(false);
     expect(image.getAttribute('loading')).toBe('lazy');

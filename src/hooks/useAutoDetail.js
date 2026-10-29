@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
@@ -75,6 +75,8 @@ export function useAutoDetail(id) {
   const [prevId, setPrevId] = useState(id);
   const [auto, setAuto] = useState(() => resolveInitialAuto(id));
   const [loading, setLoading] = useState(() => !auto);
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
   const [error, setError] = useState('');
   const [versionTrigger, setVersionTrigger] = useState(0);
   const refetch = useCallback(() => setVersionTrigger(value => value + 1), []);
@@ -110,7 +112,7 @@ export function useAutoDetail(id) {
     let isMounted = true;
     const currentTargetId = id;
     const initialData = resolveInitialAuto(currentTargetId);
-    const visibleData = selectLatestDetail([auto, initialData]);
+    const visibleData = selectLatestDetail([autoRef.current, initialData]);
     if (visibleData) setAuto(visibleData);
 
     const fetchAuto = async () => {

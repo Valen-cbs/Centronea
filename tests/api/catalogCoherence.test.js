@@ -48,3 +48,14 @@ it('keeps photo metadata attached to the same cached URLs and preserves the arra
   expect(await getAutoPhotoSnapshot('one', true)).toMatchObject({ revision: 'new', version: '31' });
   expect(mocks.photos).toHaveBeenLastCalledWith('one', true);
 });
+
+it('admin obtiene stock, cotización y revisión juntos sin otra consulta ni caché pública', async () => {
+  const snapshot = { data: [], total: 0, version: '60', exchangeRate: '1300' };
+  mocks.catalog.mockResolvedValue(snapshot);
+  mocks.rate.mockResolvedValue(9999);
+  expect(await getCatalog({ sortBy: 'price_desc' }, true)).toEqual({ ...snapshot, exchangeRate: 1300 });
+  expect(mocks.catalog).toHaveBeenCalledExactlyOnceWith({ sortBy: 'price_desc' }, true);
+  expect(mocks.rate).not.toHaveBeenCalled();
+  await getCatalog({ sortBy: 'price_desc' }, true);
+  expect(mocks.catalog).toHaveBeenCalledTimes(2);
+});

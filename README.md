@@ -81,7 +81,7 @@ Antes de desplegar o dar por finalizada cualquier modificación, se ejecutan las
 npm test                      # Suite Vitest; verificar el total vigente
 npm run check:types           # Verificación de tipos estáticos con TypeScript
 npm run lint                  # Control de estilo y calidad con ESLint (--max-warnings=0)
-npm run check:performance     # Validación de presupuesto de bundle JavaScript (< 125 kB gzip)
+npm run check:performance     # Validación de presupuesto de bundle JavaScript (máximo 150 KiB gzip)
 npm run check:production-env  # Auditoría de consistencia de variables de entorno
 ```
 
@@ -100,3 +100,21 @@ npm run check:production-env  # Auditoría de consistencia de variables de entor
 - **Vercel Hobby**: Límite estricto de máximo **12 Serverless Functions**. El proyecto opera con 11 endpoints consolidados en `api/`.
 - **Neon PostgreSQL**: Plan serverless con suspensión automática tras 5 minutos de inactividad (cuota de 100 horas mensuales). No se utilizan crons agresivos de warmup. El único cron matutino diario se ejecuta a las 07:00 AM ART (`0 10 * * *` UTC) en `GET /api/autos?action=maintenance`. Requiere `CRON_SECRET` en el entorno Production de Vercel (mínimo 16 caracteres aleatorios; Vercel lo envía como Bearer). Después de cambiar el cron o la variable, hay que desplegar nuevamente. El mantenimiento elimina únicamente vehículos con más de 30 días en la papelera (`deleted_at`), reintenta la limpieza de fotos en R2 y registra `[maintenance] Papelera depurada` con la cantidad eliminada. El catálogo público sigue usando `/api/autos` con su caché habitual.
 - **Cloudflare R2**: Almacenamiento inmutable de fotografías (`Cache-Control: public, max-age=31536000, immutable`), con depuración de archivos huérfanos respaldada por la tabla `media_cleanup_jobs`.
+
+### Validación de persistencia y presupuesto
+
+`npm run test:database` usa exclusivamente `TEST_DATABASE_URL`, crea un esquema temporal con datos controlados y lo elimina al terminar. Ejecuta SQL real de reservas OCR, confirmaciones, búsquedas y compensaciones de fotos. No usa `DATABASE_URL`. CI lo ejecuta en PostgreSQL 16 aislado en cada PR.
+
+El presupuesto inicial exige como máximo **150 KiB gzip (153.600 bytes)** en el alcance de `check:performance`; se mide por archivo. Incluye el router necesario para bloquear navegación con borradores pendientes. El control también impide cargar anticipadamente galería, chat completo y dependencias pesadas. Este tamaño no acredita LCP ni FPS.
+
+El override de Zod para `@vercel/cli-config` mantiene la misma rama 4 y evita su dependencia fijada en una versión vulnerable. Se puede retirar cuando Vercel publique ese ajuste. Happy DOM y los tipos de React son dependencias de desarrollo.
+
+### OCR de financiación y stock en memoria
+
+Aplicar `npm run migrate` antes de desplegar los cambios de OCR: `010_financing_photo_tracking.sql` agrega la URL de la placa identificada y el progreso del barrido en la outbox existente. Al crear un auto se buscan placas desde la última foto hasta la primera y se detiene al encontrar una. Reordenar conserva el detalle sin encolar trabajo. Las nuevas fotos se revisan primero; quitar una foto normal conserva la placa identificada, mientras que quitar la placa deja el detalle en nulo y busca otra entre las restantes. Los resúmenes históricos sin foto origen se verifican nuevamente cuando cambia el contenido de la galería.
+
+Los resultados negativos se recuerdan por URL inmutable en los trabajos, sin incrementar la revisión pública por cada foto. Los barridos interrumpidos conservan ese progreso. Las rutas existentes de autos permiten 300 segundos y reservan 270 segundos para OCR, que sigue en background mediante `waitUntil`; esto requiere Fluid Compute para ese límite en Hobby. No se agrega otro cron. Referencia: [duración de funciones de Vercel](https://vercel.com/docs/functions/configuring-functions/duration).
+
+La URL pública `/api/autos` conserva CDN/SWR y la primera página de 12 filas, y adjunta el stock completo acotado a 100 en `catalogData`. El navegador persiste ese catálogo y su cotización/versionado juntos en el snapshot v3: búsqueda, estado, tipo, orden y páginas se resuelven localmente. Un CDN del deploy anterior con una página parcial tiene una lectura de compatibilidad acotada. La galería continúa cargando las fotos completas sólo cuando se solicitan.
+
+El admin descarga el inventario por sección una vez y filtra en memoria. Su caché vive sólo en RAM, está ligada a la sesión, deduplica lecturas simultáneas y se invalida al mutar, actualizar explícitamente, volver a la ventana o recibir un cambio desde otra pestaña. No se persisten vendidos/papelera ni fotos privadas en el snapshot público. Ambas cachés de consultas vencen a los cinco minutos; el snapshot público conserva la retención de 24 h para render inmediato y revalidación en background.

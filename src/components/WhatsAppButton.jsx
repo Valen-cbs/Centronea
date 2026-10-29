@@ -12,8 +12,8 @@ export function buildWhatsappHref(auto, currentUrl, phone = MIGUEL_WHATSAPP_PHON
 
 export default function WhatsAppButton({
   auto,
-  url,
-  phone: propPhone,
+  url = null,
+  phone: propPhone = null,
   className = '',
   label = 'Consultar por WhatsApp',
 }) {

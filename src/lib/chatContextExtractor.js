@@ -11,7 +11,8 @@
 import { readCatalogSnapshot } from './catalogCache.js';
 import { resolveActiveCar } from './activeCarContext.js';
 
-export const CHAT_STORAGE_KEY = 'centronea_chat_session_v1';
+import { getChatSessionMessages } from './chatSessionStorage.js';
+export { CHAT_STORAGE_KEY, getChatSessionMessages, saveChatSessionMessages, clearChatSessionMessages } from './chatSessionStorage.js';
 export const DEFAULT_MIGUEL_MESSAGE =
   'Hola Miguel, te escribo desde la web de Centronea para hacerte una consulta.';
 
@@ -34,59 +35,6 @@ const GENERIC_VEHICLE_STOP_WORDS = new Set([
   'entrega', 'anticipo', 'saldo', 'interesa', 'interesan', 'consulta', 'consultar',
   'pregunta', 'preguntar', 'contacto', 'contactar', 'agencia', 'local',
 ]);
-
-/**
- * Lee los mensajes temporales guardados en sessionStorage.
- */
-export function getChatSessionMessages() {
-  if (typeof window === 'undefined' || !window.sessionStorage) return null;
-  try {
-    const raw = window.sessionStorage.getItem(CHAT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    return parsed
-      .filter((m) => m && m.role && typeof m.content === 'string')
-      .map((m, idx) => ({
-        id: m.id || `session-msg-${idx}`,
-        role: m.role,
-        content: m.content,
-      }));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Guarda los mensajes temporales en sessionStorage con sus IDs intactos.
- */
-export function saveChatSessionMessages(messages) {
-  if (typeof window === 'undefined' || !window.sessionStorage || !Array.isArray(messages)) return;
-  try {
-    const clean = messages
-      .filter((m) => m && m.role && m.content)
-      .map((m, idx) => ({
-        id: m.id || `session-msg-${idx}`,
-        role: m.role,
-        content: m.content,
-      }));
-    window.sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(clean));
-  } catch {
-    // Si la cuota de sessionStorage está llena, se ignora silenciosamente
-  }
-}
-
-/**
- * Limpia el log temporal de chat.
- */
-export function clearChatSessionMessages() {
-  if (typeof window === 'undefined' || !window.sessionStorage) return;
-  try {
-    window.sessionStorage.removeItem(CHAT_STORAGE_KEY);
-  } catch {
-    // Ignorado
-  }
-}
 
 /**
  * Limpia y capitaliza el nombre del modelo de auto detectado.
@@ -396,7 +344,7 @@ function detectIntent(userTexts) {
  */
 export function buildConciseWhatsAppMessage(messages = null, explicitRef = '', activeCar = null) {
   const msgs = messages || getChatSessionMessages() || [];
-  const cleanRef = explicitRef ? decodeURIComponent(explicitRef).replace(/_/g, ' ').trim() : '';
+  const cleanRef = explicitRef ? explicitRef.replace(/_/g, ' ').trim() : '';
 
   let resolvedActive = activeCar;
   if (!resolvedActive && typeof window !== 'undefined' && window.location?.pathname) {

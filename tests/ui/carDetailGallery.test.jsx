@@ -18,6 +18,18 @@ vi.mock('../../src/components/CarLightbox.jsx', () => ({
 }));
 
 describe('CarDetailGallery Component', () => {
+  it('acota la selección cuando se eliminan fotos y conserva la foto seleccionada al reordenar', () => {
+    const photos = ['one', 'two', 'three', 'four', 'five'];
+    const { rerender } = render(<CarDetailGallery carId="same-car" photos={photos} totalPhotos={5} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver foto 5 de 5' }));
+    expect(screen.getByText('5/5')).toBeDefined();
+    rerender(<CarDetailGallery carId="same-car" photos={['one', 'two']} totalPhotos={2} />);
+    expect(screen.getByText('2/2')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver foto 2 de 2' }));
+    rerender(<CarDetailGallery carId="same-car" photos={['two', 'one']} totalPhotos={2} />);
+    expect(screen.getByText('1/2')).toBeDefined();
+  });
+
   const samplePhotos = [
     'https://r2.centronea.com/autos/foto1.webp',
     'https://r2.centronea.com/autos/foto2.webp',
@@ -34,7 +46,7 @@ describe('CarDetailGallery Component', () => {
         photos={samplePhotos}
         marca="Toyota"
         modelo="Corolla"
-        fotosTotal={3}
+        totalPhotos={3}
       />
     );
 
@@ -50,7 +62,7 @@ describe('CarDetailGallery Component', () => {
         photos={samplePhotos}
         marca="Toyota"
         modelo="Corolla"
-        fotosTotal={3}
+        totalPhotos={3}
         onIndexChange={onIndexChange}
       />
     );
@@ -75,7 +87,7 @@ describe('CarDetailGallery Component', () => {
         photos={samplePhotos}
         marca="Toyota"
         modelo="Corolla"
-        fotosTotal={3}
+        totalPhotos={3}
         onIndexChange={onIndexChange}
       />
     );
@@ -93,7 +105,7 @@ describe('CarDetailGallery Component', () => {
         photos={samplePhotos}
         marca="Toyota"
         modelo="Corolla"
-        fotosTotal={3}
+        totalPhotos={3}
       />
     );
 
@@ -120,7 +132,7 @@ describe('CarDetailGallery Component', () => {
         photos={samplePhotos}
         marca="Toyota"
         modelo="Corolla"
-        fotosTotal={3}
+        totalPhotos={3}
       />
     );
 
@@ -144,7 +156,7 @@ describe('CarDetailGallery Component', () => {
         photos={samplePhotos}
         marca="Toyota"
         modelo="Corolla"
-        fotosTotal={3}
+        totalPhotos={3}
         onIndexChange={onIndexChange}
       />
     );
@@ -176,7 +188,7 @@ describe('CarDetailGallery Component', () => {
         photos={samplePhotos}
         marca="Toyota"
         modelo="Corolla"
-        fotosTotal={3}
+        totalPhotos={3}
         onIndexChange={onIndexChange}
       />
     );

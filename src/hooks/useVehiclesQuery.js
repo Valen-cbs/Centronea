@@ -36,12 +36,9 @@ export function useVehiclesQuery({
   autosLengthRef.current = autos.length;
   autosRef.current = autos;
 
-  const [pagination, setPagination] = useState(() => ({
-    page: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-    total: initialSnapshot?.total ?? 0,
-    totalPages: initialSnapshot?.total ? Math.max(1, Math.ceil(initialSnapshot.total / DEFAULT_PAGE_SIZE)) : 1,
-    hasMore: false,
+  const [pagination, setPagination] = useState(() => catalogPagination(initialSnapshot?.total ?? 0, {
+    page: parsePositiveInteger(filters.page, 1, 100000),
+    pageSize: parsePositiveInteger(filters.pageSize, DEFAULT_PAGE_SIZE, 100),
   }));
   const [loading, setLoading] = useState(() => enabled && !initialSnapshot);
   const [isNavigating, setIsNavigating] = useState(false);

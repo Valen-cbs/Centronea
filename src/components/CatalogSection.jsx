@@ -7,7 +7,9 @@ import LoadingGrid from './LoadingGrid.jsx';
 import Pagination from './Pagination.jsx';
 import { hasActiveCatalogFilters } from '../lib/catalogFilters.js';
 
-const CatalogSection = forwardRef(function CatalogSection(
+const CatalogSection = forwardRef(/**
+ * @param {{filters?: {query: string, estado: string, sortBy: string, tipo_vehiculo?: string}, onEstadoChange?: (value: string) => void, onSortChange?: (value: string) => void, onResetFilters?: () => void, autos?: import('../types/domain.js').AutoCatalogItem[], loading?: boolean, isNavigating?: boolean, error?: string, pagination?: {page: number, totalPages: number, total: number, hasMore: boolean}, onPageChange?: (page: number) => void, onRetry?: () => void}} props
+ */ function CatalogSection(
   {
     filters = { query: '', estado: 'Todos', sortBy: 'price_desc' },
     onEstadoChange,

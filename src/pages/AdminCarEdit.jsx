@@ -5,7 +5,7 @@ import AdminWorkspace from '../components/admin/AdminWorkspace.jsx';
 import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
 import { useAutoDetail } from '../hooks/useAutoDetail.js';
-import { useBeforeUnloadWarning } from '../hooks/useBeforeUnloadWarning.js';
+import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { safeInventoryReturn } from '../lib/adminInventoryNavigation.js';
 import { saveCar } from '../services/carService.js';
@@ -20,25 +20,19 @@ export default function AdminCarEdit() {
   const { auto, loading, error } = useAutoDetail(id);
   const [saving, setSaving] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
-  const allowNextUnload = useBeforeUnloadWarning(formDirty || saving);
-  const [pendingNavigation, setPendingNavigation] = useState(null);
-
-  const requestNavigation = (path, options) => {
-    if (formDirty) setPendingNavigation({ path, options });
-    else if (options) navigate(path, options);
-    else navigate(path);
-  };
+  const navigation = useUnsavedNavigation({ isDirty: formDirty, isSaving: saving });
+  const { requestNavigation } = navigation;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [id]);
 
-  const handleSubmit = async ({ id: carId, values, existingPhotos, removedPhotos, newFiles }) => {
+  const handleSubmit = async ({ id: carId, values, existingPhotos, newFiles }) => {
     setSaving(true);
     try {
-      await saveCar({ id: carId, values, existingPhotos, removedPhotos, newFiles });
+      await saveCar({ id: carId, values, existingPhotos, newFiles });
       showToast('Cambios guardados correctamente', 'success');
-      navigate(returnTo, returnOptions);
+      navigation.navigateAfterSave(returnTo, returnOptions);
     } catch (err) {
       showToast(err.message || 'Error al guardar los cambios.', 'error');
       throw err;
@@ -49,7 +43,7 @@ export default function AdminCarEdit() {
 
   const handleTriggerSubmit = () => {
     const form = document.getElementById('car-form');
-    if (form) {
+    if (form instanceof HTMLFormElement) {
       if (typeof form.requestSubmit === 'function') {
         form.requestSubmit();
       } else {
@@ -78,14 +72,14 @@ export default function AdminCarEdit() {
   }
 
   return (
-    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation(returnTo, returnOptions)} onDiscardChanges={allowNextUnload} isDirty={formDirty} saving={saving} actions={
+    <AdminWorkspace title="Editar vehículo" mobileTitle="Editar" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation(returnTo, returnOptions)} onRequestAction={navigation.requestAction} onDiscardChanges={navigation.allowNextUnload} isDirty={formDirty} saving={saving} actions={
       <button type="button" onClick={handleTriggerSubmit} disabled={saving} className="btn-primary admin-tool-action admin-tool-primary gap-2" aria-label="Guardar">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>
       </button>
     }>
       <AutoForm currentAuto={auto} onCancel={() => requestNavigation(returnTo, returnOptions)} onSubmit={handleSubmit} saving={saving} hideHeaderTitle hideTopCancel formId="car-form" onDirtyChange={setFormDirty} />
-      <UnsavedChangesModal isOpen={Boolean(pendingNavigation)} isSaving={saving} onClose={() => setPendingNavigation(null)} onDiscard={() => { const destination = pendingNavigation; setPendingNavigation(null); if (destination.options) navigate(destination.path, destination.options); else navigate(destination.path); }} />
+      <UnsavedChangesModal isOpen={navigation.isOpen} isSaving={saving} onClose={navigation.cancel} onDiscard={navigation.discard} />
     </AdminWorkspace>
   );
 }

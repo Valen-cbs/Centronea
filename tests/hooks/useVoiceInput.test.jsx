@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useVoiceInput } from '../../src/hooks/useVoiceInput.js';
+import { AudioRecorder } from '../../src/services/audio/audioRecorder.js';
 
 describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
   let mockSpeechStrategy;
@@ -40,6 +41,18 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
 
     expect(result.current.scrollRef).toBeDefined();
     expect(result.current.scrollRef.current).toBeNull();
+  });
+
+  it('libera recursos al desmontar sin notificar una cancelación voluntaria al padre', () => {
+    const onCancel = vi.fn();
+    const onStop = vi.fn();
+    const recorder = new AudioRecorder();
+    const cancel = vi.spyOn(recorder, 'cancel');
+    const { unmount } = renderHook(() => useVoiceInput({ recorder, onCancel, onStop }));
+    unmount();
+    expect(cancel).toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onStop).not.toHaveBeenCalled();
   });
 
   it('desplaza horizontalmente scrollRef (scrollLeft = scrollWidth) al recibir transcripción en vivo', async () => {
@@ -184,7 +197,7 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
     });
 
     expect(mockRecorder.stop).toHaveBeenCalled();
-    expect(mockTranscriptionService.transcribe).toHaveBeenCalledWith(fakeAudioBlob);
+    expect(mockTranscriptionService.transcribe).toHaveBeenCalledWith(fakeAudioBlob, { signal: expect.any(AbortSignal) });
     expect(onTranscript).toHaveBeenCalledWith('Toyota Hilux 2024 4x4', true);
     expect(result.current.isListening).toBe(false);
     expect(result.current.errorMessage).toBe('');
@@ -325,6 +338,64 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
     expect(close).toHaveBeenCalledOnce();
     expect(disconnect).toHaveBeenCalledOnce();
     expect(result.current.audioLevel).toBe(0);
+  });
+
+  it('ignores a cancelled transcription after a new session starts without clearing its text', async () => {
+    let now = 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(AudioRecorder, 'isSupported').mockReturnValue(true);
+    let recording = false;
+    const recorder = {
+      start: vi.fn(async () => { recording = true; }),
+      stop: vi.fn(async () => { recording = false; return new Blob([new Uint8Array(1200)]); }),
+      isRecording: () => recording,
+      cancel: vi.fn(() => { recording = false; }),
+      releaseHardware: vi.fn(),
+    };
+    let resolveA;
+    const transcribe = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolveA = resolve; }))
+      .mockResolvedValueOnce('texto B');
+    const onTranscript = vi.fn();
+    const onStop = vi.fn();
+    const { result } = renderHook(() => useVoiceInput({ recorder, transcriptionService: { transcribe }, onTranscript, onStop }));
+    await act(async () => { await result.current.startListening(); });
+    now = 2000;
+    let stoppingA;
+    await act(async () => { stoppingA = result.current.stopListening(true); });
+    expect(result.current.isProcessing).toBe(true);
+    const signalA = transcribe.mock.calls[0][1].signal;
+    act(() => result.current.cancelListening());
+    expect(signalA.aborted).toBe(true);
+    await act(async () => { await result.current.startListening('prefijo B'); });
+    onStop.mockClear();
+    await act(async () => { resolveA('texto A cancelado'); await stoppingA; });
+    expect(onTranscript).not.toHaveBeenCalled();
+    expect(onStop).not.toHaveBeenCalled();
+    expect(result.current.isListening).toBe(true);
+    now = 3000;
+    await act(async () => { await result.current.stopListening(); });
+    expect(onTranscript).toHaveBeenCalledExactlyOnceWith('prefijo B texto B', false);
+  });
+
+  it('ignores delayed WebSpeech callbacks from an older session', async () => {
+    const callbacks = [];
+    mockSpeechStrategy.startListening.mockImplementation(value => callbacks.push(value));
+    const onTranscript = vi.fn();
+    const recorder = { start: vi.fn(), cancel: vi.fn(), isRecording: () => false, releaseHardware: vi.fn() };
+    const { result } = renderHook(() => useVoiceInput({ recorder, transcriptionService: mockTranscriptionService, onTranscript }));
+    await act(async () => { await result.current.startListening(); });
+    act(() => result.current.cancelListening());
+    await act(async () => { await result.current.startListening('B'); });
+    act(() => {
+      callbacks[0].onTranscript('A');
+      callbacks[0].onError({ error: 'not-allowed' });
+      callbacks[0].onSpeechStart();
+    });
+    expect(onTranscript).not.toHaveBeenCalled();
+    expect(result.current.isListening).toBe(true);
+    expect(result.current.errorMessage).toBe('');
+    act(() => callbacks[1].onTranscript('actual'));
+    expect(onTranscript).toHaveBeenCalledWith('B actual', false);
   });
 
 });

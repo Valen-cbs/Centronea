@@ -17,12 +17,12 @@ const ConfigContext = createContext({
   usdToArsRate: null,
   carouselConfig: null,
   whatsappPhone: MIGUEL_WHATSAPP_PHONE,
-  configMap: {},
+  configMap: /** @type {Record<string, string>} */ ({}),
   configReady: false,
   catalogVersion: null,
   refreshConfig: () => Promise.resolve(),
-  updateCarouselConfig: () => Promise.resolve(),
-  updateUsdToArsRate: () => {},
+  updateCarouselConfig: (_config) => Promise.resolve(),
+  updateUsdToArsRate: (_value, _version = null) => {},
 });
 
 export function ConfigProvider({ children }) {
@@ -36,7 +36,7 @@ export function ConfigProvider({ children }) {
   });
 
   const [configReady, setConfigReady] = useState(false);
-  const [configMap, setConfigMap] = useState({});
+  const [configMap, setConfigMap] = useState(/** @type {Record<string, string>} */ ({}));
 
   const [carouselConfig, setCarouselConfig] = useState(() => {
     try {

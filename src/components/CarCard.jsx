@@ -1,6 +1,7 @@
 import { CalendarDays, ChevronRight, Gauge } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, memo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { catalogReturnFromLocation } from '../lib/catalogNavigation.js';
 import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
 
 import MileageDisplay from './MileageDisplay.jsx';
@@ -33,6 +34,7 @@ const matchesPhotoPreview = (candidate, preview, total) => (
  * y delega el slider y lightbox a componentes especializados.
  */
 function CarCard({ auto, priority = false }) {
+  const catalogReturn = catalogReturnFromLocation(useLocation());
   const detailPath = `/auto/${auto.id}`;
   const catalogPhotos = Array.isArray(auto.fotos) ? auto.fotos : EMPTY_PHOTOS;
   const totalPhotos = auto.fotos_total ?? catalogPhotos.length;
@@ -126,6 +128,7 @@ function CarCard({ auto, priority = false }) {
 
   const closeModal = () => setIsModalOpen(false);
 
+  /** @param {number} direction @param {import('react').SyntheticEvent} event @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigatePhoto = async (direction, event, method = 'arrow') => {
     if (event?.stopPropagation) event.stopPropagation();
     const request = ++navigationRequestRef.current;
@@ -201,7 +204,7 @@ function CarCard({ auto, priority = false }) {
               <Link
                 to={detailPath}
                 viewTransition
-                state={{ auto: { ...auto, fotos: photos } }}
+                state={{ auto: { ...auto, fotos: photos }, catalogReturn }}
                 onMouseEnter={() => preloadCarDetail(auto.id, auto.revision)}
                 onTouchStart={() => preloadCarDetail(auto.id, auto.revision)}
                 className="rounded-sm transition-colors hover:text-accent-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:hover:text-accent-400"
@@ -237,7 +240,7 @@ function CarCard({ auto, priority = false }) {
               <Link
                 to={detailPath}
                 viewTransition
-                state={{ auto: { ...auto, fotos: photos } }}
+                state={{ auto: { ...auto, fotos: photos }, catalogReturn }}
                 onMouseEnter={() => preloadCarDetail(auto.id, auto.revision)}
                 onTouchStart={() => preloadCarDetail(auto.id, auto.revision)}
                 aria-label={`Ver detalle de ${auto.marca} ${auto.modelo}`}

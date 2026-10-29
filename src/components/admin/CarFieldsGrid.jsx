@@ -7,6 +7,9 @@ import CarFieldSelect from './CarFieldSelect.jsx';
  * Cumple con SOLID (SRP): Solo se encarga de renderizar la cuadrícula de inputs,
  * sus estados de error inline y asociar las referencias para foco automático.
  */
+/**
+ * @param {{values: Record<string, string|number> & {combustible?: string, transmision?: string, tipo_vehiculo?: string, estado?: string}, errors?: Record<string, string>, onChange: (field: string, value: string) => void, refs?: Partial<Record<'marca'|'modelo'|'color'|'ubicacion'|'anio'|'kilometros'|'precio', import('react').Ref<HTMLInputElement>> & Record<'combustible'|'transmision'|'tipo_vehiculo'|'estado', import('react').Ref<HTMLButtonElement>>>}} props
+ */
 export default function CarFieldsGrid({
   values,
   errors = {},

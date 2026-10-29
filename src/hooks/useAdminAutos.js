@@ -1,7 +1,7 @@
-import { fetchAdminAutosRows } from '../services/catalogService.js';
+import { fetchAdminAutosRows, clearAdminCatalogCache } from '../services/catalogService.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useAutosMutations } from './useAutosMutations.js';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
 
 /**
@@ -10,12 +10,16 @@ import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
  * de fotos con las capacidades de mutación.
  */
 export function useAdminAutos(filters = {}, { enabled = true } = {}) {
-  const { autos, loading, error: queryError, pagination, refetch, removeAutos } = useVehiclesQuery({
+  const { autos, loading, error: queryError, pagination, refetch: fetchRows, removeAutos } = useVehiclesQuery({
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,
     defaultSortBy: 'published_desc',
     enabled,
   });
+  const refetch = useCallback(() => {
+    clearAdminCatalogCache();
+    return fetchRows();
+  }, [fetchRows]);
 
   useEffect(() => {
     if (!enabled) return;

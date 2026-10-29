@@ -46,6 +46,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     });
   }, [isOpen, photos, currentIndex, multiple]);
 
+  /** @param {number} index @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigate = (index, method = 'arrow') => {
     if (busy.current || index === currentIndex || !photos.length) return;
     reset();
@@ -138,6 +139,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   useEffect(() => {
     if (!isOpen) return;
     const previousFocus = document.activeElement;
+    const activePointers = pointers.current;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     closeRef.current?.focus({ preventScroll: true });
@@ -159,8 +161,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     return () => {
       document.body.style.overflow = overflow;
       window.removeEventListener('keydown', keydown);
-      previousFocus?.focus?.({ preventScroll: true });
-      pointers.current.clear();
+      if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
+      activePointers.clear();
     };
   }, [isOpen, photos.length]);
 
