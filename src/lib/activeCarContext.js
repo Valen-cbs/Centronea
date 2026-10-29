@@ -8,7 +8,7 @@ import { readCatalogSnapshot, getCachedDetail } from './catalogCache.js';
 import { normalizeAutoRow } from './carNormalizer.js';
 
 export const DEFAULT_GREETING =
-  '¡Hola! Soy **CentroAI** 🚗🤖 ¿En qué vehículo o consulta te puedo orientar hoy?';
+  '¡Hola! Soy **CentroAI** ¿En qué vehículo o consulta te puedo orientar hoy?';
 
 /**
  * Extrae el identificador del auto a partir de la ruta del navegador.
@@ -73,7 +73,7 @@ export function resolveActiveCar(pathname, locationState = null) {
 export function generateContextualGreeting(car) {
   if (car && car.marca && car.modelo) {
     const anioStr = car.anio ? ` ${car.anio}` : '';
-    return `¡Hola! Soy **CentroAI** 🚗🤖 ¿En qué te puedo orientar sobre este **${car.marca} ${car.modelo}${anioStr}**?`;
+    return `¡Hola! Soy **CentroAI** ¿En qué te puedo orientar sobre este **${car.marca} ${car.modelo}${anioStr}**?`;
   }
   return DEFAULT_GREETING;
 }

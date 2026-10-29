@@ -21,6 +21,7 @@ export function useChatScroll({ isOpen, messages, isLoading, isStreaming = false
   const isProgrammaticScrollRef = useRef(false);
   const programmaticScrollTimerRef = useRef(null);
   const prevIsOpenRef = useRef(isOpen);
+  const isWelcomeOnly = messages.length === 1 && messages[0]?.id === 'init-1';
 
   const getIsStreaming = useCallback(() => {
     if (typeof isStreaming === 'boolean') return isStreaming;
@@ -87,29 +88,33 @@ export function useChatScroll({ isOpen, messages, isLoading, isStreaming = false
     }
   }, []);
 
-  // Salto instantáneo al fondo al abrir el chat (sin animación que retrase la vista)
+  // Al abrir, mostrar la bienvenida completa o el final de una conversación existente.
   useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current) {
-      isAutoScrollActiveRef.current = true;
-      setShowScrollBottom(false);
-      if (messagesContainerRef.current) {
-        messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-      }
-      const timer = setTimeout(() => {
-        if (messagesContainerRef.current) {
-          messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-        }
-      }, 50);
-      return () => clearTimeout(timer);
-    }
+    const wasOpen = prevIsOpenRef.current;
     prevIsOpenRef.current = isOpen;
-  }, [isOpen]);
+    if (!isOpen || wasOpen) return;
+
+    isAutoScrollActiveRef.current = true;
+    setShowScrollBottom(false);
+    const positionOnOpen = () => {
+      const container = messagesContainerRef.current;
+      if (container) container.scrollTop = isWelcomeOnly ? 0 : container.scrollHeight;
+    };
+    positionOnOpen();
+    const timer = setTimeout(positionOnOpen, 50);
+    return () => clearTimeout(timer);
+  }, [isOpen, isWelcomeOnly]);
 
   // Auto-scroll sincronizado con las mutaciones del DOM antes de pintar
   useLayoutEffect(() => {
     if (!isOpen) return;
     const container = messagesContainerRef.current;
     if (!container) return;
+
+    if (isWelcomeOnly) {
+      container.scrollTop = 0;
+      return;
+    }
 
     if (isAutoScrollActiveRef.current) {
       if (getIsStreaming()) {
@@ -125,7 +130,7 @@ export function useChatScroll({ isOpen, messages, isLoading, isStreaming = false
         });
       }
     }
-  }, [messages, isLoading, isOpen, getIsStreaming]);
+  }, [messages, isLoading, isOpen, getIsStreaming, isWelcomeOnly]);
 
   // Limpieza de timers al desmontar
   useEffect(() => {

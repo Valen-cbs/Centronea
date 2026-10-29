@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, AlertCircle, X } from 'lucide-react';
+import { LoaderCircle, AlertCircle, X } from 'lucide-react';
 
 /**
  * ChatVoiceIndicator - Indicador de Estado de Voz (SRP).
@@ -21,11 +21,11 @@ export default function ChatVoiceIndicator({
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
-          className="px-4 py-2 bg-rose-500/10 dark:bg-rose-500/15 border-t border-rose-500/20 flex items-center justify-between text-xs text-rose-600 dark:text-rose-400 overflow-hidden"
+          className="px-4 py-2 bg-rose-500/10 dark:bg-rose-500/15 border-t border-rose-500/20 flex flex-wrap gap-2 items-center justify-between text-xs text-rose-600 dark:text-rose-400 overflow-hidden"
         >
           <div className="flex items-center gap-2 font-medium">
             <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+              <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
             </span>
             <span className="font-semibold">Escuchando...</span>
@@ -58,14 +58,14 @@ export default function ChatVoiceIndicator({
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
-          className="px-4 py-2 bg-accent-500/10 dark:bg-accent-500/15 border-t border-accent-500/20 flex items-center gap-2 text-xs text-accent-600 dark:text-accent-400 overflow-hidden font-medium"
+          className="px-4 py-2 bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 overflow-hidden font-medium"
         >
-          <Sparkles className="w-3.5 h-3.5 text-accent-500 animate-spin shrink-0" />
+          <LoaderCircle className="w-3.5 h-3.5 text-zinc-500 motion-safe:animate-spin shrink-0" />
           <span className="flex-1 font-semibold">Procesando audio...</span>
           <button
             type="button"
             onClick={onCancelVoice}
-            className="text-slate-400 hover:text-rose-500 p-1 rounded-lg transition shrink-0 cursor-pointer"
+            className="text-zinc-400 hover:text-rose-500 min-w-[38px] min-h-[38px] flex items-center justify-center touch-manipulation p-1 rounded-full transition shrink-0 cursor-pointer"
             title="Cancelar transcripción"
             aria-label="Cancelar transcripción"
           >
@@ -84,17 +84,17 @@ export default function ChatVoiceIndicator({
           <div className="flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
             <div className="flex-1 space-y-0.5">
-              <p className="font-bold text-slate-900 dark:text-white">
+              <p className="font-bold text-zinc-900 dark:text-white">
                 Micrófono bloqueado
               </p>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
                 Permití el acceso al micrófono en el ícono del candado arriba para hablar.
               </p>
             </div>
             <button
               type="button"
               onClick={onDismissVoiceError}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg transition shrink-0 cursor-pointer"
+              className="text-zinc-400 hover:text-zinc-600 dark:hover:text-white min-w-[38px] min-h-[38px] flex items-center justify-center touch-manipulation p-1 rounded-full transition shrink-0 cursor-pointer"
               title="Cerrar aviso"
             >
               <X className="w-4 h-4" />

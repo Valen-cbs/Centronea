@@ -1,5 +1,5 @@
 import React from 'react';
-import { HelpCircle, Car, CreditCard, ShieldCheck, RotateCcw } from 'lucide-react';
+import { ChevronRight, Car, CreditCard, ShieldCheck, RotateCcw } from 'lucide-react';
 
 export const DEFAULT_SUGGESTIONS = [
   { label: 'Ver autos en stock', icon: Car, prompt: '¿Qué autos tienen disponibles en stock actualmente?' },
@@ -46,12 +46,9 @@ export default function ChatSuggestionsBar({ suggestions = undefined, activeCar,
   if (!items || items.length === 0) return null;
 
   return (
-    <div className="pt-1.5 space-y-2">
-      <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
-        <HelpCircle className="w-3.5 h-3.5 text-accent-500" />
-        Consultas frecuentes:
-      </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+    <div className="pt-1 space-y-3">
+      <p className="text-xs text-zinc-500 dark:text-zinc-400 px-1">Consultas frecuentes:</p>
+      <div className="overflow-hidden rounded-[20px] bg-white dark:bg-zinc-900 divide-y divide-zinc-100 dark:divide-zinc-800">
         {items.map((item, idx) => {
           const Icon = item.icon;
           return (
@@ -59,10 +56,11 @@ export default function ChatSuggestionsBar({ suggestions = undefined, activeCar,
               key={idx}
               type="button"
               onClick={() => onSelect(item.prompt)}
-              className="flex items-center gap-2 text-left text-xs bg-white dark:bg-slate-900 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 transition-all shadow-xs hover:border-slate-300 dark:hover:border-slate-700 group cursor-pointer"
+              className="flex w-full min-h-[48px] items-center gap-3 px-4 py-3 text-left text-[13px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer touch-manipulation"
             >
-              <Icon className="w-4 h-4 text-accent-500 group-hover:scale-110 transition-transform shrink-0" />
-              <span className="font-medium leading-snug">{item.label}</span>
+              <Icon aria-hidden="true" className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" strokeWidth={1.6} />
+              <span className="flex-1 min-w-0 leading-snug">{item.label}</span>
+              <ChevronRight aria-hidden="true" className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
             </button>
           );
         })}

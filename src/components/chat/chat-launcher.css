@@ -1,27 +1,22 @@
 /* El propio lanzador se ancla al viewport, sin una capa intermedia de altura completa. */
 .centroai-launcher {
   --launcher-gap: 12px;
-  --launcher-peek-clearance: 108px;
   --launcher-compact-size: 44px;
   --launcher-height: 50px;
-  --launcher-peek-tip: 34px;
   --launcher-safe-top: env(safe-area-inset-top, 0px);
   --launcher-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --launcher-top-limit: calc(max(var(--launcher-header-bottom, 76px), var(--launcher-safe-top)) + var(--launcher-gap) + var(--launcher-peek-clearance));
+  --launcher-top-limit: calc(max(var(--launcher-header-bottom, 0px), var(--launcher-safe-top)) + var(--launcher-gap));
   --launcher-bottom-gap: calc(var(--launcher-gap) + var(--launcher-safe-bottom));
   --launcher-range: max(0px, calc(100% - var(--launcher-top-limit) - var(--launcher-height) - var(--launcher-bottom-gap)));
   position: fixed;
 }
 .centroai-launcher[data-placement$='left'] { left: calc(var(--launcher-gap) + env(safe-area-inset-left, 0px)); right: auto; }
 .centroai-launcher[data-placement$='right'] { right: calc(var(--launcher-gap) + env(safe-area-inset-right, 0px)); left: auto; }
-/* Reserva también el robot y su globo, que sobresalen por encima de la pastilla. */
+/* Los anclajes superiores respetan la cabecera y la zona segura. */
 .centroai-launcher[data-placement^='top'] { top: var(--launcher-top-limit); bottom: auto; }
 .centroai-launcher[data-placement^='upper-middle'] { top: calc(var(--launcher-top-limit) + var(--launcher-range) / 3); bottom: auto; }
 .centroai-launcher[data-placement^='lower-middle'] { top: calc(var(--launcher-top-limit) + var(--launcher-range) * 2 / 3); bottom: auto; }
 .centroai-launcher[data-placement^='bottom'] { bottom: calc(var(--launcher-gap) + env(safe-area-inset-bottom, 0px)); top: auto; }
-.centroai-launcher .centroai-peek-bubble { width: max-content; max-width: calc(100vw - var(--launcher-gap) * 2 - 32px); white-space: normal; }
-.centroai-launcher[data-placement$='left'] .centroai-peek-bubble { left: 0; right: auto; }
-.centroai-launcher[data-placement$='left'] .centroai-peek-bubble > div { left: var(--launcher-peek-tip); right: auto; }
 .centroai-launcher-button { touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .18s ease, border-color .18s ease; }
 .centroai-launcher[data-minimized='true'][data-placement$='left'] { left: calc(4px + env(safe-area-inset-left, 0px)); }
 .centroai-launcher[data-minimized='true'][data-placement$='right'] { right: calc(4px + env(safe-area-inset-right, 0px)); }
@@ -30,15 +25,13 @@
 .centroai-launcher[data-dragging='true'] .centroai-launcher-button { width: var(--launcher-size, var(--launcher-compact-size)); height: var(--launcher-size, var(--launcher-compact-size)); padding: 0; gap: 0; justify-content: center; }
 .centroai-launcher[data-minimized='true'] .centroai-launcher-copy,
 .centroai-launcher[data-dragging='true'] .centroai-launcher-copy { display: none; }
-.centroai-launcher[data-minimized='true'] > div,
-.centroai-launcher[data-dragging='true'] > div { visibility: hidden; }
 .centroai-launcher[data-minimized='true'] .centroai-launcher-button { opacity: .8; }
 .centroai-launcher[data-minimized='true'] .centroai-launcher-button:hover,
 .centroai-launcher[data-minimized='true'] .centroai-launcher-button:focus-visible { opacity: 1; }
 .centroai-launcher[data-dragging='true'] { will-change: translate; }
 .centroai-launcher[data-dragging='true'] .centroai-launcher-button { cursor: grabbing; transform: none; opacity: 1; }
 @media (min-width: 640px) {
-  .centroai-launcher { --launcher-gap: 20px; --launcher-peek-clearance: 120px; --launcher-compact-size: 48px; --launcher-height: 66px; --launcher-peek-tip: 39px; }
+  .centroai-launcher { --launcher-gap: 20px; --launcher-compact-size: 48px; --launcher-height: 66px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .centroai-launcher-button { transition: none; }

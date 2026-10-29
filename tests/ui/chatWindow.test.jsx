@@ -20,9 +20,10 @@ vi.mock('../../src/lib/apiClient.js', () => ({
 vi.mock('framer-motion', async () => {
   const { createElement, forwardRef } = await import('react');
   const components = new Map();
-  const motionProps = new Set(['initial', 'animate', 'exit', 'transition', 'whileHover', 'whileTap', 'layout']);
+  const motionProps = new Set(['initial', 'animate', 'exit', 'transition', 'whileHover', 'whileTap', 'layout', 'layoutDependency']);
   return {
     AnimatePresence: ({ children }) => children,
+    useReducedMotion: () => false,
     motion: new Proxy({}, { get(_, tag) {
       if (!components.has(tag)) components.set(tag, forwardRef((props, ref) => createElement(tag, {
         ...Object.fromEntries(Object.entries(props).filter(([name]) => !motionProps.has(name))), ref,
@@ -79,6 +80,24 @@ describe('ChatWindow Component (Integration with active car context)', () => {
     expect(screen.getByText('Entregar usado en permuta')).toBeDefined();
   });
 
+  it('conserva la misma conversación y el borrador al ampliar y restaurar', () => {
+    render(<MemoryRouter><ChatWindow isOpen onClose={vi.fn()} /></MemoryRouter>);
+    const conversation = screen.getByRole('region', { name: 'Conversación con CentroAI' });
+    const input = screen.getByRole('textbox', { name: 'Mensaje para CentroAI' });
+    fireEvent.change(input, { target: { value: 'Quiero consultar por un auto' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agrandar pantalla' }));
+    expect(screen.getByRole('region', { name: 'Conversación con CentroAI' })).toBe(conversation);
+    expect(conversation.dataset.expanded).toBe('true');
+    expect(input.value).toBe('Quiero consultar por un auto');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restaurar tamaño normal' }));
+    expect(screen.getByRole('region', { name: 'Conversación con CentroAI' })).toBe(conversation);
+    expect(conversation.dataset.expanded).toBe('false');
+    expect(screen.getByRole('textbox', { name: 'Mensaje para CentroAI' })).toBe(input);
+    expect(input.value).toBe('Quiero consultar por un auto');
+  });
+
   it('triggers onClose when close button is clicked', () => {
     const onClose = vi.fn();
 
@@ -109,17 +128,17 @@ describe('ChatWindow Component (Integration with active car context)', () => {
     expect(screen.queryByRole('heading', { name: 'CentroAI' })).toBeNull();
   });
 
-  it('muestra el robot pensando hasta el primer texto y permite cancelar el streaming', async () => {
+  it('muestra el estado de escritura hasta recibir el primer texto del streaming', async () => {
     let controller;
     chatApi.streamChat.mockResolvedValueOnce({ body: new ReadableStream({ start(value) { controller = value; } }) });
     const { unmount } = render(<MemoryRouter><ChatWindow isOpen onClose={vi.fn()} /></MemoryRouter>);
     fireEvent.click(screen.getByText('Ver autos en stock'));
-    expect(screen.getByText('CentroAI está pensando')).toBeDefined();
-    expect(document.querySelector('.cai-animated-scanner')).not.toBeNull();
+    expect(screen.getByText('CentroAI está escribiendo')).toBeDefined();
+    expect(screen.getByRole('status')).toBeDefined();
     await act(async () => { controller.enqueue(new TextEncoder().encode('Tenemos varios autos disponibles.')); });
-    await waitFor(() => expect(screen.queryByText('CentroAI está pensando')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('CentroAI está escribiendo')).toBeNull());
     expect(screen.getByText('Tenemos varios autos disponibles.')).toBeDefined();
-    expect(document.querySelector('.cai-animated-scanner')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
     unmount();
   });
 });

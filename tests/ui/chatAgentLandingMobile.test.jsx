@@ -2,12 +2,11 @@
  * @vitest-environment happy-dom
  */
 import React from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ChatAgent from '../../src/components/ChatAgent.jsx';
 
-vi.mock('../../src/components/CentroAIRobot.jsx', () => ({ default: () => <span>Robot</span> }));
 
 afterEach(() => {
   Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });

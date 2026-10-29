@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   X, 
   Maximize2, 
   Minimize2, 
-  Sparkles, 
   RotateCcw, 
   AlertCircle, 
   ArrowDown 
 } from 'lucide-react';
-import CentroAISittingRobot from '../CentroAISittingRobot.jsx';
+import './chat-window.css';
 const CentroAILiveModal = React.lazy(() => import('../CentroAILiveModal.jsx'));
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
 import ChatMessageItem from './ChatMessageItem.jsx';
@@ -24,6 +23,7 @@ import { resolveActiveCar } from '../../lib/activeCarContext.js';
 
 export default function ChatWindow({ isOpen, onClose }) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
   const [isLiveOpen, setIsLiveOpen] = useState(false);
 
   const location = useLocation();
@@ -56,6 +56,28 @@ export default function ChatWindow({ isOpen, onClose }) {
 
   const chatWindowRef = useRef(null);
 
+  // La altura disponible empieza debajo de la cabecera real del sitio.
+  useEffect(() => {
+    if (!isOpen) return;
+    const header = document.querySelector('header');
+    const updateHeaderBoundary = () => {
+      chatWindowRef.current?.style.setProperty(
+        '--chat-header-bottom',
+        `${Math.ceil(header?.getBoundingClientRect().bottom || 0)}px`,
+      );
+    };
+    updateHeaderBoundary();
+    const observer = header && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(updateHeaderBoundary)
+      : null;
+    observer?.observe(header);
+    window.addEventListener('resize', updateHeaderBoundary);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateHeaderBoundary);
+    };
+  }, [isOpen]);
+
   // Aislamiento estricto de scroll: previene solapamiento con catálogo especialmente al agrandar pantalla
   useScrollIsolation({
     containerRef: chatWindowRef,
@@ -63,15 +85,6 @@ export default function ChatWindow({ isOpen, onClose }) {
     isActive: isOpen,
     isExpanded,
   });
-
-  useEffect(() => {
-    if (isOpen) {
-      const timer = setTimeout(() => {
-        scrollToBottom(false);
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen, scrollToBottom]);
 
   const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);
   const preVoiceInputRef = useRef('');
@@ -131,106 +144,54 @@ export default function ChatWindow({ isOpen, onClose }) {
     }
   }, [voiceError]);
 
-  const lastUserQuery = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
   const isWaitingForResponse = isLoading && !messages[messages.length - 1]?.content;
 
   return (
     <>
       <AnimatePresence>
-        {/* Backdrop oscuro suave cuando está agrandado en desktop para enfocar la conversación */}
-        {isOpen && isExpanded && (
-          <motion.div
-            key="chat-expanded-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setIsExpanded(false)}
-            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-opacity hidden sm:block pointer-events-auto"
-            aria-hidden="true"
-          />
-        )}
-
         {isOpen && (
           <motion.div
             key="chat-main-window"
-            initial={{ opacity: 0, y: 20, scale: 0.96 }}
+            ref={chatWindowRef}
+            role="region"
+            aria-label="Conversación con CentroAI"
+            data-expanded={isExpanded}
+            layout={!prefersReducedMotion}
+            layoutDependency={isExpanded}
+            initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 16, scale: prefersReducedMotion ? 1 : 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.96 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className={`fixed z-50 pointer-events-none transition-[width,max-width,inset] duration-200 ease-out ${
+            exit={{ opacity: 0, y: prefersReducedMotion ? 0 : 12, scale: prefersReducedMotion ? 1 : 0.98 }}
+            transition={{
+              layout: { duration: prefersReducedMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] },
+              default: { duration: prefersReducedMotion ? 0 : 0.18, ease: 'easeOut' },
+            }}
+            style={{ borderRadius: isExpanded ? 0 : 28 }}
+            className={`centroai-chat fixed z-50 bg-white dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 shadow-2xl overflow-hidden overscroll-contain pointer-events-auto ${
               isExpanded
-                ? 'inset-0 sm:inset-auto sm:bottom-5 sm:right-5 w-full sm:w-[680px] lg:w-[760px] xl:w-[820px] sm:max-w-[calc(100vw-2.5rem)] flex flex-col justify-end'
-                : 'bottom-2 sm:bottom-5 right-2 sm:right-5 left-2 sm:left-auto w-auto sm:w-[420px]'
+                ? 'inset-0 w-full'
+                : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-2 sm:right-5 left-2 sm:left-auto w-auto sm:w-[400px]'
             }`}
           >
-            {/* Robot sentado interactivo que se asoma y vive sobre el marco superior */}
-            <AnimatePresence>
-              {!isExpanded && (
-                <motion.div
-                  key="sitting-robot-ledge"
-                  initial={{ opacity: 0, y: 16, scale: 0.92 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{
-                    opacity: 0,
-                    y: 12,
-                    scale: 0.92,
-                    transition: {
-                      duration: 0.16,
-                      ease: 'easeOut',
-                    },
-                  }}
-                  transition={{
-                    duration: 0.2,
-                    ease: 'easeOut',
-                  }}
-                  className="absolute -top-[76px] sm:-top-[88px] left-6 sm:left-8 z-30 pointer-events-auto"
-                >
-                  <CentroAISittingRobot
-                    isOpen={isOpen}
-                    isThinking={isWaitingForResponse || isVoiceProcessing}
-                    isSpeaking={isLoading && !isWaitingForResponse}
-                    isListening={isListening}
-                    lastQuery={lastUserQuery}
-                    isTyping={Boolean(input && input.trim().length > 0)}
-                    activeCar={activeCar}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Ventana de Chat con esquinas redondeadas y scroll contenido */}
-            <div
-              ref={chatWindowRef}
-              className={`relative w-full bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden overscroll-contain pointer-events-auto transition-[height,max-height,border-radius] duration-200 ease-out ${
-                isExpanded
-                  ? 'h-full h-[100dvh] max-h-[100dvh] rounded-none sm:rounded-3xl border-0 sm:border sm:h-[min(780px,calc(100dvh-4.5rem))] sm:max-h-[min(780px,calc(100dvh-4.5rem))]'
-                  : 'h-[min(500px,calc(100dvh-5.5rem))] max-h-[calc(100dvh-5.5rem)] sm:h-[550px] sm:max-h-[calc(100dvh-6rem)] rounded-3xl border'
-              }`}
+            {/* La corrección de escala mantiene el texto y los controles sin deformaciones. */}
+            <motion.div
+              layout={prefersReducedMotion ? false : 'position'}
+              layoutDependency={isExpanded}
+              transition={{ layout: { duration: prefersReducedMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] } }}
+              className="centroai-chat-content flex h-full min-h-0 w-full flex-col"
             >
               {/* Cabecera Estética */}
               <div
-                className="relative bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 px-4 sm:px-5 py-3 sm:py-3.5 text-white flex items-center justify-between border-b border-slate-800/80 shrink-0 z-20"
-                style={{
-                  paddingTop: isExpanded ? 'max(env(safe-area-inset-top, 0px), 0.875rem)' : undefined,
-                }}
+                className="relative bg-white dark:bg-zinc-950 px-3 sm:px-5 py-3 sm:py-4 flex items-center justify-between border-b border-zinc-200/70 dark:border-zinc-800 shrink-0 z-20"
               >
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                  <div className="relative flex items-center justify-center shrink-0">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
+                  <div aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-200/60 dark:bg-orange-500/10 dark:text-orange-400 dark:ring-orange-400/20">
+                    <svg viewBox="0 0 24 24" className="block h-6 w-6" fill="none" focusable="false">
+                      <path d="M19 6C17.5 4.5 15.7 4 13.5 4C9 4 5 7.4 5 12C5 16.6 9 20 13.5 20C15.7 20 17.5 19.5 19 18" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                    </svg>
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-sm sm:text-base text-white leading-tight">
-                        CentroAI
-                      </h3>
-                      <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 text-[10px] font-medium border border-emerald-500/20">
-                        Online
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-tight truncate mt-0.5">
-                      Asesor virtual de Centronea
-                    </p>
+                    <h3 className="font-semibold text-sm sm:text-base text-zinc-900 dark:text-zinc-100 leading-tight">CentroAI</h3>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight mt-1">Asesor virtual</p>
                   </div>
                 </div>
 
@@ -241,7 +202,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                     onClick={() => setIsExpanded((prev) => !prev)}
                     title={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
                     aria-label={isExpanded ? 'Restaurar tamaño normal' : 'Agrandar pantalla'}
-                    className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 active:bg-slate-700/80 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
+                    className="p-2 rounded-full text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 active:bg-zinc-200 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
                   >
                     {isExpanded ? (
                       <Minimize2 className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
@@ -257,14 +218,14 @@ export default function ChatWindow({ isOpen, onClose }) {
                     }}
                     title="Reiniciar chat"
                     aria-label="Reiniciar chat"
-                    className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 active:bg-slate-700/80 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
+                    className="p-2 rounded-full text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 active:bg-zinc-200 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
                   >
                     <RotateCcw className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                   </button>
                   <button
                     type="button"
                     onClick={handleClose}
-                    className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 active:bg-rose-500/20 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
+                    className="p-2 rounded-full text-zinc-500 bg-zinc-100 dark:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white active:bg-zinc-200 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
                     aria-label="Cerrar chat"
                     title="Cerrar chat"
                   >
@@ -280,7 +241,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                   onScroll={handleScroll}
                   onWheel={handleUserWheelOrTouch}
                   onTouchMove={handleUserWheelOrTouch}
-                  className="flex-1 p-3 xs:p-3.5 sm:p-4 overflow-y-auto overscroll-contain touch-pan-y space-y-3 sm:space-y-3.5 bg-slate-50/60 dark:bg-slate-950/60 text-xs sm:text-sm"
+                  className="centroai-messages flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto overscroll-contain touch-pan-y space-y-5 bg-[#f5f5f7] dark:bg-zinc-950 text-sm"
                 >
                   {messages.map((m, idx) => (
                     <ChatMessageItem
@@ -300,11 +261,11 @@ export default function ChatWindow({ isOpen, onClose }) {
                   {/* Indicador de escribiendo con estilo CentroAI */}
                   {isWaitingForResponse && (
                     <div role="status" aria-live="polite" className="flex items-center justify-start">
-                      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl rounded-bl-xs px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2 shadow-xs sm:shadow-sm">
-                        <span className="text-xs text-slate-400 font-medium mr-1">CentroAI está pensando</span>
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent-500 motion-safe:animate-bounce" />
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber-400 motion-safe:animate-bounce [animation-delay:0.15s]" />
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-orange-500 motion-safe:animate-bounce [animation-delay:0.3s]" />
+                      <div className="bg-white dark:bg-zinc-900 rounded-[20px] rounded-bl-md px-4 py-3 flex items-center gap-1.5">
+                        <span className="sr-only">CentroAI está escribiendo</span>
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400 motion-safe:animate-bounce" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400 motion-safe:animate-bounce [animation-delay:0.15s]" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400 motion-safe:animate-bounce [animation-delay:0.3s]" />
                       </div>
                     </div>
                   )}
@@ -325,7 +286,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                     </div>
                   )}
 
-                  <div ref={messagesEndRef} />
+                  <div ref={messagesEndRef} className="!mt-0" />
                 </div>
 
                 {/* Botón flotante para descender cuando el usuario sube a leer */}
@@ -338,12 +299,12 @@ export default function ChatWindow({ isOpen, onClose }) {
                       exit={{ opacity: 0, y: 10, scale: 0.9 }}
                       transition={{ duration: 0.15 }}
                       onClick={() => scrollToBottom(true)}
-                      className="absolute bottom-3 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/90 dark:bg-slate-800/90 text-white shadow-lg border border-slate-700/60 text-xs backdrop-blur-md hover:bg-accent-600 dark:hover:bg-accent-600 transition-colors shadow-accent-950/30 active:scale-95 cursor-pointer"
+                      className="absolute bottom-3 right-4 z-20 flex min-h-[38px] items-center gap-1.5 px-3 py-2 rounded-full bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-100 shadow-md border border-zinc-200 dark:border-zinc-700 text-xs transition-colors active:scale-95 cursor-pointer touch-manipulation"
                       aria-label="Ir al último mensaje"
                       title="Ir al último mensaje"
                     >
-                      <ArrowDown className="w-3.5 h-3.5 text-accent-400" />
-                      <span className="font-medium">Abajo</span>
+                      <ArrowDown className="w-3.5 h-3.5" />
+                      <span className="font-medium">Último mensaje</span>
                       {isLoading && (
                         <span className="w-2 h-2 rounded-full bg-accent-400 animate-ping" />
                       )}
@@ -401,7 +362,7 @@ export default function ChatWindow({ isOpen, onClose }) {
                   setIsLiveOpen(true);
                 }}
               />
-            </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

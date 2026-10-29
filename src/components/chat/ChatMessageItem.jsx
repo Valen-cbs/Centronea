@@ -59,10 +59,10 @@ export const renderMessageContent = (content, setIsOpen, messages = null, active
             key={`${lineIdx}-${matchStart}`}
             to={linkUrl}
             onClick={() => setIsOpen?.(false)}
-            className="inline-flex items-center gap-1.5 my-0.5 px-2.5 py-1 rounded-lg bg-accent-500/10 hover:bg-accent-500/20 text-accent-600 dark:text-accent-400 font-semibold border border-accent-500/20 transition-all hover:scale-[1.02]"
+            className="inline-flex max-w-full min-h-[38px] items-center gap-1.5 my-1 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 font-medium transition-colors touch-manipulation"
           >
             <span>{linkText}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-accent-500 inline" />
+            <ArrowRight className="w-3.5 h-3.5 shrink-0 inline" />
           </Link>
         );
       } else if (/^https?:\/\//i.test(linkUrl.trim())) {
@@ -72,7 +72,7 @@ export const renderMessageContent = (content, setIsOpen, messages = null, active
             href={linkUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-accent-600 dark:text-accent-400 underline font-semibold hover:text-accent-700"
+            className="inline-flex items-center gap-1 text-inherit underline underline-offset-4 font-medium"
           >
             {linkText}
             <ExternalLink className="w-3 h-3 inline" />
@@ -96,7 +96,7 @@ export const renderMessageContent = (content, setIsOpen, messages = null, active
       return boldParts.map((bPart, bIdx) => {
         if (bPart.startsWith('**') && bPart.endsWith('**')) {
           return (
-            <strong key={`${lineIdx}-${pIdx}-${bIdx}`} className="font-semibold text-slate-950 dark:text-white">
+            <strong key={`${lineIdx}-${pIdx}-${bIdx}`} className="font-semibold">
               {bPart.slice(2, -2)}
             </strong>
           );
@@ -132,16 +132,30 @@ const ChatMessageItem = React.memo(/**
 }) {
   if (!isUser && !message.content) return null;
 
+  if (message.id === 'init-1' && messagesLength === 1) {
+    return (
+      <div className="px-1 pt-1 pb-1 sm:pt-2">
+        <p className="text-[10px] font-medium tracking-[0.18em] uppercase text-zinc-500 dark:text-zinc-400">Centronea Automotores</p>
+        <h4 className="mt-2 text-[24px] sm:text-[26px] font-semibold leading-[1.15] tracking-[-0.04em] text-zinc-900 dark:text-zinc-100">
+          ¿En qué te puedo ayudar?
+        </h4>
+        <div className="mt-3 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400 [overflow-wrap:anywhere]">
+          {renderMessageContent(message.content, onCloseChat, messages, activeCar)}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`flex items-start ${isUser ? 'justify-end' : 'justify-start'}`}
     >
-      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[92%] sm:max-w-[85%]`}>
+      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} min-w-0 max-w-[94%] sm:max-w-[88%]`}>
         <div
-          className={`rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs sm:shadow-sm text-xs sm:text-sm ${
+          className={`min-w-0 max-w-full rounded-[20px] px-4 py-3 text-[14px] leading-relaxed [overflow-wrap:anywhere] ${
             isUser
-              ? 'bg-gradient-to-r from-accent-600 to-amber-600 dark:from-accent-500 dark:to-amber-600 text-white shadow-accent-600/20 rounded-br-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-xs leading-relaxed'
+              ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 rounded-br-md'
+              : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 rounded-bl-md'
           }`}
         >
           {renderMessageContent(message.content, onCloseChat, messages, activeCar)}
@@ -153,12 +167,12 @@ const ChatMessageItem = React.memo(/**
             type="button"
             onClick={onRegenerate}
             title={isUser ? 'Reintentar esta consulta' : 'Volver a generar otra respuesta'}
-            className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-accent-500 transition px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/80 ${
+            className={`mt-1 inline-flex min-h-[38px] items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition px-2 py-1 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-zinc-800 touch-manipulation ${
               isUser ? 'mr-1' : 'ml-1'
             }`}
           >
             <RotateCcw className="w-3 h-3" />
-            <span>{isUser ? 'Reintentar consulta' : 'Volver a generar respuesta'}</span>
+            <span>{isUser ? 'Reintentar consulta' : 'Otra respuesta'}</span>
           </button>
         )}
       </div>

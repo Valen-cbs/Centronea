@@ -4,8 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import ChatAgent from '../../src/components/ChatAgent.jsx';
 
-vi.mock('../../src/components/CentroAIRobot.jsx', () => ({ default: () => <span>Robot</span> }));
-vi.mock('../../src/components/CentroAIPeekingRobot.jsx', () => ({ default: () => null }));
 vi.mock('../../src/components/chat/ChatWindow.jsx', () => ({ default: ({ isOpen }) => isOpen ? <div>Chat abierto</div> : null }));
 
 let frames;
@@ -41,8 +39,8 @@ function drag(button, x, y) {
 it('permite arrastrar el botón táctil inmediatamente sin abrir el chat', () => {
   const { button, launcher } = setup();
   fireEvent.pointerDown(button, { ...pointer(240, 650), pointerType: 'touch' });
-  move(button, 100, 200);
-  fireEvent.pointerUp(button, pointer(100, 200));
+  move(button, 100, 100);
+  fireEvent.pointerUp(button, pointer(100, 100));
   fireEvent.click(button, { detail: 1 });
   expect(launcher.dataset.placement).toBe('top-left');
   expect(launcher.dataset.dragging).toBe('false');
@@ -70,9 +68,9 @@ it('los movimientos pequeños conservan el clic normal para abrir el chat', asyn
 });
 
 it.each([
-  [80, 180, 'top-left'], [240, 180, 'top-right'],
-  [80, 330, 'upper-middle-left'], [240, 330, 'upper-middle-right'],
-  [80, 520, 'lower-middle-left'], [240, 520, 'lower-middle-right'],
+  [80, 100, 'top-left'], [240, 100, 'top-right'],
+  [80, 300, 'upper-middle-left'], [240, 300, 'upper-middle-right'],
+  [80, 500, 'lower-middle-left'], [240, 500, 'lower-middle-right'],
   [80, 680, 'bottom-left'], [240, 680, 'bottom-right'],
 ])('encaja en %s,%s como %s y elimina las coordenadas libres al soltar', (x, y, corner) => {
   const { button, launcher } = setup();
@@ -85,30 +83,29 @@ it.each([
   expect(launcher.style.left).toBe('');
 });
 
-it('el gesto es circular y no abre el chat ni consume la invitación automática', async () => {
+it('el gesto es circular y no abre el chat ni desplaza la página', async () => {
   const { button, launcher } = setup();
   const scrollY = window.scrollY;
   fireEvent.pointerDown(button, pointer(240, 650));
-  move(button, 100, 200);
+  move(button, 100, 100);
   expect(launcher.dataset.dragging).toBe('true');
   expect(launcher.style.top).toBe('var(--launcher-top-limit)');
-  expect(launcher.style.translate).toBe('72px 52px');
+  expect(launcher.style.translate).toBe('72px 60px');
   expect(launcher.style.getPropertyValue('--launcher-size')).toBe('56px');
-  fireEvent.pointerUp(button, pointer(100, 200));
+  fireEvent.pointerUp(button, pointer(100, 100));
   fireEvent.click(button, { detail: 1 });
   expect(screen.queryByText('Chat abierto')).toBeNull();
-  expect(sessionStorage.getItem('centroai_peek_has_interacted')).toBeNull();
   expect(window.scrollY).toBe(scrollY);
-  fireEvent.pointerDown(button, pointer(100, 200));
-  fireEvent.pointerUp(button, pointer(100, 200));
+  fireEvent.pointerDown(button, pointer(100, 100));
+  fireEvent.pointerUp(button, pointer(100, 100));
   fireEvent.click(button, { detail: 1 });
   expect(await screen.findByText('Chat abierto')).toBeDefined();
 });
 
 it.each([
-  [0, 200, 'top-left'], [320, 200, 'top-right'],
-  [0, 330, 'upper-middle-left'], [320, 330, 'upper-middle-right'],
-  [0, 520, 'lower-middle-left'], [320, 520, 'lower-middle-right'],
+  [0, 100, 'top-left'], [320, 100, 'top-right'],
+  [0, 300, 'upper-middle-left'], [320, 300, 'upper-middle-right'],
+  [0, 500, 'lower-middle-left'], [320, 500, 'lower-middle-right'],
   [0, 700, 'bottom-left'], [320, 700, 'bottom-right'],
 ])('el borde %s,%s conserva el círculo compacto en %s hasta que el usuario lo restaura', async (x, y, corner) => {
   const { button, launcher } = setup();
@@ -130,7 +127,7 @@ it.each([
 
 it('el círculo también se recupera arrastrándolo hacia una esquina', () => {
   const { button, launcher } = setup();
-  drag(button, 0, 200);
+  drag(button, 0, 100);
   drag(button, 240, 680);
   expect(launcher.dataset.minimized).toBe('false');
   expect(launcher.dataset.placement).toBe('bottom-right');
@@ -153,7 +150,7 @@ it('el anclaje se conserva al scrollear y redimensionar, fuera de ancestros tran
 
 it('cancelar vuelve al anclaje anterior, incluso si estaba minimizado', () => {
   const { button, launcher } = setup();
-  drag(button, 0, 200);
+  drag(button, 0, 100);
   fireEvent.pointerDown(button, pointer(20, 370));
   move(button, 240, 550);
   fireEvent.pointerCancel(button, pointer(240, 550));
@@ -208,7 +205,7 @@ it('reserva la altura real del header y la actualiza sin modificarlo ni escuchar
   } finally { header.remove(); }
 });
 
-it('reserva espacio para el header, el robot y su globo incluso al arrastrar hasta el borde superior', () => {
+it('respeta el header al arrastrar hasta el borde superior', () => {
   const header = document.createElement('header');
   header.getBoundingClientRect = () => ({ bottom: 92 });
   document.body.appendChild(header);

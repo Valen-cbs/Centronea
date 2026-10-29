@@ -23,11 +23,10 @@ export function useDraggableLauncher() {
     const header = Number.parseFloat(style.getPropertyValue('--launcher-header-bottom')) || 0;
     const safeTop = Number.parseFloat(style.getPropertyValue('--launcher-safe-top')) || 0;
     const safeBottom = Number.parseFloat(style.getPropertyValue('--launcher-safe-bottom')) || 0;
-    const clearance = Number.parseFloat(style.getPropertyValue('--launcher-peek-clearance')) || 108;
     return {
       width: window.innerWidth,
       height: window.innerHeight,
-      top: Math.max(header, safeTop) + gap + clearance,
+      top: Math.max(header, safeTop) + gap,
       bottom: gap + safeBottom,
     };
   }, []);

@@ -12,7 +12,7 @@ import { generateContextualGreeting } from '../lib/activeCarContext.js';
 export const INITIAL_MESSAGE = {
   id: 'init-1',
   role: 'assistant',
-  content: '¡Hola! Soy **CentroAI** 🚗🤖 ¿En qué vehículo o consulta te puedo orientar hoy?',
+  content: '¡Hola! Soy **CentroAI** ¿En qué vehículo o consulta te puedo orientar hoy?',
 };
 
 export function useChatAgent(isOpen, activeCar = null) {
