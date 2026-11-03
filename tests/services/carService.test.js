@@ -17,6 +17,29 @@ it('preserves uploaded photos if a network interruption leaves the commit uncert
   await expect(saveCar(input)).rejects.toThrow('network');
   expect(deps.remove).not.toHaveBeenCalled();
 });
+it.each([
+  ['create', undefined],
+  ['update', undefined],
+  ['create', {}],
+  ['update', {}],
+])('returns a confirmed %s when browser crypto is %j', async (action, browserCrypto) => {
+  vi.stubGlobal('crypto', browserCrypto);
+  const response = { ok: true, id: 'one' };
+  const method = action === 'update' ? 'put' : 'post';
+  deps.api[method].mockResolvedValue(response);
+  const listener = vi.fn();
+  window.addEventListener('centronea:admin-inventory-changed', listener);
+  try {
+    await expect(saveCar({ ...input, ...(action === 'update' ? { id: 'one' } : {}) })).resolves.toEqual(response);
+    expect(deps.api[method]).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener.mock.calls[0][0].detail).toMatchObject({ action, id: 'one', nonce: expect.any(String) });
+    expect(deps.remove).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('centronea:admin-inventory-changed', listener);
+    vi.unstubAllGlobals();
+  }
+});
 it('delegates deletion to the server without a second R2 deletion', async () => {
   deps.api.delete.mockResolvedValue({ok:true});
   await deleteCar({id:'one',fotos:['https://photos.example/autos/a.webp']});

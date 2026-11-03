@@ -5,7 +5,7 @@ const ACTIONS = new Set(['create', 'update', 'delete', 'restore', 'sell', 'unsel
 
 export function notifyAdminInventoryChange(action, id) {
   if (typeof window === 'undefined') return;
-  const change = { action, id: id == null ? null : String(id), nonce: crypto.randomUUID() };
+  const change = { action, id: id == null ? null : String(id), nonce: `${Date.now()}-${Math.random()}` };
   window.dispatchEvent(new CustomEvent(EVENT, { detail: change }));
   try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(change)); } catch {}
 }
