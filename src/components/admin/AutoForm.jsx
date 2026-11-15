@@ -48,7 +48,9 @@ export default function AutoForm({
     handleReorderExistingPhotos,
     handleReorderNewFiles,
     resetPhotos,
-  } = useCarPhotosState(currentAuto?.fotos);
+    handleEditPhoto,
+    handleRestorePhoto,
+  } = useCarPhotosState(currentAuto?.fotos, currentAuto?.fotos_historial);
 
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
@@ -71,7 +73,7 @@ export default function AutoForm({
     setFieldErrors({});
     setServerError('');
     setValues(createCarFormValues(currentAuto));
-    resetPhotos(currentAuto?.fotos);
+    resetPhotos(currentAuto?.fotos, currentAuto?.fotos_historial);
   }, [currentAutoId, currentAuto, resetPhotos]);
 
   const title = useMemo(
@@ -227,6 +229,9 @@ export default function AutoForm({
             existingPhotos={existingPhotos}
             onRemoveExistingPhoto={guardEdit(handleRemoveExistingPhoto)}
             onReorderExistingPhotos={guardEdit(handleReorderExistingPhotos)}
+            onEditPhoto={guardEdit(handleEditPhoto)}
+            onRestorePhoto={guardEdit(handleRestorePhoto)}
+            disabled={isBusy}
           />
           {fieldErrors.fotos && (
             <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">

@@ -150,6 +150,7 @@ export function normalizeAutoRow(row) {
     estado,
     tipo_vehiculo: row.tipo_vehiculo || 'auto',
     fotos,
+    ...(row.fotos_historial ? { fotos_historial: row.fotos_historial } : {}),
     fotos_total: fotosTotal,
     hasMultiplePhotos: fotosTotal > 1,
     primaryPhoto: fotos[0],

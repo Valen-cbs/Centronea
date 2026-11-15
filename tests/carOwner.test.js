@@ -31,7 +31,7 @@ it('conserva la entidad al editar y elimina el nombre al cambiar de propietario'
 });
 
 it('no expone propietario ni entidad en las respuestas públicas', () => {
-  expect(toPublicAuto({ ...car, propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur' })).toEqual(car);
+  expect(toPublicAuto({ ...car, propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur', fotos_historial: { private: [] } })).toEqual(car);
   expect(normalizeAutoRow(car)).not.toHaveProperty('propietario');
 });
 

@@ -160,7 +160,9 @@ export async function removeCarImages(urls = []) {
   });
 
   if (remoteUrls.length > 0) {
-    await api.delete('/api/upload', { urls: remoteUrls });
+    for (let index = 0; index < remoteUrls.length; index += 50) {
+      await api.delete('/api/upload', { urls: remoteUrls.slice(index, index + 50) });
+    }
   }
 }
 

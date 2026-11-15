@@ -58,7 +58,16 @@ export const photoUrlSchema = z.string().url().max(2048).refine(
 const carPayloadSchema = z.object({
   ...carFields,
   fotos: z.array(photoUrlSchema).min(1, 'El vehículo debe tener al menos una foto.').max(MAX_CAR_PHOTOS),
-}).superRefine(requirePrice);
+  fotos_historial: z.record(photoUrlSchema, z.array(z.object({
+    url: photoUrlSchema,
+    savedAt: z.iso.datetime(),
+  }))).optional(),
+}).superRefine((car, ctx) => {
+  requirePrice(car, ctx);
+  if (Object.keys(car.fotos_historial || {}).some(url => !car.fotos.includes(url))) {
+    ctx.addIssue({ code: 'custom', path: ['fotos_historial'], message: 'El historial debe pertenecer a una foto del vehículo.' });
+  }
+});
 export const carWriteSchema = carPayloadSchema.transform(
   (car) => ({ ...car, tipo_vehiculo: car.tipo_vehiculo ?? 'auto', propietario_entidad: car.propietario === 'Otra entidad' ? car.propietario_entidad : null }),
 );

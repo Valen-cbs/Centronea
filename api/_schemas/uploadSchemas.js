@@ -11,6 +11,7 @@ export const uploadSchema = z.object({
   thumbnailDataUrl: imageDataUrlSchema.optional(),
   autoId: carIdSchema.optional().nullable(),
 });
+export const uploadReadSchema = z.object({ url: photoUrlSchema });
 export const uploadDeleteSchema = z.object({
   urls: z.array(photoUrlSchema.refine(url => !isThumbnailPhotoUrl(url), 'Se debe eliminar la imagen original.'))
     .min(1, 'Se requiere al menos una URL para eliminar').max(50),

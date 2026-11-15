@@ -1,5 +1,5 @@
 import { HttpError } from '../_lib/httpError.js';
-import { S3Client, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.js';
 import { getThumbnailKey } from '../../shared/photoVariants.js';
 
@@ -37,6 +37,26 @@ function getR2Client() {
 
 export function resetR2ClientForTests() {
   cachedR2Client = null;
+}
+
+// Lectura administrativa para editar sin depender del CORS del dominio público.
+// La URL sólo identifica una clave del bucket configurado; nunca se hace fetch arbitrario.
+export async function readImageForEditing(value) {
+  const publicBase = process.env.R2_PUBLIC_URL;
+  if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
+  const base = new URL(`${publicBase.replace(/\/$/, '')}/`);
+  const url = new URL(value);
+  const key = url.pathname.slice(base.pathname.length);
+  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.search || url.hash ||
+      !key.startsWith('autos/') || key.includes('..') || key.includes('%')) {
+    throw new HttpError(400, 'La imagen no pertenece al almacenamiento de Centronea.');
+  }
+  const result = await getR2Client().send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+  if (!/^image\/(jpeg|png|webp)$/.test(result.ContentType || '') || result.ContentLength > 8 * 1024 * 1024) {
+    throw new HttpError(400, 'Formato de imagen inválido.');
+  }
+  const bytes = await result.Body.transformToByteArray();
+  return `data:${result.ContentType};base64,${Buffer.from(bytes).toString('base64')}`;
 }
 
 /**

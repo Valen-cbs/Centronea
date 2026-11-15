@@ -49,7 +49,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
   const { patterns, isAuto, isManual } = extractSearchCriteria(query);
   const noPatterns = patterns.length === 0;
   const state = estado === 'Todos' ? null : estado;
-  const projection = isAdmin ? 'fotos, propietario, propietario_entidad' : `fotos[1:3] AS fotos`;
+  const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad' : `fotos[1:3] AS fotos`;
   const needCorpus = !noPatterns || isAuto || isManual;
   const availabilityCondition = isAdmin && trash === 'only'
     ? 'deleted_at IS NOT NULL'
@@ -150,7 +150,7 @@ export async function getAutoById(id, includeArchived = false) {
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, deleted_at, sold_at,
-      ${sql.unsafe(includeArchived ? 'propietario, propietario_entidad,' : '')}
+      ${sql.unsafe(includeArchived ? 'fotos_historial, propietario, propietario_entidad,' : '')}
       COALESCE(updated_at, fecha_agregacion)::text AS revision,
       COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
     FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
@@ -158,19 +158,19 @@ export async function getAutoById(id, includeArchived = false) {
   return rows[0] || null;
 }
 
-export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, financiacion_detalle = null, propietario = null, propietario_entidad = null }) {
+export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, fotos_historial = {}, financiacion_detalle = null, propietario = null, propietario_entidad = null }) {
   const rows = await getSql()`
-    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, propietario, propietario_entidad, updated_at)
-    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP)
+    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad, updated_at)
+    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${JSON.stringify(fotos_historial)}::jsonb, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP)
     RETURNING id
   `;
   return rows[0].id;
 }
 
-export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = null, fotos, financiacion_detalle, propietario, propietario_entidad }) {
+export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = null, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad }) {
   const rows = await getSql()`
     WITH previous AS (
-      SELECT fotos, financiacion_foto_url,
+      SELECT fotos, fotos_historial, financiacion_foto_url,
         COALESCE((SELECT status <> 'completed' FROM flyer_analysis_jobs
           WHERE auto_id = ${id} ORDER BY id DESC LIMIT 1), false) AS analysis_pending
       FROM autos WHERE id = ${id} FOR UPDATE
@@ -179,6 +179,9 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
         transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
         precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado}, tipo_vehiculo = COALESCE(${tipo_vehiculo}, autos.tipo_vehiculo),
         fotos = ${fotos},
+        fotos_historial = COALESCE((SELECT jsonb_object_agg(key, value)
+          FROM jsonb_each(COALESCE(${fotos_historial === undefined ? null : JSON.stringify(fotos_historial)}::jsonb, autos.fotos_historial))
+          WHERE key = ANY(${fotos}::text[])), '{}'::jsonb),
         propietario = CASE WHEN ${propietario !== undefined} THEN ${propietario ?? null} ELSE autos.propietario END,
         propietario_entidad = CASE WHEN ${propietario !== undefined} THEN ${propietario === 'Otra entidad' ? propietario_entidad : null} ELSE autos.propietario_entidad END,
         financiacion_detalle = CASE
@@ -187,8 +190,12 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
           ELSE autos.financiacion_detalle
         END,
         updated_at = CURRENT_TIMESTAMP
-      FROM previous WHERE autos.id = ${id} RETURNING autos.id
+      FROM previous WHERE autos.id = ${id} RETURNING autos.id, autos.fotos, autos.fotos_historial
     ), removed AS (
+      SELECT COALESCE(array_agg(url), ARRAY[]::text[]) AS urls
+      FROM (SELECT unnest(auto_photo_urls(previous.fotos, previous.fotos_historial)) AS url FROM previous
+            EXCEPT SELECT unnest(auto_photo_urls(updated.fotos, updated.fotos_historial)) AS url FROM updated) difference
+    ), removed_photos AS (
       SELECT COALESCE(array_agg(url), ARRAY[]::text[]) AS urls
       FROM (SELECT unnest(previous.fotos) AS url FROM previous
             EXCEPT SELECT unnest(${fotos}::text[]) AS url) difference
@@ -203,12 +210,12 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
     )
     SELECT updated.id, removed.urls AS cleanup_urls,
       added.urls AS added_urls,
-      (cardinality(added.urls) > 0 OR cardinality(removed.urls) > 0) AS photos_changed,
-      (cardinality(added.urls) > 0 OR (cardinality(removed.urls) > 0 AND
+      (cardinality(added.urls) > 0 OR cardinality(removed_photos.urls) > 0) AS photos_changed,
+      (cardinality(added.urls) > 0 OR (cardinality(removed_photos.urls) > 0 AND
         (SELECT financiacion_foto_url IS NULL OR NOT financiacion_foto_url = ANY(${fotos}::text[])
           OR analysis_pending FROM previous))) AS needs_flyer_scan,
       (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
-    FROM updated CROSS JOIN removed CROSS JOIN added
+    FROM updated CROSS JOIN removed CROSS JOIN removed_photos CROSS JOIN added
   `;
   return rows[0] || null;
 }
@@ -310,7 +317,8 @@ export async function getAutoPhotoSnapshot(id, includeArchived = false) {
 }
 
 export async function getReferencedPhotos(urls) {
-  const rows = await getSql()`SELECT DISTINCT unnest(fotos) AS url FROM autos WHERE fotos && ${urls}::text[]`;
+  const rows = await getSql()`SELECT DISTINCT url FROM autos,
+    unnest(auto_photo_urls(fotos, fotos_historial)) url WHERE url = ANY(${urls}::text[])`;
   return rows.map(row => row.url);
 }
 

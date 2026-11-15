@@ -59,6 +59,47 @@ describe('useCarPhotosState - Gestión Aislada de Fotos y Previews', () => {
       'https://r2.dev/foto2.webp',
     ];
 
+    it('edita una portada en su posición y restaura la versión persistida al reabrir', () => {
+      const savedAt = '2026-11-15T12:00:00.000Z';
+      const original = 'https://r2.dev/original.webp';
+      const { result, unmount } = renderHook(() => useCarPhotosState(initialUrls, {
+        [initialUrls[0]]: [{ url: original, savedAt }],
+      }));
+      const id = result.current.existingPhotos[0].id;
+      const edit = new File(['edit'], 'recorte.webp', { type: 'image/webp' });
+      act(() => result.current.handleEditPhoto(id, edit));
+      expect(result.current.totalPhotosCount).toBe(2);
+      expect(result.current.existingPhotos[0]).toMatchObject({ id, pendingFile: edit,
+        history: [{ url: original, savedAt }, { url: initialUrls[0] }] });
+      expect(result.current.existingPhotos[1].url).toBe(initialUrls[1]);
+      act(() => result.current.handleRestorePhoto(id));
+      expect(result.current.existingPhotos[0].url).toBe(initialUrls[0]);
+      act(() => result.current.handleRestorePhoto(id));
+      expect(result.current.existingPhotos[0]).toMatchObject({ url: original, history: [] });
+      expect(result.current.existingPhotos[0].pendingFile).toBeUndefined();
+      unmount();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/recorte.webp');
+    });
+
+    it('permite dos ediciones y restauraciones de un archivo nuevo sin perder el original', () => {
+      const { result } = renderHook(() => useCarPhotosState());
+      const original = new File(['original'], 'original.jpg', { type: 'image/jpeg' });
+      act(() => result.current.handleFilesSelected([original]));
+      const id = result.current.newFiles[0].id;
+      const firstEdit = new File(['first'], 'uno.webp', { type: 'image/webp' });
+      const secondEdit = new File(['second'], 'dos.webp', { type: 'image/webp' });
+      act(() => result.current.handleEditPhoto(id, firstEdit, true));
+      act(() => result.current.handleEditPhoto(id, secondEdit, true));
+      expect(result.current.newFiles[0].history).toHaveLength(2);
+      act(() => result.current.handleRestorePhoto(id, true));
+      expect(result.current.newFiles[0].name).toBe('uno.webp');
+      act(() => result.current.handleRestorePhoto(id, true));
+      expect(result.current.newFiles[0].name).toBe('original.jpg');
+      expect(result.current.newFiles[0].history).toEqual([]);
+      expect(result.current.newFiles[0].id).toBe(id);
+      expect(result.current.totalPhotosCount).toBe(1);
+    });
+
     it('initializes with existing photos and correct count', () => {
       const { result } = renderHook(() => useCarPhotosState(initialUrls));
 

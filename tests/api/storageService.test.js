@@ -1,10 +1,21 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const { send, enqueue } = vi.hoisted(() => ({ send: vi.fn(), enqueue: vi.fn() }));
 vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({ enqueueMediaCleanup: enqueue }));
-vi.mock('@aws-sdk/client-s3', () => ({ S3Client: class { send = send; }, PutObjectCommand: class { constructor(input){this.input=input;} }, DeleteObjectsCommand: class { constructor(input){this.input=input;} } }));
-import { deleteImagesFromR2, uploadImage, uploadImagePair, resetR2ClientForTests } from '../../api/_services/storageService.js';
+vi.mock('@aws-sdk/client-s3', () => ({ S3Client: class { send = send; }, GetObjectCommand: class { constructor(input){this.input=input;} }, PutObjectCommand: class { constructor(input){this.input=input;} }, DeleteObjectsCommand: class { constructor(input){this.input=input;} } }));
+import { readImageForEditing, deleteImagesFromR2, uploadImage, uploadImagePair, resetR2ClientForTests } from '../../api/_services/storageService.js';
 beforeEach(() => { resetR2ClientForTests(); enqueue.mockReset().mockResolvedValue(1); send.mockReset().mockResolvedValue({}); for(const key of ['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET_NAME']) vi.stubEnv(key,'test'); vi.stubEnv('R2_PUBLIC_URL','https://photos.example'); });
 afterEach(() => { resetR2ClientForTests(); vi.unstubAllEnvs(); });
+it('lee para edición sólo objetos propios sin descargar URLs arbitrarias', async () => {
+  for (const url of ['https://photos.example.evil/autos/a.webp', 'https://other.example/autos/a.webp',
+    'https://photos.example/private/a.webp', 'https://photos.example/autos/a.webp?v=1', 'https://photos.example/autos/%2e%2e%2fprivate.webp']) {
+    await expect(readImageForEditing(url)).rejects.toMatchObject({ status: 400 });
+  }
+  expect(send).not.toHaveBeenCalled();
+  send.mockResolvedValue({ ContentType: 'image/webp', ContentLength: 3,
+    Body: { transformToByteArray: async () => Buffer.from('abc') } });
+  await expect(readImageForEditing('https://photos.example/autos/a.webp')).resolves.toBe('data:image/webp;base64,YWJj');
+  expect(send.mock.calls[0][0].input).toEqual({ Bucket: 'test', Key: 'autos/a.webp' });
+});
 it('skips external references without sending deletion requests to another origin', async () => {
   await expect(deleteImagesFromR2(['https://foreign.example/autos/a.webp','https://photos.example.evil/autos/a.webp'])).resolves.toBeUndefined();
   expect(send).not.toHaveBeenCalled();

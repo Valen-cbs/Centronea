@@ -1,0 +1,128 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Crop, Loader2, RotateCcw } from 'lucide-react';
+import { useDialogFocus } from '../../hooks/useDialogFocus.js';
+import { FULL_CROP, cropDimensions, fitCrop, loadEditableImage, moveCrop, renderPhotoEdit } from '../../lib/photoEditor.js';
+import './photo-editor.css';
+
+export default function PhotoEditor({ photo, onApply, onRestore, onClose }) {
+  const editorRef = useRef(null);
+  const stageRef = useRef(null);
+  const cancelRef = useRef(null);
+  const titleId = useId();
+  const imageRef = useRef(null);
+  const dragRef = useRef(null);
+  const [image, setImage] = useState(null);
+  const [crop, setCrop] = useState(FULL_CROP);
+  const [aspect, setAspect] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [adjusting, setAdjusting] = useState(false);
+  const src = photo.preview || photo.url;
+  useDialogFocus({ isOpen: true, dialogRef: editorRef, onClose, canClose: !busy, initialFocusRef: cancelRef });
+
+  useEffect(() => {
+    let active = true;
+    loadEditableImage(src).then(loaded => { if (active) setImage(loaded); })
+      .catch(() => { if (active) setError('No se pudo abrir la imagen. Volvé a intentarlo.'); });
+    return () => { active = false; };
+  }, [src]);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const observer = new ResizeObserver(([entry]) => setStageSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(stageRef.current);
+    return () => { document.body.style.overflow = previousOverflow; observer.disconnect(); };
+  }, []);
+
+  const dimensions = image ? cropDimensions(image, crop) : { width: 1, height: 1 };
+  const normalizedRatio = aspect && image ? Number(aspect) / (image.naturalWidth / image.naturalHeight) : null;
+  const displayScale = image ? Math.min(1, stageSize.width / image.naturalWidth, stageSize.height / image.naturalHeight) : 1;
+  const hasChanges = image && (crop.x > .0001 || crop.y > .0001 || crop.width < .9999 || crop.height < .9999 ||
+    dimensions.width !== cropDimensions(image, FULL_CROP).width || dimensions.height !== cropDimensions(image, FULL_CROP).height);
+
+  const startDrag = (event, handle) => {
+    if (busy || !image || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setAdjusting(true);
+    dragRef.current = { x: event.clientX, y: event.clientY, crop, handle, bounds: imageRef.current.getBoundingClientRect() };
+  };
+  const moveDrag = event => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    setCrop(moveCrop(drag.crop, (event.clientX - drag.x) / drag.bounds.width,
+      (event.clientY - drag.y) / drag.bounds.height, drag.handle, normalizedRatio));
+  };
+  const keyboardCrop = (event, handle) => {
+    const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.shiftKey ? .05 : .01;
+    setCrop(previous => moveCrop(previous, direction[0] * step, direction[1] * step, handle, normalizedRatio));
+  };
+  const apply = async () => {
+    if (busy || !image || !hasChanges) return;
+    setBusy(true);
+    setError('');
+    try {
+      const file = await renderPhotoEdit(image, crop, dimensions);
+      onApply(file);
+      onClose();
+    } catch { setError('No se pudo recortar la imagen. Volvé a intentarlo.'); setBusy(false); }
+  };
+
+  const endDrag = () => { dragRef.current = null; setAdjusting(false); };
+
+  return createPortal(
+      <section ref={editorRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="photo-editor-screen admin-ui">
+        <header className="photo-editor-header">
+          <div className="photo-editor-heading">
+            <h2 id={titleId}><Crop size={16} aria-hidden="true" />Recortar imagen</h2>
+            {!!photo.history?.length && <button type="button" className="photo-editor-restore" disabled={busy}
+              aria-label="Restaurar versión anterior" title="Restaurar versión anterior" onClick={() => { onRestore(); onClose(); }}>
+              <RotateCcw size={17} aria-hidden="true" />
+            </button>}
+          </div>
+          <div className="photo-editor-actions">
+            <button ref={cancelRef} type="button" className="photo-editor-cancel" disabled={busy} onClick={onClose}>Cancelar</button>
+            <button type="button" className="photo-editor-apply" disabled={!hasChanges || busy} onClick={apply}>{busy ? <Loader2 size={16} className="animate-spin" aria-label="Aplicando" /> : 'Aplicar'}</button>
+          </div>
+        </header>
+          <div ref={stageRef} className="photo-editor-stage" aria-busy={!image && !error}>
+            {image ? <div className="photo-editor-image-wrap" style={{ width: image.naturalWidth * displayScale, height: image.naturalHeight * displayScale }}>
+              <img ref={imageRef} src={image.src} alt="Imagen para recortar" draggable={false} />
+              <div className={`photo-editor-selection${adjusting ? ' is-adjusting' : ''}`} style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%` }}>
+                <button type="button" className="photo-editor-move touch-none" aria-label="Mover recorte con las flechas" disabled={busy}
+                  onPointerDown={event => startDrag(event, 'move')} onPointerMove={moveDrag}
+                  onPointerUp={endDrag} onPointerCancel={endDrag}
+                  onKeyDown={event => keyboardCrop(event, 'move')} />
+                {['nw', 'ne', 'sw', 'se'].map((handle, index) => <button type="button" key={handle}
+                  className={`photo-editor-handle photo-editor-handle-${handle} touch-none`} disabled={busy}
+                  aria-label={`Ajustar esquina ${['superior izquierda', 'superior derecha', 'inferior izquierda', 'inferior derecha'][index]} con las flechas`}
+                  onPointerDown={event => startDrag(event, handle)} onPointerMove={moveDrag}
+                  onPointerUp={endDrag} onPointerCancel={endDrag}
+                  onKeyDown={event => keyboardCrop(event, handle)} />)}
+              </div>
+            </div> : !error && <Loader2 className="animate-spin" size={24} aria-label="Cargando imagen" />}
+          {error && <p role="alert" className="photo-editor-error">{error}</p>}
+          </div>
+        <div className="photo-editor-toolbar">
+          <fieldset disabled={!image || busy} className="photo-editor-ratios">
+            <legend className="sr-only">Proporción</legend>
+            {[['', 'Libre'], ['1.3333333333333333', '4:3'], ['1.7777777777777777', '16:9'], ['1', '1:1'], ['0.75', '3:4']].map(([value, label]) =>
+              <button type="button" key={value} aria-pressed={aspect === value} onClick={() => {
+                setAspect(value);
+                setCrop(fitCrop(Number(value), image.naturalWidth, image.naturalHeight));
+              }}>{label}</button>
+            )}
+          </fieldset>
+        </div>
+      </section>
+    , document.body);
+}

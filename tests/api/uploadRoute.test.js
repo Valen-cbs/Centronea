@@ -5,6 +5,7 @@ const { storageMock, autoServiceMock } = vi.hoisted(() => ({
   storageMock: {
     uploadImage: vi.fn(),
     uploadImagePair: vi.fn(),
+    readImageForEditing: vi.fn(),
   },
   autoServiceMock: {
     removeUnusedImages: vi.fn(),
@@ -14,6 +15,7 @@ const { storageMock, autoServiceMock } = vi.hoisted(() => ({
 vi.mock('../../api/_services/storageService.js', () => ({
   uploadImage: storageMock.uploadImage,
   uploadImagePair: storageMock.uploadImagePair,
+  readImageForEditing: storageMock.readImageForEditing,
 }));
 
 vi.mock('../../api/_services/autoService.js', () => ({
@@ -56,6 +58,22 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
   });
 
   describe('Autenticación y Autorización', () => {
+    it('exige autenticación para abrir una imagen en el editor', async () => {
+      const res = createMockResponse();
+      await uploadHandler({ method: 'GET', headers: {}, query: { url: 'https://photos.example/autos/a.webp' } }, res);
+      expect(res.statusCode).toBe(401);
+      expect(storageMock.readImageForEditing).not.toHaveBeenCalled();
+    });
+
+    it('entrega la imagen para edición sólo al admin y sin caché compartida', async () => {
+      storageMock.readImageForEditing.mockResolvedValue('data:image/webp;base64,AAAA');
+      const res = createMockResponse();
+      await uploadHandler({ method: 'GET', headers: { authorization: `Bearer ${validToken}` },
+        query: { url: 'https://photos.example/autos/a.webp' } }, res);
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({ dataUrl: 'data:image/webp;base64,AAAA' });
+      expect(res.headers['Cache-Control']).toBe('private, no-store');
+    });
     it('rechaza con 401 en POST si no se provee token de admin', async () => {
       const req = {
         method: 'POST',

@@ -8,7 +8,7 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { getPaginatedCatalog, updateAuto } from '../../api/_repositories/autosRepository.js';
+import { getPaginatedCatalog, getReferencedPhotos, updateAuto } from '../../api/_repositories/autosRepository.js';
 import { enqueueMediaCleanup, getPendingMediaCleanupJobs } from '../../api/_repositories/mediaCleanupRepository.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -44,7 +44,7 @@ beforeAll(async () => {
     CREATE TABLE configuracion (clave text PRIMARY KEY, valor text, actualizado_en timestamptz);
   `);
   // Ejecutar las migraciones reales de outbox y su trigger, dentro del esquema aislado.
-  for (const file of ['001_media_cleanup_jobs.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql']) {
+  for (const file of ['001_media_cleanup_jobs.sql', '003_recycle_bin_soft_delete.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql', '012_photo_edit_history.sql']) {
     await pool.query(await readFile(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
   }
 });
@@ -62,6 +62,27 @@ beforeEach(async () => {
 async function createCar(photos = ['old-photo']) {
   return (await pool.query('INSERT INTO autos (marca, modelo, fotos) VALUES ($1,$2,$3) RETURNING id', ['Toyota', 'Corolla', photos])).rows[0].id;
 }
+
+it('conserva versiones restaurables y limpia todo el historial al eliminar definitivamente', async () => {
+  const id = await createCar(['original']);
+  const savedAt = '2026-11-15T12:00:00.000Z';
+  const fields = { marca: 'Toyota', modelo: 'Corolla', anio: 2020, kilometros: 100,
+    precio: 100, precio_ars: null, descripcion: '', estado: 'Usado' };
+  const edited = await updateAuto(id, { ...fields, fotos: ['edited'], fotos_historial: { edited: [{ url: 'original', savedAt }] } });
+  expect(edited.cleanup_urls).toEqual([]);
+  expect(await getReferencedPhotos(['original'])).toEqual(['original']);
+  // Otro guardado que omite metadatos conserva el historial existente.
+  await updateAuto(id, { ...fields, fotos: ['edited'] });
+  expect(await getReferencedPhotos(['original'])).toEqual(['original']);
+  const restored = await updateAuto(id, { ...fields, fotos: ['original'], fotos_historial: {} });
+  expect(restored.cleanup_urls).toEqual(['edited']);
+  await updateAuto(id, { ...fields, fotos: ['second-edit'], fotos_historial: { 'second-edit': [{ url: 'original', savedAt }] } });
+  await pool.query('UPDATE autos SET deleted_at = now() WHERE id = $1', [id]);
+  await pool.query('DELETE FROM autos WHERE id = $1', [id]);
+  const queued = (await pool.query('SELECT urls FROM media_cleanup_jobs ORDER BY id DESC LIMIT 1')).rows[0].urls;
+  expect(queued.sort()).toEqual(['original', 'second-edit']);
+  expect(await getReferencedPhotos(['original', 'second-edit'])).toEqual([]);
+});
 
 it('dos trabajadores reservan trabajos distintos y omiten filas bloqueadas', async () => {
   await createCar();

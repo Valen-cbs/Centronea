@@ -7,6 +7,28 @@ import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarS
 import { readCatalogSnapshot, saveCatalogSnapshot } from '../../src/lib/catalogCache.js';
 const input = {values:{marca:'Ford',modelo:'Ranger',anio:2023,kilometros:100,precio:100,estado:'Usado'},newFiles:[{}]};
 beforeEach(() => { for(const fn of Object.values(deps.api)) fn.mockReset(); deps.upload.mockReset().mockResolvedValue(['https://photos.example/autos/a.webp']);deps.remove.mockReset().mockResolvedValue(); });
+it('guarda las ediciones y sus versiones anteriores sin mover la portada', async () => {
+  const current = new File(['current'], 'current.webp');
+  const original = new File(['original'], 'original.jpg');
+  const savedAt = '2026-11-15T12:00:00.000Z';
+  deps.upload.mockResolvedValue(['https://photos.example/autos/current.webp', 'https://photos.example/autos/original.webp']);
+  await saveCar({ values: input.values, existingPhotos: [
+    { url: 'blob:current', pendingFile: current, history: [{ file: original, savedAt }] },
+    { url: 'https://photos.example/autos/second.webp', history: [] },
+  ] });
+  expect(deps.upload).toHaveBeenCalledWith([current, original], undefined);
+  expect(deps.api.post.mock.calls[0][1]).toMatchObject({
+    fotos: ['https://photos.example/autos/current.webp', 'https://photos.example/autos/second.webp'],
+    fotos_historial: { 'https://photos.example/autos/current.webp': [{ url: 'https://photos.example/autos/original.webp', savedAt }] },
+  });
+});
+
+it('restaura una URL guardada sin volver a subir ni recomprimir su versión anterior', async () => {
+  deps.upload.mockResolvedValue([]);
+  await saveCar({ id: 'one', values: input.values, existingPhotos: [{ url: 'https://photos.example/autos/original.webp', history: [] }] });
+  expect(deps.upload).toHaveBeenCalledWith([], 'one');
+  expect(deps.api.put.mock.calls[0][1]).toMatchObject({ fotos: ['https://photos.example/autos/original.webp'], fotos_historial: {} });
+});
 it('compensates uploads after a confirmed rejection', async () => {
   deps.api.post.mockRejectedValue(Object.assign(new Error('invalid'),{status:400}));
   await expect(saveCar(input)).rejects.toThrow('invalid');

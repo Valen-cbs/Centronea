@@ -2,8 +2,8 @@ import { removeUnusedImages } from './_services/autoService.js';
 import { randomUUID } from 'node:crypto';
 import { base64Schema } from './_schemas/mediaSchemas.js';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
-import { uploadImage, uploadImagePair } from './_services/storageService.js';
-import { uploadSchema, uploadDeleteSchema } from './_schemas/uploadSchemas.js';
+import { uploadImage, uploadImagePair, readImageForEditing } from './_services/storageService.js';
+import { uploadSchema, uploadDeleteSchema, uploadReadSchema } from './_schemas/uploadSchemas.js';
 
 export const config = {
   api: {
@@ -29,6 +29,10 @@ function decodeImage(dataUrl) {
 }
 
 export default createRouter({
+  GET: apiHandler({ auth: true, query: uploadReadSchema }, async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).json({ dataUrl: await readImageForEditing(req.query.url) });
+  }),
   // POST: Subir imagen a Cloudflare R2 (Protegido y validado)
   POST: apiHandler({ auth: true, body: uploadSchema }, async (req, res) => {
     const { dataUrl, thumbnailDataUrl, autoId } = req.body;

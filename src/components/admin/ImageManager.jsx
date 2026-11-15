@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -17,7 +17,9 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Trash2, Upload } from 'lucide-react';
+import { Crop, GripVertical, Trash2, Upload } from 'lucide-react';
+
+const PhotoEditor = lazy(() => import('./PhotoEditor.jsx'));
 
 function formatFileSize(size) {
   if (!size) return '';
@@ -50,6 +52,7 @@ function SortablePhotoCard({
   fileSize = '',
   removeLabel,
   onRemove,
+  onEdit,
 }) {
   const {
     attributes,
@@ -100,6 +103,11 @@ function SortablePhotoCard({
       </div>
 
       <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
+        {onEdit && <button type="button" onClick={onEdit}
+          data-crop-photo-id={id}
+          className="col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-dm-700 dark:bg-dm-900 dark:text-dm-200 dark:hover:bg-dm-800 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
+          <Crop className="h-4 w-4" aria-hidden="true" />Recortar imagen
+        </button>}
         <div
           ref={setActivatorNodeRef}
           {...attributes}
@@ -113,6 +121,7 @@ function SortablePhotoCard({
 
         <button
           type="button"
+          aria-label={removeLabel}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -197,11 +206,27 @@ export default function ImageManager({
   existingPhotos = [],
   onRemoveExistingPhoto,
   onReorderExistingPhotos,
+  onEditPhoto,
+  onRestorePhoto,
+  disabled = false,
 }) {
   const inputRef = useRef(null);
+  const managerRef = useRef(null);
 
   const [activeExistingId, setActiveExistingId] = useState(null);
   const [activeNewId, setActiveNewId] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const closeEditor = () => {
+    const id = editing?.id;
+    setEditing(null);
+    requestAnimationFrame(() => {
+      const trigger = Array.from(managerRef.current?.querySelectorAll('[data-crop-photo-id]') || [])
+        .find(element => element instanceof HTMLElement && element.dataset.cropPhotoId === String(id));
+      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
+    });
+  };
+  const editingPhoto = editing?.isNew ? newFiles.find(file => file.id === editing.id)
+    : existingPhotos.find(photo => photo.id === editing?.id);
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
@@ -260,7 +285,7 @@ export default function ImageManager({
     : null;
 
   return (
-    <section className="relative space-y-4">
+    <section ref={managerRef} className="relative space-y-4">
       {/* Dropzone de selección y carga de imágenes */}
       <label
         htmlFor="car-photos-upload-input"
@@ -344,6 +369,7 @@ export default function ImageManager({
                       fileSize={formatFileSize(file.size)}
                       removeLabel="Quitar"
                       onRemove={() => onRemoveNewFile(file.preview || file)}
+                      onEdit={onEditPhoto ? () => setEditing({ id, isNew: true }) : undefined}
                     />
                   );
                 })}
@@ -405,6 +431,7 @@ export default function ImageManager({
                       isCover={isCover}
                       removeLabel="Eliminar"
                       onRemove={() => onRemoveExistingPhoto(photo)}
+                      onEdit={onEditPhoto ? () => setEditing({ id: photo.id, isNew: false }) : undefined}
                     />
                   );
                 })}
@@ -428,6 +455,12 @@ export default function ImageManager({
           </DndContext>
         </div>
       )}
+      {editingPhoto && !disabled && <Suspense fallback={null}>
+        <PhotoEditor key={editing.id} photo={editingPhoto}
+          onApply={file => onEditPhoto(editing.id, file, editing.isNew)}
+          onRestore={() => onRestorePhoto(editing.id, editing.isNew)}
+          onClose={closeEditor} />
+      </Suspense>}
     </section>
   );
 }

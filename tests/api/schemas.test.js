@@ -53,6 +53,16 @@ describe('Auto Schemas (autoCreateSchema & autoUpdateSchema)', () => {
     fotos: ['https://pub-ejemplo.r2.dev/foto1.webp'],
   };
 
+  it('valida URLs y fechas del historial y rechaza versiones de fotos ajenas al formulario', () => {
+    const url = validAuto.fotos[0];
+    const revision = { url: 'https://photos.example/autos/original.webp', savedAt: '2026-11-15T12:00:00.000Z' };
+    for (const schema of [autoCreateSchema, autoUpdateSchema]) {
+      expect(schema.parse({ ...validAuto, fotos_historial: { [url]: [revision] } }).fotos_historial[url]).toEqual([revision]);
+      expect(schema.safeParse({ ...validAuto, fotos_historial: { [url]: [{ ...revision, url: 'blob:local' }] } }).success).toBe(false);
+      expect(schema.safeParse({ ...validAuto, fotos_historial: { [revision.url]: [revision] } }).success).toBe(false);
+    }
+  });
+
   it.each([null, undefined, '', '  ', -1, 1.5, true])('rechaza kilometraje ausente o inválido: %s', kilometros => {
     for (const schema of [autoCreateSchema, autoUpdateSchema]) {
       const result = schema.safeParse({ ...validAuto, kilometros });

@@ -14,10 +14,20 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
   if (existingPhotos.length + newFiles.length < 1 || existingPhotos.length + newFiles.length > 50) {
     throw new Error('El vehículo debe tener entre 1 y 50 fotos.');
   }
-  const uploadedUrls = await uploadCarImages(newFiles, id);
+  const photos = [...existingPhotos.map(photo => typeof photo === 'string' ? { url: photo } : photo),
+    ...newFiles.map(file => ({ pendingFile: file, history: file.history || [] }))];
+  const files = [...new Set(photos.flatMap(photo => [photo.pendingFile,
+    ...(photo.history || []).map(revision => revision.file)]).filter(Boolean))];
+  const uploadedUrls = await uploadCarImages(files, id);
+  const uploaded = new Map(files.map((file, index) => [file, uploadedUrls[index]]));
+  const resolveUrl = photo => photo.file ? uploaded.get(photo.file) : photo.url;
   let submitted = false;
   try {
-    const payload = normalizeCarPayload(values, existingPhotos, uploadedUrls);
+    const urls = photos.map(photo => photo.pendingFile ? uploaded.get(photo.pendingFile) : photo.url);
+    const history = Object.fromEntries(photos.flatMap((photo, index) => photo.history?.length
+      ? [[urls[index], photo.history.map(revision => ({ url: resolveUrl(revision), savedAt: revision.savedAt }))]] : []));
+    const hasHistory = photos.some(photo => Object.hasOwn(photo, 'history'));
+    const payload = normalizeCarPayload({ ...values, ...(hasHistory ? { fotos_historial: history } : {}) }, urls);
     submitted = true;
     const result = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
     invalidateAllLocalCaches(result?.version);
