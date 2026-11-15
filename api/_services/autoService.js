@@ -7,7 +7,7 @@ import { waitUntil } from '@vercel/functions';
 import { scanCarForFinancing } from './flyerAnalysisService.js';
 
 export function toPublicAuto(auto) {
-  const { sold_at: _soldAt, deleted_at: _deletedAt, ...publicAuto } = auto;
+  const { sold_at: _soldAt, deleted_at: _deletedAt, propietario: _propietario, propietario_entidad: _propietarioEntidad, ...publicAuto } = auto;
   return publicAuto;
 }
 

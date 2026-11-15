@@ -1,6 +1,7 @@
 import React, { useId, useRef, useState } from 'react';
 import { AlertCircle, GripHorizontal } from 'lucide-react';
 import CarFieldSelect from './CarFieldSelect.jsx';
+import { CAR_OWNERS } from '../../../shared/carOwners.js';
 
 /**
  * CarFieldsGrid - Componente reutilizable para los campos del vehículo.
@@ -79,6 +80,21 @@ export default function CarFieldsGrid({
     <div className="space-y-3 sm:space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
         {/* Marca */}
+        <div>
+          <label htmlFor={fieldId('propietario')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">Propietario</label>
+          <CarFieldSelect id={fieldId('propietario')} label="Propietario"
+            value={String(values.propietario || '')} onChange={value => onChange('propietario', value)}
+            className={getFieldClass('propietario')} invalid={Boolean(errors.propietario)}
+            options={[{ value: '', label: 'Sin asignar' }, ...CAR_OWNERS.map(value => ({ value, label: value }))]} />
+          {errors.propietario && <p className="mt-1 text-xs text-rose-600">{errors.propietario}</p>}
+        </div>
+        {values.propietario === 'Otra entidad' && <div>
+          <label htmlFor={fieldId('propietario_entidad')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">Nombre de la entidad <span className="text-rose-500">*</span></label>
+          <input id={fieldId('propietario_entidad')} type="text" required maxLength={100}
+            value={values.propietario_entidad || ''} onChange={event => onChange('propietario_entidad', event.target.value)}
+            className={getFieldClass('propietario_entidad')} aria-invalid={Boolean(errors.propietario_entidad)} />
+          {errors.propietario_entidad && <p className="mt-1 text-xs text-rose-600">{errors.propietario_entidad}</p>}
+        </div>}
         <div>
           <label htmlFor={fieldId('marca')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Marca <span className="text-rose-500">*</span>

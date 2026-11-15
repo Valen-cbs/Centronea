@@ -157,5 +157,7 @@ export function normalizeAutoRow(row) {
     ...(row.version != null ? { version: String(row.version) } : {}),
     ...(Object.hasOwn(row, 'deleted_at') ? { deleted_at: row.deleted_at || null } : {}),
     ...(Object.hasOwn(row, 'sold_at') ? { sold_at: row.sold_at || null } : {}),
+    ...(Object.hasOwn(row, 'propietario') ? { propietario: row.propietario || null } : {}),
+    ...(Object.hasOwn(row, 'propietario_entidad') ? { propietario_entidad: row.propietario_entidad || null } : {}),
   };
 }

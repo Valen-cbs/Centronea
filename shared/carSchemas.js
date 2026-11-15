@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_CAR_PHOTOS } from './constants.js';
 import { VEHICLE_TYPES } from './vehicleTypes.js';
+import { CAR_OWNERS } from './carOwners.js';
 
 export const carIdSchema = z.string().uuid('ID de vehículo inválido');
 export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Disponible'];
@@ -16,6 +17,8 @@ const optionalString = (max = 100, defaultValue = '') => z.preprocess(
 );
 
 const carFields = {
+  propietario: z.preprocess(value => value === '' ? null : value, z.enum(CAR_OWNERS).nullable().optional()),
+  propietario_entidad: z.string().trim().max(100).nullable().optional(),
   marca: z.string().trim().min(1, 'La marca es obligatoria').max(100),
   modelo: z.string().trim().min(1, 'El modelo es obligatorio').max(200),
   color: optionalString(50, ''),
@@ -40,6 +43,9 @@ const carFields = {
 };
 
 function requirePrice(car, ctx) {
+  if (car.propietario === 'Otra entidad' && !car.propietario_entidad?.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['propietario_entidad'], message: 'Ingresá el nombre de la entidad propietaria.' });
+  }
   if (car.precio === null && car.precio_ars === null) {
     ctx.addIssue({ code: 'custom', path: ['precio'], message: 'Debés ingresar al menos un precio en USD o ARS.' });
   }
@@ -54,6 +60,6 @@ const carPayloadSchema = z.object({
   fotos: z.array(photoUrlSchema).min(1, 'El vehículo debe tener al menos una foto.').max(MAX_CAR_PHOTOS),
 }).superRefine(requirePrice);
 export const carWriteSchema = carPayloadSchema.transform(
-  (car) => ({ ...car, tipo_vehiculo: car.tipo_vehiculo ?? 'auto' }),
+  (car) => ({ ...car, tipo_vehiculo: car.tipo_vehiculo ?? 'auto', propietario_entidad: car.propietario === 'Otra entidad' ? car.propietario_entidad : null }),
 );
 export const carUpdateSchema = carPayloadSchema;

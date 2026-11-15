@@ -1,0 +1,4 @@
+.admin-owner-badge { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 8px; border: 1px solid rgb(125 132 145 / .2); border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.5; color: #626b79; background: rgb(125 132 145 / .07); }
+.admin-owner-badge::before { content: ''; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--owner-color); }
+.dark .admin-owner-badge { color: #c3c7cf; }
+.admin-owner-badge { min-width: 0; overflow-wrap: anywhere; }

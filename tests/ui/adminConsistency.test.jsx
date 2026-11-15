@@ -31,7 +31,7 @@ describe('Admin Design Consistency & UI Invariants', () => {
     });
 
     const selectors = screen.getAllByRole('combobox');
-    expect(selectors).toHaveLength(4);
+    expect(selectors).toHaveLength(5);
     selectors.forEach(selector => expect(selector.className).toContain('admin-input'));
   });
 

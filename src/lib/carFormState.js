@@ -3,6 +3,8 @@ export function createCarFormValues(car = {}) {
   const safeCar = car || {};
   const estado = safeCar.estado ?? 'Usado';
   return {
+    propietario: safeCar.propietario ?? '',
+    propietario_entidad: safeCar.propietario_entidad ?? '',
     marca: safeCar.marca ?? '',
     modelo: safeCar.modelo ?? '',
     color: safeCar.color ?? '',

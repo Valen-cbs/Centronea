@@ -44,7 +44,7 @@ beforeAll(async () => {
     CREATE TABLE configuracion (clave text PRIMARY KEY, valor text, actualizado_en timestamptz);
   `);
   // Ejecutar las migraciones reales de outbox y su trigger, dentro del esquema aislado.
-  for (const file of ['001_media_cleanup_jobs.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql']) {
+  for (const file of ['001_media_cleanup_jobs.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql']) {
     await pool.query(await readFile(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
   }
 });

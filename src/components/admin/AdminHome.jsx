@@ -3,6 +3,7 @@ import { ArrowRight, BarChart3, Bot, CarFront, CircleCheck, DollarSign, FileText
 import { api } from '../../lib/apiClient.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
+import AdminOwnersChart from './AdminOwnersChart.jsx';
 import './admin-home.css';
 
 const number = new Intl.NumberFormat('es-AR');
@@ -107,6 +108,7 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
       })}
     </section>
 
+    <AdminOwnersChart owners={inventory?.owners} />
     <div className="admin-home-columns">
       <div className="admin-home-side">
         <div className="admin-home-overview">

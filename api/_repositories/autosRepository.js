@@ -23,7 +23,14 @@ export async function getAdminInventorySummary() {
     SELECT COUNT(*)::int AS total,
       COUNT(*) FILTER (WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido'))::int AS published,
       COUNT(*) FILTER (WHERE deleted_at IS NULL AND (sold_at IS NOT NULL OR estado = 'Vendido'))::int AS sold,
-      COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::int AS trash
+      COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::int AS trash,
+      jsonb_build_object(
+        'Miguel', COUNT(*) FILTER (WHERE propietario = 'Miguel'),
+        'Caruso', COUNT(*) FILTER (WHERE propietario = 'Caruso'),
+        'Ambos', COUNT(*) FILTER (WHERE propietario = 'Ambos'),
+        'Otra entidad', COUNT(*) FILTER (WHERE propietario = 'Otra entidad'),
+        'Sin asignar', COUNT(*) FILTER (WHERE propietario IS NULL)
+      ) AS owners
     FROM autos
   `;
   return rows[0];
@@ -42,7 +49,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
   const { patterns, isAuto, isManual } = extractSearchCriteria(query);
   const noPatterns = patterns.length === 0;
   const state = estado === 'Todos' ? null : estado;
-  const projection = isAdmin ? 'fotos' : `fotos[1:3] AS fotos`;
+  const projection = isAdmin ? 'fotos, propietario, propietario_entidad' : `fotos[1:3] AS fotos`;
   const needCorpus = !noPatterns || isAuto || isManual;
   const availabilityCondition = isAdmin && trash === 'only'
     ? 'deleted_at IS NOT NULL'
@@ -143,6 +150,7 @@ export async function getAutoById(id, includeArchived = false) {
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, deleted_at, sold_at,
+      ${sql.unsafe(includeArchived ? 'propietario, propietario_entidad,' : '')}
       COALESCE(updated_at, fecha_agregacion)::text AS revision,
       COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
     FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
@@ -150,16 +158,16 @@ export async function getAutoById(id, includeArchived = false) {
   return rows[0] || null;
 }
 
-export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, financiacion_detalle = null }) {
+export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, financiacion_detalle = null, propietario = null, propietario_entidad = null }) {
   const rows = await getSql()`
-    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, updated_at)
-    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${financiacion_detalle || null}, CURRENT_TIMESTAMP)
+    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, propietario, propietario_entidad, updated_at)
+    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP)
     RETURNING id
   `;
   return rows[0].id;
 }
 
-export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = null, fotos, financiacion_detalle }) {
+export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = null, fotos, financiacion_detalle, propietario, propietario_entidad }) {
   const rows = await getSql()`
     WITH previous AS (
       SELECT fotos, financiacion_foto_url,
@@ -171,6 +179,8 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
         transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
         precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado}, tipo_vehiculo = COALESCE(${tipo_vehiculo}, autos.tipo_vehiculo),
         fotos = ${fotos},
+        propietario = CASE WHEN ${propietario !== undefined} THEN ${propietario ?? null} ELSE autos.propietario END,
+        propietario_entidad = CASE WHEN ${propietario !== undefined} THEN ${propietario === 'Otra entidad' ? propietario_entidad : null} ELSE autos.propietario_entidad END,
         financiacion_detalle = CASE
           WHEN cardinality(${fotos}::text[]) = 0 THEN NULL
           WHEN ${financiacion_detalle !== undefined} THEN ${financiacion_detalle}

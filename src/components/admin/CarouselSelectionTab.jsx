@@ -1,7 +1,12 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Search, CheckCircle2, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
 import FilterMenu from '../FilterMenu.jsx';
+import Pagination from '../Pagination.jsx';
+import { ownerPresentation } from './carOwnerPresentation.js';
+import './car-owner.css';
+
+const CARS_PER_PAGE = 16;
 
 const SLOTS = [
   { id: 0, name: 'Ciclo 0', label: 'Ciclo 0 (Principal)', isRequired: true },
@@ -35,6 +40,8 @@ export default function CarouselSelectionTab({
   onToggleCar,
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [activeSlot, searchQuery, onlySelected, sortBy]);
   const filtersId = useId();
   // Mapa de autos asignados a otros ciclos para exclusión mutua
   const otherCycleMap = useMemo(() => {
@@ -51,6 +58,11 @@ export default function CarouselSelectionTab({
     });
     return map;
   }, [cyclesCars, activeSlot]);
+  const totalPages = Math.max(1, Math.ceil(filteredAutos.length / CARS_PER_PAGE));
+  const visibleAutos = useMemo(() => {
+    const ordered = [...filteredAutos].sort((a, b) => Number(otherCycleMap[a.id] !== undefined) - Number(otherCycleMap[b.id] !== undefined));
+    return ordered.slice((page - 1) * CARS_PER_PAGE, page * CARS_PER_PAGE);
+  }, [filteredAutos, otherCycleMap, page]);
 
   return (
     <div className="space-y-3 admin-panel-body admin-carousel-selection">
@@ -187,13 +199,17 @@ export default function CarouselSelectionTab({
             )}
           </div>
         ) : (
-          [...filteredAutos].sort((a, b) => Number(otherCycleMap[a.id] !== undefined) - Number(otherCycleMap[b.id] !== undefined)).map((car, index) => {
+          visibleAutos.map((car, index) => {
             const isSelected = selectedCars.some((p) => p.id === car.id);
             const otherCycleId = otherCycleMap[car.id];
             const isAssignedElsewhere = otherCycleId !== undefined;
             const isMaxReached = !isSelected && selectedCars.length >= 5;
             const isDisabled = isMaxReached || isAssignedElsewhere;
             const photoUrl = Array.isArray(car.fotos) && car.fotos.length > 0 ? car.fotos[0] : null;
+            const owner = ownerPresentation(car.propietario);
+            const ownerLabel = car.propietario === 'Otra entidad' && car.propietario_entidad
+              ? `Otra entidad: ${car.propietario_entidad}`
+              : owner.label;
 
             return (
               <label
@@ -219,7 +235,7 @@ export default function CarouselSelectionTab({
                 />
 
                 <span className="admin-carousel-car-rank text-[10px] sm:text-xs font-mono text-slate-400 dark:text-dm-500 w-4 sm:w-6 shrink-0 text-center">
-                  #{index + 1}
+                  #{(page - 1) * CARS_PER_PAGE + index + 1}
                 </span>
 
                 {photoUrl && (
@@ -245,6 +261,7 @@ export default function CarouselSelectionTab({
                     </span>
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-1">
+                    <span className="admin-owner-badge" style={{ '--owner-color': owner.color }} aria-label={`Propietario: ${ownerLabel}`}>{ownerLabel}</span>
                     <span className="admin-price font-medium text-slate-600 dark:text-dm-300">
                       {car.precio_ars
                         ? `$ ${formatPrice(car.precio_ars)} ARS`
@@ -274,6 +291,7 @@ export default function CarouselSelectionTab({
           })
         )}
       </div>
+      {!loading && filteredAutos.length > 0 && <Pagination page={page} totalPages={totalPages} onPageChange={setPage} variant="table" className="admin-carousel-pagination" />}
     </div>
   );
 }

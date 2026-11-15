@@ -4,6 +4,8 @@ import { createCarFormValues, changeCarField, clearCarFieldError } from '../src/
 it('creates independent empty forms and preserves numeric zero while editing', () => {
   const empty = createCarFormValues();
   expect(empty).toEqual({
+    propietario: '',
+    propietario_entidad: '',
     marca: '',
     modelo: '',
     color: '',
