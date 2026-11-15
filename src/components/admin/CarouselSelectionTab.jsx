@@ -291,7 +291,7 @@ export default function CarouselSelectionTab({
           })
         )}
       </div>
-      {!loading && filteredAutos.length > 0 && <Pagination page={page} totalPages={totalPages} onPageChange={setPage} variant="table" className="admin-carousel-pagination" />}
+      {!loading && filteredAutos.length > 0 && <Pagination page={page} totalPages={totalPages} hasMore={page < totalPages} onPageChange={setPage} variant="table" className="admin-carousel-pagination" />}
     </div>
   );
 }

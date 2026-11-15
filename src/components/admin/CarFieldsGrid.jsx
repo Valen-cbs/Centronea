@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, GripHorizontal } from 'lucide-react';
 import CarFieldSelect from './CarFieldSelect.jsx';
 import { CAR_OWNERS } from '../../../shared/carOwners.js';
@@ -21,7 +21,15 @@ export default function CarFieldsGrid({
   const fieldId = field => `${formId}-${field}`;
   const descriptionRef = useRef(null);
   const resizeStartRef = useRef(null);
+  const entityInputRef = useRef(null);
+  const focusEntityRef = useRef(false);
   const [descriptionHeight, setDescriptionHeight] = useState(112);
+
+  useLayoutEffect(() => {
+    if (!focusEntityRef.current) return;
+    focusEntityRef.current = false;
+    if (values.propietario === 'Otra entidad') entityInputRef.current?.focus({ preventScroll: true });
+  }, [values]);
 
   const maxDescriptionHeight = Math.max(96, Math.round(window.innerHeight * 0.65));
   const clampDescriptionHeight = height => Math.max(96, Math.min(maxDescriptionHeight, height));
@@ -83,18 +91,22 @@ export default function CarFieldsGrid({
         <div>
           <label htmlFor={fieldId('propietario')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">Propietario</label>
           <CarFieldSelect id={fieldId('propietario')} label="Propietario"
-            value={String(values.propietario || '')} onChange={value => onChange('propietario', value)}
+            value={String(values.propietario || '')} onChange={value => {
+              focusEntityRef.current = value === 'Otra entidad';
+              onChange('propietario', value);
+            }}
             className={getFieldClass('propietario')} invalid={Boolean(errors.propietario)}
             options={[{ value: '', label: 'Sin asignar' }, ...CAR_OWNERS.map(value => ({ value, label: value }))]} />
           {errors.propietario && <p className="mt-1 text-xs text-rose-600">{errors.propietario}</p>}
-        </div>
-        {values.propietario === 'Otra entidad' && <div>
-          <label htmlFor={fieldId('propietario_entidad')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">Nombre de la entidad <span className="text-rose-500">*</span></label>
-          <input id={fieldId('propietario_entidad')} type="text" required maxLength={100}
+        {values.propietario === 'Otra entidad' && <div className="mt-2 motion-safe:animate-slide-in-right">
+          <label htmlFor={fieldId('propietario_entidad')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">¿Cómo se llama la entidad?</label>
+          <input ref={entityInputRef} id={fieldId('propietario_entidad')} type="text" required maxLength={100} autoComplete="organization"
             value={values.propietario_entidad || ''} onChange={event => onChange('propietario_entidad', event.target.value)}
-            className={getFieldClass('propietario_entidad')} aria-invalid={Boolean(errors.propietario_entidad)} />
-          {errors.propietario_entidad && <p className="mt-1 text-xs text-rose-600">{errors.propietario_entidad}</p>}
+            className={`${getFieldClass('propietario_entidad')} min-h-10`} aria-invalid={Boolean(errors.propietario_entidad)}
+            aria-describedby={errors.propietario_entidad ? fieldId('propietario_entidad-error') : undefined} />
+          {errors.propietario_entidad && <p id={fieldId('propietario_entidad-error')} className="mt-1 text-xs text-rose-600">{errors.propietario_entidad}</p>}
         </div>}
+        </div>
         <div>
           <label htmlFor={fieldId('marca')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Marca <span className="text-rose-500">*</span>

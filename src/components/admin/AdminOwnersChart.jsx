@@ -17,7 +17,8 @@ export default function AdminOwnersChart({ owners }) {
       <div role="img" aria-label={total ? `Distribución de ${total} vehículos por propietario. Detalle en la leyenda.` : 'Sin vehículos'} className="admin-owners-pie" style={{ background: total ? `conic-gradient(${stops.join(', ')})` : 'var(--home-soft)' }} />
       <ul className="admin-owners-legend">{groups.map(group => <li key={group.label}>
         <span className="admin-owners-dot" style={{ background: group.color }} aria-hidden="true" />
-        <span>{group.label}</span><strong>{group.count}</strong><small>{total ? Math.round(group.count / total * 100) : 0}%</small>
+        <span className="admin-owners-name">{group.label}</span>
+        <span className="admin-owners-values"><strong>{group.count}</strong><small>{total ? Math.round(group.count / total * 100) : 0}%</small></span>
       </li>)}</ul>
     </div>}
   </section>;
