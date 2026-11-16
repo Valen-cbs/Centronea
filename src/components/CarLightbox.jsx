@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ImageIcon, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Crop, ImageIcon, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useMotionValue, animate, useReducedMotion } from 'framer-motion';
@@ -6,7 +6,7 @@ import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
 export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex = 0,
-  onNavigate, autoTitle = '', totalCount = 0, carId = '' }) {
+  onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null }) {
   const stageRef = useRef(null);
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
@@ -184,6 +184,11 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           <span className="truncate text-sm font-medium text-zinc-200">{autoTitle}</span>
         </div>
         <span className="ml-auto shrink-0 text-xs tabular-nums text-zinc-400" aria-live="polite">{currentIndex + 1} de {totalCount || photos.length}</span>
+        {onEdit && <button type="button" className={`${control} sm:w-auto sm:gap-2 sm:px-4`}
+          aria-label="Recortar imagen" title="Recortar imagen" onClick={() => onEdit(currentIndex)}>
+          <Crop className="h-4 w-4 text-amber-300" aria-hidden="true" />
+          <span className="hidden text-xs font-medium sm:inline">Recortar</span>
+        </button>}
         <button ref={closeRef} type="button" className={control} aria-label="Cerrar galería" onClick={onClose}><X className="h-5 w-5" /></button>
       </div>
       <div ref={stageRef} data-gallery-stage className="relative min-h-0 flex-1 overflow-hidden touch-none"

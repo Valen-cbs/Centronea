@@ -1,4 +1,4 @@
-import { fetchAdminAutosRows, clearAdminCatalogCache } from '../services/catalogService.js';
+import { fetchAdminAutosRows, getCachedAdminCatalog, clearAdminCatalogCache } from '../services/catalogService.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useAutosMutations } from './useAutosMutations.js';
 import { useCallback, useEffect } from 'react';
@@ -13,6 +13,7 @@ export function useAdminAutos(filters = {}, { enabled = true } = {}) {
   const { autos, loading, error: queryError, pagination, refetch: fetchRows, removeAutos } = useVehiclesQuery({
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,
+    readCachedSnapshot: getCachedAdminCatalog,
     defaultSortBy: 'published_desc',
     enabled,
   });
@@ -32,9 +33,10 @@ export function useAdminAutos(filters = {}, { enabled = true } = {}) {
         (action === 'sell' && !inTrash && !inSold) || (action === 'unsell' && inSold))) {
         removeAutos(new Set([id]));
       }
-      void refetch();
+      // El foco sólo revalida cuando vence el TTL. Una mutación sí descarta datos.
+      void (action === 'revalidate' ? fetchRows() : refetch());
     });
-  }, [enabled, filters.trash, filters.sold, refetch, removeAutos]);
+  }, [enabled, filters.trash, filters.sold, refetch, fetchRows, removeAutos]);
 
   const {
     saving,

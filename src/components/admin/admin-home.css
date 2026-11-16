@@ -29,7 +29,7 @@
 .dark .admin-home-metric-sold { --metric-accent: #84b5fb; --metric-well: rgb(105 161 242 / .13); --metric-glow: rgb(105 161 242 / .055); }
 .dark .admin-home-metric-trash { --metric-accent: #f77e88; --metric-well: rgb(247 126 136 / .12); --metric-glow: rgb(247 126 136 / .05); }
 button.admin-home-metric { transition: border-color .18s, box-shadow .18s, transform .18s; }
-button.admin-home-metric:hover { border-color: var(--metric-accent); box-shadow: 0 4px 16px var(--metric-glow); transform: translateY(-1px); }
+button.admin-home-metric:hover { transform: translateY(-1px); }
 .admin-home-metric-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .admin-home-metric-icon { display: grid; place-items: center; flex: 0 0 43px; width: 43px; height: 43px; border-radius: 50%; color: var(--metric-accent); background: var(--metric-well); }
 .admin-home-metric-icon svg { width: 21px; height: 21px; stroke-width: 1.8; }
@@ -143,7 +143,7 @@ button.admin-home-metric:hover { border-color: var(--metric-accent); box-shadow:
 .admin-home-shortcuts .admin-home-panel-heading { min-height: 22px; margin-bottom: 0; }
 .admin-home-shortcuts .admin-home-panel-heading h2 { font-size: 15px; }
 .admin-home-shortcuts > button { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; min-height: 72px; padding: 13px 16px; border: 1px solid var(--admin-line); border-radius: 16px; color: var(--home-text); background: var(--home-bg); box-shadow: var(--home-shadow); text-align: left; transition: border-color .18s, background .18s; }
-.admin-home-shortcuts > button:hover { border-color: var(--home-gold); background: var(--home-soft); }
+.admin-home-shortcuts > button:hover { transform: translateY(-1px); }
 .admin-home-shortcuts > button:focus-visible { outline: 2px solid var(--home-gold); outline-offset: 3px; }
 .admin-home-shortcut-icon { display: grid; place-items: center; flex: 0 0 42px; width: 42px; height: 42px; border-radius: 12px; color: var(--home-gold); background: var(--home-gold-soft); }
 .admin-home-shortcut-icon.is-blue { color: #487bc2; background: rgb(72 123 194 / .09); }
@@ -155,7 +155,7 @@ button.admin-home-metric:hover { border-color: var(--metric-accent); box-shadow:
 .admin-home-shortcuts > button > svg:last-child { flex: 0 0 14px; width: 14px; height: 14px; margin-left: auto; color: var(--home-muted); }
 .admin-home-shortcuts strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .admin-home-shortcuts small { display: block; margin-top: 4px; color: var(--home-muted); font-size: 12px; line-height: 1.45; }
-.admin-home-shortcuts > button:hover strong { color: var(--home-gold); }
+.admin-home-shortcuts > button:hover strong { color: inherit; }
 .admin-home-error { margin-bottom: 14px; color: #be123c; font-size: 12px; }
 .dark .admin-home-error { color: #fda4af; }
 @media (min-width: 700px) {
@@ -285,7 +285,7 @@ button.admin-home-metric:hover { border-color: var(--metric-accent); box-shadow:
 /* A small traffic preview leads into the full activity workspace. */
 .admin-home-overview { display: grid; align-content: start; min-width: 0; gap: 12px; }
 .admin-home .admin-home-activity-preview { display: block; width: 100%; min-width: 0; padding: 15px 16px 9px; border: 1px solid var(--admin-line); border-radius: 16px; color: var(--home-text); background: var(--home-bg); text-align: left; box-shadow: var(--home-shadow); transition: border-color .18s; }
-.admin-home-activity-preview:hover { border-color: var(--home-gold); }
+.admin-home-activity-preview:hover { transform: translateY(-1px); }
 .admin-home-activity-preview:focus-visible { outline: 2px solid var(--home-gold); outline-offset: 3px; }
 .admin-home-preview-heading, .admin-home-preview-heading > span { display: flex; align-items: center; gap: 8px; }
 .admin-home-preview-heading { justify-content: space-between; font-size: 12px; font-weight: 600; }

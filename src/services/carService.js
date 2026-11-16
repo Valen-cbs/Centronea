@@ -4,9 +4,36 @@ import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { invalidateCatalogCaches } from './catalogInvalidation.js';
 import { notifyAdminInventoryChange } from './adminInventoryEvents.js';
+import { clearEditableImageCache } from './editableImageCache.js';
 
 function invalidateAllLocalCaches(version) {
+  clearEditableImageCache();
   invalidateCatalogCaches(version);
+}
+
+export async function saveCarPhoto({ id, index, originalUrl, file }) {
+  const current = await api.get(`/api/autos/${id}`, {}, { admin: true });
+  if (current.fotos?.[index] !== originalUrl) throw new Error('La foto cambió. Cerrá la galería y volvé a intentarlo.');
+  const uploaded = await uploadCarImages([file], id);
+  let submitted = false;
+  try {
+    const fotos = [...current.fotos];
+    fotos[index] = uploaded[0];
+    const history = { ...current.fotos_historial, [uploaded[0]]: [
+      ...(current.fotos_historial?.[originalUrl] || []),
+      { url: originalUrl, savedAt: new Date().toISOString() },
+    ] };
+    submitted = true;
+    const result = await api.put(`/api/autos/${id}`, { fotos, fotos_historial: history });
+    invalidateAllLocalCaches(result?.version);
+    notifyAdminInventoryChange('update', id);
+    return fotos;
+  } catch (error) {
+    if (!submitted || (error.status >= 400 && error.status < 500)) {
+      try { await removeCarImages(uploaded); } catch { /* La limpieza durable del servidor conserva el respaldo. */ }
+    }
+    throw error;
+  }
 }
 
 export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {

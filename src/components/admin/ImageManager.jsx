@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -17,9 +17,11 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Crop, GripVertical, Trash2, Upload } from 'lucide-react';
+import { Check, GripVertical, Trash2, Upload } from 'lucide-react';
+import RemovePhotosModal from './RemovePhotosModal.jsx';
 
 const PhotoEditor = lazy(() => import('./PhotoEditor.jsx'));
+const CarLightbox = lazy(() => import('../CarLightbox.jsx'));
 
 function formatFileSize(size) {
   if (!size) return '';
@@ -30,6 +32,7 @@ function formatFileSize(size) {
 }
 
 const getFileId = (file) => file?.id || file?.preview || file?.name || String(Math.random());
+const photoKey = (id, isNew) => `${isNew ? 'new' : 'existing'}:${id}`;
 
 const dropAnimationConfig = {
   duration: 220,
@@ -52,8 +55,24 @@ function SortablePhotoCard({
   fileSize = '',
   removeLabel,
   onRemove,
-  onEdit,
+  onPreview,
+  previewLabel,
+  disabled = false,
+  selectionMode = false,
+  isSelected = false,
+  onToggleSelection,
 }) {
+  const press = useRef(null);
+  const suppressClick = useRef(false);
+  useEffect(() => {
+    const currentPress = press;
+    return () => window.clearTimeout(currentPress.current?.timer);
+  }, []);
+  useEffect(() => { if (disabled) window.clearTimeout(press.current?.timer); }, [disabled]);
+  const endPress = () => {
+    window.clearTimeout(press.current?.timer);
+    press.current = null;
+  };
   const {
     attributes,
     listeners,
@@ -62,7 +81,7 @@ function SortablePhotoCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id });
+  } = useSortable({ id, disabled: disabled || selectionMode });
 
   const style = {
     transform: CSS.Translate.toString(transform),
@@ -76,10 +95,41 @@ function SortablePhotoCard({
       className={`relative overflow-hidden rounded-2xl border bg-white dark:bg-dm-900 select-none ${
         isDragging
           ? 'opacity-30 border-dashed border-2 border-accent-400 dark:border-accent-500'
-          : 'border-slate-200 dark:border-dm-700 shadow-sm hover:shadow-md transition-shadow'
+          : isSelected ? 'border-accent-500 ring-2 ring-accent-500/25 shadow-sm'
+            : 'border-slate-200 dark:border-dm-700 shadow-sm transition-shadow'
       }`}
     >
-      <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800 pointer-events-none">
+      <button type="button" disabled={disabled}
+        onClick={() => {
+          if (suppressClick.current) { suppressClick.current = false; return; }
+          if (selectionMode) onToggleSelection();
+          else onPreview();
+        }}
+        onPointerDown={event => {
+          if (disabled || event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return;
+          endPress();
+          suppressClick.current = false;
+          press.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, timer: window.setTimeout(() => {
+            suppressClick.current = true;
+            onToggleSelection();
+          }, 500) };
+        }}
+        onPointerMove={event => {
+          const current = press.current;
+          if (current && current.pointerId === event.pointerId &&
+              Math.hypot(event.clientX - current.x, event.clientY - current.y) > 10) {
+            endPress(); suppressClick.current = true;
+          }
+        }}
+        onPointerUp={endPress} onPointerLeave={endPress}
+        onPointerCancel={() => { endPress(); suppressClick.current = true; }}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') suppressClick.current = false; }}
+        onContextMenu={event => event.preventDefault()}
+        data-preview-photo-id={id}
+        aria-label={selectionMode ? previewLabel.replace('Ampliar', 'Seleccionar') : previewLabel}
+        aria-pressed={selectionMode ? isSelected : undefined} title={selectionMode ? 'Seleccionar foto' : 'Ampliar imagen'}
+        style={{ WebkitTouchCallout: 'none' }}
+        className={`group relative block aspect-[4/3] w-full bg-slate-100 touch-pan-y dark:bg-dm-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 ${selectionMode ? 'cursor-pointer' : 'cursor-zoom-in'}`}>
         <img
           src={url}
           alt={alt}
@@ -96,19 +146,19 @@ function SortablePhotoCard({
           {badgeText}
         </span>
         {fileSize ? (
-          <span className="absolute right-2 top-2 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-medium text-white shadow-sm pointer-events-none">
+          <span className="absolute bottom-2 left-2 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-medium text-white shadow-sm pointer-events-none">
             {fileSize}
           </span>
         ) : null}
-      </div>
+        {selectionMode && <span aria-hidden="true" className={`pointer-events-none absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border ${isSelected ? 'border-accent-400 bg-accent-400 text-zinc-950' : 'border-white/80 bg-zinc-950/40 text-transparent'}`}>
+          <Check className="h-4 w-4" />
+        </span>}
+      </button>
 
       <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
-        {onEdit && <button type="button" onClick={onEdit}
-          data-crop-photo-id={id}
-          className="col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-dm-700 dark:bg-dm-900 dark:text-dm-200 dark:hover:bg-dm-800 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
-          <Crop className="h-4 w-4" aria-hidden="true" />Recortar imagen
-        </button>}
-        <div
+        {selectionMode ? <span aria-hidden="true" className="col-span-2 inline-flex h-10 items-center justify-center text-xs font-medium text-slate-500 dark:text-dm-300">
+          {isSelected ? 'Seleccionada' : 'Tocá para seleccionar'}
+        </span> : <><div
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
@@ -121,6 +171,7 @@ function SortablePhotoCard({
 
         <button
           type="button"
+          disabled={disabled}
           aria-label={removeLabel}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
@@ -132,6 +183,7 @@ function SortablePhotoCard({
           <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           <span className="hidden sm:inline">{removeLabel}</span>
         </button>
+        </>}
       </figcaption>
     </figure>
   );
@@ -215,18 +267,68 @@ export default function ImageManager({
 
   const [activeExistingId, setActiveExistingId] = useState(null);
   const [activeNewId, setActiveNewId] = useState(null);
-  const [editing, setEditing] = useState(null);
-  const closeEditor = () => {
-    const id = editing?.id;
-    setEditing(null);
+  const [selected, setSelected] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [marked, setMarked] = useState(() => new Set());
+  const [pendingRemoval, setPendingRemoval] = useState(null);
+  const gallery = useMemo(() => [
+    ...existingPhotos.map(photo => ({ id: photo.id, isNew: false, url: photo.url, photo })),
+    ...newFiles.map(file => ({ id: getFileId(file), isNew: true, url: file.preview, photo: file })),
+  ].filter(item => item.url), [existingPhotos, newFiles]);
+  const galleryUrls = useMemo(() => gallery.map(item => item.url), [gallery]);
+  const selectedIndex = selected ? gallery.findIndex(item => item.id === selected.id && item.isNew === selected.isNew) : -1;
+  const selectedPhoto = gallery[selectedIndex];
+  const markedPhotos = gallery.filter(item => marked.has(photoKey(item.id, item.isNew)));
+  const resetSelection = useCallback(() => {
+    setSelectionMode(false);
+    setMarked(new Set());
     requestAnimationFrame(() => {
-      const trigger = Array.from(managerRef.current?.querySelectorAll('[data-crop-photo-id]') || [])
-        .find(element => element instanceof HTMLElement && element.dataset.cropPhotoId === String(id));
+      const target = managerRef.current?.querySelector('[data-photo-selection]') ||
+        managerRef.current?.querySelector('label[for="car-photos-upload-input"]');
+      target?.focus({ preventScroll: true });
+    });
+  }, []);
+  const toggleSelection = (id, isNew) => {
+    if (disabled) return;
+    setSelectionMode(true);
+    setMarked(previous => {
+      const next = new Set(previous);
+      const key = photoKey(id, isNew);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
+  const requestRemoval = (id, isNew) => {
+    if (disabled) return;
+    const target = gallery.find(item => item.id === id && item.isNew === isNew);
+    if (target) setPendingRemoval([target]);
+  };
+  const confirmRemoval = () => {
+    if (disabled || !pendingRemoval) return;
+    const keys = new Set(pendingRemoval.map(item => photoKey(item.id, item.isNew)));
+    for (const item of gallery.filter(photo => keys.has(photoKey(photo.id, photo.isNew)))) {
+      if (item.isNew) onRemoveNewFile(item.photo.preview || item.photo);
+      else onRemoveExistingPhoto(item.photo);
+    }
+    setPendingRemoval(null);
+    resetSelection();
+  };
+  const openPreview = (id, isNew) => {
+    if (disabled) return;
+    setSelected({ id, isNew });
+    setEditing(false);
+  };
+  const closePreview = () => {
+    const id = selected?.id;
+    setSelected(null);
+    setEditing(false);
+    requestAnimationFrame(() => {
+      const trigger = Array.from(managerRef.current?.querySelectorAll('[data-preview-photo-id]') || [])
+        .find(element => element instanceof HTMLElement && element.dataset.previewPhotoId === String(id));
       if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
     });
   };
-  const editingPhoto = editing?.isNew ? newFiles.find(file => file.id === editing.id)
-    : existingPhotos.find(photo => photo.id === editing?.id);
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
@@ -284,6 +386,17 @@ export default function ImageManager({
     ? newFiles.find((file) => getFileId(file) === activeNewId)
     : null;
 
+  useEffect(() => {
+    if (!selectionMode || pendingRemoval || selected) return;
+    const cancelSelection = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      resetSelection();
+    };
+    document.addEventListener('keydown', cancelSelection);
+    return () => document.removeEventListener('keydown', cancelSelection);
+  }, [selectionMode, pendingRemoval, selected, resetSelection]);
+
   return (
     <section ref={managerRef} className="relative space-y-4">
       {/* Dropzone de selección y carga de imágenes */}
@@ -302,7 +415,7 @@ export default function ImageManager({
             inputRef.current?.click();
           }
         }}
-        className="block rounded-xl border border-dashed border-slate-300 dark:border-dm-700 bg-slate-50/50 dark:bg-dm-900/40 p-4 text-center transition hover:border-accent-400 hover:bg-accent-50/20 dark:hover:border-accent-500 dark:hover:bg-accent-500/5 sm:p-5 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+        className="block rounded-xl border border-dashed border-slate-300 dark:border-dm-700 bg-slate-50/50 dark:bg-dm-900/40 p-4 text-center transition hover:bg-accent-50/20 dark:hover:bg-accent-500/5 sm:p-5 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
       >
         <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 dark:bg-dm-800 text-slate-500 dark:text-dm-400 pointer-events-none">
           <Upload className="h-4 w-4" />
@@ -329,6 +442,25 @@ export default function ImageManager({
         }}
         className="sr-only"
       />
+
+      {gallery.length > 0 && <div className="sticky top-[calc(5rem+env(safe-area-inset-top))] z-20 flex h-12 min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2 shadow-sm dark:border-dm-700 dark:bg-dm-900">
+        <span role="status" className="min-w-0 text-xs font-medium tabular-nums text-slate-600 dark:text-dm-300">
+          {selectionMode ? `${markedPhotos.length} ${markedPhotos.length === 1 ? 'seleccionada' : 'seleccionadas'}`
+            : `${gallery.length} ${gallery.length === 1 ? 'foto' : 'fotos'}`}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          {selectionMode ? <>
+            <button type="button" disabled={disabled} onClick={() => setMarked(markedPhotos.length === gallery.length ? new Set() : new Set(gallery.map(item => photoKey(item.id, item.isNew))))}
+              className="min-h-10 rounded-lg px-2 text-xs font-medium text-slate-600 touch-manipulation hover:bg-slate-50 dark:text-dm-300 dark:hover:bg-dm-800"
+              aria-label={markedPhotos.length === gallery.length ? 'Deseleccionar todas las fotos' : 'Seleccionar todas las fotos'}>Todas</button>
+            <button type="button" data-photo-selection onClick={resetSelection} className="min-h-10 rounded-lg px-2 text-xs font-medium text-slate-600 touch-manipulation hover:bg-slate-50 dark:text-dm-300 dark:hover:bg-dm-800">Cancelar</button>
+            <button type="button" disabled={disabled || !markedPhotos.length} onClick={() => setPendingRemoval(markedPhotos)}
+              aria-label="Eliminar fotos seleccionadas" title="Eliminar fotos seleccionadas"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-600 touch-manipulation hover:bg-rose-50 disabled:opacity-35 dark:text-rose-400 dark:hover:bg-rose-500/10"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+          </> : <button type="button" disabled={disabled} data-photo-selection onClick={() => setSelectionMode(true)}
+            className="min-h-10 rounded-lg px-3 text-xs font-semibold text-slate-600 touch-manipulation hover:bg-slate-50 dark:text-dm-300 dark:hover:bg-dm-800">Seleccionar</button>}
+        </div>
+      </div>}
 
       {/* Sección de archivos nuevos (recién subidos) con Drag & Drop completo */}
       {newFiles.length > 0 && (
@@ -368,8 +500,13 @@ export default function ImageManager({
                       isCover={isCover}
                       fileSize={formatFileSize(file.size)}
                       removeLabel="Quitar"
-                      onRemove={() => onRemoveNewFile(file.preview || file)}
-                      onEdit={onEditPhoto ? () => setEditing({ id, isNew: true }) : undefined}
+                      onRemove={() => requestRemoval(id, true)}
+                      previewLabel={`Ampliar foto ${existingPhotos.length + index + 1}`}
+                      onPreview={() => openPreview(id, true)}
+                      disabled={disabled}
+                      selectionMode={selectionMode}
+                      isSelected={marked.has(photoKey(id, true))}
+                      onToggleSelection={() => toggleSelection(id, true)}
                     />
                   );
                 })}
@@ -430,8 +567,13 @@ export default function ImageManager({
                       badgeText={isCover ? 'Portada' : 'Actual'}
                       isCover={isCover}
                       removeLabel="Eliminar"
-                      onRemove={() => onRemoveExistingPhoto(photo)}
-                      onEdit={onEditPhoto ? () => setEditing({ id: photo.id, isNew: false }) : undefined}
+                      onRemove={() => requestRemoval(photo.id, false)}
+                      previewLabel={`Ampliar foto ${index + 1}`}
+                      onPreview={() => openPreview(photo.id, false)}
+                      disabled={disabled}
+                      selectionMode={selectionMode}
+                      isSelected={marked.has(photoKey(photo.id, false))}
+                      onToggleSelection={() => toggleSelection(photo.id, false)}
                     />
                   );
                 })}
@@ -455,11 +597,20 @@ export default function ImageManager({
           </DndContext>
         </div>
       )}
-      {editingPhoto && !disabled && <Suspense fallback={null}>
-        <PhotoEditor key={editing.id} photo={editingPhoto}
-          onApply={file => onEditPhoto(editing.id, file, editing.isNew)}
-          onRestore={() => onRestorePhoto(editing.id, editing.isNew)}
-          onClose={closeEditor} />
+      {pendingRemoval && <RemovePhotosModal photos={pendingRemoval} disabled={disabled}
+        onClose={() => setPendingRemoval(null)} onConfirm={confirmRemoval} />}
+      {selectedPhoto && !disabled && <Suspense fallback={null}>
+        {editing ? <PhotoEditor key={`${selectedPhoto.isNew}:${selectedPhoto.id}`} photo={selectedPhoto.photo}
+          onApply={file => onEditPhoto(selectedPhoto.id, file, selectedPhoto.isNew)}
+          onRestore={() => onRestorePhoto(selectedPhoto.id, selectedPhoto.isNew)}
+          onClose={() => setEditing(false)} />
+          : <CarLightbox isOpen onClose={closePreview} photos={galleryUrls} currentIndex={selectedIndex}
+            onNavigate={index => {
+              const next = gallery[index];
+              if (next) setSelected({ id: next.id, isNew: next.isNew });
+            }}
+            autoTitle="Fotos del vehículo"
+            onEdit={onEditPhoto ? () => startTransition(() => setEditing(true)) : null} />}
       </Suspense>}
     </section>
   );

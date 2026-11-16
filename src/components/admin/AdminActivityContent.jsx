@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, ExternalLink, Eye, UsersRound } from 'lucide-react';
-import { api } from '../../lib/apiClient.js';
+import { fetchAdminAnalytics, fetchAdminAnalyticsDay, getCachedAdminAnalytics } from '../../services/adminDataService.js';
 import AdminAnalyticsTabs, { readAnalyticsOrder } from './AdminAnalyticsTabs.jsx';
 import AdminAnalyticsDayDetails from './AdminAnalyticsDayDetails.jsx';
 import AdminAnalyticsSelect from './AdminAnalyticsSelect.jsx';
@@ -88,7 +88,7 @@ function TrafficChart({ daily, period, selectedDate, onSelectDate, metric = 'vis
 }
 
 export default function AdminActivityContent() {
-  const [analytics, setAnalytics] = useState(null);
+  const [analytics, setAnalytics] = useState(getCachedAdminAnalytics);
   const [analyticsError, setAnalyticsError] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
   const [granularity, setGranularity] = useState('day');
@@ -117,7 +117,7 @@ export default function AdminActivityContent() {
 
   useEffect(() => {
     let active = true;
-    api.get('/api/config', { scope: 'admin', view: 'analytics' }).then(data => {
+    fetchAdminAnalytics().then(data => {
       if (active) {
         setAnalytics(data);
         setSelectedDate(data.period.end);
@@ -139,7 +139,7 @@ export default function AdminActivityContent() {
     setDayDetails(null);
     setDayDetailsLoading(true);
     setDayDetailsError(false);
-    api.get('/api/config', { scope: 'admin', view: 'analytics-day', date: detailStart, ...(detailEnd !== detailStart ? { end: detailEnd } : {}) })
+    fetchAdminAnalyticsDay(detailStart, detailEnd)
       .then(data => {
         if (!active) return;
         setDayDetails(data);

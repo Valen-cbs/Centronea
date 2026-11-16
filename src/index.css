@@ -260,8 +260,8 @@ textarea.admin-input {
 /* Secondary Button */
 .btn-secondary {
   @apply inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 h-[38px] sm:h-10 text-xs sm:text-sm font-semibold text-slate-700 shadow-sm transition;
-  @apply hover:-translate-y-0.5 hover:border-slate-300 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-100 disabled:cursor-not-allowed disabled:opacity-60;
-  @apply dark:border-dm-700 dark:bg-dm-900 dark:text-dm-200 dark:hover:border-dm-600 dark:hover:text-white dark:focus:ring-dm-700/30;
+  @apply hover:-translate-y-0.5 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-100 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply dark:border-dm-700 dark:bg-dm-900 dark:text-dm-200 dark:hover:text-white dark:focus:ring-dm-700/30;
 }
 
 /* Skeleton */

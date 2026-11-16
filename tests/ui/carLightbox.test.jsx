@@ -149,6 +149,18 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     expect(screen.queryByText(/zoom/i)).toBeNull();
     expect(screen.queryByText(/pellizc/i)).toBeNull();
     expect(screen.queryByText(/pantalla completa/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Recortar imagen' })).toBeNull();
+  });
+
+  it('offers the crop action only when provided and sends the currently displayed photo index', () => {
+    const edit = vi.fn();
+    render(<CarLightbox isOpen onClose={vi.fn()} photos={samplePhotos}
+      currentIndex={2} onNavigate={vi.fn()} autoTitle="Fotos del vehículo" onEdit={edit} />);
+    const crop = screen.getByRole('button', { name: 'Recortar imagen' });
+    const close = screen.getByRole('button', { name: 'Cerrar galería' });
+    expect(crop.parentElement).toBe(close.parentElement);
+    fireEvent.click(crop);
+    expect(edit).toHaveBeenCalledExactlyOnceWith(2);
   });
 
   function InteractiveViewer() {

@@ -130,7 +130,10 @@ async function labelVehicleRoutes(routes) {
   const ids = [...new Set(routes.map(row => vehicleIdFromRoute(row.name)).filter(Boolean))];
   if (!ids.length) return routes;
   let vehicles;
-  try { vehicles = await getAnalyticsVehicleNames(ids); }
+  try {
+    vehicles = await rememberData('vehicles', { type: 'analytics-names' },
+      () => getAnalyticsVehicleNames(undefined), { ttlSeconds: 120 });
+  }
   catch {
     // Keep Vercel's metrics available if the optional name lookup fails.
     console.warn('[analytics] No se pudieron consultar los nombres de vehículos');

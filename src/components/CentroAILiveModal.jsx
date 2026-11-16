@@ -147,7 +147,7 @@ export default function CentroAILiveModal({
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="p-2.5 rounded-full bg-white/10 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 transition-all active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[40px] min-h-[40px]"
+                  className="p-2.5 rounded-full bg-white/10 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 transition-all active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[40px] min-h-[40px]"
                   title="Cerrar sesión en vivo"
                   aria-label="Cerrar sesión en vivo"
                 >

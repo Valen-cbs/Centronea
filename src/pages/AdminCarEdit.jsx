@@ -17,7 +17,7 @@ export default function AdminCarEdit() {
   const returnTo = safeInventoryReturn(location.state?.returnTo);
   const returnOptions = { state: { inventoryScroll: location.state?.inventoryScroll } };
   const { showToast } = useToast();
-  const { auto, loading, error } = useAutoDetail(id);
+  const { auto, loading, error } = useAutoDetail(id, { admin: true });
   const [saving, setSaving] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
   const navigation = useUnsavedNavigation({ isDirty: formDirty, isSaving: saving });
@@ -28,6 +28,7 @@ export default function AdminCarEdit() {
   }, [id]);
 
   const handleSubmit = async ({ id: carId, values, existingPhotos, newFiles }) => {
+    if (loading) return;
     setSaving(true);
     try {
       await saveCar({ id: carId, values, existingPhotos, newFiles });
@@ -73,12 +74,12 @@ export default function AdminCarEdit() {
 
   return (
     <AdminWorkspace title="Editar vehículo" mobileTitle="Editar" description={auto.marca + ' ' + auto.modelo + (auto.anio ? ' · Año ' + auto.anio : '')} onNavigate={requestNavigation} onBack={() => requestNavigation(returnTo, returnOptions)} onRequestAction={navigation.requestAction} onDiscardChanges={navigation.allowNextUnload} isDirty={formDirty} saving={saving} actions={
-      <button type="button" onClick={handleTriggerSubmit} disabled={saving} className="btn-primary admin-tool-action admin-tool-primary gap-2" aria-label="Guardar">
+      <button type="button" onClick={handleTriggerSubmit} disabled={saving || loading} className="btn-primary admin-tool-action admin-tool-primary gap-2" aria-label="Guardar">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>
       </button>
     }>
-      <AutoForm currentAuto={auto} onCancel={() => requestNavigation(returnTo, returnOptions)} onSubmit={handleSubmit} saving={saving} hideHeaderTitle hideTopCancel formId="car-form" onDirtyChange={setFormDirty} />
+      <AutoForm currentAuto={auto} onCancel={() => requestNavigation(returnTo, returnOptions)} onSubmit={handleSubmit} saving={saving || loading} hideHeaderTitle hideTopCancel formId="car-form" onDirtyChange={setFormDirty} />
       <UnsavedChangesModal isOpen={navigation.isOpen} isSaving={saving} onClose={navigation.cancel} onDiscard={navigation.discard} />
     </AdminWorkspace>
   );

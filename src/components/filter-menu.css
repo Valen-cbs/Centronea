@@ -3,7 +3,8 @@
 .filter-menu-trigger > span { flex: 1; min-width: 0; font-weight: 500; }
 .filter-menu small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: #64748b; }
 .filter-menu-trigger > svg { flex-shrink: 0; color: #94702e; }
-.filter-menu-trigger:hover, .filter-menu-trigger[aria-expanded='true'] { border-color: #c49a4e; box-shadow: 0 0 0 3px #b6812610; }
+.filter-menu-trigger:hover { transform: translateY(-1px); }
+.filter-menu-trigger[aria-expanded='true'] { border-color: #c49a4e; box-shadow: 0 0 0 3px #b6812610; }
 .filter-menu-trigger:active { transform: scale(.985); }
 .filter-menu-chevron { transition: transform .2s; }
 .filter-menu-trigger[aria-expanded='true'] .filter-menu-chevron { transform: rotate(180deg); }

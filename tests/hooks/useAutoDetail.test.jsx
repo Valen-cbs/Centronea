@@ -10,6 +10,7 @@ import { api } from '../../src/lib/apiClient.js';
 import * as adminAuth from '../../src/lib/adminAuth.js';
 import * as catalogCache from '../../src/lib/catalogCache.js';
 import * as catalogService from '../../src/services/catalogService.js';
+import { invalidateAdminData } from '../../src/services/adminDataCache.js';
 
 vi.mock('../../src/lib/apiClient.js', () => ({
   api: {
@@ -24,6 +25,7 @@ vi.mock('../../src/services/catalogService.js', () => ({
 
 describe('useAutoDetail Hook', () => {
   beforeEach(() => {
+    invalidateAdminData();
     vi.restoreAllMocks();
     vi.resetAllMocks();
     catalogCache.clearAutoDetailCache();
@@ -192,7 +194,7 @@ describe('useAutoDetail Hook', () => {
     });
   });
 
-  it('bypassa snapshot en caché y solicita datos frescos con { admin: true } cuando el usuario es administrador', async () => {
+  it('uses explicit admin mode and never seeds a form from the public snapshot', async () => {
     const cachedCar = {
       id: '123',
       marca: 'Ford',
@@ -210,9 +212,9 @@ describe('useAutoDetail Hook', () => {
     vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'mock-jwt-token' });
     api.get.mockResolvedValue(freshDbCar);
 
-    const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+    const { result } = renderHook(() => useAutoDetail('123', { admin: true }), { wrapper });
 
-    // Para administradores, no debe arrancar con snapshot stale, debe arrancar en loading
+    // La primera ficha administrativa completa se obtiene de su endpoint privado.
     expect(result.current.auto).toBeNull();
     expect(result.current.loading).toBe(true);
 
@@ -222,6 +224,46 @@ describe('useAutoDetail Hook', () => {
 
     expect(result.current.auto.color).toBe('Negro');
     expect(api.get).toHaveBeenCalledWith('/api/autos/123', {}, { admin: true });
+  });
+
+  it('keeps public navigation public even while an administrator session is active', async () => {
+    vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin' });
+    const car = { id: '123', marca: 'Toyota', revision: '100', fotos: [] };
+    vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue({ data: [car] });
+    api.get.mockResolvedValue(car);
+    const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+    expect(result.current.auto?.marca).toBe('Toyota');
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(api.get).toHaveBeenCalledExactlyOnceWith('/api/autos/123');
+  });
+
+  it('reuses a complete private detail on reopening without persisting it in public storage', async () => {
+    vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin' });
+    api.get.mockResolvedValue({ id: '123', marca: 'Toyota', propietario: 'Miguel', fotos_historial: {}, fotos: [] });
+    const first = renderHook(() => useAutoDetail('123', { admin: true }), { wrapper });
+    await waitFor(() => expect(first.result.current.auto?.propietario).toBe('Miguel'));
+    first.unmount();
+    const second = renderHook(() => useAutoDetail('123', { admin: true }), { wrapper });
+    expect(second.result.current.auto?.propietario).toBe('Miguel');
+    await waitFor(() => expect(second.result.current.loading).toBe(false));
+    expect(api.get).toHaveBeenCalledOnce();
+    expect(catalogCache.getCachedDetail('123')).toBeNull();
+    expect(localStorage.getItem('centronea_default_catalog_cache_v3')).toBeNull();
+  });
+
+  it('uses an admin navigation preview while loading the full editable detail', async () => {
+    vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin' });
+    let resolve;
+    api.get.mockImplementation(() => new Promise(done => { resolve = done; }));
+    const seed = { id: '123', marca: 'Toyota', revision: '100', fotos: [] };
+    const seeded = ({ children }) => <MemoryRouter initialEntries={[{ pathname: '/admin/editar/123', state: { auto: seed } }]}>{children}</MemoryRouter>;
+    const { result } = renderHook(() => useAutoDetail('123', { admin: true }), { wrapper: seeded });
+    expect(result.current.auto?.marca).toBe('Toyota');
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(api.get).toHaveBeenCalledOnce());
+    await act(async () => resolve({ ...seed, propietario: 'Miguel' }));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.auto.propietario).toBe('Miguel');
   });
 
   it('revalida el detalle cuando se dispara el evento centronea:catalog-version-changed', async () => {
@@ -404,7 +446,7 @@ describe('useAutoDetail Hook', () => {
     it('does not revalidate administrator details in response to public invalidations', async () => {
       vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin-token' });
       api.get.mockResolvedValue({ ...car, sold_at: '2026-10-26T12:00:00Z' });
-      const { result } = renderHook(() => useAutoDetail('123'), { wrapper });
+      const { result } = renderHook(() => useAutoDetail('123', { admin: true }), { wrapper });
       await waitFor(() => expect(result.current.loading).toBe(false));
 
       await act(async () => window.dispatchEvent(new CustomEvent(catalogCache.CATALOG_CHANGED_EVENT, {

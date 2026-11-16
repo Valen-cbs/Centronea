@@ -72,7 +72,7 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }) {
     setError('');
     try {
       const file = await renderPhotoEdit(image, crop, dimensions);
-      onApply(file);
+      await onApply(file);
       onClose();
     } catch { setError('No se pudo recortar la imagen. Volvé a intentarlo.'); setBusy(false); }
   };

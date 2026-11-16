@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, Bot, CarFront, CircleCheck, DollarSign, FileText, LayoutGrid, Trash2, Warehouse } from 'lucide-react';
-import { api } from '../../lib/apiClient.js';
+import { fetchAdminOverview, getCachedAdminOverview, fetchAdminAnalytics, getCachedAdminAnalytics } from '../../services/adminDataService.js';
+import { invalidateAdminData } from '../../services/adminDataCache.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
 import AdminOwnersChart from './AdminOwnersChart.jsx';
@@ -35,11 +36,11 @@ function previewCurve(points) {
 }
 
 function ActivityPreview({ onOpen }) {
-  const [analytics, setAnalytics] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [analytics, setAnalytics] = useState(getCachedAdminAnalytics);
+  const [loading, setLoading] = useState(() => !getCachedAdminAnalytics());
   useEffect(() => {
     let active = true;
-    api.get('/api/config', { scope: 'admin', view: 'analytics' })
+    fetchAdminAnalytics()
       .then(data => { if (active) setAnalytics(data); })
       .catch(() => {})
       .finally(() => { if (active) setLoading(false); });
@@ -78,16 +79,17 @@ function ActivityPreview({ onOpen }) {
 
 export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }) {
   const { usdToArsRate } = useConfig();
-  const [inventory, setInventory] = useState(null);
+  const [inventory, setInventory] = useState(getCachedAdminOverview);
   const [inventoryError, setInventoryError] = useState(false);
   const validRate = Number.isFinite(Number(usdToArsRate)) && Number(usdToArsRate) > 0;
 
   useEffect(() => {
     let active = true;
     let requestVersion = 0;
-    const loadInventory = () => {
+    const loadInventory = (change = { action: 'revalidate' }) => {
+      if (change.action !== 'revalidate') invalidateAdminData('inventory:');
       const version = ++requestVersion;
-      api.get('/api/config', { scope: 'admin', view: 'overview' }).then(data => {
+      fetchAdminOverview().then(data => {
         if (!active || version !== requestVersion) return;
         setInventory(data);
         setInventoryError(false);

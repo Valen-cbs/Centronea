@@ -72,7 +72,7 @@ export function useAutosCatalog(filters = {}) {
       const initialMismatch = version && fetchedRevision.current.received &&
         isCatalogVersionBehind(fetchedRevision.current.version, version);
       lastKnownVersion.current = version || lastKnownVersion.current;
-      if (event.detail?.invalidated || changed || initialMismatch) {
+      if (event.detail?.invalidated || event.detail?.refreshed || changed || initialMismatch) {
         reset();
         refetch();
       }

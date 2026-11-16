@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), post: vi.fn(), delete: vi.fn() }));
-vi.mock('../../src/services/catalogService.js', () => ({ fetchAdminAutosRows: mocks.fetch, clearCatalogQueryCache: vi.fn(), clearAdminCatalogCache: vi.fn(), clearPhotosCache: vi.fn() }));
+vi.mock('../../src/services/catalogService.js', () => ({ fetchAdminAutosRows: mocks.fetch, getCachedAdminCatalog: vi.fn(), clearCatalogQueryCache: vi.fn(), clearAdminCatalogCache: vi.fn(), clearPhotosCache: vi.fn() }));
 vi.mock('../../src/lib/apiClient.js', () => ({ api: { post: mocks.post, delete: mocks.delete } }));
 import { useAdminAutos } from '../../src/hooks/useAdminAutos.js';
 import { notifyAdminInventoryChange } from '../../src/services/adminInventoryEvents.js';

@@ -59,7 +59,7 @@ export default function ShareCarButton({ auto, className = '' }) {
     <button
       type="button"
       onClick={handleShare}
-      className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-dm-200 shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-dm-600 hover:text-slate-900 dark:hover:text-white focus:outline-none focus:ring-4 focus:ring-slate-100 dark:focus:ring-dm-700/30 ${
+      className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-dm-200 shadow-sm transition hover:-translate-y-0.5 hover:text-slate-900 dark:hover:text-white focus:outline-none focus:ring-4 focus:ring-slate-100 dark:focus:ring-dm-700/30 ${
         copied ? '!border-emerald-500/50 !text-emerald-600 dark:!text-emerald-400' : ''
       } ${className}`.trim()}
     >

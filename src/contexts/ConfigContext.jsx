@@ -5,10 +5,12 @@ import {
   saveCatalogVersion,
   getStoredCatalogVersion,
   CATALOG_VERSION_STORAGE_KEY,
+  CATALOG_PRICING_VERSION_STORAGE_KEY,
   CATALOG_CHANGED_EVENT,
 } from '../lib/catalogCache.js';
 import { compareCatalogVersions } from '../lib/catalogRevision.js';
 import { invalidateCatalogCaches } from '../services/catalogInvalidation.js';
+import { updateCachedAdminConfig } from '../services/adminDataService.js';
 
 const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
@@ -75,7 +77,9 @@ export function ConfigProvider({ children }) {
           compareCatalogVersions(event.newValue, getStoredCatalogVersion()) >= 0) {
         // localStorage ya fue actualizado por la otra pestaña. No eliminar su
         // snapshot compartido; retirar sólo la memoria privada de esta pestaña.
-        invalidateCatalogCaches(event.newValue, { snapshot: false });
+        let pricingOnly = false;
+        try { pricingOnly = localStorage.getItem(CATALOG_PRICING_VERSION_STORAGE_KEY) === event.newValue; } catch {}
+        invalidateCatalogCaches(event.newValue, { snapshot: false, pricingOnly });
         setCatalogVersion(event.newValue);
       } else if (event.key === RATE_STORAGE_KEY) {
         // Los eventos pueden llegar encolados: leer el valor actual evita que
@@ -87,7 +91,7 @@ export function ConfigProvider({ children }) {
           mutationGenerationRef.current += 1;
           applyRate(rate);
           setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate) }));
-          invalidateCatalogCaches(null, { snapshot: false });
+          invalidateCatalogCaches(null, { snapshot: false, pricingOnly: true });
         }
       } else if (event.key === CAROUSEL_STORAGE_KEY && event.newValue) {
         try {
@@ -145,9 +149,9 @@ export function ConfigProvider({ children }) {
           saveCatalogVersion(incomingVersion);
           setCatalogVersion(incomingVersion);
         }
-        if (rateChanged && storedVersion === incomingVersion) invalidateCatalogCaches(null);
+        if (rateChanged && storedVersion === incomingVersion) invalidateCatalogCaches(null, { pricingOnly: true });
       } else if (rateChanged) {
-        invalidateCatalogCaches(null);
+        invalidateCatalogCaches(null, { pricingOnly: true });
       }
     } finally {
       setConfigReady(true);
@@ -165,6 +169,7 @@ export function ConfigProvider({ children }) {
     });
     mutationGenerationRef.current += 1;
     setCarouselConfig(newConfig);
+    updateCachedAdminConfig('centronea_carousel_config', JSON.stringify(newConfig));
     setConfigMap((current) => ({ ...current, centronea_carousel_config: JSON.stringify(newConfig) }));
     try {
       localStorage.setItem(CAROUSEL_STORAGE_KEY, JSON.stringify(newConfig));
@@ -177,7 +182,8 @@ export function ConfigProvider({ children }) {
     mutationGenerationRef.current += 1;
     applyRate(rate);
     setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate) }));
-    invalidateCatalogCaches(version);
+    updateCachedAdminConfig('usd_to_ars_rate', String(rate));
+    invalidateCatalogCaches(version, { pricingOnly: true });
   }, [applyRate]);
 
   useEffect(() => {

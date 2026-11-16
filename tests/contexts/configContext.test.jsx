@@ -230,15 +230,32 @@ describe('ConfigContext cache coherence and refresh races', () => {
     act(() => emitStorage(key, value));
 
     expect(clearQuery).toHaveBeenCalledOnce();
-    expect(clearPhotos).toHaveBeenCalledOnce();
-    expect(catalogCache.getCachedDetail('one')).toBeNull();
-    expect(catalogService.getCachedPhotos('one', 'old')).toBeNull();
+    if (key === rateKey) {
+      expect(clearPhotos).not.toHaveBeenCalled();
+      expect(catalogCache.getCachedDetail('one')).toMatchObject({ id: 'one', revision: 'old' });
+      expect(catalogService.getCachedPhotos('one', 'old')).toEqual(['cover', 'interior']);
+    } else {
+      expect(clearPhotos).toHaveBeenCalledOnce();
+      expect(catalogCache.getCachedDetail('one')).toBeNull();
+      expect(catalogService.getCachedPhotos('one', 'old')).toBeNull();
+    }
     expect(clearSnapshot).not.toHaveBeenCalled();
     expect(localStorage.getItem(snapshotKey)).toBe(sharedSnapshot);
     expect(screen.getByTestId(key === rateKey ? 'rate' : 'version').textContent).toBe(value);
   });
 
-  it('publishes a confirmed rate version only after all old catalog caches are empty', async () => {
+  it('recognizes a confirmed cross-tab pricing version without discarding media', async () => {
+    await mount();
+    await seedCaches();
+    localStorage.setItem(catalogCache.CATALOG_PRICING_VERSION_STORAGE_KEY, '300');
+    localStorage.setItem(catalogCache.CATALOG_VERSION_STORAGE_KEY, '300');
+    act(() => emitStorage(catalogCache.CATALOG_VERSION_STORAGE_KEY, '300'));
+    expect(catalogCache.getCachedDetail('one')).toMatchObject({ id: 'one', revision: 'old' });
+    expect(catalogService.getCachedPhotos('one', 'old')).toEqual(['cover', 'interior']);
+    expect(catalogService.getCachedCatalogQuery()).toBeNull();
+  });
+
+  it('invalidates price-dependent snapshots while preserving unchanged details and photo lists', async () => {
     await mount();
     await seedCaches();
     const observed = [];
@@ -255,7 +272,8 @@ describe('ConfigContext cache coherence and refresh races', () => {
     window.addEventListener(catalogCache.CATALOG_CHANGED_EVENT, onChange);
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Actualizar', exact: true }));
-      expect(observed).toEqual([{ version: '300', snapshot: null, query: null, photos: null, detail: null }]);
+      expect(observed).toEqual([{ version: '300', snapshot: null, query: null,
+        photos: ['cover', 'interior'], detail: { id: 'one', revision: 'old' } }]);
       expect(screen.getByTestId('rate').textContent).toBe('1600');
       expect(screen.getByTestId('version').textContent).toBe('300');
     } finally {

@@ -15,6 +15,7 @@ import { catalogPagination } from '../lib/catalogPagination.js';
  * @param {boolean} [params.isDefaultView=false] - Indica si es la vista pública principal por defecto.
  * @param {(result: { data: any[], total: number }) => void} [params.onDataFetched=null] - Callback ejecutado tras carga exitosa.
  * @param {boolean} [params.enabled=true] - Permite suspender consultas de vistas administrativas ocultas.
+ * @param {((filters: Object) => any)|null} [params.readCachedSnapshot=null] - Lectura síncrona de caché vigente al navegar.
  */
 export function useVehiclesQuery({
   filters = {},
@@ -24,42 +25,28 @@ export function useVehiclesQuery({
   isDefaultView = false,
   onDataFetched = null,
   enabled = true,
+  readCachedSnapshot = null,
 }) {
   const requestVersionRef = useRef(0);
   const autosRef = useRef([]);
   const autosLengthRef = useRef(0);
   const isInitialMountRef = useRef(true);
 
+  const [startingSnapshot] = useState(() => initialSnapshot || (enabled
+    ? readCachedSnapshot?.({ ...filters, sortBy: filters.sortBy ?? defaultSortBy }) : null));
   const [autos, setAutos] = useState(() =>
-    initialSnapshot?.data ? initialSnapshot.data.map(normalizeAutoRow) : []
+    startingSnapshot?.data ? startingSnapshot.data.map(normalizeAutoRow) : []
   );
   autosLengthRef.current = autos.length;
   autosRef.current = autos;
 
-  const [pagination, setPagination] = useState(() => catalogPagination(initialSnapshot?.total ?? 0, {
+  const [pagination, setPagination] = useState(() => catalogPagination(startingSnapshot?.total ?? 0, {
     page: parsePositiveInteger(filters.page, 1, 100000),
     pageSize: parsePositiveInteger(filters.pageSize, DEFAULT_PAGE_SIZE, 100),
   }));
-  const [loading, setLoading] = useState(() => enabled && !initialSnapshot);
+  const [loading, setLoading] = useState(() => enabled && !startingSnapshot);
   const [isNavigating, setIsNavigating] = useState(false);
   const [error, setError] = useState('');
-
-  const section = `${filters.trash || 'exclude'}:${filters.sold || 'exclude'}`;
-  const prevSectionRef = useRef(section);
-  useEffect(() => {
-    if (prevSectionRef.current !== section) {
-      prevSectionRef.current = section;
-      setAutos([]);
-      setPagination({
-        page: 1,
-        pageSize: DEFAULT_PAGE_SIZE,
-        total: 0,
-        totalPages: 1,
-        hasMore: false,
-      });
-      setLoading(true);
-    }
-  }, [section]);
 
   const queryFilters = useMemo(
     () => ({
@@ -93,11 +80,47 @@ export function useVehiclesQuery({
     ],
   );
 
+  // Ajustar antes del commit: una sección cacheada nunca pasa por un skeleton
+  // ni muestra por un frame las filas o los totales de la sección anterior.
+  const [previousQuery, setPreviousQuery] = useState({ filters: queryFilters, enabled });
+  if (previousQuery.filters !== queryFilters || previousQuery.enabled !== enabled) {
+    setPreviousQuery({ filters: queryFilters, enabled });
+    const cached = enabled ? readCachedSnapshot?.(queryFilters) : null;
+    const previous = previousQuery.filters;
+    const sectionChanged = previous.trash !== queryFilters.trash || previous.sold !== queryFilters.sold;
+    if (cached) {
+      setAutos(cached.data.map(normalizeAutoRow));
+      setPagination(catalogPagination(cached.total, queryFilters));
+      setLoading(false);
+      setIsNavigating(false);
+      setError('');
+    } else if (sectionChanged) {
+      setAutos([]);
+      setPagination(catalogPagination(0, queryFilters));
+      setLoading(enabled);
+      setIsNavigating(false);
+      setError('');
+    } else if (!previousQuery.enabled && enabled) {
+      setLoading(autos.length === 0);
+    }
+  }
+
   const fetchAutos = useCallback(async () => {
     if (!enabled) return;
     const requestVersion = ++requestVersionRef.current;
     const isFirstFetch = isInitialMountRef.current;
     isInitialMountRef.current = false;
+
+    const cached = readCachedSnapshot?.(queryFilters);
+    if (cached) {
+      setAutos(cached.data.map(normalizeAutoRow));
+      setPagination(catalogPagination(cached.total, queryFilters));
+      setLoading(false);
+      setIsNavigating(false);
+      setError('');
+      onDataFetched?.(cached);
+      return;
+    }
 
     if (autosLengthRef.current === 0) {
       setLoading(true);
@@ -129,7 +152,7 @@ export function useVehiclesQuery({
         setIsNavigating(false);
       }
     }
-  }, [fetcher, queryFilters, isDefaultView, onDataFetched, enabled]);
+  }, [fetcher, queryFilters, isDefaultView, onDataFetched, enabled, readCachedSnapshot]);
 
   // Retirar únicamente filas cuya salida ya fue confirmada por el servidor.
   // La reconsulta posterior completa la página y verifica filtros y totales.
@@ -154,8 +177,8 @@ export function useVehiclesQuery({
   }, [fetchAutos, enabled]);
 
   return {
-    autos: prevSectionRef.current === section ? autos : [],
-    loading: prevSectionRef.current !== section || loading,
+    autos,
+    loading,
     isNavigating,
     error,
     pagination,

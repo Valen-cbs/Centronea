@@ -88,7 +88,7 @@ describe('admin analytics integrations', () => {
     ]);
     fetchMock.mockImplementation(async url => reply({ data: new URL(url).searchParams.get('by') === 'requestPath' ? routes : [] }));
     const result = await getAdminAnalyticsDay('2026-10-14');
-    expect(names).toHaveBeenCalledExactlyOnceWith([active, sold, trashed, missing]);
+    expect(names).toHaveBeenCalledExactlyOnceWith(undefined);
     expect(result.routes[0]).toEqual({ name: `/auto/${active}`, vehicleLabel: 'Chevrolet Classic · 2012', visitors: 4, pageviews: 12 });
     expect(result.routes[1].vehicleLabel).toBe('Toyota Corolla · 2020');
     expect(result.routes[2].vehicleLabel).toBe('Ford Focus · 2017');
@@ -98,6 +98,9 @@ describe('admin analytics integrations', () => {
     await getAdminAnalyticsDay('2026-10-14');
     expect(names).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    await getAdminAnalyticsDay('2026-10-13');
+    expect(names).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('preserves visits if the vehicle name lookup fails', async () => {

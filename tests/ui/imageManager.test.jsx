@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import ImageManager from '../../src/components/admin/ImageManager.jsx';
 
 describe('ImageManager UI & Dnd Performance Invariants', () => {
@@ -39,9 +39,11 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     expect(photoGrid.className).toContain('xl:grid-cols-5');
     expect(photoGrid.className).toContain('min-[1920px]:grid-cols-6');
 
-    const deleteBtn = firstFigure.querySelector('button');
+    const deleteBtn = within(firstFigure).getByRole('button', { name: 'Eliminar' });
     expect(deleteBtn).toBeTruthy();
     fireEvent.click(deleteBtn);
+    expect(onRemoveMock).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog', { name: '¿Eliminar esta foto?' })).getByRole('button', { name: 'Eliminar' }));
     expect(onRemoveMock).toHaveBeenCalledWith(existingPhotos[0]);
   });
 
@@ -93,9 +95,11 @@ describe('ImageManager UI & Dnd Performance Invariants', () => {
     // Encuentra el botón 'Quitar' del primer archivo
     const firstFigure = container.querySelector('figure');
     expect(firstFigure).toBeTruthy();
-    const deleteBtn = firstFigure.querySelector('button');
+    const deleteBtn = within(firstFigure).getByRole('button', { name: 'Quitar' });
     expect(deleteBtn).toBeTruthy();
     fireEvent.click(deleteBtn);
+    expect(onRemoveNewMock).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog', { name: '¿Eliminar esta foto?' })).getByRole('button', { name: 'Eliminar' }));
     expect(onRemoveNewMock).toHaveBeenCalledWith('blob:http://localhost/front.jpg');
   });
 

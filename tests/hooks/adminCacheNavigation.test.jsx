@@ -1,0 +1,151 @@
+/** @vitest-environment happy-dom */
+import React, { useLayoutEffect } from 'react';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { api } from '../../src/lib/apiClient.js';
+import { useAdminAutos } from '../../src/hooks/useAdminAutos.js';
+import AdminHome from '../../src/components/admin/AdminHome.jsx';
+import { clearCatalogQueryCache, fetchAdminAutosRows, getCachedAdminCatalog, prefetchAdminInventory } from '../../src/services/catalogService.js';
+import { invalidateAdminData } from '../../src/services/adminDataCache.js';
+import { notifyAdminInventoryChange } from '../../src/services/adminInventoryEvents.js';
+
+beforeEach(() => {
+  localStorage.clear(); sessionStorage.clear(); invalidateAdminData(); clearCatalogQueryCache();
+  sessionStorage.setItem('centronea_admin_session', JSON.stringify({ token: 'session' }));
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it('keeps admin filters, pagination and repeated focus in memory, then refreshes after expiry', async () => {
+  let now = 1_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ data: [{ id: 'one', marca: 'Ford', precio: 100 }], total: 1, version: '100', exchangeRate: 1200 });
+  const { result, rerender } = renderHook(({ query }) => useAdminAutos({ query }), { initialProps: { query: '' } });
+  await waitFor(() => expect(result.current.autos).toHaveLength(1));
+  rerender({ query: 'Ford' });
+  await waitFor(() => expect(result.current.autos).toHaveLength(1));
+  for (let index = 0; index < 3; index++) await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(get).toHaveBeenCalledOnce();
+  now += 300_001;
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('reuses the home overview and analytics across navigation and focus but refreshes confirmed changes', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async (_path, params) => params.view === 'overview'
+    ? { total: 42, published: 30, sold: 10, trash: 2 }
+    : { period: { start: '2026-11-01', end: '2026-11-15' }, vercel: { status: 'not_configured' } });
+  const first = render(<AdminHome />);
+  await screen.findByText('42');
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  first.unmount();
+  render(<AdminHome />);
+  expect(screen.getByText('42')).toBeDefined();
+  for (let index = 0; index < 3; index++) await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(get).toHaveBeenCalledTimes(2);
+  await act(async () => notifyAdminInventoryChange('delete', 'one'));
+  expect(get.mock.calls.filter(([, params]) => params.view === 'overview')).toHaveLength(2);
+  expect(get.mock.calls.filter(([, params]) => params.view === 'analytics')).toHaveLength(1);
+});
+
+const sections = {
+  published: { trash: 'exclude', sold: 'exclude' },
+  sold: { trash: 'exclude', sold: 'only' },
+  trash: { trash: 'only', sold: 'exclude' },
+};
+function sectionResult(params) {
+  const id = params.trash === 'only' ? 'trash' : params.sold === 'only' ? 'sold' : 'published';
+  return { data: [{ id, marca: 'Ford', precio: 100 }], total: 1, version: '100', exchangeRate: 1200 };
+}
+
+it('prepares each private section once and commits cached tab switches without loading or old rows', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async (_path, params) => sectionResult(params));
+  await fetchAdminAutosRows(sections.published);
+  await Promise.all([prefetchAdminInventory(), prefetchAdminInventory()]);
+  expect(get).toHaveBeenCalledTimes(3);
+  const commits = [];
+  const { result, rerender } = renderHook(({ section }) => {
+    const query = useAdminAutos({ ...sections[section], pageSize: 12 });
+    useLayoutEffect(() => { commits.push({ section, loading: query.loading, ids: query.autos.map(auto => auto.id) }); });
+    return query;
+  }, { initialProps: { section: 'published' } });
+  for (const section of ['sold', 'trash', 'published', 'trash', 'sold']) {
+    rerender({ section });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.autos.map(auto => auto.id)).toEqual([section]);
+    expect(result.current.pagination.total).toBe(1);
+  }
+  await act(async () => {});
+  expect(commits.every(commit => !commit.loading && commit.ids.join() === commit.section)).toBe(true);
+  expect(get).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('Ford');
+});
+
+it('never presents another section as an uncached tab and ignores its late response after returning', async () => {
+  let resolveSold;
+  const get = vi.spyOn(api, 'get').mockImplementation((_path, params) => params.sold === 'only'
+    ? new Promise(done => { resolveSold = done; }) : Promise.resolve(sectionResult(params)));
+  await fetchAdminAutosRows(sections.published);
+  const { result, rerender } = renderHook(({ section }) => useAdminAutos(sections[section]), {
+    initialProps: { section: 'published' },
+  });
+  rerender({ section: 'sold' });
+  expect(result.current.loading).toBe(true);
+  expect(result.current.autos).toEqual([]);
+  expect(result.current.pagination.total).toBe(0);
+  rerender({ section: 'published' });
+  expect(result.current.loading).toBe(false);
+  expect(result.current.autos[0].id).toBe('published');
+  await act(async () => resolveSold(sectionResult(sections.sold)));
+  expect(result.current.autos[0].id).toBe('published');
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('expires and invalidates prepared sections, never reusing another session or a failed preparation', async () => {
+  let now = 1_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const get = vi.spyOn(api, 'get').mockImplementation(async (_path, params) => sectionResult(params));
+  await prefetchAdminInventory();
+  expect(getCachedAdminCatalog(sections.sold)?.data[0].id).toBe('sold');
+  now += 300_001;
+  expect(getCachedAdminCatalog(sections.sold)).toBeNull();
+  await prefetchAdminInventory();
+  expect(get).toHaveBeenCalledTimes(6);
+  clearCatalogQueryCache();
+  expect(getCachedAdminCatalog(sections.published)).toBeNull();
+  get.mockRejectedValueOnce(new Error('offline'));
+  await prefetchAdminInventory();
+  expect(getCachedAdminCatalog(sections.published)).toBeNull();
+  await fetchAdminAutosRows(sections.published);
+  expect(getCachedAdminCatalog(sections.published)).not.toBeNull();
+  sessionStorage.setItem('centronea_admin_session', JSON.stringify({ token: 'other' }));
+  expect(getCachedAdminCatalog(sections.published)).toBeNull();
+  sessionStorage.clear();
+  const calls = get.mock.calls.length;
+  await prefetchAdminInventory();
+  expect(get).toHaveBeenCalledTimes(calls);
+});
+
+it('discards prepared archive data after a confirmed sale and shows the new destination', async () => {
+  const car = { id: 'one', marca: 'Ford', precio: 100 };
+  let sold = false;
+  const get = vi.spyOn(api, 'get').mockImplementation(async (_path, params) => ({
+    data: params.trash === 'only' ? [] : (params.sold === 'only') === sold ? [car] : [],
+    total: params.trash === 'only' ? 0 : (params.sold === 'only') === sold ? 1 : 0,
+    version: sold ? '200' : '100', exchangeRate: 1200,
+  }));
+  vi.spyOn(api, 'post').mockImplementation(async () => { sold = true; return { ok: true, version: '200' }; });
+  await prefetchAdminInventory();
+  const { result, rerender } = renderHook(({ section }) => useAdminAutos(sections[section]), {
+    initialProps: { section: 'published' },
+  });
+  expect(result.current.autos).toHaveLength(1);
+  await act(async () => { await result.current.markSold(car); });
+  await waitFor(() => expect(result.current.autos).toHaveLength(0));
+  expect(getCachedAdminCatalog(sections.sold)).toBeNull();
+  rerender({ section: 'sold' });
+  await waitFor(() => expect(result.current.autos.map(auto => auto.id)).toEqual(['one']));
+  rerender({ section: 'published' });
+  expect(result.current.autos).toEqual([]);
+  expect(result.current.loading).toBe(false);
+  expect(get).toHaveBeenCalledTimes(5);
+});

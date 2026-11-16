@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/apiClient.js';
 import { DEFAULT_GUIDE } from '../lib/defaultBusinessGuide.js';
 import { useToast } from '../contexts/ToastContext.jsx';
+import { fetchAdminConfig, getCachedAdminConfig, updateCachedAdminConfig } from '../services/adminDataService.js';
 
 /** Sólo una lectura válida habilita la edición y la escritura de directivas. */
 export function useBusinessGuideEditor() {
-  const [guideText, setGuideText] = useState('');
-  const [savedSnapshot, setSavedSnapshot] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [guideText, setGuideText] = useState(() => getCachedAdminConfig()?.agent_business_guide || '');
+  const [savedSnapshot, setSavedSnapshot] = useState(() => getCachedAdminConfig()?.agent_business_guide ?? null);
+  const [loading, setLoading] = useState(() => !getCachedAdminConfig());
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const generation = useRef({ value: 0 });
@@ -19,7 +20,7 @@ export function useBusinessGuideEditor() {
     setLoading(true);
     setLoadError(false);
     try {
-      const config = await api.get('/api/config', { scope: 'admin' });
+      const config = await fetchAdminConfig();
       if (request !== generation.current.value) return;
       const text = config?.agent_business_guide || DEFAULT_GUIDE;
       setGuideText(text);
@@ -44,6 +45,7 @@ export function useBusinessGuideEditor() {
     const text = guideText.trim();
     try {
       await api.put('/api/config', { clave: 'agent_business_guide', valor: text });
+      updateCachedAdminConfig('agent_business_guide', text);
       setGuideText(text);
       setSavedSnapshot(text);
       success('Directivas guardadas correctamente');

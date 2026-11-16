@@ -38,6 +38,7 @@ export async function getAdminInventorySummary() {
 
 // Only identity fields: include sold and trashed records for historical analytics.
 export async function getAnalyticsVehicleNames(ids) {
+  if (ids === undefined) return getSql()`SELECT id, marca, modelo, anio FROM autos`;
   if (!ids.length) return [];
   return getSql()`SELECT id, marca, modelo, anio FROM autos WHERE id = ANY(${ids}::uuid[])`;
 }

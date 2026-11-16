@@ -144,7 +144,7 @@ export default function CarouselSelectionTab({
               className={`min-h-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer shadow-xs min-w-0 ${
                 onlySelected
                   ? 'bg-slate-100 text-slate-900 border-slate-300 dark:bg-dm-800 dark:text-white dark:border-dm-600'
-                  : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600'
+                  : 'bg-white dark:bg-dm-950 border-slate-200 dark:border-dm-700 text-slate-700 dark:text-dm-200 '
               }`}
             >
               <CheckCircle2

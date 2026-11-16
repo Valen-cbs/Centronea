@@ -18,6 +18,7 @@ import { useAdminAutos } from '../hooks/useAdminAutos.js';
 import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
 
 import { inventoryUrl, readInventoryLocation } from '../lib/adminInventoryNavigation.js';
+import { prefetchAdminInventory } from '../services/catalogService.js';
 
 const ADMIN_PAGE_SIZE = 12;
 
@@ -38,6 +39,19 @@ export default function AdminPanel() {
     trash: adminView === 'trash' ? 'only' : 'exclude',
     sold: adminView === 'sold' ? 'only' : 'exclude',
   }, { enabled: adminView !== 'home' });
+
+  useEffect(() => {
+    if (adminView === 'home' || loading || saving || error) return;
+    // Preparar las otras pestañas después del primer listado, sin consultas
+    // periódicas ni trabajo de inventario al visitar sólo el inicio.
+    const prepare = () => { void prefetchAdminInventory(); };
+    if (typeof window.requestIdleCallback === 'function') {
+      const task = window.requestIdleCallback(prepare, { timeout: 1000 });
+      return () => window.cancelIdleCallback(task);
+    }
+    const task = window.setTimeout(prepare, 0);
+    return () => window.clearTimeout(task);
+  }, [adminView, loading, saving, error]);
 
   const formRef = useRef(null);
   const [carToDelete, setCarToDelete] = useState(null);

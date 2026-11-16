@@ -2,6 +2,7 @@ import { compareCatalogVersions, isCatalogVersionBehind } from './catalogRevisio
 
 const KEY = 'centronea_default_catalog_cache_v3';
 export const CATALOG_VERSION_STORAGE_KEY = 'centronea_catalog_version';
+export const CATALOG_PRICING_VERSION_STORAGE_KEY = 'centronea_catalog_pricing_version';
 export const CATALOG_CHANGED_EVENT = 'centronea:catalog-version-changed';
 const VERSION_KEY = CATALOG_VERSION_STORAGE_KEY;
 const MAX_AGE_MS = 86_400_000; // 24 horas de retención para render instantáneo SWR

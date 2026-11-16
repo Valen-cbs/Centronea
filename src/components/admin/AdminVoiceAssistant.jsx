@@ -232,7 +232,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         <button
           type="button"
           onClick={handleAbortQuery}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-300 transition-all shadow-xs cursor-pointer active:scale-95 ring-1 ring-rose-500/20 shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-all shadow-xs cursor-pointer active:scale-95 ring-1 ring-rose-500/20 shrink-0"
           title="Detener consulta a la IA"
           aria-label="Detener consulta a la IA"
         >
@@ -342,7 +342,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
       <button
         type="button"
         onClick={handleClickStart}
-        className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:border-slate-300 dark:hover:border-dm-600 hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs flex-1 sm:flex-initial"
+        className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800 shadow-xs flex-1 sm:flex-initial"
         title="Cargar o modificar datos por voz con IA"
       >
         <Mic className="w-4 h-4 text-accent-500 shrink-0" />
@@ -351,7 +351,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
       <button
         type="button"
         onClick={() => { setIsManualTyping(true); }}
-        className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-slate-500 hover:text-slate-800 dark:text-dm-300 dark:hover:text-white hover:border-slate-300 dark:hover:border-dm-600 shadow-xs transition cursor-pointer shrink-0"
+        className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-slate-500 hover:text-slate-800 dark:text-dm-300 dark:hover:text-white shadow-xs transition cursor-pointer shrink-0"
         title="Escribir orden para la IA por texto"
         aria-label="Escribir orden para la IA"
       >

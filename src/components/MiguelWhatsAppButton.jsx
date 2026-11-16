@@ -20,7 +20,7 @@ export default function MiguelWhatsAppButton({ customText = '', messages = null,
         href={href}
         target="_blank"
         rel="noreferrer"
-        className="group relative flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/25 hover:shadow-emerald-500/40 border border-emerald-400/40 transition-all transform hover:-translate-y-0.5 active:scale-[0.98]"
+        className="group relative flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/25 border border-emerald-400/40 transition-all transform hover:-translate-y-0.5 active:scale-[0.98]"
       >
         {/* Glow animado de fondo */}
         <span className="absolute -inset-0.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500 opacity-40 blur-sm group-hover:opacity-75 transition duration-500 -z-10" />

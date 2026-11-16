@@ -1,4 +1,5 @@
 import { api } from './apiClient.js';
+import { readEditableImageSource } from '../services/editableImageCache.js';
 
 export const FULL_CROP = { x: 0, y: 0, width: 1, height: 1 };
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -51,7 +52,7 @@ export async function loadEditableImage(src) {
   try { return await decodeImage(src); }
   catch (error) {
     if (!/^https?:/.test(src)) throw error;
-    const { dataUrl } = await api.get('/api/upload', { url: src });
+    const dataUrl = await readEditableImageSource(src, async () => (await api.get('/api/upload', { url: src })).dataUrl);
     return decodeImage(dataUrl);
   }
 }

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
 import { getAdminSession } from '../lib/adminAuth.js';
+import { fetchAdminDetail, getCachedAdminDetail } from '../services/adminDataService.js';
 import {
   readCatalogSnapshot,
   getCachedDetail,
@@ -14,6 +15,7 @@ import {
 import { getCachedPhotos } from '../services/catalogService.js';
 import { compareCatalogVersions, isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { useCatalogRevalidation } from './useCatalogRevalidation.js';
+import { toPublicAuto } from '../../shared/publicAuto.js';
 
 export { clearAutoDetailCache };
 
@@ -50,14 +52,16 @@ function latestVersion(versions) {
   ), null);
 }
 
-export function useAutoDetail(id) {
+export function useAutoDetail(id, { admin = false } = {}) {
   const location = useLocation();
+  const adminToken = admin ? getAdminSession()?.token ?? null : null;
 
   const resolveInitialAuto = useCallback((targetId) => {
-    // Si la sesión de administración está activa, no utilizar snapshots en caché local
-    // para garantizar que el formulario de edición siempre cargue los datos más recientes.
-    if (getAdminSession()?.token) {
-      return null;
+    // Un formulario sólo reutiliza detalles completos de la misma sesión privada.
+    if (admin) {
+      if (!adminToken) return null;
+      const seed = String(location.state?.auto?.id) === String(targetId) ? location.state.auto : null;
+      return normalizeAutoRow(getCachedAdminDetail(targetId, seed?.revision) || seed);
     }
 
     const matchesId = row => row && String(row.id) === String(targetId);
@@ -68,43 +72,44 @@ export function useAutoDetail(id) {
     const found = selectLatestDetail([stateRow, snapshotRow, getCachedDetail(targetId)]);
     if (!found) return null;
     const args = found.revision == null ? [targetId] : [targetId, found.revision];
-    return extendPhotoPreview(found, getCachedPhotos(...args));
-  }, [location.state]);
+    return normalizeAutoRow(toPublicAuto(extendPhotoPreview(found, getCachedPhotos(...args))));
+  }, [location.state, admin, adminToken]);
 
   // 1. Sincronización instantánea (0ms) ante montajes y cambios de id en navegación interna
-  const [prevId, setPrevId] = useState(id);
+  const targetKey = `${id}:${admin ? adminToken || 'missing-session' : 'public'}`;
+  const [prevId, setPrevId] = useState(targetKey);
   const [auto, setAuto] = useState(() => resolveInitialAuto(id));
-  const [loading, setLoading] = useState(() => !auto);
+  const [loading, setLoading] = useState(() => admin ? !getCachedAdminDetail(id) : !auto);
   const autoRef = useRef(auto);
   autoRef.current = auto;
   const [error, setError] = useState('');
   const [versionTrigger, setVersionTrigger] = useState(0);
   const refetch = useCallback(() => setVersionTrigger(value => value + 1), []);
-  const requestKey = `${id}:${getAdminSession()?.token ? 'admin' : 'public'}`;
+  const requestKey = `${id}:${admin ? 'admin' : 'public'}`;
   const { observe, reset } = useCatalogRevalidation(refetch, requestKey);
 
   // Escuchar cambios de versión del catálogo para revalidar el detalle automáticamente
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    // En sesión de administración (panel y edición de vehículos), no revalidar por cambios
+    // En formularios administrativos, no revalidar por cambios
     // globales de versión para no interrumpir formularios que el usuario está editando activamente.
     const handleVersionChange = (event) => {
-      if (getAdminSession()?.token) return;
+      if (admin || event.detail?.pricingOnly) return;
       if (!event.detail?.invalidated && event.detail?.version == null) return;
       reset();
       refetch();
     };
     window.addEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
     return () => window.removeEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
-  }, [refetch, reset]);
+  }, [refetch, reset, admin]);
 
   // Patrón oficial de React: ajuste síncrono durante render si el id cambia
   // Evita mostrar el auto anterior (stale data) y reevalúa caché de sesión de inmediato
-  if (prevId !== id) {
-    setPrevId(id);
+  if (prevId !== targetKey) {
+    setPrevId(targetKey);
     const cached = resolveInitialAuto(id);
     setAuto(cached);
-    setLoading(!cached);
+    setLoading(admin ? !getCachedAdminDetail(id) : !cached);
     setError('');
   }
 
@@ -112,7 +117,7 @@ export function useAutoDetail(id) {
     let isMounted = true;
     const currentTargetId = id;
     const initialData = resolveInitialAuto(currentTargetId);
-    const visibleData = selectLatestDetail([autoRef.current, initialData]);
+    const visibleData = admin ? initialData : selectLatestDetail([autoRef.current, initialData]);
     if (visibleData) setAuto(visibleData);
 
     const fetchAuto = async () => {
@@ -124,9 +129,9 @@ export function useAutoDetail(id) {
 
       try {
         const normalizedId = Number.isNaN(Number(currentTargetId)) ? currentTargetId : Number(currentTargetId);
-        const isAdmin = Boolean(getAdminSession()?.token);
+        const isAdmin = admin;
         const row = isAdmin
-          ? await api.get(`/api/autos/${normalizedId}`, {}, { admin: true })
+          ? await fetchAdminDetail(normalizedId)
           : await api.get(`/api/autos/${normalizedId}`);
 
         if (!isMounted) {
@@ -169,7 +174,7 @@ export function useAutoDetail(id) {
         }
 
         // Si ya teníamos el auto precargado, mantenemos los datos visibles y registramos el error
-        if (!visibleData || fetchError.status === 404) {
+        if (!visibleData || fetchError.status === 404 || (admin && !getCachedAdminDetail(currentTargetId))) {
           setError(fetchError.message || 'No se pudo cargar el vehículo.');
           setAuto(null);
         }
@@ -185,7 +190,7 @@ export function useAutoDetail(id) {
     return () => {
       isMounted = false;
     };
-  }, [id, location.state, versionTrigger, observe, reset, resolveInitialAuto]);
+  }, [id, location.state, versionTrigger, observe, reset, resolveInitialAuto, admin]);
 
   return {
     auto,

@@ -32,7 +32,7 @@ export default function VehicleTypeFilters({ value = '', onChange }) {
             onClick={() => onChange(selected ? '' : type)}
             className={`relative flex min-h-14 min-w-0 touch-manipulation flex-col items-center justify-center gap-1 border-b-2 px-0.5 text-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 sm:min-h-14 sm:flex-row sm:gap-2 sm:px-3 ${selected
               ? 'border-accent-600 text-slate-950 dark:border-accent-400 dark:text-white'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900 dark:text-dm-400 dark:hover:border-dm-600 dark:hover:text-white'}`}
+              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-dm-400 dark:hover:text-white'}`}
           >
             <Icon className="h-4 w-4 shrink-0 min-[390px]:h-[18px] min-[390px]:w-[18px]" aria-hidden="true" strokeWidth={1.8} />
             <span className="whitespace-nowrap text-[10px] font-medium leading-tight min-[390px]:text-[11px] sm:text-sm">{label}</span>
