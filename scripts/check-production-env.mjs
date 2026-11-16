@@ -1,6 +1,8 @@
 import { config } from 'dotenv';
+import { assertServerOnlySecrets } from './security-env.mjs';
 
 config({ quiet: true });
+assertServerOnlySecrets(process.env);
 
 const required = [
   'DATABASE_URL',
@@ -37,6 +39,25 @@ if (!/^[\x21-\x7e]{16,}$/.test(process.env.CRON_SECRET)) {
   process.exit(1);
 }
 
+if (new TextEncoder().encode(process.env.ADMIN_JWT_SECRET).length < 32 || process.env.ADMIN_PASSWORD.length < 16) {
+  console.error('❌ ADMIN_JWT_SECRET debe tener al menos 32 bytes y ADMIN_PASSWORD al menos 16 caracteres.');
+  process.exit(1);
+}
+if (process.env.CRON_SECRET === process.env.ADMIN_JWT_SECRET || process.env.CRON_SECRET === process.env.ADMIN_PASSWORD) {
+  console.error('❌ CRON_SECRET debe ser independiente de las credenciales administrativas.');
+  process.exit(1);
+}
+try {
+  const database = new URL(process.env.DATABASE_URL);
+  const media = new URL(process.env.R2_PUBLIC_URL);
+  if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
+      !['require', 'verify-full'].includes(database.searchParams.get('sslmode')) ||
+      media.protocol !== 'https:' || media.username || media.password || media.search || media.hash) throw new Error('Invalid URL');
+} catch {
+  console.error('❌ DATABASE_URL debe exigir TLS y R2_PUBLIC_URL debe ser HTTPS sin credenciales, query ni fragmento.');
+  process.exit(1);
+}
+
 for (const name of ['GEMINI_CHAT_THINKING_LEVEL', 'GEMINI_PARSE_THINKING_LEVEL']) {
   if (process.env[name] && !['minimal', 'low', 'medium', 'high'].includes(process.env[name])) {
     console.error(`❌ ${name} debe ser minimal, low, medium o high.`);
@@ -69,3 +90,19 @@ if (loginRedisUrl && loginRedisToken) {
 } else {
   console.log('ℹ️ Login con bloqueo local por instancia. Configurar LOGIN_REDIS_REST_URL y LOGIN_REDIS_REST_TOKEN para compartir bloqueos en Vercel.');
 }
+
+const rateRedisUrl = process.env.RATE_LIMIT_REDIS_REST_URL;
+const rateRedisToken = process.env.RATE_LIMIT_REDIS_REST_TOKEN;
+if (Boolean(rateRedisUrl) !== Boolean(rateRedisToken)) {
+  console.error('❌ Configurar ambas variables RATE_LIMIT_REDIS_REST_URL y RATE_LIMIT_REDIS_REST_TOKEN.');
+  process.exit(1);
+}
+if (rateRedisUrl) {
+  try { if (new URL(rateRedisUrl).protocol !== 'https:') throw new Error('HTTPS required'); }
+  catch {
+    console.error('❌ RATE_LIMIT_REDIS_REST_URL debe ser HTTPS.');
+    process.exit(1);
+  }
+}
+if (rateRedisUrl || loginRedisUrl) console.log('✅ Límites compartidos de IA configurados (conectividad no verificada).');
+else console.log('ℹ️ Chat y voz con límites por instancia; falta configurar Redis para compartirlos en Vercel.');

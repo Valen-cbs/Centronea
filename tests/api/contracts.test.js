@@ -31,7 +31,8 @@ beforeEach(async () => {
   resetDataCacheForTests();
   sql.mockReset(); sql.unsafe = vi.fn(value => value); storage.mockReset().mockResolvedValue(undefined);
   process.env.ADMIN_JWT_SECRET = 'test-secret-at-least-thirty-two-characters';
-  token = await new SignJWT({ username: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
+  token = await new SignJWT({ username: 'admin' }).setProtectedHeader({ alg: 'HS256' })
+    .setIssuer('centronea').setAudience('centronea-admin').setSubject('admin').setIssuedAt().setExpirationTime('1h')
     .sign(new TextEncoder().encode(process.env.ADMIN_JWT_SECRET));
 });
 afterEach(async () => {
@@ -418,4 +419,67 @@ it('omite fechas internas de catálogo y detalle públicos y las conserva para a
   sql.mockResolvedValueOnce([internalCar]);
   const adminDetail = await call(detail, { query: { id }, auth: true });
   expect(adminDetail.body).toMatchObject({ sold_at: null, deleted_at: null });
+});
+
+it('blocks every administrative method and archive transition before any SQL without credentials', async () => {
+  const cases = [
+    [autos, { method: 'POST', body: car }],
+    ...['empty-trash', 'purge-expired'].map(action => [autos, { method: 'POST', query: { action } }]),
+    ...['all'].map(photos => [autos, { query: { photos } }]),
+    ...['trash', 'sold'].map(key => [autos, { query: { [key]: 'only' } }]),
+    [detail, { method: 'PUT', query: { id }, body: car }],
+    [detail, { method: 'DELETE', query: { id } }],
+    ...['restore', 'sell', 'unsell', 'permanent-delete'].map(action => [detail, { method: 'POST', query: { id, action } }]),
+    [config, { method: 'PUT', body: { clave: 'usd_to_ars_rate', valor: '1' } }],
+    ...['overview', 'analytics', 'analytics-day'].map(view => [config, { query: { scope: 'admin', view } }]),
+  ];
+  for (const [handler, request] of cases) {
+    const result = await call(handler, request);
+    expect(result.statusCode).toBe(401);
+    expect(result.headers['Cache-Control']).toContain('no-store');
+  }
+  expect(sql).not.toHaveBeenCalled();
+});
+
+it.each(['deleted_at', 'sold_at', 'updated_at', 'fecha_agregacion', 'id', 'financiacion_foto_url'])('rejects mass assignment of %s even with valid administrator credentials', async field => {
+  for (const [handler, request] of [[autos, { method: 'POST' }], [detail, { method: 'PUT', query: { id } }]]) {
+    const result = await call(handler, { ...request, body: { ...car, [field]: null }, auth: true });
+    expect(result.statusCode).toBe(400);
+  }
+  expect(sql).not.toHaveBeenCalled();
+});
+
+it('keeps present and future internal columns out of both public catalog representations and detail', async () => {
+  const internal = { ...car, id, propietario: 'Miguel', propietario_entidad: 'Privado',
+    fotos_historial: { original: [] }, fecha_agregacion: 'private', updated_at: 'private',
+    future_secret_column: 'private', financiacion_foto_url: 'private', deleted_at: null, sold_at: null };
+  sql.mockResolvedValueOnce([{ data: [internal], total: 1, exchangeRate: '1500' }]);
+  const result = await call(autos);
+  expect(result.body.data).toEqual([{ ...car, id }]);
+  expect(result.body.catalogData).toEqual([{ ...car, id }]);
+  sql.mockResolvedValueOnce([internal]);
+  expect((await call(detail, { query: { id } })).body).toEqual({ ...car, id });
+  sql.mockResolvedValueOnce([internal]);
+  const admin = await call(detail, { query: { id }, auth: true });
+  expect(admin.body.future_secret_column).toBe('private');
+  expect(admin.headers['Vercel-CDN-Cache-Control']).toBe('no-store');
+  expect(admin.headers['CDN-Cache-Control']).toBe('no-store');
+  expect((await call(detail, { query: { id } })).body).toEqual({ ...car, id });
+});
+
+it('rejects cross-site browser mutations and unknown actions without database access', async () => {
+  const crossSite = await call(detail, { method: 'DELETE', query: { id }, auth: true, headers: { 'sec-fetch-site': 'cross-site' } });
+  expect(crossSite.statusCode).toBe(403);
+  const unknown = await call(autos, { method: 'POST', query: { action: 'typo' }, body: car, auth: true });
+  expect(unknown.statusCode).toBe(400);
+  expect(sql).not.toHaveBeenCalled();
+});
+
+it('treats SQL injection text as a bound value and rejects malicious sort expressions', async () => {
+  const attack = "' OR 1=1; UPDATE autos SET deleted_at=NULL; --";
+  expect((await call(autos, { query: { sortBy: attack } })).statusCode).toBe(400);
+  expect(sql).not.toHaveBeenCalled();
+  sql.mockResolvedValueOnce([{ data: [], total: 0, exchangeRate: '1500' }]);
+  expect((await call(autos, { query: { query: attack } })).statusCode).toBe(200);
+  expect(sql.unsafe.mock.calls.every(([fragment]) => !fragment.includes(attack))).toBe(true);
 });

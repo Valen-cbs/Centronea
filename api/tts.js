@@ -15,8 +15,8 @@ const PUBLIC_SPEECH_PHRASES = new Set([
 ]);
 
 const handleTTS = apiHandler(async (req, res) => {
-  const input = ttsSchema.parse(req.method === 'GET' ? req.query : req.body);
   await enforceRateLimit(req, res, 'tts');
+  const input = ttsSchema.parse(req.method === 'GET' ? req.query : req.body);
   const text = cleanTextForSpeech(input.text);
   if (!text) throw new HttpError(400, 'El texto a sintetizar es requerido.');
 

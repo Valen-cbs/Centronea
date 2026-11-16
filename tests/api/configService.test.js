@@ -29,6 +29,15 @@ describe('configService (Public projection & Exchange rate)', () => {
   });
 
   describe('getPublicConfig', () => {
+    it('drops arbitrary nested carousel settings and internal fields from hydrated cars', async () => {
+      const id = '00000000-0000-4000-8000-000000000001';
+      mockGetAllConfig.mockResolvedValue({ centronea_carousel_config: JSON.stringify({
+        initialCars: [{ id, propietario: 'Miguel' }], cycle1Cars: { secret: 'private' }, internal_notes: 'private',
+      }) });
+      mockGetCarSummaries.mockResolvedValue([{ id, marca: 'Ford', propietario: 'Miguel', future_secret: 'private' }]);
+      const result = JSON.parse((await getPublicConfig()).centronea_carousel_config);
+      expect(result).toEqual({ initialCars: [{ id, marca: 'Ford' }], cycle1Cars: [] });
+    });
     it('filters private keys and only exposes public keys (usd_to_ars_rate, centronea_carousel_config, whatsapp_phone, catalog_version)', async () => {
       mockGetAllConfig.mockResolvedValue({
         usd_to_ars_rate: '1420',

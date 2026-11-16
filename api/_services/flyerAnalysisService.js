@@ -2,6 +2,7 @@ import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.js';
 import { invalidateData } from '../_lib/dataCache.js';
+import { fetchImageBuffer } from '../_lib/flyerImage.js';
 
 // Dejar margen de persistencia antes del límite de 300 s de las rutas de autos.
 export const FLYER_SCAN_BUDGET_MS = 270_000;
@@ -132,21 +133,6 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg', { si
 
   console.error('[FlyerAnalysis] No se pudo analizar la imagen con los modelos disponibles:', lastError?.message);
   return { isFlyer: false, error: lastError?.message || 'No se pudo analizar la imagen.' };
-}
-
-/**
- * Descarga una imagen desde una URL pública con timeout y control de errores.
- */
-async function fetchImageBuffer(url, signal) {
-  const timeout = AbortSignal.timeout(10000);
-  const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} al descargar imagen: ${url}`);
-  }
-  const arrayBuffer = await response.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  const mimeType = response.headers.get('content-type') || 'image/jpeg';
-  return { buffer, mimeType };
 }
 
 /** Recorre las candidatas desde el final y reutiliza negativas ya comprobadas. */

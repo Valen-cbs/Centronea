@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { HttpError } from './httpError.js';
 
 const MAX_LOCAL_TTL_MS = 120_000;
 const MAX_LOCAL_ENTRIES = 500;
@@ -36,6 +37,7 @@ export async function rememberData(namespace, keyParts, producer, { ttlSeconds =
   const local = localEntries.get(identity);
   if (local?.expiresAt > now) return structuredClone(local.value);
   if (inFlight.has(identity)) return structuredClone(await inFlight.get(identity));
+  if (inFlight.size >= 100) throw new HttpError(503, 'El servicio está temporalmente ocupado.');
 
   const request = (async () => {
     const value = await producer();

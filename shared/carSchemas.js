@@ -62,7 +62,7 @@ const carPayloadSchema = z.object({
     url: photoUrlSchema,
     savedAt: z.iso.datetime(),
   }))).optional(),
-}).superRefine((car, ctx) => {
+}).strict().superRefine((car, ctx) => {
   requirePrice(car, ctx);
   if (Object.keys(car.fotos_historial || {}).some(url => !car.fotos.includes(url))) {
     ctx.addIssue({ code: 'custom', path: ['fotos_historial'], message: 'El historial debe pertenecer a una foto del vehículo.' });

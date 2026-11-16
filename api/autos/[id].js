@@ -2,6 +2,7 @@ import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
 import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto } from '../_services/autoService.js';
 import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
 import { verifyToken } from '../_lib/auth.js';
+import { enforceRateLimit } from '../_lib/rateLimiter.js';
 
 export const config = { maxDuration: 300 };
 
@@ -18,6 +19,8 @@ export default createRouter({
         isAdmin = true;
       } catch {}
     }
+
+    if (!isAdmin) await enforceRateLimit(req, res, 'catalogRead');
 
     if (fotosOnly || action === 'fotos') {
       const snapshot = await getAutoPhotoSnapshot(id, isAdmin);

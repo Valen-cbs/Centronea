@@ -6,6 +6,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+it('bounds distinct concurrent cache misses while still deduplicating in-flight requests', async () => {
+  const complete = [];
+  const producer = vi.fn(() => new Promise(resolve => complete.push(resolve)));
+  const pending = Array.from({ length: 100 }, (_, key) => rememberData('cars', { key }, producer));
+  const duplicate = rememberData('cars', { key: 0 }, producer);
+  await expect(rememberData('cars', { key: 'overflow' }, producer)).rejects.toMatchObject({ status: 503 });
+  expect(producer).toHaveBeenCalledTimes(100);
+  complete.forEach(resolve => resolve('ok'));
+  await expect(Promise.all([...pending, duplicate])).resolves.toHaveLength(101);
+  producer.mockResolvedValue('new');
+  expect(await rememberData('cars', { key: 'overflow' }, producer)).toBeDefined();
+});
+
 it('shares simultaneous work and returns isolated values', async () => {
   let resolve;
   const producer = vi.fn(() => new Promise(done => { resolve = done; }));

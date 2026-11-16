@@ -24,6 +24,7 @@ describe('Security & Auth Hardening', () => {
     const secretKey = new TextEncoder().encode(testSecret);
     const validToken = await new SignJWT({ username: 'admin' })
       .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer('centronea').setAudience('centronea-admin').setSubject('admin')
       .setIssuedAt()
       .setExpirationTime('1h')
       .sign(secretKey);

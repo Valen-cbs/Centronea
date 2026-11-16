@@ -3,6 +3,11 @@ import { carIdSchema } from '../../shared/carSchemas.js';
 import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.js';
 import { HttpError } from '../_lib/httpError.js';
 import { rememberData, invalidateData } from '../_lib/dataCache.js';
+import { toPublicAuto } from '../../shared/publicAuto.js';
+
+const PUBLIC_CAROUSEL_KEYS = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3Cars',
+  'savedAt', 'intervalHours', 'resetHours', 'maxCycles', 'carsPerCycle',
+  'peakHourStart', 'peakHourEnd', 'cycleOverride'];
 
 const PUBLIC_KEYS = ['usd_to_ars_rate', 'centronea_carousel_config', 'whatsapp_phone', 'catalog_version'];
 export async function getPublicConfig() {
@@ -16,6 +21,8 @@ async function buildPublicConfig() {
     let carousel;
     try { carousel = JSON.parse(publicConfig.centronea_carousel_config); } catch { carousel = {}; }
     if (!carousel || typeof carousel !== 'object' || Array.isArray(carousel)) carousel = {};
+    carousel = Object.fromEntries(PUBLIC_CAROUSEL_KEYS.filter(key => Object.hasOwn(carousel, key))
+      .map(key => [key, carousel[key]]));
     const extractIds = (arr) =>
       Array.isArray(arr)
         ? [...new Set(arr.map(c => c?.id).filter(id => carIdSchema.safeParse(id).success))].slice(0, 5)
@@ -39,10 +46,13 @@ async function buildPublicConfig() {
     }
 
     const currentCars = allIds.size > 0 ? await getCarSummariesByIds([...allIds]) : [];
-    const carMap = new Map(currentCars.map(car => [car.id, car]));
+    const carMap = new Map(currentCars.map(car => [car.id, toPublicAuto(car)]));
 
     for (const [key, ids] of Object.entries(extractedMap)) {
       carousel[key] = ids.map(id => carMap.get(id)).filter(Boolean);
+    }
+    for (const key of cycleKeys) {
+      if (Object.hasOwn(carousel, key) && !Object.hasOwn(extractedMap, key)) carousel[key] = [];
     }
     publicConfig.centronea_carousel_config = JSON.stringify(carousel);
   }

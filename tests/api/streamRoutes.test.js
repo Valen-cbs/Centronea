@@ -17,6 +17,7 @@ function response() {
   return Object.assign(new EventEmitter(), {
     headers: {}, chunks: [], statusCode: 200, headersSent: false, writableEnded: false,
     setHeader(key, value) { this.headers[key] = value; },
+    getHeader(key) { return this.headers[key]; },
     write(chunk) { this.headersSent = true; this.chunks.push(chunk); return true; },
     end(chunk) { if (chunk) this.chunks.push(chunk); this.writableEnded = true; this.emit('close'); },
     status(code) { this.statusCode = code; return this; },

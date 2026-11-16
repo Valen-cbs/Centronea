@@ -6,6 +6,7 @@ import { processPendingFlyerJobs } from './_services/flyerAnalysisService.js';
 import { verifyToken } from './_lib/auth.js';
 import { HttpError } from './_lib/httpError.js';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.js';
+import { enforceRateLimit } from './_lib/rateLimiter.js';
 
 export const config = { maxDuration: 300 };
 
@@ -38,6 +39,7 @@ export default createRouter({
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
+    if (!isAdmin && !canonicalCatalog) await enforceRateLimit(req, res, 'catalogRead');
     // El stock completo cabe holgadamente en una respuesta. Una URL compartida
     // por todos los visitantes evita consultas por cada filtro y cada página.
     const result = await getCatalog(canonicalCatalog ? { ...req.query, pageSize: 100 } : req.query, isAdmin);
@@ -66,6 +68,7 @@ export default createRouter({
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.json(await purgeExpiredTrash(30));
     }
+    if (action !== undefined) throw new HttpError(400, 'Acción no válida');
     const body = autoCreateSchema.parse(req.body);
     return res.status(201).json(await createAuto(body));
   }),

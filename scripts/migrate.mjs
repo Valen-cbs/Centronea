@@ -3,7 +3,7 @@ import { config } from 'dotenv';
 import { neon } from '@neondatabase/serverless';
 
 config({ quiet: true });
-const databaseUrl = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL no configurada');
 
 const sql = neon(databaseUrl);

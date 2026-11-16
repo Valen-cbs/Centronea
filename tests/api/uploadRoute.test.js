@@ -52,6 +52,7 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
     process.env.ADMIN_JWT_SECRET = secretKey;
     validToken = await new SignJWT({ username: 'admin' })
       .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer('centronea').setAudience('centronea-admin').setSubject('admin')
       .setIssuedAt()
       .setExpirationTime('1h')
       .sign(new TextEncoder().encode(secretKey));

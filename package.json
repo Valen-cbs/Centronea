@@ -14,6 +14,7 @@
     "quality": "npm run lint && npm run check:types && npm test && npm run check:performance && npm run check:dependencies",
     "migrate": "node scripts/migrate.mjs",
     "check:production-env": "node scripts/check-production-env.mjs",
+    "audit:security": "node scripts/audit-security-readonly.mjs",
     "test:integration": "node scripts/verify-api-readonly.mjs && node scripts/verify-integrations.mjs",
     "test:database": "vitest run --config vitest.database.config.js",
     "check:dependencies": "npm audit --audit-level=high"

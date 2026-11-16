@@ -3,13 +3,12 @@ import { createResponseStream } from './_lib/responseStream.js';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { chatRequestSchema } from './_schemas/chatSchemas.js';
 import { auditResponseIntegrity } from './_lib/agentPrompt.js';
-import { enforceRateLimit, getClientIp } from './_lib/rateLimiter.js';
+import { getClientIp } from './_lib/rateLimiter.js';
 import { processChatStream, logChatInteraction, ChatServiceError } from './_services/chatService.js';
 
 export const config = { maxDuration: 60 };
 export default createRouter({
-  POST: apiHandler({ body: chatRequestSchema }, async (req, res) => {
-    await enforceRateLimit(req, res, 'chat');
+  POST: apiHandler({ body: chatRequestSchema, rateLimit: 'chat' }, async (req, res) => {
     const { messages, sessionId, mode, currentCarId } = req.body;
     const connection = createResponseStream(res, 45000);
     const { signal } = connection;

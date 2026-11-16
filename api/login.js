@@ -4,6 +4,7 @@ import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
 import { enforceRateLimit } from './_lib/rateLimiter.js';
 import { reserveLoginAttempt } from './_lib/loginProtection.js';
 import { loginSchema } from './_schemas/authSchemas.js';
+import { ADMIN_TOKEN_ISSUER, ADMIN_TOKEN_AUDIENCE } from './_lib/auth.js';
 
 export function timingSafeEqualStrings(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -24,7 +25,7 @@ export default createRouter({
     const validPass = process.env.ADMIN_PASSWORD;
     const jwtSecret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
 
-    if (!validUser || !validPass || !jwtSecret) {
+    if (!validUser || !validPass || !jwtSecret || new TextEncoder().encode(jwtSecret).length < 32) {
       console.error(
         'Login: faltan variables de entorno críticas (ADMIN_USERNAME, ADMIN_PASSWORD o ADMIN_JWT_SECRET)'
       );
@@ -46,6 +47,9 @@ export default createRouter({
     const secret = new TextEncoder().encode(jwtSecret);
     const token = await new SignJWT({ username: validUser })
       .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer(ADMIN_TOKEN_ISSUER)
+      .setAudience(ADMIN_TOKEN_AUDIENCE)
+      .setSubject('admin')
       .setIssuedAt()
       .setExpirationTime('12h')
       .sign(secret);

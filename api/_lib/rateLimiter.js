@@ -1,6 +1,7 @@
 import { HttpError } from './httpError.js';
+import { checkSharedLimit } from './sharedRateLimit.js';
 
-const LIMITS = { chat: 10, login: 5, transcribe: 15, tts: 120, parseCar: 15 };
+const LIMITS = { chat: 10, login: 5, transcribe: 15, tts: 120, parseCar: 15, catalogRead: 120 };
 const memory = new Map();
 const WINDOW_MS = 60000;
 const MAX_MEMORY_KEYS = 10000;
@@ -16,6 +17,11 @@ function pruneExpired(now) {
 export async function checkLimit(scope, ip = 'anonymous') {
   const limit = LIMITS[scope];
   if (!limit) throw new Error('Unknown rate limit scope');
+  // El login ya reserva sus intentos globalmente en loginProtection.
+  if (scope !== 'login') {
+    const shared = await checkSharedLimit(scope, ip, limit, WINDOW_MS);
+    if (shared) return shared;
+  }
   const now = Date.now();
   if (now >= nextCleanupAt) pruneExpired(now);
   const key = `${scope}:${ip}`;

@@ -282,23 +282,25 @@ it('el trigger sigue funcionando tras aplicar de nuevo la migración, sin borrar
 
 it('integra el OCR de fin a fin: barrido completo inverso, origen y reemplazo sólo por foto nueva', async () => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'integration-test-key');
-  vi.stubGlobal('fetch', vi.fn(async url => ({ ok: true, headers: { get: () => 'image/webp' }, arrayBuffer: async () => new TextEncoder().encode(url).buffer })));
+  vi.stubEnv('R2_PUBLIC_URL', 'https://photos.example');
+  const photoUrl = name => `https://photos.example/autos/${name}.webp`;
+  vi.stubGlobal('fetch', vi.fn(async url => new Response(new URL(url).pathname.split('/').at(-1).replace('.webp', ''), { headers: { 'content-type': 'image/webp' } })));
   runtime.generate.mockImplementation(async ({ messages }) => {
     const image = messages[0].content[1].data.toString();
     return { text: JSON.stringify(image.includes('plate') ? { es_flyer: true, resumen_markdown: `Condiciones: ${image}` } : { es_flyer: false }) };
   });
   try {
-    const photos = ['plate', 'normal-1', 'normal-2', 'normal-3'];
+    const photos = ['plate', 'normal-1', 'normal-2', 'normal-3'].map(photoUrl);
     const id = await createCar(photos);
     expect(await scanCarForFinancing(id, photos)).toBe('Condiciones: plate');
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([...photos].reverse());
-    expect((await readCar(id)).financiacion_foto_url).toBe('plate');
+    expect((await readCar(id)).financiacion_foto_url).toBe(photoUrl('plate'));
     fetch.mockClear();
-    const next = ['new-plate', ...photos];
+    const next = [photoUrl('new-plate'), ...photos];
     await updateAuto(id, { ...carValues, fotos: next });
     expect(await scanCarForFinancing(id, next)).toBe('Condiciones: new-plate');
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['new-plate']);
-    expect((await readCar(id)).financiacion_foto_url).toBe('new-plate');
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([photoUrl('new-plate')]);
+    expect((await readCar(id)).financiacion_foto_url).toBe(photoUrl('new-plate'));
     await updateAuto(id, { ...carValues, fotos: [...next].reverse() });
     expect(await claimFlyerJobs(1)).toEqual([]);
     expect((await readCar(id)).financiacion_detalle).toBe('Condiciones: new-plate');

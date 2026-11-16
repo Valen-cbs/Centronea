@@ -1,5 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+// Estas pruebas aíslan la orquestación. SSRF, límites y streams reales del
+// descargador se verifican por separado en flyerImage.test.js.
+vi.mock('../../api/_lib/flyerImage.js', () => ({
+  fetchImageBuffer: async (url, signal) => {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error('Download failed');
+    return { buffer: Buffer.from(await response.arrayBuffer()), mimeType: response.headers.get('content-type') };
+  },
+}));
+
 const deps = vi.hoisted(() => ({
   generateText: vi.fn(),
   complete: vi.fn(),

@@ -1,5 +1,6 @@
 import { ZodError } from 'zod';
 import { verifyToken } from './auth.js';
+import { enforceRateLimit } from './rateLimiter.js';
 
 import { HttpError } from './httpError.js';
 export { HttpError } from './httpError.js';
@@ -21,7 +22,16 @@ export function apiHandler(optionsOrFn, maybeFn) {
 
   return async function (req, res) {
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Las respuestas con credenciales nunca participan del caché compartido.
+    if (options.auth || req.headers?.authorization) {
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
+    }
     try {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers?.['sec-fetch-site'] === 'cross-site') {
+        throw new HttpError(403, 'Origen de solicitud no permitido.');
+      }
       // 1. Verificación de Autenticación
       if (options.auth) {
         try {
@@ -30,6 +40,9 @@ export function apiHandler(optionsOrFn, maybeFn) {
           return res.status(401).json({ error: 'No autorizado' });
         }
       }
+
+      // Contar antes de recorrer cuerpos grandes o consultar proveedores.
+      if (options.rateLimit) await enforceRateLimit(req, res, options.rateLimit);
 
       // 2. Validación de Query Params
       if (options.query) {
@@ -48,6 +61,11 @@ export function apiHandler(optionsOrFn, maybeFn) {
         if (!res.writableEnded) res.end();
         return;
       }
+      if (!String(res.getHeader?.('Cache-Control') || '').includes('no-store')) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
       // Errores de Validación (Zod)
       if (err instanceof ZodError) {
         const firstIssue = err.issues[0];

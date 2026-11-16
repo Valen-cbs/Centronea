@@ -5,11 +5,8 @@ import { invalidateData, rememberData } from '../_lib/dataCache.js';
 import * as cleanupRepository from '../_repositories/mediaCleanupRepository.js';
 import { waitUntil } from '@vercel/functions';
 import { scanCarForFinancing } from './flyerAnalysisService.js';
-
-export function toPublicAuto(auto) {
-  const { fotos_historial: _photoHistory, sold_at: _soldAt, deleted_at: _deletedAt, propietario: _propietario, propietario_entidad: _propietarioEntidad, ...publicAuto } = auto;
-  return publicAuto;
-}
+import { toPublicAuto } from '../../shared/publicAuto.js';
+export { toPublicAuto } from '../../shared/publicAuto.js';
 
 export async function getCatalog(query, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
@@ -43,7 +40,7 @@ export async function getAutoPhotoSnapshot(id, isAdmin = false) {
 }
 
 export async function getSitemapCars() {
-  return repository.getSitemapCars();
+  return rememberData('vehicles', { type: 'sitemap' }, () => repository.getSitemapCars(), { ttlSeconds: 120 });
 }
 
 export async function removeUnusedImages(urls) {
