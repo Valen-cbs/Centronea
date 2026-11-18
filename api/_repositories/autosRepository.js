@@ -50,6 +50,11 @@ export async function getUnassignedAutos() {
   `;
 }
 
+/**
+ * @param {string} id
+ * @param {import('../../shared/vehicleCommands.js').ReplacePhotoCommand} command
+ * @returns {Promise<import('../../shared/vehicleCommands.js').PhotoReplacementRow | null>}
+ */
 export async function updateAutoPhoto(id, { index, originalUrl, url }) {
   const rows = await getSql()`
     UPDATE autos SET fotos[${index + 1}] = ${url},
@@ -64,6 +69,11 @@ export async function updateAutoPhoto(id, { index, originalUrl, url }) {
   return rows[0] || null;
 }
 
+/**
+ * @param {string} id
+ * @param {import('../../shared/vehicleCommands.js').AssignOwnerCommand} command
+ * @returns {Promise<import('../../shared/vehicleCommands.js').OwnerAssignmentRow | null>}
+ */
 export async function assignAutoOwner(id, { propietario, propietario_entidad }) {
   const rows = await getSql()`
     UPDATE autos SET propietario = ${propietario}, propietario_entidad = ${propietario_entidad}, updated_at = CURRENT_TIMESTAMP

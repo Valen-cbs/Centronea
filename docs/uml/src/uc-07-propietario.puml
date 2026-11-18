@@ -3,7 +3,7 @@ title UC-07 Asignar propietarios pendientes
 autonumber
 actor Administrador as U
 boundary AdminOwnerAssignment as UI
-control carService as C
+control "carService / vehicleCommands" as C
 boundary "api/autos y api/autos/:id" as A
 control autoService as S
 entity "autosRepository / Neon" as DB
@@ -28,7 +28,7 @@ loop por cada pendiente que el administrador confirma
   S -> DB : UPDATE propietario y entidad WHERE propietario IS NULL
   alt guardado
     DB --> S : propietario confirmado
-    S -> S : invalidar caché de vehículos
+    S -> S : invalidar caché de vehículos y config
     S -> DB : getCatalogRevision()
     DB --> S : versión o error auxiliar
     A --> C : 200 {ok,id,propietario,propietario_entidad,version}

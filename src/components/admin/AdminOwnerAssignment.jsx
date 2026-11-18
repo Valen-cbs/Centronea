@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CarFront, Check, Loader2, X } from 'lucide-react';
-import { CAR_OWNERS } from '../../../shared/carOwners.js';
+import { CAR_OWNERS, isCarOwner } from '../../../shared/carOwners.js';
 import { assignCarOwner, fetchUnassignedCars } from '../../services/carService.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
@@ -24,7 +24,7 @@ export default function AdminOwnerAssignment({ onClose }) {
   const savingRef = useRef(false);
   const toast = useToast();
   const car = cars[0];
-  const validOwner = CAR_OWNERS.includes(owner) && (owner !== 'Otra entidad' || Boolean(entity.trim()));
+  const validOwner = isCarOwner(owner) && (owner !== 'Otra entidad' || Boolean(entity.trim()));
 
   useDialogFocus({ isOpen: true, dialogRef, onClose, canClose: !saving });
   useScrollIsolation({ containerRef: dialogRef, scrollableRef: contentRef, isActive: true });

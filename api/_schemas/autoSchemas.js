@@ -16,7 +16,7 @@ export const autoOwnerAssignmentSchema = z.object({
   if (data.propietario === 'Otra entidad' && !data.propietario_entidad) {
     ctx.addIssue({ code: 'custom', path: ['propietario_entidad'], message: 'Ingresá el nombre de la entidad propietaria.' });
   }
-}).transform(data => ({ ...data, propietario_entidad: data.propietario === 'Otra entidad' ? data.propietario_entidad : null }));
+}).transform(data => ({ ...data, propietario_entidad: data.propietario === 'Otra entidad' ? (data.propietario_entidad ?? null) : null }));
 
 export const autoIdQuerySchema = z.object({
   id: carIdSchema,

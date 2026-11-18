@@ -138,6 +138,11 @@ function isBlobUrl(url) {
   return typeof url === 'string' && /^blob:/i.test(url.trim());
 }
 
+/**
+ * @param {Blob[]} [files]
+ * @param {string | null} [autoId]
+ * @returns {Promise<string[]>}
+ */
 export async function uploadCarImages(files = [], autoId = null) {
   const urls = [];
   for (let index = 0; index < files.length; index += 3) {

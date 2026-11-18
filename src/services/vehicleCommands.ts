@@ -1,0 +1,47 @@
+import type {
+  AssignOwnerBody,
+  AssignOwnerReceipt,
+  ReplacePhotoBody,
+  ReplacePhotoReceipt,
+} from '../../shared/vehicleCommands.js';
+import { api } from '../lib/apiClient.js';
+import { removeCarImages, uploadCarImages } from '../lib/storage.js';
+import { notifyAdminInventoryChange } from './adminInventoryEvents.js';
+import { invalidateVehicleMutationCaches } from './vehicleMutationEffects.js';
+
+type PhotoEdit = Pick<ReplacePhotoBody, 'index' | 'originalUrl'> & { id: string; file: File };
+
+export async function assignCarOwner(
+  id: string,
+  propietario: AssignOwnerBody['propietario'],
+  propietarioEntidad = '',
+): Promise<AssignOwnerReceipt> {
+  const body: AssignOwnerBody = {
+    propietario,
+    propietario_entidad: propietario === 'Otra entidad' ? propietarioEntidad.trim() : null,
+  };
+  const result: AssignOwnerReceipt = await api.post(`/api/autos/${id}?action=assign-owner`, body);
+  invalidateVehicleMutationCaches(result?.version);
+  notifyAdminInventoryChange('update', id);
+  return result;
+}
+
+export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit): Promise<string[]> {
+  const uploaded = await uploadCarImages([file], id);
+  const body: ReplacePhotoBody = { index, originalUrl, url: uploaded[0] };
+  let result: ReplacePhotoReceipt;
+  try {
+    result = await api.post(`/api/autos/${id}?action=update-photo`, body);
+  } catch (error) {
+    // Un error de red puede llegar después del commit. Compensar un rechazo 4xx.
+    if (typeof error === 'object' && error !== null && 'status' in error &&
+        typeof error.status === 'number' && error.status >= 400 && error.status < 500) {
+      try { await removeCarImages(uploaded); } catch { /* Conservar el error de escritura. */ }
+    }
+    throw error;
+  }
+
+  invalidateVehicleMutationCaches(result?.version);
+  notifyAdminInventoryChange('update', id);
+  return result.fotos;
+}

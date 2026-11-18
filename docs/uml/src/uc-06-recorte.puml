@@ -4,7 +4,7 @@ autonumber
 actor Administrador as U
 boundary "AdminVehicleGallery / PhotoEditor" as UI
 control photoEditor as E
-control carService as C
+control "carService / vehicleCommands" as C
 control "storage / upload" as Media
 boundary "POST /api/autos/:id" as A
 control autoService as S
@@ -40,7 +40,7 @@ A -> S : updateAutoPhoto(id,body)
 S -> DB : UPDATE foto e historial si fotos[index+1] = originalUrl
 alt filas actualizadas
   DB --> S : fotos confirmadas e historial persistido
-  S -> S : invalidar caché de vehículos
+  S -> S : invalidar caché de vehículos y config
   S -> DB : getCatalogRevision() posterior al commit
   DB --> S : versión global o error auxiliar
   S ->> S : scanCarForFinancing(id,fotos) con waitUntil (UC-14)

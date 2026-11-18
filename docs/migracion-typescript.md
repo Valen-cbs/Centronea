@@ -74,6 +74,10 @@ El puerto entre la SPA y el Web Worker ya usa tipos compartidos para la solicitu
 
 `npm run check:types` combina el chequeo JavaScript existente con dos verificaciones estrictas para navegador y worker. Las guardas de arquitectura incluyen TS y TSX. La separación de los tipos Node y la integración de ESLint para TypeScript siguen pendientes dentro de la etapa de herramientas.
 
+### Segundo tramo en `migration/typescript`
+
+Los comandos de recorte y asignación viven en un módulo TypeScript y siguen accesibles mediante `carService.js`. El cliente usa los tipos de entrada de Zod y los servicios y repositorios reciben los tipos de salida después de validar. El cliente HTTP existente entrega los recibos tipados y el servidor sigue validando los cuerpos. Una versión auxiliar nula permite confirmar la operación y publicar la invalidación. El recorte intenta compensar ante un 4xx y conserva la imagen subida cuando falta confirmación del commit. [Contratos compartidos](../shared/vehicleCommands.ts) · [Comandos del navegador](../src/services/vehicleCommands.ts) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-07](uml/svg/uc-07-propietario.svg)
+
 | Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
 | --- | --- | --- | --- |
 | **0. Diseño previo** | Versionar documentación actual, propuesta, UML y trazabilidad. | Se puede revisar qué cambia y qué comportamiento se compara. | UC-01 a UC-18 |

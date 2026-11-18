@@ -31,6 +31,11 @@ export async function getAutoDetail(id, isAdmin = false) {
 
 export const getUnassignedAutos = () => repository.getUnassignedAutos();
 
+/**
+ * @param {string} id
+ * @param {import('../../shared/vehicleCommands.js').ReplacePhotoCommand} data
+ * @returns {Promise<import('../../shared/vehicleCommands.js').ReplacePhotoReceipt>}
+ */
 export async function updateAutoPhoto(id, data) {
   const updated = await repository.updateAutoPhoto(id, data);
   if (!updated) {
@@ -43,6 +48,11 @@ export async function updateAutoPhoto(id, data) {
   return { ok: true, fotos: updated.fotos, version };
 }
 
+/**
+ * @param {string} id
+ * @param {import('../../shared/vehicleCommands.js').AssignOwnerCommand} data
+ * @returns {Promise<import('../../shared/vehicleCommands.js').AssignOwnerReceipt>}
+ */
 export async function assignAutoOwner(id, data) {
   const updated = await repository.assignAutoOwner(id, data);
   if (!updated) {

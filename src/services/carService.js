@@ -2,45 +2,14 @@ import { api } from '../lib/apiClient.js';
 import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
-import { invalidateCatalogCaches } from './catalogInvalidation.js';
+import { invalidateVehicleMutationCaches } from './vehicleMutationEffects.js';
 import { notifyAdminInventoryChange } from './adminInventoryEvents.js';
-import { clearEditableImageCache } from './editableImageCache.js';
 
-function invalidateAllLocalCaches(version) {
-  clearEditableImageCache();
-  invalidateCatalogCaches(version);
-}
+export { assignCarOwner, saveCarPhoto } from './vehicleCommands.js';
 
 export async function fetchUnassignedCars() {
   const result = await api.get('/api/autos', { action: 'unassigned' }, { admin: true });
   return result.data;
-}
-
-export async function assignCarOwner(id, propietario, propietarioEntidad = '') {
-  const result = await api.post(`/api/autos/${id}?action=assign-owner`, {
-    propietario,
-    propietario_entidad: propietario === 'Otra entidad' ? propietarioEntidad.trim() : null,
-  });
-  invalidateAllLocalCaches(result?.version);
-  notifyAdminInventoryChange('update', id);
-  return result;
-}
-
-export async function saveCarPhoto({ id, index, originalUrl, file }) {
-  const uploaded = await uploadCarImages([file], id);
-  let submitted = false;
-  try {
-    submitted = true;
-    const result = await api.post(`/api/autos/${id}?action=update-photo`, { index, originalUrl, url: uploaded[0] });
-    invalidateAllLocalCaches(result?.version);
-    notifyAdminInventoryChange('update', id);
-    return result.fotos;
-  } catch (error) {
-    if (!submitted || (error.status >= 400 && error.status < 500)) {
-      try { await removeCarImages(uploaded); } catch { /* La limpieza durable del servidor conserva el respaldo. */ }
-    }
-    throw error;
-  }
 }
 
 export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }) {
@@ -64,7 +33,7 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
     const payload = normalizeCarPayload({ ...values, ...(hasHistory ? { fotos_historial: history } : {}) }, urls);
     submitted = true;
     const result = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
-    invalidateAllLocalCaches(result?.version);
+    invalidateVehicleMutationCaches(result?.version);
     notifyAdminInventoryChange(id ? 'update' : 'create', id || result?.id);
     return result;
   } catch (error) {
@@ -78,28 +47,28 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
 }
 export async function deleteCar(auto) {
   const result = await api.delete(`/api/autos/${auto.id}`);
-  invalidateAllLocalCaches(result?.version);
+  invalidateVehicleMutationCaches(result?.version);
   notifyAdminInventoryChange('delete', auto.id);
   return result;
 }
 
 export async function restoreCar(auto) {
   const result = await api.post(`/api/autos/${auto.id}?action=restore`);
-  invalidateAllLocalCaches(result?.version);
+  invalidateVehicleMutationCaches(result?.version);
   notifyAdminInventoryChange('restore', auto.id);
   return result;
 }
 
 export async function emptyTrashCars() {
   const result = await api.post('/api/autos?action=empty-trash');
-  invalidateAllLocalCaches(result?.version);
+  invalidateVehicleMutationCaches(result?.version);
   notifyAdminInventoryChange('empty-trash');
   return result;
 }
 
 async function changeCarSection(auto, action) {
   const result = await api.post(`/api/autos/${auto.id}?action=${action}`);
-  invalidateAllLocalCaches(result?.version);
+  invalidateVehicleMutationCaches(result?.version);
   notifyAdminInventoryChange(action, auto.id);
   return result;
 }

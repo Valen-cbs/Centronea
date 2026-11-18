@@ -82,6 +82,8 @@ it('saves a crop with one partial mutation and compensates uploads only after a 
   deps.remove.mockClear();
   deps.api.post.mockRejectedValueOnce(new Error('Failed to fetch'));
   await expect(saveCarPhoto(input)).rejects.toThrow('Failed to fetch');
+  deps.api.post.mockRejectedValueOnce(Object.assign(new Error('Sin confirmación'), { status: 503 }));
+  await expect(saveCarPhoto(input)).rejects.toThrow('Sin confirmación');
   expect(deps.remove).not.toHaveBeenCalled();
 });
 it('assigns an owner with a partial write and clears the catalog only after confirmation', async () => {
@@ -93,8 +95,9 @@ it('assigns an owner with a partial write and clears the catalog only after conf
     propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur',
   });
   expect(readCatalogSnapshot()?.total).toBe(1);
-  confirm({ ok: true });
-  await pending;
+  const receipt = { ok: true, id: 'one', propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur', version: null };
+  confirm(receipt);
+  await expect(pending).resolves.toEqual(receipt);
   expect(readCatalogSnapshot()).toBeNull();
   expect(deps.upload).not.toHaveBeenCalled();
   expect(deps.remove).not.toHaveBeenCalled();
