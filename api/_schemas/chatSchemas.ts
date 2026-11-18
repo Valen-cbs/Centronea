@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export type ChatCommand = z.output<typeof chatRequestSchema>;
+
 export const chatRequestSchema = z.object({
   messages: z
     .array(

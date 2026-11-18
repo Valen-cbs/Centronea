@@ -249,7 +249,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
   - **Cero Promesas de Financiación Fija**: Toda financiación prendaria o toma de permuta se evalúa caso por caso en la agencia. Si el auto cuenta con placa publicitaria de financiación, rigen esas condiciones con prioridad.
 
 ### 8.2. Inyección de Contexto Activo de Vehículo en 0 ms
-- En la ficha del vehículo (`/auto/:id`), `src/lib/activeCarContext.js` resuelve síncronamente la entidad del vehículo desde el estado de navegación de React Router o el snapshot de `catalogCache.ts`, sin provocar llamadas de red.
+- En la ficha del vehículo (`/auto/:id`), `src/lib/activeCarContext.ts` resuelve síncronamente la entidad del vehículo desde el estado de navegación de React Router o el snapshot de `catalogCache.ts`, sin provocar llamadas de red.
 - **Saludo Personalizado**: *"¡Hola! Soy CentroAI 🚗🤖 ¿En qué te puedo orientar sobre este Toyota Corolla 2022?"*.
 - **Sugerencias Rápidas Dinámicas**: Botones de consulta frecuente contextualizados al auto en pantalla.
 - **Inyección en Servidor**: Al enviar una consulta, `api/chat.js` recibe `currentCarId`, localiza el vehículo en memoria e inyecta la etiqueta `<user_current_context>` en el System Prompt, permitiendo a la IA responder con total precisión a preguntas como *"¿Cuánto vale este auto?"* o *"¿Qué detalles tiene?"*.

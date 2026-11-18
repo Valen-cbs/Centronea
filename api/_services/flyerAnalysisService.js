@@ -1,8 +1,8 @@
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.js';
-import { invalidateData } from '../_lib/dataCache.js';
-import { fetchImageBuffer } from '../_lib/flyerImage.js';
+import { invalidateData } from '../_lib/dataCache.ts';
+import { fetchImageBuffer } from '../_lib/flyerImage.ts';
 
 // Dejar margen de persistencia antes del límite de 300 s de las rutas de autos.
 export const FLYER_SCAN_BUDGET_MS = 270_000;

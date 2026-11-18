@@ -1,9 +1,10 @@
 import { getCarSummariesByIds } from '../_repositories/autosRepository.js';
 import { carIdSchema } from '../../shared/carSchemas.js';
-import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.js';
-import { HttpError } from '../_lib/httpError.js';
-import { rememberData, invalidateData } from '../_lib/dataCache.js';
+import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.ts';
+import { HttpError } from '../_lib/httpError.ts';
+import { rememberData, invalidateData } from '../_lib/dataCache.ts';
 import { toPublicAuto } from '../../shared/publicAuto.js';
+import type { ConfigCommand } from '../_schemas/configSchemas.ts';
 
 const PUBLIC_CAROUSEL_KEYS = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3Cars',
   'savedAt', 'intervalHours', 'resetHours', 'maxCycles', 'carsPerCycle',
@@ -18,20 +19,22 @@ async function buildPublicConfig() {
   const all = await getAllConfig();
   const publicConfig = Object.fromEntries(PUBLIC_KEYS.filter(key => Object.hasOwn(all, key)).map(key => [key, all[key]]));
   if (publicConfig.centronea_carousel_config) {
-    let carousel;
-    try { carousel = JSON.parse(publicConfig.centronea_carousel_config); } catch { carousel = {}; }
-    if (!carousel || typeof carousel !== 'object' || Array.isArray(carousel)) carousel = {};
-    carousel = Object.fromEntries(PUBLIC_CAROUSEL_KEYS.filter(key => Object.hasOwn(carousel, key))
-      .map(key => [key, carousel[key]]));
-    const extractIds = (arr) =>
-      Array.isArray(arr)
-        ? [...new Set(arr.map(c => c?.id).filter(id => carIdSchema.safeParse(id).success))].slice(0, 5)
-        : [];
+    let raw: unknown;
+    try { raw = JSON.parse(publicConfig.centronea_carousel_config); } catch { raw = {}; }
+    const stored = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    const carousel: Record<string, unknown> = Object.fromEntries(PUBLIC_CAROUSEL_KEYS.filter(key => Object.hasOwn(stored, key))
+      .map(key => [key, stored[key]]));
+    const extractIds = (arr: unknown): string[] => {
+      if (!Array.isArray(arr)) return [];
+      const ids = arr.map(car => carIdSchema.safeParse(car?.id))
+        .flatMap(result => result.success ? [result.data] : []);
+      return [...new Set(ids)].slice(0, 5);
+    };
 
     const cycleKeys = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3Cars'];
-    const extractedMap = {};
-    const allIds = new Set();
-    const assignedIds = new Set();
+    const extractedMap: Record<string, string[]> = {};
+    const allIds = new Set<string>();
+    const assignedIds = new Set<string>();
 
     for (const key of cycleKeys) {
       if (key === 'initialCars' || Array.isArray(carousel[key])) {
@@ -72,7 +75,7 @@ export async function getAllAdminConfig() {
   return getAllConfig();
 }
 
-export async function updateConfigValue(clave, valor) {
+export async function updateConfigValue(clave: ConfigCommand['clave'], valor: ConfigCommand['valor']) {
   await updateConfig(clave, valor);
   invalidateData('config');
   if (clave === 'usd_to_ars_rate') {
@@ -80,7 +83,7 @@ export async function updateConfigValue(clave, valor) {
     try {
       return await getCatalogRevision();
     } catch (error) {
-      console.error('[config] Cotización confirmada; no se pudo leer su revisión:', error?.message);
+      console.error('[config] Cotización confirmada; no se pudo leer su revisión:', error instanceof Error ? error.message : error);
       return null;
     }
   }

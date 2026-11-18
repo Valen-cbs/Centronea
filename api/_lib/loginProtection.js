@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { HttpError } from './httpError.js';
+import { HttpError } from './httpError.ts';
 import { getClientIp } from './rateLimiter.js';
 
 const WINDOW_MS = 15 * 60 * 1000;

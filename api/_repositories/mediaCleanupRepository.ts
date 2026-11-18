@@ -1,7 +1,14 @@
-import { getSql } from '../_lib/db.js';
+import { getSql } from '../_lib/db.ts';
+
+export type CleanupJobId = string | number;
+export interface MediaCleanupJob {
+  id: CleanupJobId;
+  urls: string[];
+  attempts: number;
+}
 
 /** Persiste compensaciones de subidas que todavía no pertenecen a un vehículo. */
-export async function enqueueMediaCleanup(urls, errorMessage) {
+export async function enqueueMediaCleanup(urls: string[], errorMessage: string): Promise<CleanupJobId | undefined> {
   const rows = await getSql()`
     INSERT INTO media_cleanup_jobs (urls, last_error)
     VALUES (${urls}::text[], ${String(errorMessage).slice(0, 1000)})
@@ -10,7 +17,7 @@ export async function enqueueMediaCleanup(urls, errorMessage) {
   return rows[0]?.id;
 }
 
-export async function getPendingMediaCleanupJobs(limit = 25) {
+export async function getPendingMediaCleanupJobs(limit = 25): Promise<MediaCleanupJob[]> {
   const rows = await getSql()`
     SELECT id, urls, attempts
     FROM media_cleanup_jobs
@@ -18,10 +25,10 @@ export async function getPendingMediaCleanupJobs(limit = 25) {
     ORDER BY next_attempt_at, id
     LIMIT ${limit}
   `;
-  return Array.isArray(rows) ? rows : [];
+  return Array.isArray(rows) ? rows as MediaCleanupJob[] : [];
 }
 
-export async function markMediaCleanupComplete(id) {
+export async function markMediaCleanupComplete(id: CleanupJobId) {
   await getSql()`
     UPDATE media_cleanup_jobs
     SET processed_at = now(), last_error = NULL
@@ -29,7 +36,7 @@ export async function markMediaCleanupComplete(id) {
   `;
 }
 
-export async function markMediaCleanupFailed(id, errorMessage) {
+export async function markMediaCleanupFailed(id: CleanupJobId, errorMessage: string) {
   await getSql()`
     UPDATE media_cleanup_jobs
     SET attempts = attempts + 1,

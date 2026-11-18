@@ -1,15 +1,20 @@
-import { getExchangeRate } from './configService.js';
-import { withAbort } from '../_lib/abort.js';
-import { rememberData } from '../_lib/dataCache.js';
+import { getExchangeRate } from './configService.ts';
+import { withAbort } from '../_lib/abort.ts';
+import { rememberData } from '../_lib/dataCache.ts';
 import { streamText } from 'ai';
-import { buildAgentSystemPrompt, sanitizePromptText } from '../_lib/agentPrompt.js';
+import { buildAgentSystemPrompt, sanitizePromptText } from '../_lib/agentPrompt.ts';
 import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.js';
-import { getConfigValue } from '../_repositories/configRepository.js';
-import { saveChatLog } from '../_repositories/chatLogsRepository.js';
-import { getCandidateModels } from './aiModelRegistry.js';
+import { getConfigValue } from '../_repositories/configRepository.ts';
+import { saveChatLog } from '../_repositories/chatLogsRepository.ts';
+import type { ChatAuditRecord } from '../_repositories/chatLogsRepository.ts';
+import type { ChatCommand } from '../_schemas/chatSchemas.ts';
+import { getCandidateModels } from './aiModelRegistry.ts';
 
 export class ChatServiceError extends Error {
-  constructor(status, message, fallbackToWhatsApp = false) {
+  readonly status: number;
+  readonly fallbackToWhatsApp: boolean;
+
+  constructor(status: number, message: string, fallbackToWhatsApp = false) {
     super(message);
     this.status = status;
     this.fallbackToWhatsApp = fallbackToWhatsApp;
@@ -33,15 +38,18 @@ async function getAgentContext() {
   return { availableCars, businessGuide };
 }
 
-export function sanitizeUserMessage(content) {
+export function sanitizeUserMessage(content: string) {
   return sanitizePromptText(content).trim();
 }
 
-export async function processChatStream(messages, options = {}) {
+type ChatContext = Awaited<ReturnType<typeof getAgentContext>>;
+type ChatOptions = Pick<ChatCommand, 'sessionId' | 'currentCarId'> & { signal?: AbortSignal };
+
+export async function processChatStream(messages: ChatCommand['messages'], options: ChatOptions = {}) {
   const startedAt = Date.now();
-  let availableCars = [];
-  let businessGuide = null;
-  
+  let availableCars: ChatContext['availableCars'];
+  let businessGuide: ChatContext['businessGuide'];
+
   try {
     const context = await getAgentContext();
     availableCars = context.availableCars;
@@ -62,7 +70,7 @@ export async function processChatStream(messages, options = {}) {
   const conversationMessages = messages.slice(-10).map((m) => {
     if (m.role === 'user') {
       return {
-        role: 'user',
+        role: 'user' as const,
         content: sanitizeUserMessage(m.content),
       };
     }
@@ -78,8 +86,8 @@ export async function processChatStream(messages, options = {}) {
     throw new ChatServiceError(503, 'El asesor virtual no está disponible temporalmente (falta configurar GOOGLE_GENERATIVE_AI_API_KEY o GROQ_API_KEY). Podés escribirnos por WhatsApp.', true);
   }
 
-  let successfulModelName = null;
-  let iterator = null;
+  let successfulModelName: string | null = null;
+  let iterator: AsyncIterator<string> | null = null;
   let firstChunk = '';
 
   const requestSignal = options.signal || AbortSignal.timeout(45000);
@@ -88,7 +96,7 @@ export async function processChatStream(messages, options = {}) {
     const candidateController = new AbortController();
     const candidateSignal = AbortSignal.any([requestSignal, candidateController.signal]);
     const firstTokenTimer = setTimeout(() => candidateController.abort(), 4500);
-    let iter;
+    let iter: AsyncIterator<string> | undefined;
     try {
       const streamResult = streamText({
         model: candidate.model,
@@ -118,12 +126,13 @@ export async function processChatStream(messages, options = {}) {
       successfulModelName = candidate.name;
       console.info('[CentroAI Latency]', { model: candidate.name, contextMs,
         firstTextMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
-      break; 
+      break;
     } catch (candidateError) {
       candidateController.abort();
       try { await iter?.return?.(); } catch {}
       requestSignal.throwIfAborted();
-      console.warn(`[Chat Fallback] Modelo ${candidate.name} no disponible (${candidateError?.message || candidateError}), probando siguiente...`);
+      const message = candidateError instanceof Error ? candidateError.message : String(candidateError);
+      console.warn(`[Chat Fallback] Modelo ${candidate.name} no disponible (${message}), probando siguiente...`);
     } finally {
       clearTimeout(firstTokenTimer);
     }
@@ -141,6 +150,6 @@ export async function processChatStream(messages, options = {}) {
   };
 }
 
-export async function logChatInteraction(params) {
+export async function logChatInteraction(params: ChatAuditRecord) {
   return saveChatLog(params);
 }

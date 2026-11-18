@@ -1,8 +1,8 @@
 import { generateText, Output } from 'ai';
-import { getCandidateModels } from './aiModelRegistry.js';
-import { parsedCarSchema } from '../_schemas/carParsingSchemas.js';
-import { HttpError } from '../_lib/httpError.js';
-import { getExchangeRate } from './configService.js';
+import { getCandidateModels } from './aiModelRegistry.ts';
+import { parsedCarSchema } from '../_schemas/carParsingSchemas.ts';
+import { HttpError } from '../_lib/httpError.ts';
+import { getExchangeRate } from './configService.ts';
 import { requestedCarFields } from '../../shared/carDraftPolicy.js';
 
 export function hasDescriptionIntent(text, proposedFields = {}) {

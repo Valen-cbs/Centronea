@@ -72,7 +72,7 @@ Los ejemplos son contratos de diseño. Las marcas se construyen al validar el va
 
 El puerto entre la SPA y el Web Worker ya usa tipos compartidos para la solicitud y la respuesta de compresión. La política de dimensiones, peso objetivo y calidad se aplica tanto en el worker como en Canvas. La cola del worker conserva un archivo en proceso por vez y la subida mantiene los lotes de tres. [Realización SI-01](uml/svg/si-01-subir-fotos.svg) · [Protocolo TypeScript](../src/lib/imageCompressionProtocol.ts) · [Pruebas del worker](../tests/services/imageCompressionWorker.test.js)
 
-`npm run check:types` combina el chequeo JavaScript existente con dos verificaciones estrictas para navegador y worker. Las guardas de arquitectura incluyen TS y TSX. La separación de los tipos Node y la integración de ESLint para TypeScript siguen pendientes dentro de la etapa de herramientas.
+El primer tramo agregó verificaciones estrictas de navegador y worker a `npm run check:types`. Las guardas de arquitectura incluyen TS y TSX. La configuración estricta de Node se agregó en el tramo del servidor. La integración de ESLint para TypeScript sigue pendiente.
 
 ### Segundo tramo en `migration/typescript`
 
@@ -83,6 +83,12 @@ Los comandos de recorte y asignación viven en un módulo TypeScript y siguen ac
 La fachada de catálogo delega en tres módulos. El público conserva la URL canónica y el snapshot v3. El privado conserva una entrada en RAM por sesión y vuelve a comprobar la sesión después de la consulta de respaldo por sección. Las fotos mantienen sus propias promesas, vigencia y revisión de la unidad. Los hooks conservan sus puntos de entrada y tipan las filas, filtros y estados de consulta. [Fachada](../src/services/catalogService.ts) · [Contratos de catálogo](../src/types/catalog.ts) · [UC-01](uml/svg/uc-01-catalogo.svg) · [UC-02](uml/svg/uc-02-ficha.svg) · [UC-04](uml/svg/uc-04-inventario.svg)
 
 El cálculo de avance cuenta los archivos originales `.js`, `.jsx` y `.mjs` de `src/`, `api/`, `shared/` y `scripts/` en `d4b0e2c`. Un archivo se cuenta como convertido cuando su implementación equivalente pasó a TypeScript y supera los controles aplicables. Los módulos nuevos no aumentan el numerador. Las pruebas, las migraciones SQL, los estilos y los diagramas quedan fuera del conteo. El porcentaje mide archivos, con esfuerzo variable según su función.
+
+### Validación, caché y adaptadores del servidor
+
+La API tiene un chequeo estricto para Node con sintaxis que se puede borrar al ejecutar. Los once puntos de entrada siguen resolviendo sus módulos internos. Los esquemas Zod tipan el cuerpo procesado. El cliente Neon, la caché por instancia, la configuración, la salida de streaming y la auditoría tienen contratos TypeScript. [Configuración del compilador](../tsconfig.node.json) · [Caché de servidor](../api/_lib/dataCache.ts) · [TypeScript en Node.js](https://nodejs.org/api/typescript.html)
+
+CentroAI conserva la selección de candidatos por caso de uso. La transcripción distingue el silencio confirmado por Whisper de un proveedor que falló, que permite pasar a Gemini. R2 conserva la publicación de las variantes y el reintento durable de compensaciones. [UC-11](uml/svg/uc-11-chat.svg) · [UC-12](uml/svg/uc-12-dictado.svg) · [SI-01](uml/svg/si-01-subir-fotos.svg)
 
 | Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
 | --- | --- | --- | --- |

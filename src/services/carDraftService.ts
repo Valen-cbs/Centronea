@@ -1,26 +1,30 @@
 import { api } from '../lib/apiClient.js';
+import type { z } from 'zod';
+import type { parsedCarSchema, parseRequestSchema } from '../../api/_schemas/carParsingSchemas.ts';
+
+type DraftRequest = z.input<typeof parseRequestSchema>;
+type DraftResult = z.output<typeof parsedCarSchema>;
 
 /** Solicita una propuesta parcial; la vista decide cuándo incorporarla al formulario. */
-export async function requestCarDraft({ text, currentState, rate }, options) {
+export async function requestCarDraft({ text, currentState, rate }: DraftRequest, options?: RequestInit) {
   const payload = {
     text: text.trim(),
     currentState,
     ...(rate && Number.isFinite(rate) && rate > 0 ? { rate } : {}),
   };
   const data = options
-    ? await api.post('/api/parse-car', payload, options)
-    : await api.post('/api/parse-car', payload);
+    ? await api.post<{ result: DraftResult }>('/api/parse-car', payload, options)
+    : await api.post<{ result: DraftResult }>('/api/parse-car', payload);
   const { respuestaAsistente, ...changes } = data.result;
 
   // Resolver duplicación accidental entre USD y ARS si el modelo repite la misma cifra
   if (rate && Number.isFinite(rate) && rate > 0) {
-    const hasUSD = changes.precio != null && changes.precio > 0;
-    const hasARS = changes.precio_ars != null && changes.precio_ars > 0;
-    if (hasUSD && hasARS && changes.precio === changes.precio_ars) {
-      if (changes.precio >= 100_000) {
-        changes.precio = Math.round(changes.precio_ars / rate);
+    const { precio, precio_ars } = changes;
+    if (precio != null && precio_ars != null && precio > 0 && precio === precio_ars) {
+      if (precio >= 100_000) {
+        changes.precio = Math.round(precio_ars / rate);
       } else {
-        changes.precio_ars = Math.round(changes.precio * rate);
+        changes.precio_ars = Math.round(precio * rate);
       }
     }
   }

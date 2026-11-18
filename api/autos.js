@@ -3,9 +3,9 @@ import { waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
 import { getCatalog, getUnassignedAutos, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.js';
 import { processPendingFlyerJobs } from './_services/flyerAnalysisService.js';
-import { verifyToken } from './_lib/auth.js';
-import { HttpError } from './_lib/httpError.js';
-import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.js';
+import { verifyToken } from './_lib/auth.ts';
+import { HttpError } from './_lib/httpError.ts';
+import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.ts';
 import { enforceRateLimit } from './_lib/rateLimiter.js';
 
 export const config = { maxDuration: 300 };

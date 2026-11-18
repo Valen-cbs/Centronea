@@ -1,9 +1,10 @@
 import { jwtVerify } from 'jose';
+import type { IncomingHttpHeaders } from 'node:http';
 
 export const ADMIN_TOKEN_ISSUER = 'centronea';
 export const ADMIN_TOKEN_AUDIENCE = 'centronea-admin';
 
-export async function verifyToken(req) {
+export async function verifyToken(req: { headers: IncomingHttpHeaders }): Promise<void> {
   const jwtSecret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
   if (!jwtSecret || new TextEncoder().encode(jwtSecret).length < 32) throw new Error('Secreto JWT inválido');
 
@@ -16,5 +17,6 @@ export async function verifyToken(req) {
     algorithms: ['HS256'], issuer: ADMIN_TOKEN_ISSUER, audience: ADMIN_TOKEN_AUDIENCE,
     subject: 'admin', requiredClaims: ['exp', 'iat', 'sub'], maxTokenAge: '12h',
   });
-  if (payload.exp <= payload.iat || payload.exp - payload.iat > 43200) throw new Error('Duración de sesión inválida');
+  const { exp, iat } = payload;
+  if (exp == null || iat == null || exp <= iat || exp - iat > 43200) throw new Error('Duración de sesión inválida');
 }

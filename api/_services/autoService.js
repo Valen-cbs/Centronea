@@ -1,13 +1,14 @@
 import * as repository from '../_repositories/autosRepository.js';
-import { getCatalogRevision } from '../_repositories/configRepository.js';
-import { HttpError } from '../_lib/httpError.js';
-import { invalidateData, rememberData } from '../_lib/dataCache.js';
-import * as cleanupRepository from '../_repositories/mediaCleanupRepository.js';
+import { getCatalogRevision } from '../_repositories/configRepository.ts';
+import { HttpError } from '../_lib/httpError.ts';
+import { invalidateData, rememberData } from '../_lib/dataCache.ts';
+import * as cleanupRepository from '../_repositories/mediaCleanupRepository.ts';
 import { waitUntil } from '@vercel/functions';
 import { scanCarForFinancing } from './flyerAnalysisService.js';
 import { toPublicAuto } from '../../shared/publicAuto.js';
 export { toPublicAuto } from '../../shared/publicAuto.js';
 
+/** @param {Partial<import('../_schemas/autoSchemas.ts').AutoQuery> & {sortBy: string}} query */
 export async function getCatalog(query, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
   // Datos, orden, cotización y revisión pertenecen al mismo snapshot SQL y se
@@ -80,7 +81,7 @@ export async function getSitemapCars() {
 
 export async function removeUnusedImages(urls) {
   const referenced = new Set(await repository.getReferencedPhotos(urls));
-  const { deleteImagesFromR2 } = await import('./storageService.js');
+  const { deleteImagesFromR2 } = await import('./storageService.ts');
   await deleteImagesFromR2(urls.filter(url => !referenced.has(url)));
 }
 

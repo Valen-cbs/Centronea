@@ -1,9 +1,9 @@
 import { ZodError } from 'zod';
-import { verifyToken } from './auth.js';
+import { verifyToken } from './auth.ts';
 import { enforceRateLimit } from './rateLimiter.js';
 
-import { HttpError } from './httpError.js';
-export { HttpError } from './httpError.js';
+import { HttpError } from './httpError.ts';
+export { HttpError } from './httpError.ts';
 
 /**
  * Envoltorio para funciones Serverless que gestiona:

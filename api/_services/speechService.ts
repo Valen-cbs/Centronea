@@ -1,11 +1,13 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
-import { withAbort } from '../_lib/abort.js';
+import { withAbort } from '../_lib/abort.ts';
+import type { Readable } from 'node:stream';
+import type { TtsCommand } from '../_schemas/mediaSchemas.ts';
 
 // El adaptador libera el websocket tanto al terminar como al desconectarse el cliente.
-export async function* synthesizeSpeech({ text, voice, rate, signal }) {
+export async function* synthesizeSpeech({ text, voice, rate, signal }: TtsCommand & { signal: AbortSignal }): AsyncGenerator<Uint8Array> {
   const tts = new MsEdgeTTS();
   const edgeSignal = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
-  let audioStream;
+  let audioStream: Readable | undefined;
   let emitted = false;
   const abort = () => { audioStream?.destroy(edgeSignal.reason); tts.close(); };
   edgeSignal.addEventListener('abort', abort, { once: true });

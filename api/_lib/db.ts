@@ -1,12 +1,13 @@
 import { neon } from '@neondatabase/serverless';
+import type { NeonQueryFunction } from '@neondatabase/serverless';
 
-let cachedSql = null;
+let cachedSql: NeonQueryFunction<false, false> | null = null;
 
 /**
  * Obtiene la instancia de conexión SQL a Neon.
  * Reutiliza la instancia (cacheada) entre invocaciones de la misma función Serverless.
  */
-export function getSql() {
+export function getSql(): NeonQueryFunction<false, false> {
   if (cachedSql) {
     return cachedSql;
   }

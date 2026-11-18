@@ -118,7 +118,7 @@ export const renderMessageContent = (content, setIsOpen, messages = null, active
  * Responsabilidad Única: Renderizar una burbuja individual de mensaje y su opción de reintento.
  */
 const ChatMessageItem = React.memo(/**
- * @param {{message: import('../../types/domain.js').ChatMessage, isUser?: boolean, isLast?: boolean, isLoading?: boolean, messagesLength?: number, onRegenerate?: () => void, onCloseChat?: () => void, activeCar?: import('../../types/domain.js').AutoCatalogItem, messages?: import('../../types/domain.js').ChatMessage[]}} props
+ * @param {{message: import('../../types/domain.js').ChatMessage, isUser?: boolean, isLast?: boolean, isLoading?: boolean, messagesLength?: number, onRegenerate?: () => void, onCloseChat?: () => void, activeCar?: import('../../lib/activeCarContext.js').ActiveCar, messages?: import('../../types/domain.js').ChatMessage[]}} props
  */ function ChatMessageItem({
   message,
   isUser,

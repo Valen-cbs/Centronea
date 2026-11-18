@@ -1,5 +1,5 @@
 import { SignJWT, importPKCS8 } from 'jose';
-import { rememberData } from '../_lib/dataCache.js';
+import { rememberData } from '../_lib/dataCache.ts';
 import { getAnalyticsVehicleNames } from '../_repositories/autosRepository.js';
 
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';

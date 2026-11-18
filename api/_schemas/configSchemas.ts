@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { carIdSchema } from '../../shared/carSchemas.js';
 
+export type ConfigCommand = z.output<typeof configUpdateSchema>;
+
 const slotCarsSchema = z.array(z.object({ id: carIdSchema }).passthrough()).max(5).optional();
 
 const carouselSchema = z.object({

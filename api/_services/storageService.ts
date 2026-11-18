@@ -1,9 +1,9 @@
-import { HttpError } from '../_lib/httpError.js';
+import { HttpError } from '../_lib/httpError.ts';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
-import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.js';
+import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.ts';
 import { getThumbnailKey } from '../../shared/photoVariants.js';
 
-let cachedR2Client = null;
+let cachedR2Client: S3Client | null = null;
 
 /**
  * Instancia y devuelve el cliente S3 para Cloudflare R2 (Singleton / Connection Pooling).
@@ -41,7 +41,7 @@ export function resetR2ClientForTests() {
 
 // Lectura administrativa para editar sin depender del CORS del dominio público.
 // La URL sólo identifica una clave del bucket configurado; nunca se hace fetch arbitrario.
-export async function readImageForEditing(value) {
+export async function readImageForEditing(value: string): Promise<string> {
   const publicBase = process.env.R2_PUBLIC_URL;
   if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
   const base = new URL(`${publicBase.replace(/\/$/, '')}/`);
@@ -52,21 +52,18 @@ export async function readImageForEditing(value) {
     throw new HttpError(400, 'La imagen no pertenece al almacenamiento de Centronea.');
   }
   const result = await getR2Client().send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
-  if (!/^image\/(jpeg|png|webp)$/.test(result.ContentType || '') || result.ContentLength > 8 * 1024 * 1024) {
+  if (!/^image\/(jpeg|png|webp)$/.test(result.ContentType || '') || (result.ContentLength ?? 0) > 8 * 1024 * 1024) {
     throw new HttpError(400, 'Formato de imagen inválido.');
   }
+  if (!result.Body) throw new Error('El almacenamiento no devolvió la imagen.');
   const bytes = await result.Body.transformToByteArray();
   return `data:${result.ContentType};base64,${Buffer.from(bytes).toString('base64')}`;
 }
 
 /**
  * Sube una imagen al bucket R2.
- * @param {Buffer} buffer - Buffer de la imagen.
- * @param {string} mimeType - Tipo MIME (ej. 'image/jpeg').
- * @param {string} key - Ruta/Nombre del archivo en el bucket.
- * @returns {Promise<string>} La URL pública de la imagen subida.
  */
-export async function uploadImage(buffer, mimeType, key) {
+export async function uploadImage(buffer: Buffer, mimeType: string, key: string): Promise<string> {
   const r2 = getR2Client();
   const bucketName = process.env.R2_BUCKET_NAME;
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
@@ -86,8 +83,13 @@ export async function uploadImage(buffer, mimeType, key) {
   return `${publicBase}/${key}`;
 }
 
-/** Upload both immutable variants before publishing their original URL. */
-export async function uploadImagePair(image, thumbnail, key) {
+interface ImageUpload {
+  buffer: Buffer;
+  mimeType: string;
+}
+
+/** Publica la URL original al completar ambas subidas. */
+export async function uploadImagePair(image: ImageUpload, thumbnail: ImageUpload, key: string) {
   const thumbnailKey = getThumbnailKey(key);
   if (!thumbnailKey) throw new HttpError(400, 'Ruta de imagen inválida.');
   const results = await Promise.allSettled([
@@ -103,13 +105,13 @@ export async function uploadImagePair(image, thumbnail, key) {
       try { await deleteImagesFromR2([`${publicBase}/${key}`]); }
       catch (error) {
         try {
-          await enqueueMediaCleanup([`${publicBase}/${key}`], error.message);
+          await enqueueMediaCleanup([`${publicBase}/${key}`], error instanceof Error ? error.message : String(error));
         } catch (queueError) {
           // Conservar ambos diagnósticos sin sustituir el fallo original de subida.
           console.error('[upload] No se pudo encolar la limpieza de la imagen incompleta:', {
             urls: [`${publicBase}/${key}`],
-            cleanupError: error.message,
-            queueError: queueError.message,
+            cleanupError: error instanceof Error ? error.message : String(error),
+            queueError: queueError instanceof Error ? queueError.message : String(queueError),
           });
         }
       }
@@ -123,7 +125,7 @@ export async function uploadImagePair(image, thumbnail, key) {
  * Elimina imágenes propias por URL pública y omite referencias externas.
  * @param {string[]} imageUrls - URLs públicas de imágenes.
  */
-export async function deleteImagesFromR2(imageUrls = []) {
+export async function deleteImagesFromR2(imageUrls: string[] = []) {
   if (!Array.isArray(imageUrls) || !imageUrls.length) return;
 
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');

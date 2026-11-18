@@ -3,8 +3,8 @@ import { SignJWT } from 'jose';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
 import { enforceRateLimit } from './_lib/rateLimiter.js';
 import { reserveLoginAttempt } from './_lib/loginProtection.js';
-import { loginSchema } from './_schemas/authSchemas.js';
-import { ADMIN_TOKEN_ISSUER, ADMIN_TOKEN_AUDIENCE } from './_lib/auth.js';
+import { loginSchema } from './_schemas/authSchemas.ts';
+import { ADMIN_TOKEN_ISSUER, ADMIN_TOKEN_AUDIENCE } from './_lib/auth.ts';
 
 export function timingSafeEqualStrings(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;

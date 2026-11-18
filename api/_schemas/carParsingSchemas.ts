@@ -8,7 +8,7 @@ export const parseRequestSchema = z.object({
 });
 
 // Admitir números JSON y miles argentinos; nunca quitar signos o decimales.
-function parseDraftNumber(value) {
+function parseDraftNumber(value: unknown): unknown {
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string') return value;
   const text = value.trim();

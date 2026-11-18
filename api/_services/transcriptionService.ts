@@ -1,71 +1,75 @@
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { HttpError } from '../_lib/httpError.js';
+import { HttpError } from '../_lib/httpError.ts';
+import type { TranscriptionCommand } from '../_schemas/mediaSchemas.ts';
 
-/**
- * @typedef {Object} TranscriptionRequest
- * @property {Buffer} audioBuffer - Buffer binario del audio grabado.
- * @property {string} mimeType - Formato MIME (ej. 'audio/webm', 'audio/mp4').
- * @property {string} [prompt] - Contexto u orientaciones opcionales para la transcripción.
- */
+interface TranscriptionRequest extends Pick<TranscriptionCommand, 'mimeType'> {
+  audioBuffer: Buffer<ArrayBuffer>;
+  prompt?: string;
+}
 
-/**
- * @typedef {Object} ITranscriptionProvider
- * @property {string} id - Identificador del proveedor.
- * @property {(req: TranscriptionRequest) => Promise<string>} transcribe - Método de transcripción.
- */
+interface TranscriptionProvider {
+  id: string;
+  transcribe(request: TranscriptionRequest): Promise<string>;
+}
+
+/** Una cadena vacía indica silencio confirmado. null habilita el respaldo. */
+async function transcribeWithWhisper({ audioBuffer, mimeType }: TranscriptionRequest, apiKey: string): Promise<string | null> {
+  try {
+    const formData = new FormData();
+    const audioBlob = new Blob([audioBuffer], { type: mimeType || 'audio/webm' });
+    let filename = 'audio.webm';
+    if (mimeType?.includes('mp4') || mimeType?.includes('m4a')) filename = 'audio.mp4';
+    else if (mimeType?.includes('wav')) filename = 'audio.wav';
+    else if (mimeType?.includes('ogg')) filename = 'audio.ogg';
+    formData.append('file', audioBlob, filename);
+    formData.append('model', 'whisper-large-v3-turbo');
+    formData.append('language', 'es');
+    formData.append('response_format', 'json');
+
+    const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: formData,
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!response.ok) return null;
+
+    const body: unknown = await response.json();
+    if (!body || typeof body !== 'object') return null;
+    if ('text' in body && body.text != null && typeof body.text !== 'string') return null;
+    const text = ('text' in body && typeof body.text === 'string' ? body.text : '').trim();
+    const isSilence = /^(?:gracias(?:\.|\s*por\s*ver)?|subt[ií]tulos(?:\s*realizados)?.*|\.)$/i.test(text);
+    return !text || text.toUpperCase().includes('SILENCE') || isSilence ? '' : text;
+  } catch (error) {
+    console.warn('[Transcription] Groq Whisper fallback a Gemini:', error instanceof Error ? error.message : error);
+    return null;
+  }
+}
 
 /**
  * Proveedor de Transcripción con Gemini 3.5 Flash Lite.
  * Implementa ITranscriptionProvider (SRP / LSP).
  */
-export class GeminiTranscriptionProvider {
-  constructor(options = {}) {
-    this.id = 'gemini';
+export class GeminiTranscriptionProvider implements TranscriptionProvider {
+  readonly id = 'gemini';
+  readonly modelName: string;
+  readonly apiKey: string | undefined;
+
+  constructor(options: { modelName?: string; apiKey?: string } = {}) {
     this.modelName = options.modelName || 'gemini-3.6-flash';
     this.apiKey = options.apiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   }
 
-  async transcribe({ audioBuffer, mimeType, prompt }) {
+  async transcribe({ audioBuffer, mimeType, prompt }: TranscriptionRequest): Promise<string> {
     if (!audioBuffer || audioBuffer.length < 2000) {
       return '';
     }
 
-    // 1. Acelerador Groq Whisper: si GROQ_API_KEY está disponible, transcribir en < 700ms
     const groqKey = process.env.GROQ_API_KEY;
     if (groqKey) {
-      try {
-        const formData = new FormData();
-        const audioBlob = new Blob([audioBuffer], { type: mimeType || 'audio/webm' });
-        let filename = 'audio.webm';
-        if (mimeType?.includes('mp4') || mimeType?.includes('m4a')) filename = 'audio.mp4';
-        else if (mimeType?.includes('wav')) filename = 'audio.wav';
-        else if (mimeType?.includes('ogg')) filename = 'audio.ogg';
-        formData.append('file', audioBlob, filename);
-        formData.append('model', 'whisper-large-v3-turbo');
-        formData.append('language', 'es');
-        formData.append('response_format', 'json');
-
-        const groqRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${groqKey}` },
-          body: formData,
-          signal: AbortSignal.timeout(4500),
-        });
-
-        if (groqRes.ok) {
-          const groqData = await groqRes.json();
-          const groqText = (groqData.text || '').trim();
-          const isWhisperSilence = /^(?:gracias(?:\.|\s*por\s*ver)?|subt[ií]tulos(?:\s*realizados)?.*|\.)$/i.test(groqText);
-          if (groqText && !groqText.toUpperCase().includes('SILENCE') && !isWhisperSilence) {
-            return groqText;
-          }
-          // Si Groq procesó el audio exitosamente y determinó silencio o ruido, retornar vacío sin sobrecargar Gemini
-          return '';
-        }
-      } catch (groqErr) {
-        console.warn('[Transcription] Groq Whisper fallback a Gemini:', groqErr?.message);
-      }
+      const text = await transcribeWithWhisper({ audioBuffer, mimeType }, groqKey);
+      if (text !== null) return text;
     }
 
     const activeKey = this.apiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
@@ -89,7 +93,7 @@ export class GeminiTranscriptionProvider {
     );
 
     let rawText = '';
-    let lastError = null;
+    let lastError: unknown = null;
 
     const signal = AbortSignal.timeout(12000);
     for (const modelName of candidateModels) {
@@ -116,7 +120,8 @@ export class GeminiTranscriptionProvider {
         break;
       } catch (err) {
         lastError = err;
-        console.warn(`[Transcription Fallback] Modelo ${modelName} no disponible (${err?.message}), probando siguiente...`);
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn(`[Transcription Fallback] Modelo ${modelName} no disponible (${message}), probando siguiente...`);
       }
     }
 
@@ -135,33 +140,22 @@ export class GeminiTranscriptionProvider {
  * Permite registrar nuevos motores de IA (ej: Whisper, Claude, etc.) sin modificar el controlador ni el servicio.
  */
 class TranscriptionProviderRegistry {
-  constructor() {
-    /** @type {Map<string, ITranscriptionProvider>} */
-    this.providers = new Map();
-    this.defaultProviderId = 'gemini';
+  private readonly providers = new Map<string, TranscriptionProvider>();
+  private defaultProviderId = 'gemini';
 
+  constructor() {
     // Registrar proveedor por defecto
     this.register('gemini', new GeminiTranscriptionProvider());
   }
 
-  /**
-   * Registra un nuevo proveedor de transcripción.
-   * @param {string} id
-   * @param {ITranscriptionProvider} provider
-   */
-  register(id, provider) {
+  register(id: string, provider: TranscriptionProvider) {
     if (!provider || typeof provider.transcribe !== 'function') {
       throw new Error(`El proveedor '${id}' debe implementar el método transcribe({ audioBuffer, mimeType, prompt }).`);
     }
     this.providers.set(id.toLowerCase(), provider);
   }
 
-  /**
-   * Obtiene un proveedor registrado.
-   * @param {string} [id]
-   * @returns {ITranscriptionProvider}
-   */
-  get(id) {
+  get(id?: string): TranscriptionProvider {
     const key = (id || this.defaultProviderId).toLowerCase();
     const provider = this.providers.get(key);
     if (!provider) {
@@ -170,11 +164,7 @@ class TranscriptionProviderRegistry {
     return provider;
   }
 
-  /**
-   * Establece el proveedor predeterminado.
-   * @param {string} id
-   */
-  setDefault(id) {
+  setDefault(id: string) {
     const key = id.toLowerCase();
     if (!this.providers.has(key)) {
       throw new Error(`Proveedor '${id}' no está registrado.`);
@@ -186,13 +176,9 @@ class TranscriptionProviderRegistry {
 // Instancia singleton compartida del registro
 export const transcriptionRegistry = new TranscriptionProviderRegistry();
 
-/**
- * Servicio de Transcripción de Audio (Alta Cohesión / Bajo Acoplamiento).
- * 
- * @param {TranscriptionRequest & { providerId?: string }} params
- * @returns {Promise<string>} Texto transcripto limpio.
- */
-export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', prompt, providerId }) {
+export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', prompt, providerId }: {
+  audioBuffer?: Buffer<ArrayBuffer> | null; mimeType?: string; prompt?: string; providerId?: string;
+}): Promise<string> {
   if (!audioBuffer || audioBuffer.length === 0) {
     return '';
   }

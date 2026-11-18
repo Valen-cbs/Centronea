@@ -1,3 +1,20 @@
+export interface AgentPromptVehicle {
+  id: string | number;
+  marca?: string | null;
+  modelo?: string | null;
+  anio?: string | number | null;
+  kilometros?: string | number | null;
+  precio_usd?: string | number | null;
+  precio_ars?: string | number | null;
+  estado?: string | null;
+  combustible?: string | null;
+  transmision?: string | null;
+  color?: string | null;
+  ubicacion?: string | null;
+  descripcion?: string | null;
+  financiacion_detalle?: string | null;
+}
+
 export function getDefaultBusinessGuide(hasCarFlyer = false) {
   if (hasCarFlyer) {
     return `
@@ -24,12 +41,12 @@ export function getDefaultBusinessGuide(hasCarFlyer = false) {
   `.trim();
 }
 
-export function sanitizePromptText(text) {
+export function sanitizePromptText(text: unknown) {
   if (typeof text !== 'string') return '';
   return text.replace(/<\/?(?:role|security_guardrails|business_rules|inventory|system|instruction|admin_instruction)[^>]*>/gi, '');
 }
 
-export function formatInventoryForPrompt(availableCars = []) {
+export function formatInventoryForPrompt(availableCars: AgentPromptVehicle[] = []) {
   if (!Array.isArray(availableCars) || availableCars.length === 0) {
     return 'No hay vehículos disponibles en este momento.';
   }
@@ -62,7 +79,11 @@ export function formatInventoryForPrompt(availableCars = []) {
  * Genera el System Prompt seguro (sandboxed con etiquetas XML)
  * combinando la Guía de Negocio, Guardrails defensivos y el Inventario actual.
  */
-export function buildAgentSystemPrompt(availableCars = [], businessGuide = null, options = {}) {
+export function buildAgentSystemPrompt(
+  availableCars: AgentPromptVehicle[] = [],
+  businessGuide: string | null = null,
+  options: { currentCar?: AgentPromptVehicle | null } = {},
+) {
   const currentCar = options.currentCar || null;
   const hasCarFlyer = Boolean(currentCar?.financiacion_detalle);
   const rawGuide = (businessGuide && businessGuide.trim()) ? businessGuide.trim() : getDefaultBusinessGuide(hasCarFlyer);
@@ -177,7 +198,7 @@ ${inventoryFormatted}
 /**
  * Chequeo post-respuesta para detectar posibles anomalías, fugas de prompt o alucinaciones de precios.
  */
-export function auditResponseIntegrity(responseText, _availableCars = []) {
+export function auditResponseIntegrity(responseText: string, _availableCars: AgentPromptVehicle[] = []) {
   let riskFlag = false;
   const reason = [];
 

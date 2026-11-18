@@ -3,6 +3,8 @@ import { CAR_STATES, VEHICLE_TYPES, carIdSchema, carUpdateSchema, carWriteSchema
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { CAR_OWNERS } from '../../shared/carOwners.js';
 
+export type AutoQuery = z.output<typeof autoQuerySchema>;
+
 export const autoPhotoUpdateSchema = z.object({
   index: z.number().int().min(0).max(49),
   originalUrl: photoUrlSchema,

@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+export type TtsCommand = z.output<typeof ttsSchema>;
+export type TranscriptionCommand = z.output<typeof transcribeSchema>;
+
 export const MAX_MEDIA_BYTES = 3 * 1024 * 1024;
 export const base64Schema = z.string().min(1).max(4 * Math.ceil(MAX_MEDIA_BYTES / 3))
   .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/, 'Base64 inválido');

@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../api/_schemas/autoSchemas.js';
+import type { autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../api/_schemas/autoSchemas.ts';
 
 export type ReplacePhotoBody = z.input<typeof autoPhotoUpdateSchema>;
 export type ReplacePhotoCommand = z.output<typeof autoPhotoUpdateSchema>;

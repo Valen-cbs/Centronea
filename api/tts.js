@@ -1,9 +1,9 @@
-import { createResponseStream } from './_lib/responseStream.js';
+import { createResponseStream } from './_lib/responseStream.ts';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
 import { enforceRateLimit } from './_lib/rateLimiter.js';
-import { ttsSchema } from './_schemas/mediaSchemas.js';
+import { ttsSchema } from './_schemas/mediaSchemas.ts';
 import { cleanTextForSpeech } from '../shared/speechCleaner.js';
-import { synthesizeSpeech } from './_services/speechService.js';
+import { synthesizeSpeech } from './_services/speechService.ts';
 
 export const config = { maxDuration: 30 };
 const PUBLIC_SPEECH_PHRASES = new Set([

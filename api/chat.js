@@ -1,10 +1,10 @@
 import { waitUntil } from '@vercel/functions';
-import { createResponseStream } from './_lib/responseStream.js';
+import { createResponseStream } from './_lib/responseStream.ts';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
-import { chatRequestSchema } from './_schemas/chatSchemas.js';
-import { auditResponseIntegrity } from './_lib/agentPrompt.js';
+import { chatRequestSchema } from './_schemas/chatSchemas.ts';
+import { auditResponseIntegrity } from './_lib/agentPrompt.ts';
 import { getClientIp } from './_lib/rateLimiter.js';
-import { processChatStream, logChatInteraction, ChatServiceError } from './_services/chatService.js';
+import { processChatStream, logChatInteraction, ChatServiceError } from './_services/chatService.ts';
 
 export const config = { maxDuration: 60 };
 export default createRouter({

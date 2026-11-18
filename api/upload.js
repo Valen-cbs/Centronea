@@ -1,9 +1,9 @@
 import { removeUnusedImages } from './_services/autoService.js';
 import { randomUUID } from 'node:crypto';
-import { base64Schema } from './_schemas/mediaSchemas.js';
+import { base64Schema } from './_schemas/mediaSchemas.ts';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
-import { uploadImage, uploadImagePair, readImageForEditing } from './_services/storageService.js';
-import { uploadSchema, uploadDeleteSchema, uploadReadSchema } from './_schemas/uploadSchemas.js';
+import { uploadImage, uploadImagePair, readImageForEditing } from './_services/storageService.ts';
+import { uploadSchema, uploadDeleteSchema, uploadReadSchema } from './_schemas/uploadSchemas.ts';
 
 export const config = {
   api: {

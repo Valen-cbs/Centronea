@@ -6,6 +6,10 @@
 
 import { readCatalogSnapshot, getCachedDetail } from './catalogCache.js';
 import { normalizeAutoRow } from './carNormalizer.js';
+import type { PublicVehicleRow, VehicleId } from '../types/catalog.js';
+import type { AutoCatalogItem } from '../types/domain.js';
+
+export type ActiveCar = { id: VehicleId; marca?: string; modelo?: string; anio?: number | null };
 
 export const DEFAULT_GREETING =
   '¡Hola! Soy **CentroAI** ¿En qué vehículo o consulta te puedo orientar hoy?';
@@ -16,7 +20,7 @@ export const DEFAULT_GREETING =
  * @param {string} pathname - Ej: "/auto/00000000-0000-4000-8000-000000000001"
  * @returns {string|null} ID del vehículo o null si no se encuentra en una ficha.
  */
-export function extractCarIdFromPath(pathname) {
+export function extractCarIdFromPath(pathname: unknown): string | null {
   if (!pathname || typeof pathname !== 'string') return null;
   const match = pathname.match(/^\/auto\/([^/?#]+)/i);
   try {
@@ -33,7 +37,10 @@ export function extractCarIdFromPath(pathname) {
  * @param {Object} [locationState] - Estado opcional de React Router (location.state)
  * @returns {Object|null} Auto normalizado o null si no está en una ficha.
  */
-export function resolveActiveCar(pathname, locationState = null) {
+export function resolveActiveCar(
+  pathname: string,
+  locationState: { auto?: PublicVehicleRow } | null = null,
+): AutoCatalogItem | { id: string } | null {
   const carId = extractCarIdFromPath(pathname);
   if (!carId) return null;
 
@@ -70,7 +77,7 @@ export function resolveActiveCar(pathname, locationState = null) {
  * @param {Object|null} car - Auto activo resuelto
  * @returns {string} Mensaje de saludo en Markdown
  */
-export function generateContextualGreeting(car) {
+export function generateContextualGreeting(car: ActiveCar | null) {
   if (car && car.marca && car.modelo) {
     const anioStr = car.anio ? ` ${car.anio}` : '';
     return `¡Hola! Soy **CentroAI** ¿En qué te puedo orientar sobre este **${car.marca} ${car.modelo}${anioStr}**?`;
@@ -84,7 +91,7 @@ export function generateContextualGreeting(car) {
  * @param {Object|null} car
  * @returns {string[]} Lista de 3 sugerencias para los botones de acceso rápido.
  */
-export function getContextualSuggestions(car) {
+export function getContextualSuggestions(car: ActiveCar | null) {
   if (car && car.marca && car.modelo) {
     return [
       `¿Cuánto vale y qué financiación tiene este ${car.modelo}?`,

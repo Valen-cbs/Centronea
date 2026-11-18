@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { carIdSchema, photoUrlSchema } from '../../shared/carSchemas.js';
-import { MAX_MEDIA_BYTES } from './mediaSchemas.js';
+import { MAX_MEDIA_BYTES } from './mediaSchemas.ts';
 import { isThumbnailPhotoUrl } from '../../shared/photoVariants.js';
 
 const imageDataUrlSchema = z.string().min(1, 'Falta la imagen').max(4 * Math.ceil(MAX_MEDIA_BYTES / 3) + 50)

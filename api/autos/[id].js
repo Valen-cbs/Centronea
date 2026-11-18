@@ -1,7 +1,7 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
 import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto } from '../_services/autoService.js';
-import { autoUpdateSchema, autoIdQuerySchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.js';
-import { verifyToken } from '../_lib/auth.js';
+import { autoUpdateSchema, autoIdQuerySchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.ts';
+import { verifyToken } from '../_lib/auth.ts';
 import { enforceRateLimit } from '../_lib/rateLimiter.js';
 
 export const config = { maxDuration: 300 };

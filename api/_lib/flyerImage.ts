@@ -1,10 +1,10 @@
-import { HttpError } from './httpError.js';
+import { HttpError } from './httpError.ts';
 
 export const MAX_FLYER_IMAGE_BYTES = 8 * 1024 * 1024;
 
 // Sólo se descargan objetos del almacenamiento configurado. Sin redirecciones,
 // credenciales en URL ni destinos controlados por el contenido de la tabla.
-export function validateFlyerImageUrl(value) {
+export function validateFlyerImageUrl(value: string): string {
   const publicBase = process.env.R2_PUBLIC_URL;
   if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
   let base;
@@ -22,7 +22,7 @@ export function validateFlyerImageUrl(value) {
   return url.href;
 }
 
-export async function fetchImageBuffer(value, signal) {
+export async function fetchImageBuffer(value: string, signal?: AbortSignal | null) {
   const url = validateFlyerImageUrl(value);
   const timeout = AbortSignal.timeout(10000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -34,7 +34,7 @@ export async function fetchImageBuffer(value, signal) {
     throw new HttpError(400, 'No se pudo leer una imagen válida dentro del límite permitido.');
   }
   const reader = response.body.getReader();
-  const chunks = [];
+  const chunks: Buffer[] = [];
   let size = 0;
   try {
     while (true) {

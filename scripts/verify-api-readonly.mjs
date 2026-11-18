@@ -1,10 +1,10 @@
 // Consulta únicamente metadatos, configuración pública y catálogo. No ejecuta escrituras.
 import { config } from 'dotenv';
 import assert from 'node:assert/strict';
-import { getSql } from '../api/_lib/db.js';
+import { getSql } from '../api/_lib/db.ts';
 import { getCatalog } from '../api/_services/autoService.js';
-import { getPublicConfig } from '../api/_services/configService.js';
-import { autoQuerySchema } from '../api/_schemas/autoSchemas.js';
+import { getPublicConfig } from '../api/_services/configService.ts';
+import { autoQuerySchema } from '../api/_schemas/autoSchemas.ts';
 config({ quiet: true });
 
 try {

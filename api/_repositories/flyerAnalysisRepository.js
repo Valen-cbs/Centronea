@@ -1,4 +1,4 @@
-import { getSql } from '../_lib/db.js';
+import { getSql } from '../_lib/db.ts';
 
 /** Reserva atómica; processed_at también identifica el inicio de una reserva. */
 export async function claimFlyerJobs(limit = 1, { autoId = null, fotos = null } = {}) {

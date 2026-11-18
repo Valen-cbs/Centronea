@@ -1,4 +1,4 @@
-import { HttpError } from './httpError.js';
+import { HttpError } from './httpError.ts';
 import { checkSharedLimit } from './sharedRateLimit.js';
 
 const LIMITS = { chat: 10, login: 5, transcribe: 15, tts: 120, parseCar: 15, catalogRead: 120 };

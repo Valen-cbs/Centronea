@@ -1,5 +1,5 @@
 /** Lee UTF-8 sin perder caracteres divididos entre paquetes y libera el lector. */
-export async function* readTextStream(response, signal) {
+export async function* readTextStream(response: Response, signal?: AbortSignal | null): AsyncGenerator<string> {
   if (!response.body) throw new Error('El servidor no devolvió una respuesta de texto.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

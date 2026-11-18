@@ -1,6 +1,6 @@
-import { transcribeSchema } from './_schemas/mediaSchemas.js';
+import { transcribeSchema } from './_schemas/mediaSchemas.ts';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
-import { transcribeAudio } from './_services/transcriptionService.js';
+import { transcribeAudio } from './_services/transcriptionService.ts';
 
 export const config = {
   maxDuration: 30,

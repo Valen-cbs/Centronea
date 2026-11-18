@@ -1,4 +1,4 @@
-import { getSql } from '../_lib/db.js';
+import { getSql } from '../_lib/db.ts';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { extractSearchCriteria } from '../../shared/catalogSearch.js';
 export { parseSearchTokens } from '../../shared/catalogSearch.js';
@@ -16,6 +16,9 @@ const ORDER_BY = {
   year_asc: 'anio ASC NULLS LAST, id DESC',
   year_desc: 'anio DESC NULLS LAST, id DESC',
 };
+
+/** @typedef {{ id: string, cleanup_job_id: string | null, cleanup_urls: string[],
+ * added_urls: string[], photos_changed: boolean, needs_flyer_scan: boolean }} InventoryUpdateRow */
 
 // Resumen administrativo de todos los registros conservados, sin paginación ni fotos.
 export async function getAdminInventorySummary() {
@@ -66,7 +69,7 @@ export async function updateAutoPhoto(id, { index, originalUrl, url }) {
     WHERE id = ${id} AND fotos[${index + 1}] = ${originalUrl}
     RETURNING id, fotos
   `;
-  return rows[0] || null;
+  return /** @type {import('../../shared/vehicleCommands.js').PhotoReplacementRow | null} */ (rows[0] || null);
 }
 
 /**
@@ -80,7 +83,7 @@ export async function assignAutoOwner(id, { propietario, propietario_entidad }) 
     WHERE id = ${id} AND propietario IS NULL
     RETURNING id, propietario, propietario_entidad
   `;
-  return rows[0] || null;
+  return /** @type {import('../../shared/vehicleCommands.js').OwnerAssignmentRow | null} */ (rows[0] || null);
 }
 
 // Only identity fields: include sold and trashed records for historical analytics.
@@ -191,7 +194,9 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
       (SELECT version FROM catalog_state) AS version,
       (SELECT exchange_rate FROM catalog_state) AS "exchangeRate"
   `;
-  return rows[0] || { data: [], total: 0 };
+  return /** @type {{ data: Record<string, unknown>[], total: number, version?: string, exchangeRate?: number | string | null }} */ (
+    rows[0] || { data: [], total: 0 }
+  );
 }
 
 export async function getAutoById(id, includeArchived = false) {
@@ -266,7 +271,7 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
       (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
     FROM updated CROSS JOIN removed CROSS JOIN removed_photos CROSS JOIN added
   `;
-  return rows[0] || null;
+  return /** @type {InventoryUpdateRow | null} */ (rows[0] || null);
 }
 
 export async function deleteAuto(id) {
@@ -371,11 +376,14 @@ export async function getReferencedPhotos(urls) {
   return rows.map(row => row.url);
 }
 
+/** @typedef {{id: string, precio: number | string | null, precio_ars: number | string | null, foto_principal: string | null}} AgentStockRow */
+
 export async function getAllAvailableCarsForAgent() {
-  return getSql()`
+  const rows = await getSql()`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, financiacion_detalle, fotos[1] AS foto_principal
     FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY updated_at DESC, id DESC LIMIT 200
   `;
+  return /** @type {AgentStockRow[]} */ (rows);
 }
 
 export async function getSitemapCars() {

@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { HttpError } from './httpError.js';
+import { HttpError } from './httpError.ts';
 
 // Reserva y TTL en una operación atómica, sin recorrer colecciones ni reintentar INCR.
 const RESERVE = `
