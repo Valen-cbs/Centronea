@@ -1,0 +1,67 @@
+@startuml
+title UC-11 Consultar a CentroAI y recibir respuesta por streaming
+autonumber
+actor Visitante as V
+boundary "ChatWindow / useChatAgent" as UI
+participant "chatApi / readTextStream" as C
+boundary "POST /api/chat + responseStream" as A
+control chatService as S
+entity "configService / repositorios / dataCache" as CTX
+participant "Modelo Groq o Gemini" as AI
+database chat_logs as Log
+V -> UI : enviar mensaje sobre el catálogo
+UI -> C : streamChat(messages,sessionId,currentCarId,signal)
+C -> A : POST historial acotado, sesión e id opcional
+A -> A : límite de solicitudes, validación y señal de 45 s
+A -> S : processChatStream(messages,{currentCarId,signal})
+par cotización
+  S -> CTX : getExchangeRate()
+else guía y stock publicado
+  S -> CTX : rememberData(agent-guide / agent-cars)
+end
+alt contexto no disponible
+  S --> A : ChatServiceError 503
+  A --> C : JSON fallbackToWhatsApp
+else contexto disponible
+  S -> S : localizar auto y construir prompt
+  loop candidatos hasta obtener primer texto
+    S -> AI : streamText con límite inicial de 4,5 s
+    alt rechazo, plazo o stream vacío
+      S -> AI : abortar y cerrar iterador del intento
+    else primer texto disponible
+      AI --> S : primer chunk e iterador restante
+    end
+  end
+  alt ningún candidato listo
+    S --> A : 503 fallbackToWhatsApp
+    A --> C : JSON de error
+  else candidato listo
+    S --> A : firstChunk, iterator, modelo y stock
+    A --> C : cabeceras text/plain y no-store
+    A --> C : primer chunk
+    C --> UI : decodificar UTF-8 y agrupar actualización
+    loop resto del stream con señal vigente
+      A -> AI : iterator.next() después de escribir el chunk anterior
+      AI --> A : siguiente chunk o fin
+      opt hay chunk
+        A --> C : connection.write(chunk), esperar drain si corresponde
+        C --> UI : publicar texto incremental
+      end
+    end
+    alt respuesta completa
+      A --> C : res.end()
+      A -> A : auditResponseIntegrity(texto, stock)
+      A ->> Log : logChatInteraction registrado con waitUntil
+    else proveedor interrumpe tras enviar cabeceras
+      A --> C : finalizar con aviso de respuesta interrumpida
+    else cliente cancela o se desconecta
+      UI -> C : abort()
+      C ->> A : cierre de conexión
+    end
+  end
+end
+A -> A : abort, iterator.return y dispose
+opt error antes de iniciar respuesta
+  C --> UI : ofrecer reintento y contacto por WhatsApp
+end
+@enduml

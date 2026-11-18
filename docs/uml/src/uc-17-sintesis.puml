@@ -1,0 +1,40 @@
+@startuml
+title UC-17 Sintetizar texto por la ruta de audio retenida
+autonumber
+actor "Cliente HTTP" as U
+boundary "GET o POST /api/tts" as A
+control "speechService / responseStream" as S
+participant "Microsoft Edge TTS" as Edge
+participant "Google TTS" as Google
+U -> A : enviar texto, voz y velocidad
+A -> A : aplicar límite, parsear y limpiar texto
+break entrada inválida
+  A --> U : 400
+end
+A -> A : caché privada salvo GET de frase exacta permitida
+A -> S : synthesizeSpeech(input,signal) y crear stream
+S -> Edge : setMetadata y toStream
+alt Edge emite audio
+  loop bytes disponibles
+    Edge --> S : chunk
+    S --> A : chunk audio/mpeg
+    A --> U : escribir chunk y respetar drain
+  end
+else Edge falla o termina sin emitir bytes
+  S -> Edge : cerrar recursos
+  loop por segmento de texto
+    S -> Google : solicitar audio con señal
+    Google --> S : bytes o error
+    S --> A : chunk
+    A --> U : audio/mpeg
+  end
+end
+alt fin exitoso
+  A --> U : end()
+else error antes de cabeceras
+  A --> U : 503 no-store
+else error tras emitir o desconexión
+  A -> S : destruir respuesta o liberar por aborto
+end
+A -> A : dispose()
+@enduml

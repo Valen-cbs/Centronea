@@ -1,0 +1,60 @@
+@startuml
+title UC-05 Publicar un vehículo o guardar la edición completa
+autonumber
+actor Administrador as U
+boundary "AutoForm / AdminPanel / AdminCarEdit" as UI
+control carService as C
+control "storage / upload" as Media
+boundary "api/autos o api/autos/:id" as A
+control autoService as S
+entity "autosRepository / Neon" as DB
+control "catalogInvalidation / adminInventoryEvents" as Fx
+U -> UI : completar datos, fotos y confirmar guardado
+UI -> UI : validar formulario y congelar datos enviados
+alt datos inválidos o guardado en curso
+  UI --> U : errores de campo o acción ocupada
+else formulario aceptado
+  UI -> C : saveCar({id?,values,existingPhotos,newFiles})
+  C -> C : parse de campos y reunir archivos pendientes e historial
+  ref over C, Media : SI-01 Preparar y subir archivos pendientes
+  alt falla la preparación o subida
+    C --> UI : error; conservar edición
+  else URLs disponibles
+    C -> C : normalizeCarPayload(values, urls)
+    alt alta
+      C -> A : POST /api/autos con JWT
+      A -> A : autorizar y validar autoCreateSchema
+      A -> S : createAuto(payload)
+      S -> DB : INSERT autos y triggers
+    else edición
+      C -> A : PUT /api/autos/id con JWT
+      A -> A : autorizar y validar id y autoUpdateSchema
+      A -> S : updateAuto(id,payload)
+      S -> DB : UPDATE y encolado de fotos removidas en la misma sentencia
+    end
+    alt escritura confirmada
+      DB --> S : resultado confirmado
+      S -> S : invalidar RAM de vehículos
+      opt edición con trabajo de limpieza
+        S ->> S : cleanupPhotos con waitUntil
+      end
+      S -> DB : leer catalog_version después del commit
+      DB --> S : versión global observada o error auxiliar
+      opt corresponde análisis de fotos
+        S ->> S : scanCarForFinancing con waitUntil (UC-14)
+      end
+      S --> A : ok y versión, null si falló lectura auxiliar
+      A --> C : 201 alta o 200 edición
+      C -> Fx : limpiar cachés, guardar versión y publicar cambios
+      C --> UI : confirmar y continuar navegación de guardado
+    else rechazo conocido antes de commit
+      A --> C : 4xx
+      C -> Media : compensar nuevas URLs
+      C --> UI : conservar borrador e informar error
+    else confirmación de escritura perdida
+      A --x C : respuesta no disponible
+      C --> UI : error; mantener objetos subidos
+    end
+  end
+end
+@enduml

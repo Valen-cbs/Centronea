@@ -1,0 +1,59 @@
+@startuml
+title Propuesta TypeScript / UC-01 Consultar el catálogo con snapshot público
+autonumber
+actor Visitante as V
+boundary "Home / useVehiclesQuery" as UI
+control PublicCatalogCoordinator as C
+collections "RAM de consultas" as RAM
+participant PublicSnapshotStore as S
+participant "Adaptador de catálogo HTTP" as H
+boundary "CDN Vercel / GET /api/autos" as CDN
+V -> UI : abrir portada
+UI -> C : peek(filtros)
+C -> RAM : leer conjunto completo y vigente
+opt RAM insuficiente
+  C -> S : read()
+  S --> C : snapshot v3 validado o null
+end
+C --> UI : selección local o null
+opt hay selección disponible
+  UI --> V : mostrar página de inmediato
+end
+UI -> C : read(filtros, requestContext)
+alt conjunto completo en RAM
+  C --> UI : página derivada
+else snapshot persistido completo o carga fría
+  opt snapshot completo
+    C --> UI : página derivada mientras revalida
+  end
+  opt la política existente requiere red
+    C -> H : fetchCanonical(signal compartida)
+    H -> CDN : GET /api/autos sin JWT ni versión en URL
+    CDN --> H : respuesta CDN o de origen
+    H --> C : DTO público validado o error
+    opt primera carga con primera página del contrato anterior
+      C -> H : fetchCompatibilityPage(100)
+      H -> CDN : GET /api/autos?pageSize=100
+      CDN --> H : contrato compatible
+      H --> C : resultado validado
+    end
+    alt generación actual y revisión suficiente
+      C -> RAM : guardar consulta con su cotización y revisión
+      C -> S : write(snapshot v3) para el conjunto canónico
+      C --> UI : publicar selección vigente o señalar refresco
+    else mutación invalidó la lectura
+      C -> C : volver a leer con generación vigente
+    else versión anterior o error
+      C --> UI : conservar vista previa o mostrar fallo de lectura inicial
+    end
+  end
+end
+V -> UI : cambiar filtros o página
+UI -> C : read(filtros nuevos, requestContext)
+C -> C : derivar con selectCatalog si existe conjunto completo
+C --> UI : selección de la consulta vigente
+note over C,H
+  La revalidación usa la ventana existente.
+  La deduplicación comparte la red con el prefetch.
+end note
+@enduml

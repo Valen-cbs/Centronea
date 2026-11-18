@@ -10,7 +10,7 @@
     "test": "vitest run",
     "check:performance": "vite build --manifest && node scripts/check-initial-bundle.mjs",
     "lint": "eslint . --max-warnings=0",
-    "check:types": "tsc -p tsconfig.json",
+    "check:types": "tsc -p tsconfig.json && tsc -p tsconfig.strict.json && tsc -p src/workers/tsconfig.json",
     "quality": "npm run lint && npm run check:types && npm test && npm run check:performance && npm run check:dependencies",
     "migrate": "node scripts/migrate.mjs",
     "check:production-env": "node scripts/check-production-env.mjs",

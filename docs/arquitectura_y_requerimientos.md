@@ -1,8 +1,10 @@
 # Arquitectura Técnica, Requerimientos y Memoria Maestra de Centronea
 
 > **Documento Oficial Único y Fuente de Verdad Técnica de Centronea**
-> *Versión 3.0 — Octubre 2026*
+> *Referencia relevada el 18 de noviembre de 2026 en `d4b0e2c`.*
 > Este documento consolida la arquitectura completa, contratos de API, especificaciones de base de datos, memoria de pedidos y directivas obligatorias para todos los desarrolladores y agentes de IA.
+
+Los casos de uso, realizaciones, estados y despliegue relevados se consultan en el [índice UML](uml/README.md). El archivo Draw.io conserva la vista histórica. El [plan TypeScript](migracion-typescript.md) contiene el diseño y las pruebas para comparar la migración con la versión actual.
 
 ---
 
@@ -49,7 +51,7 @@ Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio
 - **Cuota Mensual**: El plan gratuito de Neon cuenta con **100 horas mensuales de cómputo activo**.
 - **PROHIBIDO Crons de Warmup Continuos**: Tareas cron cada 2, 5 o 10 minutos agotarían las 100 horas en menos de una semana, tumbando la base de datos en producción.
 - **PROHIBIDO `pg_cron`**: Activar workers en segundo plano dentro de Neon impide que la base de datos se suspenda, consumiendo cómputo 24/7.
-- **Cron Único Matutino**: Existe un único cron configurado en `vercel.json` (`0 10 * * *` = 07:00 AM ART / 10:00 UTC) sobre `GET /api/autos`. Con la cabecera `x-vercel-cron`, ejecuta la purga de papelera de 30 días, el reintento de limpiezas pendientes de fotos y precalienta el catálogo en el Edge CDN matutino.
+- El cron de `vercel.json` llama a `GET /api/autos?action=maintenance` a las 07:00 ART (10:00 UTC) con `Authorization: Bearer <CRON_SECRET>`. Confirma la purga de papelera de 30 días y programa reintentos de limpieza de medios y OCR con `waitUntil`. [Secuencia de mantenimiento](uml/svg/uc-16-mantenimiento.svg)
 
 ### 2.3. Cloudflare R2: Almacenamiento Inmutable a Costo $0 Egress
 - **Cabeceras de Almacenamiento**: Las fotos se sirven con `Cache-Control: public, max-age=31536000, immutable`.
@@ -123,8 +125,8 @@ flowchart TD
 - Almacena un snapshot del catálogo predeterminado en `localStorage` / `sessionStorage` (`centronea_default_catalog_cache_v3`, retención de 24 horas).
 - Al recargar la web o volver a ella, la interfaz se renderiza en **0 ms** sin pantallas en blanco ni spinners lentos, mientras valida en segundo plano mediante SWR.
 - Incluye caché en memoria para fichas individuales (`centronea_auto_detail_${id}`).
-- Sincronización entre pestañas mediante el evento de ventana `centronea:catalog-version-changed`.
-- **Invalidación Protegida**: La limpieza de caché (`clearCatalogSnapshot()`, `clearAutoDetailCache()`) está restringida **exclusivamente a las mutaciones administrativas** en `src/services/carService.js`.
+- El evento de ventana `centronea:catalog-version-changed` y los cambios de storage propagan las revisiones. El servicio descarta entradas afectadas cuando observa una revisión nueva.
+- Las mutaciones confirmadas de inventario invalidan cachés locales mediante `carService.js`. La cotización invalida las consultas correspondientes y conserva galerías. [Secuencia del catálogo](uml/svg/uc-01-catalogo.svg) · [Secuencia de configuración](uml/svg/uc-09-configuracion.svg)
 
 ### 4.2. Nivel 2 — Edge CDN con SWR (`vercel.json` y `api/autos.js`)
 - Nodo de Edge en San Pablo, Brasil (`gru1`), con latencia mínima hacia Argentina.
@@ -153,20 +155,24 @@ flowchart TD
 
 | Ruta | Método | Autenticación | Cache-Control | Descripción y Comportamiento |
 | :--- | :---: | :---: | :--- | :--- |
-| `/api/autos` | GET | Opcional | `s-maxage=120` (def) / `s-maxage=60` (filtros) / `no-store` (admin) | Catálogo público y administrativo. Búsqueda inteligente multi-token. Excluye papelera y vendidos en público (`deleted_at IS NULL AND sold_at IS NULL`). Retorna `{data, total}`. Soporta cabecera `x-vercel-cron` para mantenimiento diario. |
+| `/api/autos` | GET | JWT para inventario privado | `s-maxage=120` (canónico) / `s-maxage=60` (filtros no predeterminados) / `no-store` (admin) | Retorna `{data,total,exchangeRate,version}`. La respuesta canónica agrega `catalogData` con hasta 100 filas públicas y conserva la primera página en `data`. Excluye papelera, vendidos por fecha y estado histórico Vendido. Admin usa `inventory=all&photos=all` para la lectura completa. |
+| `/api/autos?action=unassigned` | GET | Requerida (JWT) | `private, no-store` | Devuelve `{data}` con vehículos pendientes de propietario. |
+| `/api/autos?action=maintenance` | GET | Bearer `CRON_SECRET` | `no-store` | Purga programada de papelera y reintentos de limpieza y OCR. |
 | `/api/autos` | POST | Requerida (JWT) | `no-store` | Crea un vehículo o ejecuta acciones de mantenimiento: `?action=empty-trash` (vaciar papelera) o `?action=purge-expired` (purgar vehículos > 30 días). Retorna `{ok, id, version}`. |
-| `/api/autos/:id` | GET | Opcional | `s-maxage=60` (público) / `no-store` (admin) | Ficha técnica individual. Si incluye `fotosOnly=1` o `action=fotos`, devuelve `{fotos}` con `s-maxage=300`. Retorna 404 si el auto no existe o está archivado/vendido (salvo con JWT admin). |
+| `/api/autos/:id` | GET | Opcional | `s-maxage=60` (público) / `no-store` (admin) | Ficha individual. `/api/autos/:id/fotos` reescribe a `fotosOnly=1` y devuelve `{fotos,revision,version}` con `s-maxage=300` para público. Retorna 404 si el auto no existe o está archivado o vendido (salvo con JWT admin). |
 | `/api/autos/:id` | PUT | Requerida (JWT) | `no-store` | Actualización completa del vehículo validada con Zod. Encola automáticamente fotos sustituidas en `media_cleanup_jobs` para R2. |
-| `/api/autos/:id` | DELETE | Requerida (JWT) | `no-store` | Envía el vehículo a la papelera (`deleted_at = NOW()`). Idempotente. Retorna `{ok: true, softDeleted: true, version}`. |
+| `/api/autos/:id` | DELETE | Requerida (JWT) | `no-store` | Envía el vehículo a la papelera (`deleted_at = NOW()`). Idempotente. Retorna `{ok,softDeleted,cleanupPending,version}`. |
 | `/api/autos/:id` | POST | Requerida (JWT) | `no-store` | Operaciones administrativas de estado: `?action=sell` (marca vendido con `sold_at`), `?action=unsell` (vuelve a publicar), `?action=restore` (restaura de papelera respetando venta previa), `?action=permanent-delete` (borrado físico definitivo con trigger R2). |
-| `/api/config` | GET | Opcional | `s-maxage=60` (público) / `no-store` (admin) | Público: devuelve sólo `usd_to_ars_rate`, `centronea_carousel_config` y `catalog_version`. Admin (`?scope=admin` con JWT): configuración completa, incluyendo `agent_business_guide`. |
+| `/api/autos/:id` | POST | Requerida (JWT) | `no-store` | `action=update-photo` reemplaza por índice y URL original, preservando historial. `action=assign-owner` asigna sólo si aún está pendiente. Ambas acciones devuelven 409 por conflicto y 404 si desapareció el vehículo. |
+| `/api/config` | GET | JWT para `scope=admin` | `s-maxage=60` (público) / `no-store` (admin) | La proyección pública incluye cotización, carrusel, WhatsApp y revisión. Admin incorpora guía privada y despacha `view=overview`, `analytics` y `analytics-day`. |
 | `/api/config` | PUT | Requerida (JWT) | `no-store` | Actualización de cotización, carrusel o guía comercial. Invalida inmediatamente la caché local en memoria. |
 | `/api/login` | POST | Pública | `no-store` | Comparación de credenciales en tiempo constante (`timingSafeEqual`) resistente a ataques de temporización. Rate limited (5 req/min). Retorna JWT HS256 con validez de 12 horas. |
 | `/api/chat` | POST | Pública | `no-store, no-transform` | Streaming HTTP de CentroAI. Recibe `messages`, `sessionId` y `currentCarId`. Inyecta `<user_current_context>` en el System Prompt. Registra auditoría asíncrona en `chat_logs`. |
-| `/api/transcribe` | POST | Pública | `no-store` | Convierte audio base64 (hasta 3 MiB) a texto mediante Google Gemini Flash. Rate limited (15 req/min). |
-| `/api/tts` | GET / POST | Pública | `s-maxage=604800` (GET < 500 chars) / `no-store` (POST) | Síntesis de voz neural argentina (Microsoft Edge TTS Tomás con fallback a Google TTS). Streaming de audio MPEG. |
+| `/api/transcribe` | POST | Pública | `no-store` | Convierte audio base64 (hasta 3 MiB) a texto. Intenta Groq si está configurado y recurre a Gemini ante fallos. Límite de 15 solicitudes por minuto. |
+| `/api/tts` | GET / POST | Pública | `private, no-store` salvo frases genéricas exactas por GET | Streaming MPEG con Edge TTS y fallback a Google. La lista de frases compartibles vive en el handler. |
 | `/api/parse-car` | POST | Requerida (JWT) | `no-store` | Extracción inteligente de ficha vehicular por IA (Gemini / Groq) a partir de texto libre o dictado por voz. |
-| `/api/upload` | POST | Requerida (JWT) | `no-store` | Carga de imágenes a Cloudflare R2 con validación binaria de magic bytes (JPEG, PNG, WebP) y nombres determinísticos. |
+| `/api/upload` | POST | Requerida (JWT) | `no-store` | Carga de imágenes a Cloudflare R2 con validación binaria de magic bytes (JPEG, PNG, WebP) y claves únicas. Admite imagen y miniatura en el mismo envío. |
+| `/api/upload` | GET | Requerida (JWT) | `private, no-store` | Lectura de una imagen de origen para el editor de recorte. Devuelve `{dataUrl}`. |
 | `/api/upload` | DELETE | Requerida (JWT) | `no-store` | Eliminación de URLs huérfanas en R2 sin referencias activas en vehículos. |
 | `/api/sitemap` | GET | Pública | `s-maxage=3600, stale-while-revalidate=86400` | Generación de XML Sitemap con URLs canónicas de vehículos activos. |
 | `/api/og-preview` | GET | Pública | `s-maxage=300, stale-while-revalidate=3600` | Metadatos HTML OpenGraph dinámicos para WhatsApp y redes sociales cuando detecta user-agents de bots (`whatsapp`, `facebookexternalhit`, etc.). |
@@ -176,35 +182,23 @@ flowchart TD
 ## 6. Base de Datos, Triggers y Ciclo de Vida de Vehículos
 
 ### 6.1. Esquema de Tablas (Neon PostgreSQL)
-El esquema verificado se conserva en `docs/esquema-verificado.sql`:
+El [esquema de referencia](esquema-verificado.sql) llega a la migración 007. Las [migraciones SQL](../migrations/) agregan validación de kilometraje, revisión atómica, origen de financiación, propietario privado e historial privado de fotos.
 - **`autos`**: `id uuid PRIMARY KEY`, `marca text`, `modelo text`, `color text`, `combustible text`, `transmision text`, `ubicacion text DEFAULT 'Resistencia, Chaco'`, `anio integer`, `precio numeric`, `precio_ars numeric`, `kilometros bigint`, `descripcion text`, `estado text`, `tipo_vehiculo text DEFAULT 'auto'` (CHECK `auto`, `moto`, `camioneta`, `utilitario`), `fotos text[]`, `financiacion_detalle text`, `fecha_agregacion timestamptz`, `updated_at timestamptz`, `deleted_at timestamptz`, `sold_at timestamptz`.
 - **`configuracion`**: `clave text PRIMARY KEY`, `valor text`, `actualizado_en timestamptz`. Claves comerciales: `usd_to_ars_rate`, `centronea_carousel_config`, `agent_business_guide`, `catalog_version`, `whatsapp_phone`.
 - **`chat_logs`**: `id serial PRIMARY KEY`, `ip_usuario text`, `session_id text`, `mensaje_usuario text`, `respuesta_ia text`, `modelo_usado text`, `flag_riesgo boolean DEFAULT false`, `metadata jsonb`, `creado_en timestamptz`.
 - **`media_cleanup_jobs`**: `id bigserial PRIMARY KEY`, `urls text[]`, `attempts integer DEFAULT 0`, `last_error text`, `created_at timestamptz`, `next_attempt_at timestamptz`, `processed_at timestamptz`.
 - **`flyer_analysis_jobs`**: outbox para análisis OCR multimodal en segundo plano.
+- **Campos privados de `autos`**: `propietario`, `propietario_entidad` y `fotos_historial`. La proyección pública aplica una lista positiva de campos.
 
 ### 6.2. Papelera de Reciclaje y Soft-Delete en Dos Fases
-El sistema implementa dos triggers para garantizar que ninguna eliminación accidental borre fotos ni datos físicos:
-
-```mermaid
-stateDiagram-v2
-    [*] --> Activo: Publicación inicial
-    Activo --> Vendido: Marcar como vendido (sold_at)
-    Vendido --> Activo: Volver a publicar (unsell)
-    Activo --> Papelera: DELETE (Trigger BEFORE DELETE: deleted_at = NOW)
-    Vendido --> Papelera: DELETE (Conserva sold_at y deleted_at)
-    Papelera --> Activo: Restaurar (si sold_at era null)
-    Papelera --> Vendido: Restaurar (si sold_at existía)
-    Papelera --> EliminadoDefinitivo: Hard Delete (Trigger AFTER DELETE: encola fotos en R2)
-    EliminadoDefinitivo --> [*]
-```
+La acción administrativa de papelera actualiza `deleted_at`. El repositorio exige esa misma marca para ejecutar el borrado físico definitivo. Los triggers respaldan ambas fases. [Estados del vehículo](uml/svg/estado-inventario.svg) · [Secuencia de cambios de estado](uml/svg/uc-08-estados.svg)
 
 1. **Trigger `BEFORE DELETE` (`trg_autos_before_delete`)**:
    - Si el auto está activo (`deleted_at IS NULL`), asigna `deleted_at = NOW()` y cancela el `DELETE` físico retornando `NULL`. La fila permanece en la base de datos pero queda excluida del catálogo público, sitemap y CentroAI.
    - Si el auto ya estaba en la papelera (`deleted_at IS NOT NULL`), retorna `OLD`, permitiendo el **hard delete** definitivo.
 2. **Trigger `AFTER DELETE` (`trg_autos_after_delete_cleanup`)**:
    - Se dispara únicamente al concretarse un hard delete definitivo (vaciar papelera o purga programada).
-   - Inserta automáticamente las URLs de las fotos del vehículo en la tabla `media_cleanup_jobs` para su depuración en Cloudflare R2 sin dejar objetos huérfanos. Durante el período de papelera activa (30 días), las imágenes se preservan intactas en R2 para permitir su restauración completa.
+   - Encola las URLs de fotos e historial en `media_cleanup_jobs`. La limpieza comprueba referencias antes de borrar en R2. Durante la permanencia en papelera, las imágenes siguen disponibles para restaurar.
 3. **Purga Automática de 30 Días**:
    - Función SQL `purge_expired_trash_autos(30)`:
      ```sql
@@ -212,13 +206,13 @@ stateDiagram-v2
      WHERE deleted_at IS NOT NULL
        AND deleted_at < NOW() - INTERVAL '30 days';
      ```
-   - Orquestada diariamente por el cron matutino de Vercel (`0 10 * * *`) sobre `GET /api/autos`.
+   - El cron matutino de Vercel (`0 10 * * *`) usa `GET /api/autos?action=maintenance`.
 
 ### 6.3. Autos Vendidos (`sold_at`)
 - `sold_at`: Columna timestamp nullable que registra cuándo se concretó la venta.
 - `estado`: Conserva la condición física del vehículo (`Usado`, `Nuevo`, `Reservado`, `Disponible`). Ya **NO** admite el valor `'Vendido'` en escrituras ordinarias.
 - El panel de administración separa claramente **Publicados**, **Vendidos** y **Papelera**.
-- Los autos vendidos se preservan indefinidamente con sus fotos en la sección de ventas. Al enviarlos a la papelera, se conserva la fecha de venta: restaurarlos los devuelve a Vendidos; para volver a publicarlos se requiere la acción explícita `unsell`.
+- Los autos vendidos se preservan con sus fotos en la sección de ventas. Restaurarlos desde papelera conserva la venta previa. `unsell` vuelve a publicar las filas vendidas mediante `sold_at`. La clasificación también reconoce el valor histórico `estado = 'Vendido'`.
 
 ---
 
@@ -263,7 +257,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 ### 8.3. Modos de Audio y Voz
 1. **Búsqueda por Voz en Portada (`src/components/SearchBar.jsx` y `src/hooks/useVoiceInput.js`)**:
    - Micrófono integrado en la barra de búsqueda principal.
-   - Utiliza Web Speech API nativa con fallback automático a grabación binaria (`AudioRecorder`) y transcripción con Google Gemini Flash (`/api/transcribe`).
+   - Utiliza Web Speech API nativa con fallback automático a grabación binaria (`AudioRecorder`) y transcripción mediante `/api/transcribe`. [Secuencia de dictado](uml/svg/uc-12-dictado.svg)
    - Desplazamiento horizontal automático mientras se dicta, respetando estrictamente la Regla 3 (sin alterar `window.scrollY`).
 2. **Modo Dictado en Widget de Chat (`src/components/chat/ChatInputForm.jsx`)**:
    - Micrófono para dictar mensajes con auto-envío opcional al finalizar la locución.
@@ -277,7 +271,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
   - *"Hola Miguel, te consulto por el Corolla 2022 y entregar mi Gol 2018 en permuta."*
 
 ### 8.5. Analizador de Flyers Publicitarios de Financiación (`api/_services/flyerAnalysisService.js`)
-- Escanea las fotos del vehículo (priorizando la última y penúltima foto).
+- Escanea las candidatas desde la última hacia la primera y reutiliza los negativos confirmados. [Secuencia OCR](uml/svg/uc-14-ocr.svg)
 - Detecta mediante OCR multimodal con Google Gemini si la imagen es una placa gráfica oficial con condiciones de financiación.
 - Extrae entrega mínima, cuotas fijas/variables y gastos de transferencia, guardándolos en la columna `financiacion_detalle` de la base de datos.
 - Se ejecuta en segundo plano con `waitUntil(task)` en Vercel al crear o actualizar un auto, y es auditado por el cron matutino diario.
@@ -293,7 +287,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 ### 9.1. Cotización USD/ARS Centralizada
 - La cotización oficial del dólar se administra centralizadamente desde `/api/config` (`usd_to_ars_rate`).
 - Se almacena en la tabla `configuracion` y se consume en el frontend mediante `ConfigContext` (`useConfig()`).
-- Actualizar la cotización en el panel actualiza al instante todos los cálculos de la web y el ordenamiento de precios.
+- Actualizar la cotización invalida las consultas locales correspondientes. El stock y el orden público conservan la cotización de su snapshot SQL hasta revalidar la respuesta. [Secuencia de configuración](uml/svg/uc-09-configuracion.svg)
 
 ### 9.2. Filtros de Catálogo y Búsqueda Inteligente
 - **Búsqueda Multi-Token**: En `autosRepository.js`, las consultas de texto se normalizan sin acentos, eliminan stop-words en español y buscan coincidencias en marca, modelo, descripción, año, color y transmisión (detectando patrones como `CVT`, `AT`, `automática`, `manual`).
@@ -309,7 +303,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 ### 9.3. Carga de Imágenes Optimizada
 - El cliente comprime las imágenes mediante Canvas (generando WebP/JPG) antes de subirlas a Cloudflare R2, reduciendo el ancho de banda y el tiempo de respuesta.
 - Sistema Drag-and-Drop accesible con `@dnd-kit` para reordenar las fotos del vehículo.
-- Las fotos antiguas reemplazadas se depuran de forma durable a través de la tabla `media_cleanup_jobs`.
+- El recorte se confirma sólo cuando la posición conserva la URL original. El historial privado sostiene las versiones anteriores de la foto mientras estén referenciadas. Quitar esas referencias permite encolar limpieza en `media_cleanup_jobs`. [Secuencia de recorte](uml/svg/uc-06-recorte.svg)
 
 ---
 
@@ -321,7 +315,7 @@ Antes de realizar despliegues o considerar completada cualquier tarea técnica e
    ```sh
    npm test
    ```
-   *Verificar que pasen las 100 suites y más de 770 pruebas unitarias con Vitest.*
+   *Verificar que pasen las pruebas vigentes de Vitest.*
 2. **Chequeo de Tipos TypeScript**:
    ```sh
    npm run check:types
@@ -347,4 +341,4 @@ Antes de realizar despliegues o considerar completada cualquier tarea técnica e
 
 El detalle de financiación identifica su origen mediante `autos.financiacion_foto_url`. La migración `010_financing_photo_tracking.sql` sustituye el disparador que comparaba el orden del arreglo por una comparación del contenido de sus URLs. Las candidatas y negativas verificadas se guardan en `flyer_analysis_jobs`; no se agrega una función pública ni otra cola. Retirar la placa invalida el detalle en la misma transacción. Retirar una foto diferente conserva un origen vigente; incorporar fotos revisa las nuevas. El barrido recorre desde la última hacia la primera, sin limitarse a dos posiciones, y sólo publica resultados de una reserva propia y de fotos vigentes. Un error de visión no se transforma en ausencia de financiación.
 
-Para el stock de hasta 100 vehículos, la respuesta canónica pública incluye `catalogData` junto con la primera página compatible. Filtros y paginación usan ese conjunto completo en memoria; comparten normalización de términos con SQL y conservan cotización y revisión del snapshot. La persistencia pública mantiene la clave v3 y 24 h de retención. El admin usa RAM por sesión y sección, sin escribir información privada en el snapshot público. Las mutaciones, las revisiones nuevas y la vuelta al admin invalidan las consultas correspondientes. No hay cache-busting, nuevos crons, virtualización o índices adicionales.
+Para el stock de hasta 100 vehículos, la respuesta canónica pública incluye `catalogData` junto con la primera página compatible. Los filtros y las páginas usan el conjunto completo en memoria, comparten la normalización con SQL y conservan cotización y revisión del snapshot. La persistencia pública mantiene la clave v3 y 24 h de retención. El conjunto privado vive en RAM por sesión y alimenta las secciones y las fichas administrativas completas. Las mutaciones, las revisiones nuevas y la vuelta al admin invalidan las consultas correspondientes. [Secuencia del inventario privado](uml/svg/uc-04-inventario.svg)

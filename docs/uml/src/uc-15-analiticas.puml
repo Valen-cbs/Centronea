@@ -1,0 +1,57 @@
+@startuml
+title UC-15 Consultar indicadores, actividad e informes
+autonumber
+actor Administrador as U
+boundary "AdminHome / AdminActivity / AdminReport" as UI
+control adminDataService as C
+collections "RAM privada / dataCache por instancia" as Cache
+boundary "GET /api/config scope=admin" as A
+control adminAnalyticsService as S
+entity "autosRepository / Neon" as DB
+participant "Google Analytics y Vercel Analytics" as Metrics
+participant "Looker Studio" as Report
+U -> UI : abrir Inicio
+UI -> C : fetchAdminOverview()
+C -> Cache : readAdminData('inventory:overview')
+opt sin respuesta vigente
+  C -> A : GET view=overview + JWT
+  A -> DB : getAdminInventorySummary()
+  DB --> A : conteos y propietarios
+  A --> C : 200 private, no-store
+end
+C --> UI : indicadores de stock
+U -> UI : abrir Actividad
+UI -> C : fetchAdminAnalytics()
+C -> Cache : consultar analytics:summary
+opt sin informe vigente
+  C -> A : GET view=analytics + JWT
+  A -> S : getAdminAnalytics()
+  S -> Cache : leer/escribir separado por proveedor y período
+  par GA4 configurado y cache miss
+    S -> Metrics : OAuth y batchRunReports
+  else Vercel configurado y cache miss
+    S -> Metrics : agregados por environment y day
+  end
+  Metrics --> S : métricas o errores independientes
+  S --> A : connected / not_configured / unavailable por fuente
+  A --> C : respuesta privada
+end
+C --> UI : mostrar sólo resultados válidos, sin sumar fuentes
+opt seleccionar desglose
+  UI -> C : fetchAdminAnalyticsDay(day,end)
+  C -> A : GET view=analytics-day si falta en RAM
+  A -> S : getAdminAnalyticsDay(day,end)
+  S -> Metrics : rutas y países del rango UTC si fecha válida y cache miss
+  opt enriquecer rutas de fichas
+    S -> DB : getAnalyticsVehicleNames() mediante dataCache
+    DB --> S : nombres; conservar métricas si falla
+  end
+  S --> A : desglose o estado
+  A --> C : respuesta
+  C --> UI : mostrar resultado del rango vigente
+end
+opt abrir informe embebido
+  U -> UI : abrir Informes
+  UI -> Report : cargar iframe desde el navegador
+end
+@enduml

@@ -1,0 +1,54 @@
+@startuml
+title Propuesta TypeScript / UC-11 Responder con puertos de contexto y streaming
+autonumber
+actor Visitante as V
+boundary "ChatWindow / chatApi" as UI
+boundary "POST /api/chat / respuesta HTTP" as API
+control ChatUseCase as C
+participant ChatContextPort as Contexto
+participant "ChatCompletionPort: candidato Groq o Gemini" as P
+participant ChatAuditPort as Auditoria
+V -> UI : enviar texto con contexto de ficha opcional
+UI -> API : POST messages, sessionId, currentCarId
+API -> API : validar, limitar y crear señal de conexión
+API -> C : prepareReply(command, signal)
+C -> Contexto : loadPublishedContext(currentCarId)
+Contexto --> C : cotización, guía y stock publicados o error
+break contexto insuficiente
+  C --> API : respuesta no iniciada, alternativa de contacto
+  API --> UI : 503 con fallbackToWhatsApp
+end
+C -> C : construir el prompt preservando reglas comerciales
+loop candidatos en orden hasta obtener el primer fragmento
+  C -> P : open(request, signal del intento)
+  alt falla, plazo inicial o stream vacío
+    P --> C : resultado del intento sin texto
+    C -> P : cancelar y cerrar iterador
+  else llega el primer fragmento
+    P --> C : fragmento y flujo restante
+  end
+end
+alt todos los candidatos fallaron
+  C --> API : respuesta no iniciada
+  API --> UI : 503 con fallbackToWhatsApp
+else candidato preparado
+  C --> API : texto inicial, flujo restante y modelo
+  API --> UI : cabeceras y primer fragmento UTF-8
+  loop mientras la conexión y el flujo siguen abiertos
+    API -> P : solicitar siguiente fragmento
+    P --> API : texto o fin
+    opt hay fragmento
+      API --> UI : escribir respetando backpressure
+    end
+  end
+  alt fin normal
+    API --> UI : finalizar respuesta
+    API ->> Auditoria : registrar auditoría de la respuesta completa
+  else proveedor se interrumpe
+    API --> UI : aviso y fin del stream
+  else visitante cancela
+    UI ->> API : abortar conexión
+  end
+  API -> P : liberar intento activo e iterador
+end
+@enduml

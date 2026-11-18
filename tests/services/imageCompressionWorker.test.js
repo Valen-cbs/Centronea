@@ -28,10 +28,27 @@ it('shares one worker and associates each result with its original photo', async
   const second = compressImageInWorker(new Blob(['two']), 'image/webp');
   expect(instances).toHaveLength(1);
   const [one, two] = instances[0].postMessage.mock.calls.map(([message]) => message);
-  instances[0].onmessage({ data: { id: two.id, image: 'two', thumbnail: 'two-small' } });
-  instances[0].onmessage({ data: { id: one.id, image: 'one', thumbnail: 'one-small' } });
-  expect(await first).toMatchObject({ image: 'one', thumbnail: 'one-small' });
-  expect(await second).toMatchObject({ image: 'two', thumbnail: 'two-small' });
+  const firstResult = { id: one.id, image: new Blob(['one']), thumbnail: new Blob(['one-small']) };
+  const secondResult = { id: two.id, image: new Blob(['two']), thumbnail: new Blob(['two-small']) };
+  instances[0].onmessage({ data: secondResult });
+  instances[0].onmessage({ data: firstResult });
+  expect(await first).toBe(firstResult);
+  expect(await second).toBe(secondResult);
+});
+
+it('rejects only the photo whose compression failed', async () => {
+  const file = new Blob(['photo']);
+  const instances = setupWorker();
+  const { compressImageInWorker } = await import('../../src/lib/imageCompressionWorker.js');
+  const failing = compressImageInWorker(file, 'image/jpeg');
+  const pending = compressImageInWorker(file, 'image/jpeg');
+  const [first, second] = instances[0].postMessage.mock.calls.map(([message]) => message.id);
+  instances[0].onmessage({ data: { id: first, error: 'No se pudo procesar la imagen.' } });
+  const successful = { id: second, image: file, thumbnail: file };
+  instances[0].onmessage({ data: successful });
+  await expect(failing).rejects.toThrow('No se pudo procesar la imagen.');
+  await expect(pending).resolves.toBe(successful);
+  expect(instances[0].terminate).not.toHaveBeenCalled();
 });
 
 it('releases all pending photos and enables the fallback if the worker cannot start', async () => {
@@ -60,7 +77,7 @@ it('processes large photos serially, bounds dimensions and closes decoded bitmap
   const decode = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }))
     .mockResolvedValue({ width: 4032, height: 3024, close });
   vi.stubGlobal('createImageBitmap', decode);
-  await import('../../src/workers/imageCompression.worker.js');
+  await import('../../src/workers/imageCompression.worker.ts');
   self.onmessage({ data: { id: 1, file: new Blob(['one']), type: 'image/webp' } });
   self.onmessage({ data: { id: 2, file: new Blob(['two']), type: 'image/webp' } });
   await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce());

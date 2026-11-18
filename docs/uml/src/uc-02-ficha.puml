@@ -1,0 +1,61 @@
+@startuml
+title UC-02 Consultar ficha y galería públicas
+autonumber
+actor Visitante as V
+boundary "CarDetail / CarDetailGallery" as UI
+control useAutoDetail as Hook
+collections "Estado de navegación / catálogo v3 / detalle" as S
+control catalogService as C
+boundary "apiClient / Edge / autos/:id" as A
+entity "autoService / repositorio" as DB
+participant "Origen R2" as R2
+V -> UI : abrir /auto/:id
+UI -> Hook : useAutoDetail(id, admin=false)
+Hook -> S : obtener candidatos del mismo id
+S --> Hook : filas con versión y revisión
+Hook -> Hook : selectLatestDetail(candidatos)
+Hook -> C : getCachedPhotos(id, revision)
+C --> Hook : fotos compatibles o null
+Hook -> Hook : extender vista previa compatible y normalizar
+Hook --> UI : detalle inicial o skeleton
+Hook -> A : GET /api/autos/id
+A -> DB : getAutoDetail en miss/revalidación
+DB --> A : fila publicada o null
+A --> Hook : detalle público o 404
+break 404 vigente
+  Hook --> UI : vehículo no encontrado
+end
+alt respuesta anterior a revisión conocida
+  Hook -> Hook : observar discrepancia y reintentar acotadamente
+  Hook --> UI : mantener versión aceptada si existe
+else respuesta vigente para el id activo
+  Hook -> S : saveCachedDetail(id, row)
+  Hook --> UI : mostrar detalle
+else falla transitoria distinta de 404
+  Hook --> UI : conservar la ficha previa si existe o mostrar error
+end
+opt ficha visible y visitante abre la galería
+  V -> UI : solicitar galería
+  UI -> C : fetchAndCachePhotos(id, revision)
+  alt galería completa compatible en RAM o detalle
+    C --> UI : devolver fotos disponibles
+  else sin galería compatible
+    C -> A : GET /api/autos/id/fotos
+    A -> DB : getAutoPhotoSnapshot en miss/revalidación
+    DB --> A : fotos, revision, version
+    A --> C : snapshot de fotos
+    alt revisión distinta de la solicitada
+      C --> UI : STALE_PHOTO_REVISION
+    else revisión compatible
+      C -> C : mantener galería en RAM hasta 5 min
+      C --> UI : fotos
+    end
+  end
+  UI -> R2 : GET de las imágenes visibles
+  R2 --> UI : bytes de la imagen, caché inmutable
+end
+note over Hook,UI
+  Una respuesta después de navegar a otro id se descarta.
+  El gesto de galería conserva la posición vertical del viewport.
+end note
+@enduml

@@ -1,0 +1,60 @@
+@startuml
+title Propuesta TypeScript / UC-06 Reemplazar foto con confirmación explícita
+autonumber
+actor Administrador as U
+boundary "AdminVehicleGallery / PhotoEditor" as UI
+participant "VehicleMutationPort / VehicleMutationClient" as P
+participant "Preparación y almacenamiento de fotos" as Media
+boundary "POST /api/autos/:id" as API
+control InventoryWriteUseCases as S
+entity InventoryWriteRepository as R
+control MutationEffects as Fx
+U -> UI : confirmar recorte de la foto visible
+UI -> P : replacePhoto(comando, contexto)
+ref over P,Media : SI-01 Preparar y subir archivos pendientes
+break falla de subida
+  P --> UI : error de preparación o de almacenamiento
+end
+P -> API : POST action=update-photo + JWT\n{index,originalUrl,url}
+API -> API : autenticar y validar con autoPhotoUpdateSchema
+alt autorización y entrada válidas
+  API -> S : replacePhoto(comando validado)
+  S -> R : replacePhotoIfCurrent(comando)
+  alt fila actualizada y confirmada
+    R --> S : fotos resultantes
+    S -> S : invalidar caché de vehículos en origen
+    S -> R : leer versión auxiliar del catálogo
+    R --> S : CatalogVersion o null si falla
+    S ->> S : programar OCR
+    S --> API : recibo interno
+    alt respuesta recibida
+      API --> P : 200 con fotos y versión nullable
+      P -> Fx : afterCommit('photo-replaced', recibo)
+      Fx -> Fx : invalidar lecturas y notificar una vez
+      P --> UI : WriteOutcome committed
+      UI --> U : mostrar fotos confirmadas
+    else respuesta perdida después del commit
+      API --x P : falta confirmación
+      P --> UI : WriteOutcome unknown\nconservar nueva URL
+    end
+  else cero filas
+    R --> S : foto cambió o fila ausente
+    S --> API : rechazo con semántica existente
+    API --> P : 409 o 404
+    P -> Media : compensar si la nueva URL no está referenciada
+    P --> UI : WriteOutcome rejected
+  else commit no determinable desde el cliente
+    API --x P : desconexión o confirmación ambigua
+    P --> UI : WriteOutcome unknown\nconservar nueva URL
+  end
+else autorización o entrada rechazada
+  API --> P : 4xx
+  P -> Media : compensar si la nueva URL no está referenciada
+  P --> UI : WriteOutcome rejected
+end
+note over P,R
+  CatalogVersion acompaña a la invalidación global.
+  La ficha y la galería comparan VehicleRevision.
+  El reemplazo se condiciona por índice y URL original.
+end note
+@enduml

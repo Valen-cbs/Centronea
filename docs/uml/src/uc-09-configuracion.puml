@@ -1,0 +1,54 @@
+@startuml
+title UC-09 Configurar cotización o guía del agente
+autonumber
+actor Administrador as U
+boundary "RateConfigModal / AdminAgent" as UI
+control "ConfigContext / useBusinessGuideEditor" as C
+boundary "apiClient / api/config" as A
+control configService as S
+entity "configRepository / Neon" as DB
+control catalogInvalidation as Fx
+U -> UI : abrir configuración
+alt cotización
+  UI -> C : leer tasa efectiva de ConfigContext
+else guía del agente
+  UI -> C : getCachedAdminConfig / fetchAdminConfig
+  opt consulta por red
+    C -> A : GET scope=admin con JWT
+    A -> S : getAllAdminConfig()
+    S -> DB : getAllConfig()
+    A --> C : configuración privada o error
+  end
+end
+U -> UI : editar y guardar
+UI -> UI : verificar valor, cambios y guardado en curso
+UI -> A : PUT {clave,valor} con JWT\nRateConfigModal o useBusinessGuideEditor
+A -> A : autenticar y validar configUpdateSchema
+A -> S : updateConfigValue(clave,valor)
+S -> DB : updateConfig(clave,valor) con UPSERT
+opt cotización modificada
+  DB -> DB : trigger incrementa catalog_version en misma transacción
+end
+alt guardado confirmado
+  DB --> S : escritura confirmada
+  S -> S : invalidar caché config
+  opt clave de cotización
+    S -> S : invalidar vehículos
+    S -> DB : leer versión posterior al commit
+    DB --> S : versión o error auxiliar
+  end
+  S --> A : resultado de actualización
+  A --> UI : 200 ok, version si corresponde
+  alt cotización
+    UI -> C : updateUsdToArsRate(valor,version)
+    C -> Fx : invalidateCatalogCaches(pricingOnly=true)
+    Fx --> C : consultas descartadas; fotos conservadas
+  else guía
+    UI -> C : actualizar baseline y caché admin
+  end
+  UI --> U : confirmar cambios
+else rechazo o falla de red
+  A --> UI : error de guardado
+  UI --> U : mostrar error y conservar valor escrito
+end
+@enduml

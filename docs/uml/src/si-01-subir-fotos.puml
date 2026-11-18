@@ -1,0 +1,51 @@
+@startuml
+title SI-01 Preparar y subir archivos pendientes
+autonumber
+control "carService.saveCar / saveCarPhoto" as C
+control "storage.uploadCarImages" as S
+participant "Puente / ImageCompression.worker" as W
+participant "Canvas del navegador" as Canvas
+boundary "POST /api/upload" as A
+control storageService as Store
+participant "Cloudflare R2" as R2
+database "media_cleanup_jobs" as Queue
+C -> S : uploadCarImages(files, autoId)
+loop lotes de hasta tres archivos
+  S -> W : compressImageInWorker(file, mime)
+  alt worker disponible
+    W -> W : encolar por id y procesar una foto por vez
+    W --> S : Blob principal y miniatura
+  else sin soporte o fallo de worker
+    S -> Canvas : decodificar y comprimir variantes
+    Canvas --> S : principal y miniatura si disponible
+  end
+  S -> S : generar data URLs de los resultados
+  S -> A : POST JSON {dataUrl,thumbnailDataUrl?,autoId} + JWT
+  A -> A : validar esquema, MIME y firmas binarias
+  A -> Store : uploadImage o uploadImagePair
+  Store -> R2 : PutObject con Cache-Control immutable
+  alt objetos guardados
+    R2 --> Store : confirmación
+    Store --> A : URL principal
+    A --> S : 200 {ok,url,key}
+  else falla una variante del par
+    R2 --> Store : error
+    Store -> R2 : compensar las claves nuevas
+    opt falla también la limpieza
+      Store -> Queue : enqueueMediaCleanup(url, error)
+    end
+    Store --> A : fallo original
+    A --> S : error HTTP
+  end
+end
+alt lote completado
+  S --> C : URLs en orden de los archivos
+else lote con rechazo
+  S -> A : DELETE /api/upload con las URLs previas confirmadas
+  note over A,R2
+    DELETE verifica referencias y elimina las URLs no usadas.
+    En este camino, un fallo de DELETE no tiene encolado garantizado.
+  end note
+  S --> C : propagar rechazo de la subida
+end
+@enduml

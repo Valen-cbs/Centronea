@@ -2,7 +2,7 @@
 
 Plataforma web oficial y catálogo digital de **Centronea Automotores** (Av. Alvear 599, Resistencia, Chaco, Argentina), concesionaria física de autos usados seleccionados y 0km, propiedad de Miguel Cabás.
 
-La aplicación combina un frontend de alto rendimiento en **React 19** y **Vite** con funciones serverless en **Vercel** (`api/`), base de datos relacional serverless en **Neon PostgreSQL**, almacenamiento de fotos en **Cloudflare R2** y el asesor virtual comercial **CentroAI** (asistencia por chat en tiempo real y voz neural).
+La aplicación combina un frontend en **React 19** y **Vite** con funciones serverless en **Vercel** (`api/`), **Neon PostgreSQL**, fotos en **Cloudflare R2** y **CentroAI**, el asesor comercial por chat con dictado.
 
 ---
 
@@ -35,7 +35,7 @@ Centronea/
 │   ├── parse-car.js           # Extracción inteligente de fichas con IA
 │   ├── tts.js                 # Síntesis de voz neural argentina
 │   ├── transcribe.js          # Transcripción de audio a texto
-│   ├── upload.js              # Carga y firmado binario seguro de fotos a R2
+│   ├── upload.js              # Validación y gestión de fotos en R2
 │   ├── sitemap.js             # Generación dinámica de sitemap XML
 │   ├── og-preview.js          # Metadatos OpenGraph dinámicos para redes y WhatsApp
 │   ├── _lib/                  # Utilidades compartidas, middleware, db y rateLimiter
@@ -90,8 +90,10 @@ npm run check:production-env  # Auditoría de consistencia de variables de entor
 ## Contratos y Documentación Técnica
 
 - [Arquitectura Técnica y Requerimientos](docs/arquitectura_y_requerimientos.md): Referencia de contratos de endpoints, caché, infraestructura, ciclo de vida de vehículos, carrusel hero y CentroAI. Las reglas permanentes están en `AGENTS.md`.
+- Consultá el índice de realizaciones UML con secuencias actuales, vistas de despliegue, clases, módulos y estados. [Casos de uso y diagramas UML](docs/uml/README.md)
+- El diseño de la migración incluye contratos TypeScript, etapas, criterios de paridad y pruebas por recorrido. [Plan de migración a TypeScript](docs/migracion-typescript.md)
 - [Guía Maestra y Reglas Permanentes (AGENTS.md)](AGENTS.md): Reglas inviolables de UI, escala real del negocio (20–50 autos), política anti-sobreingeniería y directivas comerciales de CentroAI.
-- [Esquema de Base de Datos Verificado](docs/esquema-verificado.sql): DDL completo de PostgreSQL en Neon con triggers de soft-delete y outbox.
+- El esquema de referencia llega a la migración 007. Las migraciones posteriores documentan cotización y revisión atómicas, OCR, propietarios e historial de fotos. [Esquema de referencia](docs/esquema-verificado.sql) · [Migraciones SQL](migrations/)
 
 ---
 
@@ -117,4 +119,4 @@ Los resultados negativos se recuerdan por URL inmutable en los trabajos, sin inc
 
 La URL pública `/api/autos` conserva CDN/SWR y la primera página de 12 filas, y adjunta el stock completo acotado a 100 en `catalogData`. El navegador persiste ese catálogo y su cotización/versionado juntos en el snapshot v3: búsqueda, estado, tipo, orden y páginas se resuelven localmente. Un CDN del deploy anterior con una página parcial tiene una lectura de compatibilidad acotada. La galería continúa cargando las fotos completas sólo cuando se solicitan.
 
-El admin descarga el inventario por sección una vez y filtra en memoria. Su caché vive sólo en RAM, está ligada a la sesión, deduplica lecturas simultáneas y se invalida al mutar, actualizar explícitamente, volver a la ventana o recibir un cambio desde otra pestaña. No se persisten vendidos/papelera ni fotos privadas en el snapshot público. Ambas cachés de consultas vencen a los cinco minutos; el snapshot público conserva la retención de 24 h para render inmediato y revalidación en background.
+El panel descarga una vez el inventario privado completo por sesión y vigencia, con fotos. Deriva Publicados, Vendidos y Papelera del mismo conjunto. Si el servidor entrega un conjunto parcial, consulta la sección. La caché privada permanece en RAM y puede alimentar directamente el formulario de edición cuando contiene la ficha vigente y completa. Las lecturas deduplicadas se invalidan al mutar, actualizar explícitamente, volver a la ventana o recibir un cambio desde otra pestaña. Las cachés de consultas vencen a los cinco minutos. El snapshot público conserva la retención de 24 h y se limita a la proyección pública. [Secuencia del inventario privado](docs/uml/svg/uc-04-inventario.svg)

@@ -1,0 +1,59 @@
+@startuml
+title UC-12 Dictar texto en la búsqueda, chat o formulario
+autonumber
+actor Usuario as U
+boundary "SearchBar / ChatInputForm / AdminVoiceAssistant" as UI
+control useVoiceInput as H
+participant "AudioRecorder y Web Speech" as Mic
+participant "RemoteAITranscriptionStrategy" as C
+boundary "POST /api/transcribe" as A
+control "transcriptionService" as S
+participant "Groq Whisper / Gemini" as AI
+U -> UI : iniciar dictado
+UI -> H : startListening(texto actual)
+H -> Mic : abrir captura y activar reconocimiento compatible
+alt permiso denegado y sin alternativa
+  H --> UI : informar problema de micrófono
+else captura disponible
+  opt Web Speech produce resultados
+    Mic --> H : texto parcial/final
+    H --> UI : mostrar texto durante el dictado
+  end
+  U -> UI : detener o finalizar dictado
+  UI -> H : stopListening()
+  H -> Mic : detener reconocimiento y grabación
+  alt texto nativo útil
+    H --> UI : texto reconocido
+  else audio útil sin texto nativo
+    H -> C : transcribe(blob,{signal})
+    C -> A : POST audio base64 + mimeType
+    A -> A : límite, esquema y Buffer.from
+    A -> S : transcribeAudio({audioBuffer,mimeType,providerId})
+    opt Groq configurado
+      S -> AI : transcribir con Groq, límite de 4,5 s
+      AI --> S : texto, detección de silencio o falla
+    end
+    alt Groq devuelve texto o silencio válido
+      S -> S : aceptar el resultado
+    else Groq ausente o falla
+      S -> AI : candidatos Gemini con sus propios plazos
+      AI --> S : texto, silencio o falla
+    end
+    S --> A : texto, vacío o error
+    A --> C : {text} o error
+    C --> H : texto / vacío por timeout / error
+    H --> UI : aplicar si la sesión sigue vigente
+  else sin audio útil
+    H --> UI : informar falta de texto
+  end
+end
+opt cancelar o desmontar
+  UI -> H : cancelListening() / releaseSession()
+  H -> Mic : liberar captura y descartar callbacks tardíos
+  H -> C : abortar la petición del navegador si está activa
+end
+note over A,S
+  La ruta actual no enlaza el cierre de HTTP
+  a la señal de transcripción del proveedor.
+end note
+@enduml

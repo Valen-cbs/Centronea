@@ -21,13 +21,14 @@
   },
   "include": [
     "src/**/*",
-    "api/**/*.js",
-    "shared/**/*.js",
+    "api/**/*",
+    "shared/**/*",
     "scripts/**/*.mjs"
   ],
   "exclude": [
     "dist",
     "node_modules",
-    "backups"
+    "backups",
+    "src/workers/**/*.worker.ts"
   ]
 }

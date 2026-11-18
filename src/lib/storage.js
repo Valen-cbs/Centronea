@@ -1,11 +1,13 @@
 import { api } from './apiClient.js';
 import { compressImageInWorker } from './imageCompressionWorker.js';
-
-// Configuración de optimización visual
-const MAX_IMAGE_SIZE = 1600; // Máximo ancho/alto en píxeles (ideal para pantallas 4K y retina)
-const THUMBNAIL_SIZE = 640;
-const INITIAL_QUALITY = 0.82; // Calidad inicial equilibrada
-const MAX_TARGET_BYTES = 700 * 1024; // Límite estricto recomendado: ~700 KB (la mayoría quedará en 200-350 KB)
+import {
+  getScaledDimensions,
+  INITIAL_QUALITY,
+  MAX_TARGET_BYTES,
+  MIN_QUALITY,
+  QUALITY_STEP,
+  THUMBNAIL_SIZE,
+} from './imageCompressionPolicy.js';
 
 /**
  * Detecta si el navegador soporta exportar en formato moderno WebP vía Canvas.
@@ -40,21 +42,6 @@ function loadImage(dataUrl) {
     image.onerror = () => reject(new Error('No se pudo procesar la imagen.'));
     image.src = dataUrl;
   });
-}
-
-function getScaledDimensions(width, height, maxSize = MAX_IMAGE_SIZE) {
-  const largestSide = Math.max(width, height);
-
-  if (!largestSide || largestSide <= maxSize) {
-    return { width, height };
-  }
-
-  const scale = maxSize / largestSide;
-
-  return {
-    width: Math.max(1, Math.round(width * scale)),
-    height: Math.max(1, Math.round(height * scale)),
-  };
 }
 
 function estimateDataUrlSize(dataUrl) {
@@ -125,8 +112,8 @@ async function compressImageVariants(file) {
     let estimatedSize = encodedSize(result);
 
     // Ajuste adaptativo: si supera el límite objetivo, bajamos calidad progresivamente
-    while (estimatedSize > MAX_TARGET_BYTES && quality > 0.60) {
-      quality -= 0.08;
+    while (estimatedSize > MAX_TARGET_BYTES && quality > MIN_QUALITY) {
+      quality -= QUALITY_STEP;
       result = await encodeCanvas(canvas, outputType, quality);
       estimatedSize = encodedSize(result);
     }

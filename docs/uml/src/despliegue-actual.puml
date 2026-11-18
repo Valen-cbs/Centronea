@@ -1,0 +1,46 @@
+@startuml
+title Despliegue configurado en el repositorio
+node "Dispositivo del usuario" {
+  artifact "SPA React/Vite" as SPA
+  artifact "Worker de compresión" as Worker
+  database "Snapshot público v3" as Snapshot
+  database "RAM privada por sesión" as Private
+}
+cloud Vercel {
+  node "CDN global" as CDN
+  node "Funciones Node\nRegión configurada: gru1" as Fn {
+    artifact "Once entrypoints HTTP" as Api
+    database "dataCache por instancia" as Local
+  }
+  node "Cron 07:00 ART" as Cron
+}
+cloud "Cloudflare R2" {
+  node "Origen público de imágenes" as PublicR2
+  database "Bucket S3 compatible" as Bucket
+}
+database "Neon PostgreSQL\nInventario, configuración, chat, outbox" as DB
+cloud "IA y audio\nGroq / Gemini / Edge TTS / Google" as AI
+cloud "GA4 / Vercel Analytics" as Analytics
+cloud "Redis REST opcional" as Redis
+cloud "WhatsApp / Maps / Looker Studio" as Links
+SPA -- CDN : HTTPS / SPA / API
+CDN -- Fn : redirecciones internas y SWR
+SPA -- Worker : postMessage
+SPA -- Snapshot
+SPA -- Private
+Cron --> Api : GET autos?action=maintenance\nBearer CRON_SECRET
+Api -- Local
+Api --> DB : cliente neon() por HTTPS
+Api --> Bucket : SDK S3 por HTTPS
+PublicR2 -- Bucket
+SPA --> PublicR2 : GET fotos por HTTPS
+Api --> PublicR2 : leer fotos para OCR
+Api --> AI : SDK / HTTPS / WebSocket TTS
+Api --> Analytics : HTTPS
+Api --> Redis : HTTPS si está configurado
+SPA --> Links : enlace o iframe
+note bottom of Fn
+  El trabajo en segundo plano corre en las funciones existentes.
+  PostgreSQL conserva el estado durable de sus trabajos.
+end note
+@enduml

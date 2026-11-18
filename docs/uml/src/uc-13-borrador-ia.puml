@@ -1,0 +1,45 @@
+@startuml
+title UC-13 Preparar un borrador de vehículo con IA
+autonumber
+actor Administrador as U
+boundary "AdminVoiceAssistant / AutoForm" as UI
+control carDraftService as C
+boundary "POST /api/parse-car" as A
+control carParsingService as S
+entity configService as R
+participant "Gemini o Groq" as AI
+U -> UI : indicar cambios por texto o dictado
+opt dictado
+  ref over U,UI : UC-12 Dictar texto
+end
+UI -> C : requestCarDraft(text,currentState,rate)
+C -> A : POST texto, estado actual y tasa opcional + JWT
+A -> A : autenticar, limitar y validar parseRequestSchema
+A -> S : parseCarInstruction(body)
+S -> S : getCandidateModels(purpose=parse)
+opt tasa recibida ausente o inválida
+  S -> R : getExchangeRate()
+  R --> S : cotización vigente o error
+end
+loop candidatos Gemini primero, después Groq
+  S -> AI : generateText(prompt, salida JSON, plazo por intento)
+  AI --> S : contenido y finishReason
+  alt truncado, inválido o fallo de proveedor
+    S -> S : descartar candidato; probar siguiente si queda plazo
+  else contenido válido
+    S -> S : sanitizeParsedCarResult y limitar campos pedidos
+  end
+end
+alt resultado válido
+  S --> A : propuesta + respuestaAsistente
+  A --> C : 200 {result}
+  C --> UI : cambios y resumen para revisión
+  UI --> U : aplicar al borrador local cuando corresponda
+  note over UI,S
+    Guardar/publicar es una confirmación independiente, UC-05.
+  end note
+else ningún candidato válido o contexto indisponible
+  A --> C : error
+  C --> UI : mantener el borrador y mostrar problema
+end
+@enduml

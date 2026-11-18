@@ -1,0 +1,102 @@
+# Plan de migración de Centronea a TypeScript
+
+Base relevada en `d4b0e2c` el 18 de noviembre de 2026. Este documento describe el diseño previo a implementar. Las [realizaciones UML](uml/README.md) definen los recorridos que deberá conservar cada entrega.
+
+La migración avanza en el mismo repositorio y sobre una rama con carpeta de trabajo aislada. Cada entrega conserva una versión desplegable y revisable. Se mantienen las fronteras HTTP, el esquema SQL, las rutas de usuario y el comportamiento de las cachés. El código existente se convierte por recorridos con una etapa de convivencia entre JavaScript y TypeScript.
+
+El servidor y la SPA se organizan como módulos dentro del despliegue existente. Los puntos de entrada de Vercel componen los adaptadores, y los módulos de aplicación dependen de puertos propios. Las integraciones y los datos provistos por cada actor se comprueban en sus fronteras. [Despliegue actual](uml/svg/despliegue-actual.svg) · [Dependencias propuestas](uml/svg/modulos-propuestos.svg)
+
+## Distribución de responsabilidades
+
+| Frontera | Diseño propuesto | Invariante verificable |
+| --- | --- | --- |
+| Catálogo público | `PublicCatalogReader`, `PublicSnapshotStore` y política de selección. Lectura síncrona `peek` y lectura de red `read`. | Primer render desde snapshot v3, URL canónica, deduplicación con el prefetch y cotización/revisión del mismo stock. |
+| Inventario privado | `AdminInventoryReader` con ámbito de sesión. Las secciones derivan del inventario completo. La ficha exige fotos e historial suficientes y usa la revisión más reciente. | Una descarga por vigencia y sesión en el recorrido normal. Fallback por sección si el conjunto es parcial. Ninguna fila privada se escribe en el snapshot público. |
+| Foto y propietario | Comandos específicos a partir de los esquemas presentes. El puerto SQL conserva las condiciones sobre la foto original y propietario sin asignar. | Un solo cambio válido vence en concurrencia. 409 para el conflicto correspondiente y 404 si la fila desapareció. |
+| Efectos de escritura | `MutationEffects` centraliza la matriz de invalidación y notificación. Cada efecto conoce su ámbito. | Confirmar SQL antes de efectos. La versión auxiliar puede ser `null`. La cotización actualiza consultas y conserva fotos. |
+| Compresión y subida | Protocolo worker tipado. Política pura de tamaños y calidad reutilizada por worker y Canvas. Adaptador HTTP y caso de uso de depósito separados. | Identificador de mensaje, una imagen procesada por vez en el worker, hasta tres subidas en paralelo y fallback compatible. |
+| Servicios externos | Puertos por capacidad para chat, borrador, visión, transcripción, síntesis, métricas, Neon y R2. Adaptadores reciben configuración al componerse. | Se mantienen plazos, señales, prioridades y semántica de fallos de cada recorrido. |
+| Preparación de páginas | `AdminPagePreparation` consumido por los controles. El registro de imports diferidos vive en composición. | Preparar código por intención o durante tiempo ocioso. Las acciones de precarga de código quedan separadas de la carga de datos. |
+
+Los puertos y adaptadores aplican DIP e ISP donde un proveedor cambia independientemente. Strategy representa motores de transcripción y compresores sustituibles, y Decorator puede agregar caché a lecturas sin modificar sus reglas de negocio. Observer modela las señales del navegador. La outbox de PostgreSQL conserva el trabajo durable y `waitUntil` permite continuarlo dentro de la vida de la función. Los servicios pueden implementarse como funciones y objetos. [Vistas UML de módulos y clases](uml/README.md) · [Ciclo de vida de funciones en Vercel](https://vercel.com/docs/functions/functions-api-reference)
+
+En GRASP, el handler actúa como Controller y delega la coordinación al caso de uso. El repositorio que tiene acceso a la foto vigente es el Information Expert para confirmar el reemplazo en SQL. Los adaptadores son una Pure Fabrication que concentra los detalles de SDK y protege a los casos de uso de sus cambios. Las secuencias propuestas permiten revisar esas asignaciones. [Catálogo](uml/svg/propuesta-uc-01.svg) · [Inventario](uml/svg/propuesta-uc-04.svg) · [Recorte](uml/svg/propuesta-uc-06.svg) · [CentroAI](uml/svg/propuesta-uc-11.svg)
+
+La conexión Neon queda en un adaptador del servidor con `DATABASE_URL` privada, TLS y SQL parametrizado. El rol de ejecución se verifica por separado del rol de migraciones. La revisión de permisos debe incluir los triggers y outboxes que usa el servidor. Las credenciales y las pruebas SQL quedan en entornos separados. [Propuesta operativa de rol de runtime](security-runtime-role.sql)
+
+### Tipos del dominio y del transporte
+
+Derivar el cuerpo recibido y el comando validado con `z.input` y `z.output`. Mantener representaciones separadas de formulario, fila SQL, proyección pública y ficha privada. La lista positiva de campos públicos sigue siendo una operación en tiempo de ejecución. Reservar `unknown` para datos de red, storage y proveedores hasta validarlos. [Inferencia y validación en Zod](https://zod.dev/basics)
+
+```ts
+import type { z } from 'zod';
+import type { autoPhotoUpdateSchema, autoOwnerAssignmentSchema } from './autoSchemas';
+
+type ReplacePhotoBody = z.input<typeof autoPhotoUpdateSchema>;
+type ReplacePhotoCommand = z.output<typeof autoPhotoUpdateSchema>;
+type AssignOwnerCommand = z.output<typeof autoOwnerAssignmentSchema>;
+
+declare const catalogVersion: unique symbol;
+declare const vehicleRevision: unique symbol;
+type CatalogVersion = string & { readonly [catalogVersion]: true };
+type VehicleRevision = string & { readonly [vehicleRevision]: true };
+
+type WriteOutcome<Receipt> =
+  | { state: 'committed'; receipt: Receipt }
+  | { state: 'rejected'; failure: { status: number; message: string } }
+  | { state: 'unknown'; failure: { message: string } };
+
+type CompressionReply =
+  | { id: number; image: Blob; thumbnail: Blob; error?: never }
+  | { id: number; error: string; image?: never; thumbnail?: never };
+
+interface ChatCompletionPort {
+  open(request: ChatRequest, signal: AbortSignal): Promise<AsyncIterable<string>>;
+}
+```
+
+Los ejemplos son contratos de diseño. Las marcas se construyen al validar el valor recibido. El identificador de sesión se usa en RAM y el servidor sigue autenticando las operaciones privadas. Los resultados internos pueden llevar discriminantes sin ampliar el JSON público, las cabeceras ni la estructura del snapshot persistido. [Uniones discriminadas de TypeScript](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
+
+### Decisiones por resolver fuera del cambio de tipos
+
+| Decisión | Comportamiento observado | Criterio para evaluarla |
+| --- | --- | --- |
+| Cancelación de transcripción | El navegador puede cancelar su fetch o vencer a los 8 s. La ruta actual no propaga el cierre al proveedor. Un timeout interno del cliente se convierte en texto vacío. | Caracterizar la experiencia actual. Si se decide cambiarla, probar timeout, silencio, cancelación y el presupuesto del proveedor. |
+| Compensación de una subida rechazada | La outbox cubre limpiezas de inventario y el fallo de una subida parcial del par. El DELETE que compensa un rechazo de edición comprueba referencias y puede fallar sin encolar el reintento. | Mantener el diagnóstico separado. Diseñar persistencia del reintento para compensaciones recibidas si se aprueba. Con confirmación de escritura incierta, conservar la URL. |
+| Cachés compartidas por contrato | Las cachés actuales tienen ámbitos, TTL, generaciones y costos distintos. | Reutilizar reloj, comparación y deduplicación si sus pruebas coinciden. Mantener políticas por caso. |
+| CentroAI LIVE | La interfaz y sus orquestadores se retiraron. Se mantienen el dictado de búsqueda/chat/admin, la transcripción y la ruta TTS. | La trazabilidad parte de los casos UC-11, UC-12, UC-13 y UC-17. |
+
+## Orden de implementación
+
+### Primer tramo en `migration/typescript`
+
+El puerto entre la SPA y el Web Worker ya usa tipos compartidos para la solicitud y la respuesta de compresión. La política de dimensiones, peso objetivo y calidad se aplica tanto en el worker como en Canvas. La cola del worker conserva un archivo en proceso por vez y la subida mantiene los lotes de tres. [Realización SI-01](uml/svg/si-01-subir-fotos.svg) · [Protocolo TypeScript](../src/lib/imageCompressionProtocol.ts) · [Pruebas del worker](../tests/services/imageCompressionWorker.test.js)
+
+`npm run check:types` combina el chequeo JavaScript existente con dos verificaciones estrictas para navegador y worker. Las guardas de arquitectura incluyen TS y TSX. La separación de los tipos Node y la integración de ESLint para TypeScript siguen pendientes dentro de la etapa de herramientas.
+
+| Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
+| --- | --- | --- | --- |
+| **0. Diseño previo** | Versionar documentación actual, propuesta, UML y trazabilidad. | Se puede revisar qué cambia y qué comportamiento se compara. | UC-01 a UC-18 |
+| **1. Herramientas** | Ampliar TypeScript, ESLint, guardas e imports. Separar configuración DOM, Node y WebWorker. Mantener el chequeo JS durante convivencia. | Un error nuevo en TS falla en CI. Las guardas recorren JS y TS. Local y Vercel reconocen las mismas 11 funciones. | Todos |
+| **2. Pilotos** | Tipar mensajes del worker y comandos de foto y propietario. Derivar tipos de Zod y mantener SQL. | Mismos mensajes y respuestas. CAS, historial, carga y fallback caracterizados. | SI-01, UC-06, UC-07 |
+| **3. Lecturas y caché** | Introducir puertos y fachadas compatibles antes de separar el archivo actual. | Red y caché sostienen render síncrono, una descarga privada, logout y respuestas tardías. | UC-01, UC-02, UC-03, UC-04 |
+| **4. Efectos y persistencia** | Tipar mutaciones, limpiadores y tareas. Separar configuración del Provider en cambios pequeños. | Igualdad de eventos, orden commit/invalidez y semántica de fotos, historial y papelera. | UC-05 a UC-10, UC-14, UC-16 |
+| **5. Integraciones** | Extraer adaptadores IA, analíticas y R2 manteniendo contrato HTTP y sin cambiar la prioridad de proveedores en el mismo PR. | Preservar primer fragmento, límites, fallback por capacidad y progreso OCR. | UC-11 a UC-17 |
+| **6. Presentación y cierre** | Tipar páginas, hooks, scripts compatibles y pruebas. Retirar fachadas temporales cuando ya no tengan consumidores. | Tipado estricto, presupuesto, paridad de UI y API, E2E en entorno aislado y reversión de código ensayada. | Todos |
+
+## Pruebas de paridad por caso de uso
+
+La caja negra compara respuestas HTTP y recorridos de la interfaz. La caja blanca comprueba invariantes que el usuario puede ver sólo ante una carrera, un fallo parcial o una diferencia de caché. Las pruebas existentes que caracterizan estos escenarios están vinculadas a las realizaciones. [Matriz de trazabilidad vigente](uml/README.md#realizaciones-vigentes-y-trazabilidad)
+
+| Casos | Caja negra automatizada | Caja blanca e integración |
+| --- | --- | --- |
+| UC-01, UC-02 | Portada con snapshot y red demorada, cambio de filtros, galería y 404. Contrato de la primera página, cabeceras y ausencia de campos privados. | Reloj controlado, revalidación compartida con el prefetch, respuesta anterior a una invalidación y discrepancia de revisión de fotos. |
+| UC-03, UC-04, UC-15 | Ingresar, cambiar de sección, abrir ficha, cerrar sesión y volver con otra sesión. Un proveedor de métricas falla mientras los indicadores siguen disponibles. | Contar lecturas por sesión, simular conjunto incompleto, resolver una petición después del logout y comprobar la independencia de las fuentes de métricas. |
+| UC-05 a UC-08, SI-01 | Alta, edición, recorte, asignación, venta y papelera. Un 4xx mantiene el borrador o informa el conflicto. La confirmación incierta no induce un segundo envío. | Con PostgreSQL aislado, ganar una sola carrera de foto o propietario, preservar historial y venta previa, verificar la outbox y simular el fallo de lectura de la versión posterior al commit. |
+| UC-09, UC-10 | Cotización, guía y carrusel se reflejan según su alcance. A 320–420 px y en escritorio se conservan teclado, foco, scroll y borradores. | Reloj inyectado para los cuatro ciclos, exclusión mutua, valores publicados y comprobación de que un cambio de cotización conserva la caché de fotos. |
+| UC-11 a UC-13, UC-17 | Consumir el primer fragmento del chat o audio, solicitar dictado, confirmar borrador y cancelar. | Proveedores simulados para verificar plazos, fallback previo al primer fragmento, backpressure, silencio y cierre del iterador. |
+| UC-14, UC-16, UC-18 | Respuestas de mantenimiento, sitemap y Open Graph con un caso disponible y uno retirado. | Ejecutar SQL con `TEST_DATABASE_URL`, reservar trabajos concurrentes, persistir avance, descartar resultado reemplazado y proteger fotos aún referenciadas. |
+
+Durante la implementación se agregan pruebas de navegador y SQL donde falte evidencia. Para SI-01 se comprueba el worker real y el fallback Canvas, además de un fallo de almacenamiento con compensación. Las pruebas habituales usan proveedores simulados y el presupuesto de portada se mantiene en 150 KiB gzip.
+
+Antes de integrar un tramo, correr los cinco controles de [AGENTS.md](../AGENTS.md) y los casos correspondientes. La verificación de producción requiere un entorno con credenciales válidas y no equivale a publicar el cambio. El rollback de cada entrega de tipado vuelve a una versión anterior del código que conserva el mismo contrato persistido.

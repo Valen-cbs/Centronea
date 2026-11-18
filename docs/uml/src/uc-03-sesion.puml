@@ -1,0 +1,42 @@
+@startuml
+title UC-03 Iniciar sesión y cerrar sesión administrativa
+autonumber
+actor Administrador as U
+boundary Login as UI
+control "useAdminAuth / adminAuth" as C
+boundary "POST /api/login" as A
+control "loginProtection / rateLimiter" as L
+participant "Redis REST opcional" as Redis
+collections "sessionStorage y eventos DOM" as S
+U -> UI : enviar formulario de acceso
+UI -> C : loginAdmin(usuario, contraseña)
+C -> A : POST /api/login
+A -> L : reserveLoginAttempt(req, res)
+opt Redis configurado
+  L -> Redis : reservar intento con vencimiento
+  Redis --> L : decisión de reserva
+end
+alt reserva o límite rechaza
+  A --> C : 429 + Retry-After, o 503 si protección no disponible
+  C --> UI : informar bloqueo o error
+else intento autorizado
+  A -> L : enforceRateLimit('login')
+  A -> A : loginSchema.parse y comparar credenciales
+  alt validación o credenciales inválidas
+    A --> C : 400 o 401
+    C --> UI : error de acceso
+  else coincidencia
+    A -> A : firmar JWT administrativo (12 horas)
+    A -> L : releaseAttempt()
+    A --> C : 200 token y username
+    C -> S : guardar sesión y emitir centronea_admin_auth
+    C --> UI : confirmar y entrar al panel
+  end
+end
+opt usuario confirma cierre de sesión
+  U -> UI : cerrar sesión desde el panel
+  UI -> C : logoutAdmin()
+  C -> S : eliminar sesión y emitir centronea_admin_auth
+  S ->> S : suscriptores descartan RAM privada
+end
+@enduml

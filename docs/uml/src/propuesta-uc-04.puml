@@ -1,0 +1,57 @@
+@startuml
+title Propuesta TypeScript / UC-04 Consultar inventario y ficha privada
+autonumber
+actor Administrador as U
+boundary "AdminPanel / hooks" as UI
+control AdminInventoryCoordinator as C
+collections AdminInventoryMemory as M
+participant "Adaptador HTTP privado" as H
+boundary "api/autos y api/autos/:id" as API
+U -> UI : navegar a una sección
+UI -> C : peek(filtros, sessionScope)
+C -> M : read(sessionScope) y comprobar vigencia
+M --> C : snapshot completo o null
+C --> UI : proyección de sección o null
+opt entrada inicial, lectura vencida o actualización solicitada
+  UI -> C : read(filtros, sessionScope, requestContext)
+  C -> M : obtener entrada vigente o promesa de la misma sesión
+  alt hay promesa en vuelo
+    M --> C : compartir promesa
+  else sin lectura reutilizable
+    C -> H : fetchInventory(sessionScope, signal)
+    H -> API : GET /api/autos con inventory=all, photos=all y JWT
+    API --> H : respuesta privada no-store
+    H --> C : contrato privado validado o error
+  end
+  alt cambio de sesión
+    C --> UI : error de sesión, descartar datos
+  else invalidación de generación en la misma sesión
+    C -> C : volver a read con la generación vigente
+  else respuesta parcial
+    C -> H : fetchSection(filtros, sessionScope, signal)
+    H -> API : GET /api/autos por sección con JWT
+    API --> H : página privada
+    H --> C : respuesta de sección validada
+    C --> UI : página de la sesión vigente
+  else respuesta completa
+    C -> M : guardar sólo en RAM para esta sesión
+    C --> UI : sección derivada del conjunto
+  else falla de lectura
+    C --> UI : error para mostrar o conservar la vista previa
+  end
+end
+U -> UI : abrir edición
+UI -> C : peekDetail(id, sessionScope)
+C -> M : verificar vigencia y suficiencia de la ficha
+M --> C : fila privada suficiente o null
+C --> UI : candidato con revisión o null
+UI -> UI : comparar con la ficha privada en caché
+alt existe una ficha vigente
+  UI --> U : abrir formulario
+else falta ficha apta
+  UI -> H : fetchDetail(id, sessionScope, signal)
+  H -> API : GET /api/autos/id con JWT
+  API --> H : ficha privada no-store o error
+  H --> UI : contrato validado o error
+end
+@enduml
