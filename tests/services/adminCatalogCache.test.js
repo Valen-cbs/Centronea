@@ -24,10 +24,24 @@ it('deduplica carga privada en vuelo y filtra en memoria sin persistir datos pri
   expect(readCatalogSnapshot()).toBeNull();
 });
 it('separa publicados, vendidos y papelera y vuelve a consultar tras invalidar', async () => {
-  await fetchAdminAutosRows(); await fetchAdminAutosRows({ sold: 'only' }); await fetchAdminAutosRows({ trash: 'only' });
-  expect(mocks.get).toHaveBeenCalledTimes(3);
+  mocks.get.mockResolvedValue({ ...result, data: [...result.data,
+    { id: 'sold', marca: 'Ford', sold_at: '2026-11-01' },
+    { id: 'legacy-sold', marca: 'Ford', estado: 'Vendido' },
+    { id: 'trash', marca: 'Toyota', sold_at: '2026-11-01', deleted_at: '2026-11-02' },
+  ], total: 5 });
+  expect((await fetchAdminAutosRows()).data.map(car => car.id)).toEqual(['one', 'two']);
+  expect((await fetchAdminAutosRows({ sold: 'only' })).data.map(car => car.id).sort()).toEqual(['legacy-sold', 'sold']);
+  expect((await fetchAdminAutosRows({ trash: 'only' })).data.map(car => car.id)).toEqual(['trash']);
+  expect(mocks.get).toHaveBeenCalledOnce();
   clearAdminCatalogCache();
-  await fetchAdminAutosRows(); expect(mocks.get).toHaveBeenCalledTimes(4);
+  await fetchAdminAutosRows(); expect(mocks.get).toHaveBeenCalledTimes(2);
+});
+it('invalida la instantánea al editar en otra pestaña sin consultar hasta que se necesite', async () => {
+  await fetchAdminAutosRows();
+  window.dispatchEvent(new StorageEvent('storage', { key: 'centronea_admin_inventory_change', newValue: JSON.stringify({ action: 'update', id: 'one' }) }));
+  expect(mocks.get).toHaveBeenCalledOnce();
+  await fetchAdminAutosRows();
+  expect(mocks.get).toHaveBeenCalledTimes(2);
 });
 it('no reutiliza datos al cambiar/cerrar la sesión ni los comparte con la caché pública', async () => {
   await fetchAdminAutosRows(); session('second'); await fetchAdminAutosRows();

@@ -5,11 +5,11 @@ import './admin-vehicle-rows.css';
 import './car-owner.css';
 import { ownerPresentation } from './carOwnerPresentation.js';
 
-export default function AdminVehicleSummary({ auto, children, showCondition = true }) {
+export default function AdminVehicleSummary({ auto, children, showCondition = true, onOpenPhotos = null }) {
   const owner = ownerPresentation(auto.propietario);
   const ownerLabel = auto.propietario === 'Otra entidad' && auto.propietario_entidad ? `Otra entidad: ${auto.propietario_entidad}` : owner.label;
   return <div className="admin-compact-summary">
-    <AdminVehicleThumbnail auto={auto} />
+    <AdminVehicleThumbnail auto={auto} onOpenPhotos={onOpenPhotos} />
     <div className="admin-compact-info">
       <p className="admin-vehicle-name">{auto.marca} {auto.modelo} <span className="admin-compact-year">({auto.anio || '—'})</span></p>
       <div className="admin-compact-facts">

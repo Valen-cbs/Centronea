@@ -1,6 +1,6 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto } from '../_services/autoService.js';
-import { autoUpdateSchema, autoIdQuerySchema } from '../_schemas/autoSchemas.js';
+import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto } from '../_services/autoService.js';
+import { autoUpdateSchema, autoIdQuerySchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.js';
 import { verifyToken } from '../_lib/auth.js';
 import { enforceRateLimit } from '../_lib/rateLimiter.js';
 
@@ -51,6 +51,16 @@ export default createRouter({
     const { id, action } = req.query;
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
+    if (action === 'assign-owner') {
+      const data = autoOwnerAssignmentSchema.parse(req.body);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.json(await assignAutoOwner(id, data));
+    }
+    if (action === 'update-photo') {
+      const data = autoPhotoUpdateSchema.parse(req.body);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.json(await updateAutoPhoto(id, data));
+    }
     if (action === 'restore') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.json(await restoreAuto(id));

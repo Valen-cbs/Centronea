@@ -37,6 +37,7 @@ function formatDeletedDate(deletedAt, compact = false) {
 }
 
 export default function AdminTrashTable({
+  onOpenPhotos = null,
   autos = [],
   onRestore,
   onPermanentDelete,
@@ -95,7 +96,7 @@ export default function AdminTrashTable({
         <>
           {['mobile', 'desktop'].map(layout => <div key={layout} className={`admin-trash-${layout} ${layout === 'mobile' ? 'lg:hidden' : 'hidden lg:block'}`}>
             <div className="admin-compact-list">{autos.map(auto => <article key={auto.id} className="admin-compact-row">
-              <AdminVehicleSummary auto={auto} showCondition={false}><span className="admin-deleted-date" title={'Eliminado el ' + formatDeletedDate(auto.deleted_at)}>Eliminado: {formatDeletedDate(auto.deleted_at, layout === 'mobile')}</span>{retention(auto, layout === 'mobile')}</AdminVehicleSummary>
+              <AdminVehicleSummary auto={auto} showCondition={false} onOpenPhotos={onOpenPhotos}><span className="admin-deleted-date" title={'Eliminado el ' + formatDeletedDate(auto.deleted_at)}>Eliminado: {formatDeletedDate(auto.deleted_at, layout === 'mobile')}</span>{retention(auto, layout === 'mobile')}</AdminVehicleSummary>
               {actions(auto, true)}
             </article>)}</div>
           </div>)}

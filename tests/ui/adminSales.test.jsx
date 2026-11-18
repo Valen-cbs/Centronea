@@ -316,7 +316,7 @@ describe('inventory sections and sale confirmations', () => {
 
   it('switches between published, sold and trash with exclusive filters and hides the creation form in archives', () => {
     renderPanel();
-    expect(screen.getByText('Formulario de vehículo')).toBeDefined();
+    expect(screen.queryByText('Formulario de vehículo')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Vendidos' }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sold: 'only', trash: 'exclude' }));
     expect(screen.queryByText('Formulario de vehículo')).toBeNull();
@@ -325,6 +325,8 @@ describe('inventory sections and sale confirmations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Papelera' }));
     expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ sold: 'exclude', trash: 'only' }));
     fireEvent.click(screen.getByRole('button', { name: 'Publicados' }));
+    expect(screen.queryByText('Formulario de vehículo')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo', exact: true }));
     expect(screen.getByText('Formulario de vehículo')).toBeDefined();
   });
 

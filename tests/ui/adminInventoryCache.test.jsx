@@ -24,6 +24,12 @@ function mockReads() {
   return vi.spyOn(api, 'get').mockImplementation(async (_path, params) => {
     if (params.view === 'overview') return { total: 3, published: 1, sold: 1, trash: 1 };
     if (params.view === 'analytics') return { period: { start: '2026-11-01', end: '2026-11-16' } };
+    if (params.inventory === 'all') return {
+      data: ['Publicado', 'Vendido', 'Eliminado'].map(model => ({ id: model, marca: 'Ford', modelo: model, precio: 20000,
+        sold_at: model === 'Vendido' ? '2026-11-15' : null,
+        deleted_at: model === 'Eliminado' ? '2026-11-15' : null })),
+      total: 3, version: '100', exchangeRate: 1200,
+    };
     const model = params.trash === 'only' ? 'Eliminado' : params.sold === 'only' ? 'Vendido' : 'Publicado';
     return { data: [{ id: model, marca: 'Ford', modelo: model, precio: 20000,
       sold_at: model === 'Vendido' ? '2026-11-15' : null,
@@ -39,14 +45,14 @@ function renderPanel(path, onRender = () => {}) {
   </Routes></TestRouter>);
 }
 
-it('warms the other two tabs after the active list and switches the real panel without loading commits or GETs', async () => {
+it('loads all sections once and switches the real panel without loading commits or GETs', async () => {
   const get = mockReads();
   const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   const commits = [];
   const { container } = renderPanel('/admin/vehiculos', () => {
     commits.push(Boolean(document.querySelector('[data-testid="inventory-loading"]')));
   });
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(get).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.queryByTestId('inventory-loading')).toBeNull());
   commits.length = 0;
   for (const [tab, model] of [['Vendidos', 'Vendido'], ['Papelera', 'Eliminado'], ['Publicados', 'Publicado']]) {
@@ -59,16 +65,20 @@ it('warms the other two tabs after the active list and switches the real panel w
   await act(async () => {});
   expect(commits.length).toBeGreaterThan(0);
   expect(commits.every(loading => !loading)).toBe(true);
-  expect(get).toHaveBeenCalledTimes(3);
+  expect(get).toHaveBeenCalledOnce();
   expect(scroll).not.toHaveBeenCalled();
 });
 
-it('does not warm inventory while only the home dashboard is open', async () => {
+it('prepares one private snapshot from home so the first sold visit is already available', async () => {
   const get = mockReads();
   renderPanel('/admin');
   await screen.findByText('3');
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
-  expect(get.mock.calls.some(([, params]) => params.photos === 'all')).toBe(false);
+  expect(get.mock.calls.filter(([, params]) => params.photos === 'all')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Ir a autos', exact: true }));
-  await waitFor(() => expect(get.mock.calls.filter(([, params]) => params.photos === 'all')).toHaveLength(3));
+  fireEvent.click(screen.getByRole('button', { name: 'Vendidos', exact: true }));
+  expect(screen.queryByTestId('inventory-loading')).toBeNull();
+  expect(screen.getAllByText('Ford Vendido').length).toBeGreaterThan(0);
+  await act(async () => {});
+  expect(get.mock.calls.filter(([, params]) => params.photos === 'all')).toHaveLength(1);
 });

@@ -258,7 +258,6 @@ describe('Chat Request Schema (chatRequestSchema)', () => {
         { role: 'user', content: '¿Tienen la Ranger?' },
       ],
       sessionId: 'sess-123',
-      mode: 'chat',
     };
     const result = chatRequestSchema.safeParse(valid);
     expect(result.success).toBe(true);

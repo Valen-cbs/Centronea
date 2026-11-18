@@ -38,6 +38,7 @@ const mockConfigValue = {
 };
 
 vi.mock('../../src/services/catalogService.js', () => ({
+  getCachedAdminCatalog: vi.fn(),
   fetchAdminAutosRows: vi.fn().mockResolvedValue({ data: sampleAutos, total: sampleAutos.length }),
 }));
 

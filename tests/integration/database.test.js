@@ -8,7 +8,7 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { getPaginatedCatalog, getReferencedPhotos, updateAuto } from '../../api/_repositories/autosRepository.js';
+import { getPaginatedCatalog, getReferencedPhotos, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { enqueueMediaCleanup, getPendingMediaCleanupJobs } from '../../api/_repositories/mediaCleanupRepository.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -62,6 +62,20 @@ beforeEach(async () => {
 async function createCar(photos = ['old-photo']) {
   return (await pool.query('INSERT INTO autos (marca, modelo, fotos) VALUES ($1,$2,$3) RETURNING id', ['Toyota', 'Corolla', photos])).rows[0].id;
 }
+
+it('guarda sólo el recorte, mantiene el historial y rechaza una edición concurrente de esa foto', async () => {
+  const id = await createCar(['cover', 'original']);
+  await pool.query("UPDATE autos SET precio = 25000, propietario = 'Miguel' WHERE id = $1", [id]);
+  const result = await updateAutoPhoto(id, { index: 1, originalUrl: 'original', url: 'cropped' });
+  expect(result.fotos).toEqual(['cover', 'cropped']);
+  const row = (await pool.query('SELECT * FROM autos WHERE id = $1', [id])).rows[0];
+  expect(row.fotos_historial.cropped).toEqual([expect.objectContaining({ url: 'original' })]);
+  expect(row.fotos_historial.original).toBeUndefined();
+  expect(Number(row.precio)).toBe(25000);
+  expect(row.propietario).toBe('Miguel');
+  expect(await getReferencedPhotos(['original'])).toEqual(['original']);
+  expect(await updateAutoPhoto(id, { index: 1, originalUrl: 'original', url: 'conflict' })).toBeNull();
+});
 
 it('conserva versiones restaurables y limpia todo el historial al eliminar definitivamente', async () => {
   const id = await createCar(['original']);

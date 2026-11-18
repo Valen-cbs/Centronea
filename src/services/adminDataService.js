@@ -1,6 +1,7 @@
 import { api } from '../lib/apiClient.js';
 import { getAdminSession } from '../lib/adminAuth.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
+import { getCachedAdminAuto } from './catalogService.js';
 import { getCachedAdminData, readAdminData, invalidateAdminData, setCachedAdminData } from './adminDataCache.js';
 
 export const getCachedAdminOverview = () => getCachedAdminData('inventory:overview');
@@ -19,7 +20,9 @@ export function updateCachedAdminConfig(clave, valor) {
 
 export function getCachedAdminDetail(id, revision = null) {
   const key = `detail:${id}`;
-  const cached = getCachedAdminData(key);
+  const detail = getCachedAdminData(key);
+  const catalog = getCachedAdminAuto(id);
+  const cached = !detail || (catalog && isCatalogVersionBehind(detail.revision, catalog.revision)) ? catalog : detail;
   if (cached && revision != null && isCatalogVersionBehind(cached.revision, revision)) {
     invalidateAdminData(key);
     return null;
@@ -28,6 +31,8 @@ export function getCachedAdminDetail(id, revision = null) {
 }
 export const fetchAdminDetail = id => {
   if (!getAdminSession()?.token) return Promise.reject(Object.assign(new Error('No autorizado'), { status: 401 }));
+  const cached = getCachedAdminDetail(id);
+  if (cached) return Promise.resolve(cached);
   return readAdminData(`detail:${id}`, () => api.get(`/api/autos/${id}`, {}, { admin: true }));
 };
 

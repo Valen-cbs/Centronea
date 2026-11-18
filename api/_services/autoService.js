@@ -29,6 +29,31 @@ export async function getAutoDetail(id, isAdmin = false) {
   return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id));
 }
 
+export const getUnassignedAutos = () => repository.getUnassignedAutos();
+
+export async function updateAutoPhoto(id, data) {
+  const updated = await repository.updateAutoPhoto(id, data);
+  if (!updated) {
+    if (!await repository.getAutoById(id, true)) throw new HttpError(404, 'Vehículo no encontrado');
+    throw new HttpError(409, 'La foto cambió. Cerrá la galería y volvé a intentarlo.');
+  }
+  invalidateData('vehicles');
+  const version = await readCommittedCatalogVersion();
+  dispatchBackgroundFlyerScan(id, updated.fotos);
+  return { ok: true, fotos: updated.fotos, version };
+}
+
+export async function assignAutoOwner(id, data) {
+  const updated = await repository.assignAutoOwner(id, data);
+  if (!updated) {
+    if (!await repository.getAutoById(id, true)) throw new HttpError(404, 'Vehículo no encontrado');
+    throw new HttpError(409, 'Este vehículo ya tiene propietario. Actualizá los pendientes para continuar.');
+  }
+  invalidateData('vehicles');
+  const version = await readCommittedCatalogVersion();
+  return { ok: true, ...updated, version };
+}
+
 export async function getAutoPhotos(id, isAdmin = false) {
   const snapshot = await getAutoPhotoSnapshot(id, isAdmin);
   return snapshot?.fotos ?? null;

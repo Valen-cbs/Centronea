@@ -229,7 +229,7 @@ describe('src/lib/apiClient.js', () => {
 
   describe('chatApi (Voz y Asistente Streaming)', () => {
     describe('streamChat', () => {
-      it('filtra mensajes vacíos y recorta el historial según el modo (live vs chat)', async () => {
+      it('filtra mensajes vacíos y conserva los últimos diez mensajes', async () => {
         global.fetch = vi.fn().mockResolvedValue({
           ok: true,
           status: 200,
@@ -242,19 +242,12 @@ describe('src/lib/apiClient.js', () => {
         // Agregar uno con espacios o vacío
         manyMessages.push({ role: 'user', content: '   ' });
 
-        // Modo 'chat' recorta a los últimos 10 mensajes válidos
-        await chatApi.streamChat({ messages: manyMessages, mode: 'chat' });
+        // Conserva los últimos 10 mensajes válidos.
+        await chatApi.streamChat({ messages: manyMessages });
         const chatCallBody = JSON.parse(global.fetch.mock.calls[0][1].body);
         expect(chatCallBody.messages).toHaveLength(10);
         expect(chatCallBody.messages[9].content).toBe('Mensaje 15');
-        expect(chatCallBody.mode).toBe('chat');
-
-        // Modo 'live' recorta a los últimos 6 mensajes válidos
-        await chatApi.streamChat({ messages: manyMessages, mode: 'live' });
-        const liveCallBody = JSON.parse(global.fetch.mock.calls[1][1].body);
-        expect(liveCallBody.messages).toHaveLength(6);
-        expect(liveCallBody.messages[5].content).toBe('Mensaje 15');
-        expect(liveCallBody.mode).toBe('live');
+        expect(chatCallBody).not.toHaveProperty('mode');
       });
 
       it('incluye currentCarId en el payload si se especifica', async () => {

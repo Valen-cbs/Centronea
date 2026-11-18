@@ -5,6 +5,7 @@ import { invalidateAdminData } from '../../services/adminDataCache.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
 import AdminOwnersChart from './AdminOwnersChart.jsx';
+import { prepareAdminPage } from '../../lib/adminPages.js';
 import './admin-home.css';
 
 const number = new Intl.NumberFormat('es-AR');
@@ -121,7 +122,7 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
         </button>
         </div>
         <section className="admin-home-panel admin-home-shortcuts" aria-labelledby="admin-shortcuts-title"><div className="admin-home-panel-heading"><span className="admin-home-heading-icon"><LayoutGrid aria-hidden="true" /></span><h2 id="admin-shortcuts-title">Accesos rápidos</h2></div>
-          {[{ title: 'Carrusel de portada', description: 'Destacados y ciclos', icon: LayoutGrid, color: 'gold', path: '/admin/carrusel' }, { title: 'CentroAI', description: 'Tu asesor virtual', icon: Bot, color: 'blue', path: '/admin/asesor' }, { title: 'Informes', description: 'Resumen administrativo', icon: FileText, color: 'violet', path: '/admin/report' }].map(({ title, description, icon: Icon, color, path }) => <button key={path} type="button" className="touch-manipulation" onClick={() => onNavigate(path)}><span className={`admin-home-shortcut-icon is-${color}`}><Icon aria-hidden="true" /></span><span className="admin-home-shortcut-copy"><strong>{title}</strong><small>{description}</small></span><ArrowRight aria-hidden="true" /></button>)}
+          {[{ title: 'Carrusel de portada', description: 'Destacados y ciclos', icon: LayoutGrid, color: 'gold', path: '/admin/carrusel' }, { title: 'CentroAI', description: 'Tu asesor virtual', icon: Bot, color: 'blue', path: '/admin/asesor' }, { title: 'Informes', description: 'Resumen administrativo', icon: FileText, color: 'violet', path: '/admin/report' }].map(({ title, description, icon: Icon, color, path }) => <button key={path} type="button" className="touch-manipulation" onPointerEnter={() => prepareAdminPage(path)} onFocus={() => prepareAdminPage(path)} onPointerDown={() => prepareAdminPage(path)} onClick={() => onNavigate(path)}><span className={`admin-home-shortcut-icon is-${color}`}><Icon aria-hidden="true" /></span><span className="admin-home-shortcut-copy"><strong>{title}</strong><small>{description}</small></span><ArrowRight aria-hidden="true" /></button>)}
         </section>
       </div>
     </div>

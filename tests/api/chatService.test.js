@@ -73,11 +73,5 @@ it('includes the complete available stock in prompt inventory so AI knows every 
   expect(standardSystemPrompt).toContain('Modelo-0');
   expect(standardSystemPrompt).toContain('Modelo-39');
 
-  // Modo Live: también conoce todo el inventario
-  const liveStream = await processChatStream(messages, { isLive: true });
-  await liveStream.iterator.return();
-  const liveSystemPrompt = deps.streamText.mock.calls[1][0].system;
-  expect(liveSystemPrompt).toContain('Modelo-0');
-  expect(liveSystemPrompt).toContain('Modelo-39');
 });
 

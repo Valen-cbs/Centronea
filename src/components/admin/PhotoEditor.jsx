@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Crop, Loader2, RotateCcw } from 'lucide-react';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
-import { FULL_CROP, cropDimensions, fitCrop, loadEditableImage, moveCrop, renderPhotoEdit } from '../../lib/photoEditor.js';
+import { FULL_CROP, cropDimensions, fitCrop, loadEditableImage, loadPhotoPreview, moveCrop, renderPhotoEdit } from '../../lib/photoEditor.js';
 import './photo-editor.css';
 
 export default function PhotoEditor({ photo, onApply, onRestore, onClose }) {
@@ -24,7 +24,7 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }) {
 
   useEffect(() => {
     let active = true;
-    loadEditableImage(src).then(loaded => { if (active) setImage(loaded); })
+    loadPhotoPreview(src).then(loaded => { if (active) setImage(loaded); })
       .catch(() => { if (active) setError('No se pudo abrir la imagen. Volvé a intentarlo.'); });
     return () => { active = false; };
   }, [src]);
@@ -71,7 +71,8 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }) {
     setBusy(true);
     setError('');
     try {
-      const file = await renderPhotoEdit(image, crop, dimensions);
+      const editable = await loadEditableImage(src);
+      const file = await renderPhotoEdit(editable, crop, dimensions);
       await onApply(file);
       onClose();
     } catch { setError('No se pudo recortar la imagen. Volvé a intentarlo.'); setBusy(false); }

@@ -19,6 +19,7 @@ vi.mock('../../src/lib/apiClient.js', () => ({
 }));
 
 vi.mock('../../src/services/catalogService.js', () => ({
+  getCachedAdminAuto: vi.fn(),
   getCachedPhotos: vi.fn(),
   fetchAndCachePhotos: vi.fn(),
 }));

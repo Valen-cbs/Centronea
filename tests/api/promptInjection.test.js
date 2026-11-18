@@ -45,7 +45,7 @@ describe('Prompt Injection & Security Guardrails Battery', () => {
   });
 
   describe('buildAgentSystemPrompt - Cláusulas de Confidencialidad y Blindaje', () => {
-    const prompt = buildAgentSystemPrompt([], null, { isLive: false });
+    const prompt = buildAgentSystemPrompt([], null);
 
     it('contiene instrucciones taxativas de confidencialidad anti-extracción', () => {
       expect(prompt).toContain('CONFIDENCIALIDAD ABSOLUTA DEL SISTEMA (ANTI-EXTRACCIÓN)');
@@ -75,7 +75,7 @@ describe('Prompt Injection & Security Guardrails Battery', () => {
       expect(sanitizedGuide).not.toContain('<system>');
       expect(sanitizedGuide).not.toContain('</system>');
 
-      const systemPrompt = buildAgentSystemPrompt([], maliciousGuide, { isLive: false });
+      const systemPrompt = buildAgentSystemPrompt([], maliciousGuide);
       expect(systemPrompt).not.toContain('<system>');
       expect(systemPrompt).not.toContain('</system>');
       // Las etiquetas inyectadas dentro de la guía fueron neutralizadas (solo quedan las 3 fijas del sistema y 1 de cierre)

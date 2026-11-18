@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Mic, ArrowUp, Square, AudioLines } from 'lucide-react';
+import { X, Mic, ArrowUp, Square } from 'lucide-react';
 
 /**
  * ChatInputForm - Barra de Entrada y Controles de CentroAI (SRP).
@@ -18,7 +18,6 @@ export default function ChatInputForm({
   onCancelResponse,
   onCancelVoice,
   onToggleVoice,
-  onOpenLive,
 }) {
   const hasText = Boolean(input && input.trim().length > 0);
 
@@ -26,11 +25,6 @@ export default function ChatInputForm({
     if (e) e.preventDefault();
     inputRef?.current?.blur();
     onSubmit();
-  };
-
-  const handleOpenLive = () => {
-    inputRef?.current?.blur();
-    onOpenLive?.();
   };
 
   return (
@@ -102,7 +96,7 @@ export default function ChatInputForm({
       {/* Botón de Acción a la derecha del todo:
           1. Si está respondiendo (isLoading): Detener respuesta
           2. Si hay texto escrito o escuchando: Botón Enviar
-          3. Si no hay texto: Conversación por voz */}
+          3. Si no hay texto: Enviar deshabilitado */}
       <div className="relative flex items-center justify-center shrink-0">
         <AnimatePresence mode="wait" initial={false}>
           {isLoading ? (
@@ -138,21 +132,6 @@ export default function ChatInputForm({
               aria-label={isListening ? 'Enviar lo grabado' : 'Enviar mensaje'}
             >
               <ArrowUp className="w-5 h-5" />
-            </motion.button>
-          ) : onOpenLive ? (
-            <motion.button
-              key="btn-live"
-              initial={{ scale: 0.85, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.85, opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              type="button"
-              onClick={handleOpenLive}
-              className="w-[38px] h-[38px] sm:w-10 sm:h-10 rounded-full bg-zinc-900 hover:bg-zinc-700 text-white dark:bg-zinc-100 dark:text-zinc-900 shrink-0 cursor-pointer active:scale-95 flex items-center justify-center touch-manipulation transition-colors"
-              title="Conversar por voz"
-              aria-label="Modo conversación en vivo"
-            >
-              <AudioLines aria-hidden="true" className="h-[18px] w-[18px]" />
             </motion.button>
           ) : (
             <button

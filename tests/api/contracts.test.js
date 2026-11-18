@@ -41,10 +41,92 @@ afterEach(async () => {
 });
 
 describe('HTTP contracts through services and repository', () => {
+  it('saves a crop atomically without rewriting the car and preserves its previous version', async () => {
+    const body = { index: 1, originalUrl: car.fotos[0], url: 'https://photos.example/autos/cropped.webp' };
+    const query = { id, action: 'update-photo' };
+    expect((await call(detail, { method: 'POST', query, body })).statusCode).toBe(401);
+    for (const invalid of [{ ...body, index: -1 }, { ...body, url: 'javascript:alert(1)' }, { ...body, precio: 1 }]) {
+      expect((await call(detail, { method: 'POST', query, body: invalid, auth: true })).statusCode).toBe(400);
+    }
+    expect(sql).not.toHaveBeenCalled();
+    sql.mockResolvedValueOnce([{ id, fotos: ['cover', body.url] }]).mockResolvedValueOnce([{ valor: '42' }]);
+    const result = await call(detail, { method: 'POST', query, body, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toMatchObject({ ok: true, fotos: ['cover', body.url] });
+    const statement = sql.mock.calls[0][0].join(' ');
+    expect(statement).toContain('UPDATE autos SET fotos[');
+    expect(statement).toContain('AND fotos[');
+    expect(statement).toContain('jsonb_build_array');
+    expect(statement).not.toMatch(/precio\s*=|marca\s*=|propietario\s*=/);
+    expect(storage).not.toHaveBeenCalled();
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id }]);
+    expect((await call(detail, { method: 'POST', query, body, auth: true })).statusCode).toBe(409);
+  });
+  it('protects the full unassigned queue and excludes it from shared caching', async () => {
+    expect((await call(autos, { query: { action: 'unassigned' } })).statusCode).toBe(401);
+    expect(sql).not.toHaveBeenCalled();
+    const pending = Array.from({ length: 65 }, (_, index) => ({ id: String(index), marca: 'Ford' }));
+    sql.mockResolvedValueOnce(pending);
+    const result = await call(autos, { query: { action: 'unassigned' }, auth: true });
+    expect(result.body.data).toHaveLength(65);
+    expect(result.headers['Cache-Control']).toBe('private, no-store');
+    expect(result.headers['Vercel-CDN-Cache-Control']).toBe('no-store');
+    const query = sql.mock.calls[0][0].join(' ');
+    expect(query).toContain('propietario IS NULL');
+    expect(query).not.toContain('deleted_at IS NULL');
+    expect(query).not.toContain('LIMIT');
+    expect(query).toMatch(/ORDER BY CASE WHEN deleted_at IS NOT NULL THEN 2\s+WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN 1 ELSE 0 END ASC/);
+    expect(query).toContain('COALESCE(precio_ars, precio *');
+    expect(query).toContain("clave = 'usd_to_ars_rate'");
+    expect(query).toContain('DESC NULLS LAST');
+  });
+  it('validates owner-only writes and requires administrator authentication', async () => {
+    const query = { id, action: 'assign-owner' };
+    expect((await call(detail, { method: 'POST', query, body: { propietario: 'Miguel' } })).statusCode).toBe(401);
+    for (const body of [{ propietario: '' }, { propietario: 'Otra entidad', propietario_entidad: '  ' }, { propietario: 'Miguel', marca: 'changed' }]) {
+      expect((await call(detail, { method: 'POST', query, body, auth: true })).statusCode).toBe(400);
+    }
+    expect(sql).not.toHaveBeenCalled();
+  });
+  it('assigns only the owner without touching photos, prices or financing', async () => {
+    sql.mockResolvedValueOnce([{ id, propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur' }])
+      .mockResolvedValueOnce([{ valor: '42' }]);
+    const result = await call(detail, { method: 'POST', query: { id, action: 'assign-owner' },
+      body: { propietario: 'Otra entidad', propietario_entidad: '  Agencia Sur  ' }, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toMatchObject({ ok: true, id, propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur' });
+    const query = sql.mock.calls[0][0].join(' ');
+    expect(query).toContain('propietario IS NULL');
+    expect(query).not.toMatch(/fotos\s*=|precio\s*=|financiacion_detalle\s*=/);
+    expect(sql.mock.calls[0]).toContain('Agencia Sur');
+    expect(storage).not.toHaveBeenCalled();
+    expect(background).not.toHaveBeenCalled();
+  });
+  it('does not overwrite an owner assigned by another administrator and reports deleted cars', async () => {
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id, propietario: 'Caruso' }]);
+    const request = { method: 'POST', query: { id, action: 'assign-owner' }, body: { propietario: 'Miguel' }, auth: true };
+    expect((await call(detail, request)).statusCode).toBe(409);
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    expect((await call(detail, request)).statusCode).toBe(404);
+  });
   it('requires auth for administrative listing and all writes before querying DB', async () => {
     expect((await call(autos, { query: { photos: 'all' } })).statusCode).toBe(401);
+    expect((await call(autos, { query: { inventory: 'all' } })).statusCode).toBe(401);
     expect((await call(autos, { method: 'POST', body: car })).statusCode).toBe(401);
     expect(sql).not.toHaveBeenCalled();
+  });
+  it('reads the three administrative sections together with one SQL statement and never caches them publicly', async () => {
+    const rows = [{ ...car, id, propietario: 'Miguel' },
+      { ...car, id: 'sold', sold_at: '2026-11-01' },
+      { ...car, id: 'trash', deleted_at: '2026-11-02' }];
+    sql.mockResolvedValueOnce([{ data: rows, total: 3, version: '42', exchangeRate: '1500' }]);
+    const result = await call(autos, { query: { inventory: 'all', photos: 'all', pageSize: 100 }, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body.data).toEqual(rows);
+    expect(result.headers['Cache-Control']).toContain('no-store');
+    expect(result.headers['Vercel-CDN-Cache-Control']).toBe('no-store');
+    expect(sql).toHaveBeenCalledOnce();
+    expect(sql.unsafe).toHaveBeenCalledWith('TRUE');
   });
   it('returns only public configuration and authenticates private reads', async () => {
     sql.mockResolvedValue([{ clave: 'usd_to_ars_rate', valor: '1500' }, { clave: 'agent_business_guide', valor: 'private' }]);
@@ -301,7 +383,7 @@ describe('sold vehicles and archive transitions', () => {
     const result = await call(autos, { query: { sold: 'only', sortBy: 'published_desc' }, auth: true });
     expect(result.body.total).toBe(1);
     expect(result.headers['Cache-Control']).toContain('no-store');
-    expect(sql.unsafe).toHaveBeenCalledWith('deleted_at IS NULL AND sold_at IS NOT NULL');
+    expect(sql.unsafe).toHaveBeenCalledWith("deleted_at IS NULL AND (sold_at IS NOT NULL OR estado = 'Vendido')");
     expect((await call(autos, { query: { sold: 'only', trash: 'only' }, auth: true })).statusCode).toBe(400);
   });
 

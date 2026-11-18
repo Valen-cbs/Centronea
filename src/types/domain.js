@@ -44,18 +44,4 @@
  * @property {string} content - Texto o markdown del mensaje.
  */
 
-/**
- * Estados posibles de la sesión de voz hands-free en vivo CentroAI LIVE.
- * @typedef {'listening' | 'thinking' | 'speaking' | 'muted' | 'idle'} LiveSessionState
- */
-
-/**
- * Opciones para la reproducción neuronal de voz.
- * @typedef {Object} AudioPlaybackOptions
- * @property {string} [voice] - Identificador de la voz de síntesis (por defecto: 'es-AR-TomasNeural').
- * @property {() => void} [onStart] - Callback al iniciar la emisión física de ondas sonoras.
- * @property {() => void} [onEnd] - Callback al finalizar la locución completa.
- * @property {(err: Error) => void} [onError] - Callback en caso de fallo o interrupción abrupta.
- */
-
 export {};

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import AdminHeader from '../components/admin/AdminHeader.jsx';
 import AdminHome from '../components/admin/AdminHome.jsx';
 import AdminTable from '../components/admin/AdminTable.jsx';
+import AdminVehicleGallery from '../components/admin/AdminVehicleGallery.jsx';
 import AdminTrashTable from '../components/admin/AdminTrashTable.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
 import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
@@ -19,6 +20,7 @@ import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
 
 import { inventoryUrl, readInventoryLocation } from '../lib/adminInventoryNavigation.js';
 import { prefetchAdminInventory } from '../services/catalogService.js';
+import { prepareAdminPage } from '../lib/adminPages.js';
 
 const ADMIN_PAGE_SIZE = 12;
 
@@ -41,22 +43,30 @@ export default function AdminPanel() {
   }, { enabled: adminView !== 'home' });
 
   useEffect(() => {
-    if (adminView === 'home' || loading || saving || error) return;
-    // Preparar las otras pestañas después del primer listado, sin consultas
-    // periódicas ni trabajo de inventario al visitar sólo el inicio.
-    const prepare = () => { void prefetchAdminInventory(); };
+    if (saving || error) return;
+    // Una sola instantánea privada prepara las tres secciones desde el inicio.
+    // La lista visible comparte esta petición; no hay consultas periódicas.
+    void prefetchAdminInventory();
+  }, [adminView, saving, error]);
+
+  useEffect(() => {
+    // Dos pantallas frecuentes, sólo código estático y después del primer render.
+    const prepare = () => { prepareAdminPage('/admin/carrusel'); prepareAdminPage('/admin/editar/'); };
     if (typeof window.requestIdleCallback === 'function') {
-      const task = window.requestIdleCallback(prepare, { timeout: 1000 });
+      const task = window.requestIdleCallback(prepare, { timeout: 1500 });
       return () => window.cancelIdleCallback(task);
     }
     const task = window.setTimeout(prepare, 0);
     return () => window.clearTimeout(task);
-  }, [adminView, loading, saving, error]);
+  }, []);
 
   const formRef = useRef(null);
   const [carToDelete, setCarToDelete] = useState(null);
   const [carToSell, setCarToSell] = useState(null);
   const [formExpanded, setFormExpanded] = useState(Boolean(location.state?.newVehicle));
+  const [formVisited, setFormVisited] = useState(Boolean(location.state?.newVehicle));
+  const [galleryAuto, setGalleryAuto] = useState(null);
+  useEffect(() => { if (formExpanded) setFormVisited(true); }, [formExpanded]);
   const [draftDirty, setDraftDirty] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const { requestAction, isOpen: navigationOpen, cancel: cancelNavigation, discard: discardNavigation, allowNextUnload } = useUnsavedNavigation({
@@ -278,14 +288,14 @@ export default function AdminPanel() {
       {['catalog', 'home'].includes(adminView) && (
         <details hidden={adminView === 'home'} id="admin-new-car-form" ref={formRef} className="admin-create admin-dashboard-create" open={formExpanded} onToggle={event => setFormExpanded(event.currentTarget.open)}>
           <summary>Nuevo vehículo</summary>
-          <AutoForm
+          {(formExpanded || formVisited) && <AutoForm
             key={formKey}
             currentAuto={null}
             onSubmit={handleSubmit}
             saving={saving}
             hideHeaderTitle
             onDirtyChange={setDraftDirty}
-          />
+          />}
         </details>
       )}
 
@@ -298,6 +308,7 @@ export default function AdminPanel() {
           <LoadingGrid items={3} />
         ) : (
           <AdminTrashTable
+            onOpenPhotos={setGalleryAuto}
             showResultCount={false}
             sortBy={adminSortBy}
             onSortChange={handleSortChange}
@@ -318,6 +329,7 @@ export default function AdminPanel() {
         <LoadingGrid items={3} />
       ) : (
         <AdminTable
+          onOpenPhotos={setGalleryAuto}
           key={adminView}
           showResultCount={false}
           autos={autos}
@@ -340,6 +352,7 @@ export default function AdminPanel() {
 
       </div>
 
+      {galleryAuto && <AdminVehicleGallery key={galleryAuto.id} auto={galleryAuto} onClose={() => setGalleryAuto(null)} />}
       <UnsavedChangesModal isOpen={navigationOpen} isSaving={saving} onClose={cancelNavigation} onDiscard={discardNavigation} />
 
       {carToSell && (

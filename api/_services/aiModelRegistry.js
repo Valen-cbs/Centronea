@@ -3,12 +3,11 @@ import { createOpenAI } from '@ai-sdk/openai';
 
 /**
  * Retorna la lista de modelos de IA candidatos en orden de prioridad y estabilidad según el contexto:
- * - Modo Chat cliente (texto / audio no-live): Groq tiene prioridad por respuesta ultra-rápida (LPU).
- * - Modo Live: Gemini primero para generar el texto que luego se sintetiza por separado.
+ * - Chat cliente (texto / audio): Groq tiene prioridad por respuesta ultra-rápida (LPU).
  * - Modo Parse: Flash-Lite primero para extraer fichas sin esperar a un modelo de razonamiento pesado.
  * Si el proveedor prioritario no responde o agota cuota, actúa automáticamente el otro como fallback de respaldo.
  */
-export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
+export function getCandidateModels({ purpose = 'chat' } = {}) {
   const googleCandidates = [];
   const groqCandidates = [];
 
@@ -55,8 +54,8 @@ export function getCandidateModels({ isLive = false, purpose = 'chat' } = {}) {
 
   // Priorización contextual:
   // - Chat cliente (texto o notas de audio en chat estándar): Groq primero, Gemini de respaldo.
-  // - Modo llamada en vivo (Live) o Carga de vehículos (Parse): Gemini primero, Groq de respaldo.
-  if (purpose === 'chat' && !isLive) {
+  // - Carga de vehículos (Parse): Gemini primero, Groq de respaldo.
+  if (purpose === 'chat') {
     return [...new Map([...groqCandidates, ...googleCandidates].map(candidate => [candidate.name, candidate])).values()];
   }
 

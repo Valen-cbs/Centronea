@@ -1,4 +1,5 @@
 import { api } from './apiClient.js';
+import { compressImageInWorker } from './imageCompressionWorker.js';
 
 // Configuración de optimización visual
 const MAX_IMAGE_SIZE = 1600; // Máximo ancho/alto en píxeles (ideal para pantallas 4K y retina)
@@ -63,6 +64,17 @@ function estimateDataUrlSize(dataUrl) {
   return Math.round((base64Len * 3) / 4);
 }
 
+/** El encoder asíncrono evita bloquear los gestos y el pintado de la interfaz. */
+async function encodeCanvas(canvas, type, quality) {
+  if (typeof canvas.toBlob !== 'function') return canvas.toDataURL(type, quality);
+  const blob = await new Promise((/** @type {(value: Blob | null) => void} */ resolve) => canvas.toBlob(resolve, type, quality));
+  if (!blob) throw new Error('No se pudo procesar la imagen.');
+  return blob;
+}
+
+const encodedSize = value => typeof value === 'string' ? estimateDataUrlSize(value) : value.size;
+const encodedDataUrl = value => typeof value === 'string' ? value : readFileAsDataUrl(value);
+
 /**
  * Comprime y optimiza la imagen adaptativamente en el cliente:
  * 1. Redimensiona a un máximo de 1600px.
@@ -71,22 +83,32 @@ function estimateDataUrlSize(dataUrl) {
  * 4. Genera una miniatura para tarjetas sin volver a decodificar el archivo.
  */
 async function compressImageVariants(file) {
-  const originalDataUrl = await readFileAsDataUrl(file);
-  let dataUrl = originalDataUrl;
-
-  if (typeof document === 'undefined') {
-    return { dataUrl: originalDataUrl };
+  if (typeof document === 'undefined') return { dataUrl: await readFileAsDataUrl(file) };
+  const outputType = isWebpSupported ? 'image/webp' : 'image/jpeg';
+  const prepared = await compressImageInWorker(file, outputType).catch(() => null);
+  if (prepared) {
+    const [dataUrl, thumbnailDataUrl] = await Promise.all([
+      readFileAsDataUrl(prepared.image), readFileAsDataUrl(prepared.thumbnail),
+    ]);
+    return { dataUrl, thumbnailDataUrl };
   }
-
+  let dataUrl;
+  let objectUrl;
   try {
-    const image = await loadImage(originalDataUrl);
+    let source = file.preview;
+    if (!source && file instanceof Blob && typeof URL.createObjectURL === 'function') {
+      objectUrl = URL.createObjectURL(file);
+      source = objectUrl;
+    }
+    if (!source) source = await readFileAsDataUrl(file);
+    const image = await loadImage(source);
     const { width, height } = getScaledDimensions(image.naturalWidth, image.naturalHeight);
     
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { alpha: false });
 
     if (!context) {
-      return { dataUrl: originalDataUrl };
+      return { dataUrl: await readFileAsDataUrl(file) };
     }
 
     canvas.width = width;
@@ -96,30 +118,32 @@ async function compressImageVariants(file) {
     context.fillStyle = '#FFFFFF';
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
-
-    const outputType = isWebpSupported ? 'image/webp' : 'image/jpeg';
     let quality = INITIAL_QUALITY;
-    let result = canvas.toDataURL(outputType, quality);
-    let estimatedSize = estimateDataUrlSize(result);
+    const alreadyOptimized = file instanceof Blob && file.type === outputType && file.size <= MAX_TARGET_BYTES &&
+      width === image.naturalWidth && height === image.naturalHeight;
+    let result = alreadyOptimized ? file : await encodeCanvas(canvas, outputType, quality);
+    let estimatedSize = encodedSize(result);
 
     // Ajuste adaptativo: si supera el límite objetivo, bajamos calidad progresivamente
     while (estimatedSize > MAX_TARGET_BYTES && quality > 0.60) {
       quality -= 0.08;
-      result = canvas.toDataURL(outputType, quality);
-      estimatedSize = estimateDataUrlSize(result);
+      result = await encodeCanvas(canvas, outputType, quality);
+      estimatedSize = encodedSize(result);
     }
-    dataUrl = result;
+    dataUrl = await encodedDataUrl(result);
 
     const thumbnailDimensions = getScaledDimensions(width, height, THUMBNAIL_SIZE);
     const thumbnailCanvas = document.createElement('canvas');
     thumbnailCanvas.width = thumbnailDimensions.width;
     thumbnailCanvas.height = thumbnailDimensions.height;
     const thumbnailContext = thumbnailCanvas.getContext('2d', { alpha: false });
-    if (!thumbnailContext) return { dataUrl: result };
+    if (!thumbnailContext) return { dataUrl };
     thumbnailContext.drawImage(canvas, 0, 0, thumbnailCanvas.width, thumbnailCanvas.height);
-    return { dataUrl: result, thumbnailDataUrl: thumbnailCanvas.toDataURL(outputType, INITIAL_QUALITY) };
+    return { dataUrl, thumbnailDataUrl: await encodedDataUrl(await encodeCanvas(thumbnailCanvas, outputType, INITIAL_QUALITY)) };
   } catch {
-    return { dataUrl };
+    return { dataUrl: dataUrl || await readFileAsDataUrl(file) };
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
 

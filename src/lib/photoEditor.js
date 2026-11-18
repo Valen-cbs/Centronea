@@ -38,15 +38,18 @@ export function cropDimensions(image, crop, requestedWidth = Infinity) {
 }
 
 /** @returns {Promise<HTMLImageElement>} */
-function decodeImage(src) {
+function decodeImage(src, editable = true) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (editable) img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('No se pudo abrir la imagen.'));
     img.src = src;
   });
 }
+
+// La vista del recorte reutiliza la foto visible, sin esperar CORS ni al servidor.
+export const loadPhotoPreview = src => decodeImage(src, false);
 
 export async function loadEditableImage(src) {
   try { return await decodeImage(src); }

@@ -8,12 +8,29 @@ import AdminHome from '../../src/components/admin/AdminHome.jsx';
 import { clearCatalogQueryCache, fetchAdminAutosRows, getCachedAdminCatalog, prefetchAdminInventory } from '../../src/services/catalogService.js';
 import { invalidateAdminData } from '../../src/services/adminDataCache.js';
 import { notifyAdminInventoryChange } from '../../src/services/adminInventoryEvents.js';
+import { useAutoDetail } from '../../src/hooks/useAutoDetail.js';
+import { TestRouter } from '../helpers/TestRouter.jsx';
 
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); invalidateAdminData(); clearCatalogQueryCache();
   sessionStorage.setItem('centronea_admin_session', JSON.stringify({ token: 'session' }));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it('opens an editable complete private row without an extra request or disabled form', async () => {
+  const car = { id: 'one', marca: 'Toyota', modelo: 'Corolla', fotos: ['https://photos.example/a.webp'],
+    fotos_total: 1, fotos_historial: {}, propietario: 'Miguel', propietario_entidad: null, revision: '100' };
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ data: [car], total: 1, version: '100', exchangeRate: 1200 });
+  await prefetchAdminInventory();
+  const { result } = renderHook(() => useAutoDetail('one', { admin: true }), {
+    wrapper: ({ children }) => <TestRouter initialEntries={['/admin/editar/one']}>{children}</TestRouter>,
+  });
+  expect(result.current.auto?.propietario).toBe('Miguel');
+  expect(result.current.loading).toBe(false);
+  await act(async () => {});
+  expect(get).toHaveBeenCalledOnce();
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('Corolla');
+});
 
 it('keeps admin filters, pagination and repeated focus in memory, then refreshes after expiry', async () => {
   let now = 1_000_000;
@@ -53,6 +70,12 @@ const sections = {
   trash: { trash: 'only', sold: 'exclude' },
 };
 function sectionResult(params) {
+  if (params.inventory === 'all') return {
+    data: [{ id: 'published', marca: 'Ford', precio: 100 },
+      { id: 'sold', marca: 'Ford', precio: 100, sold_at: '2026-11-01' },
+      { id: 'trash', marca: 'Ford', precio: 100, deleted_at: '2026-11-02' }],
+    total: 3, version: '100', exchangeRate: 1200,
+  };
   const id = params.trash === 'only' ? 'trash' : params.sold === 'only' ? 'sold' : 'published';
   return { data: [{ id, marca: 'Ford', precio: 100 }], total: 1, version: '100', exchangeRate: 1200 };
 }
@@ -61,7 +84,7 @@ it('prepares each private section once and commits cached tab switches without l
   const get = vi.spyOn(api, 'get').mockImplementation(async (_path, params) => sectionResult(params));
   await fetchAdminAutosRows(sections.published);
   await Promise.all([prefetchAdminInventory(), prefetchAdminInventory()]);
-  expect(get).toHaveBeenCalledTimes(3);
+  expect(get).toHaveBeenCalledOnce();
   const commits = [];
   const { result, rerender } = renderHook(({ section }) => {
     const query = useAdminAutos({ ...sections[section], pageSize: 12 });
@@ -76,15 +99,13 @@ it('prepares each private section once and commits cached tab switches without l
   }
   await act(async () => {});
   expect(commits.every(commit => !commit.loading && commit.ids.join() === commit.section)).toBe(true);
-  expect(get).toHaveBeenCalledTimes(3);
+  expect(get).toHaveBeenCalledOnce();
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('Ford');
 });
 
-it('never presents another section as an uncached tab and ignores its late response after returning', async () => {
-  let resolveSold;
-  const get = vi.spyOn(api, 'get').mockImplementation((_path, params) => params.sold === 'only'
-    ? new Promise(done => { resolveSold = done; }) : Promise.resolve(sectionResult(params)));
-  await fetchAdminAutosRows(sections.published);
+it('shares one cold request when switching sections before the first response and shows only the final section', async () => {
+  let resolveSnapshot;
+  const get = vi.spyOn(api, 'get').mockImplementation(() => new Promise(done => { resolveSnapshot = done; }));
   const { result, rerender } = renderHook(({ section }) => useAdminAutos(sections[section]), {
     initialProps: { section: 'published' },
   });
@@ -93,11 +114,11 @@ it('never presents another section as an uncached tab and ignores its late respo
   expect(result.current.autos).toEqual([]);
   expect(result.current.pagination.total).toBe(0);
   rerender({ section: 'published' });
+  expect(result.current.loading).toBe(true);
+  await act(async () => resolveSnapshot(sectionResult({ inventory: 'all' })));
+  expect(result.current.autos[0].id).toBe('published');
   expect(result.current.loading).toBe(false);
-  expect(result.current.autos[0].id).toBe('published');
-  await act(async () => resolveSold(sectionResult(sections.sold)));
-  expect(result.current.autos[0].id).toBe('published');
-  expect(get).toHaveBeenCalledTimes(2);
+  expect(get).toHaveBeenCalledOnce();
 });
 
 it('expires and invalidates prepared sections, never reusing another session or a failed preparation', async () => {
@@ -109,7 +130,7 @@ it('expires and invalidates prepared sections, never reusing another session or 
   now += 300_001;
   expect(getCachedAdminCatalog(sections.sold)).toBeNull();
   await prefetchAdminInventory();
-  expect(get).toHaveBeenCalledTimes(6);
+  expect(get).toHaveBeenCalledTimes(2);
   clearCatalogQueryCache();
   expect(getCachedAdminCatalog(sections.published)).toBeNull();
   get.mockRejectedValueOnce(new Error('offline'));
@@ -128,9 +149,8 @@ it('expires and invalidates prepared sections, never reusing another session or 
 it('discards prepared archive data after a confirmed sale and shows the new destination', async () => {
   const car = { id: 'one', marca: 'Ford', precio: 100 };
   let sold = false;
-  const get = vi.spyOn(api, 'get').mockImplementation(async (_path, params) => ({
-    data: params.trash === 'only' ? [] : (params.sold === 'only') === sold ? [car] : [],
-    total: params.trash === 'only' ? 0 : (params.sold === 'only') === sold ? 1 : 0,
+  const get = vi.spyOn(api, 'get').mockImplementation(async () => ({
+    data: [{ ...car, sold_at: sold ? '2026-11-18' : null }], total: 1,
     version: sold ? '200' : '100', exchangeRate: 1200,
   }));
   vi.spyOn(api, 'post').mockImplementation(async () => { sold = true; return { ok: true, version: '200' }; });
@@ -141,11 +161,11 @@ it('discards prepared archive data after a confirmed sale and shows the new dest
   expect(result.current.autos).toHaveLength(1);
   await act(async () => { await result.current.markSold(car); });
   await waitFor(() => expect(result.current.autos).toHaveLength(0));
-  expect(getCachedAdminCatalog(sections.sold)).toBeNull();
+  expect(getCachedAdminCatalog(sections.sold)?.data[0].id).toBe('one');
   rerender({ section: 'sold' });
   await waitFor(() => expect(result.current.autos.map(auto => auto.id)).toEqual(['one']));
   rerender({ section: 'published' });
   expect(result.current.autos).toEqual([]);
   expect(result.current.loading).toBe(false);
-  expect(get).toHaveBeenCalledTimes(5);
+  expect(get).toHaveBeenCalledTimes(2);
 });

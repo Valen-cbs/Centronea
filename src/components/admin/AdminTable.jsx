@@ -23,6 +23,7 @@ export default function AdminTable({
   autos = [], onEdit, onDelete, saving, loading = false, searchValue = '', onSearch,
   sortBy = 'published_desc', onSortChange,
   pagination, onPageChange, onMarkSold, onUnmarkSold, isSold = false, showSearch = true, showResultCount = true,
+  onOpenPhotos = null,
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
@@ -62,7 +63,7 @@ export default function AdminTable({
         <>
           {['mobile', 'desktop'].map(layout => <div key={layout} className={`admin-table-${layout} ${layout === 'mobile' ? 'lg:hidden' : 'hidden lg:block'}`}>
             <div className="admin-compact-list">{autos.map(auto => <article key={auto.id} className="admin-compact-row">
-              <AdminVehicleSummary auto={auto} showCondition={false}>{isSold && <SoldDate value={auto.sold_at} />}</AdminVehicleSummary>
+              <AdminVehicleSummary auto={auto} showCondition={false} onOpenPhotos={onOpenPhotos}>{isSold && <SoldDate value={auto.sold_at} />}</AdminVehicleSummary>
               {actions(auto)}
             </article>)}</div>
           </div>)}

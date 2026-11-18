@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { OWNER_GROUPS } from './carOwnerPresentation.js';
+import AdminOwnerAssignment from './AdminOwnerAssignment.jsx';
 import './admin-owners-chart.css';
 
 export default function AdminOwnersChart({ owners }) {
+  const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const unassignedCount = Math.max(0, Number(owners?.['Sin asignar']) || 0);
   const groups = OWNER_GROUPS.map(group => ({ ...group, count: Math.max(0, Number(owners?.[group.label]) || 0) }));
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   const circumference = 2 * Math.PI * 70;
@@ -34,5 +38,9 @@ export default function AdminOwnersChart({ owners }) {
         <div className="admin-owners-bar" aria-hidden="true"><span style={{ width: `${total ? group.count / total * 100 : 0}%`, background: group.color }} /></div>
       </li>)}</ul>
     </div>}
+    {unassignedCount > 0 && <button type="button" className="admin-owners-assign touch-manipulation" onClick={() => setAssignmentOpen(true)}>
+      Asignar propietarios
+    </button>}
+    {assignmentOpen && <AdminOwnerAssignment onClose={() => setAssignmentOpen(false)} />}
   </section>;
 }

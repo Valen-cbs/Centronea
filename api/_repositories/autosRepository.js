@@ -36,6 +36,43 @@ export async function getAdminInventorySummary() {
   return rows[0];
 }
 
+// La cola abarca los mismos registros que el gráfico, incluidos vendidos y papelera.
+export async function getUnassignedAutos() {
+  return getSql()`
+    SELECT id, marca, modelo, anio, color, kilometros, estado, deleted_at, sold_at, fotos[1:1] AS fotos
+    FROM autos WHERE propietario IS NULL
+    ORDER BY CASE WHEN deleted_at IS NOT NULL THEN 2
+      WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN 1 ELSE 0 END ASC,
+      COALESCE(precio_ars, precio * (SELECT CASE
+        WHEN valor ~ '^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$' THEN NULLIF(valor::numeric, 0)
+        ELSE NULL END FROM configuracion WHERE clave = 'usd_to_ars_rate')) DESC NULLS LAST,
+      id ASC
+  `;
+}
+
+export async function updateAutoPhoto(id, { index, originalUrl, url }) {
+  const rows = await getSql()`
+    UPDATE autos SET fotos[${index + 1}] = ${url},
+      fotos_historial = (CASE WHEN cardinality(array_positions(fotos, ${originalUrl})) > 1
+        THEN fotos_historial ELSE fotos_historial - ${originalUrl} END) ||
+        jsonb_build_object(${url}::text, COALESCE(fotos_historial -> ${originalUrl}, '[]'::jsonb) ||
+          jsonb_build_array(jsonb_build_object('url', ${originalUrl}::text, 'savedAt', ${new Date().toISOString()}::text))),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ${id} AND fotos[${index + 1}] = ${originalUrl}
+    RETURNING id, fotos
+  `;
+  return rows[0] || null;
+}
+
+export async function assignAutoOwner(id, { propietario, propietario_entidad }) {
+  const rows = await getSql()`
+    UPDATE autos SET propietario = ${propietario}, propietario_entidad = ${propietario_entidad}, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ${id} AND propietario IS NULL
+    RETURNING id, propietario, propietario_entidad
+  `;
+  return rows[0] || null;
+}
+
 // Only identity fields: include sold and trashed records for historical analytics.
 export async function getAnalyticsVehicleNames(ids) {
   if (ids === undefined) return getSql()`SELECT id, marca, modelo, anio FROM autos`;
@@ -45,17 +82,18 @@ export async function getAnalyticsVehicleNames(ids) {
 
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_vehiculo = null, sortBy = 'price_desc', page = 1,
-  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude' }, isAdmin = false) {
+  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude', inventory = undefined }, isAdmin = false) {
   const sql = getSql();
   const { patterns, isAuto, isManual } = extractSearchCriteria(query);
   const noPatterns = patterns.length === 0;
   const state = estado === 'Todos' ? null : estado;
   const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad' : `fotos[1:3] AS fotos`;
   const needCorpus = !noPatterns || isAuto || isManual;
-  const availabilityCondition = isAdmin && trash === 'only'
+  const availabilityCondition = isAdmin && inventory === 'all' ? 'TRUE'
+    : isAdmin && trash === 'only'
     ? 'deleted_at IS NOT NULL'
     : isAdmin && sold === 'only'
-      ? 'deleted_at IS NULL AND sold_at IS NOT NULL'
+      ? "deleted_at IS NULL AND (sold_at IS NOT NULL OR estado = 'Vendido')"
       : "deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   // Los archivos admiten el orden por fechas elegido en el admin; sin él conservan el orden del evento.
   const orderBy = isAdmin && trash === 'only' && !['published_desc', 'published_asc', 'created_desc', 'created_asc'].includes(sortBy)

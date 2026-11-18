@@ -1,0 +1,109 @@
+/** @vitest-environment happy-dom */
+import React from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), assign: vi.fn() }));
+vi.mock('../../src/services/carService.js', () => ({ fetchUnassignedCars: mocks.fetch, assignCarOwner: mocks.assign }));
+import AdminOwnersChart from '../../src/components/admin/AdminOwnersChart.jsx';
+
+const first = { id: 'one', marca: 'Toyota', modelo: 'Corolla', anio: 2023, fotos: ['https://example.com/car.webp'] };
+const second = { id: 'two', marca: 'Ford', modelo: 'Focus', anio: 2021, deleted_at: '2026-11-01' };
+const open = async () => {
+  fireEvent.click(screen.getByRole('button', { name: /Asignar propietarios/ }));
+  return screen.findByRole('radio', { name: 'Miguel', exact: true });
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.fetch.mockResolvedValue([first, second]);
+  mocks.assign.mockResolvedValue({ ok: true });
+});
+afterEach(cleanup);
+
+it('oculta el acceso cuando no hay vehículos sin asignar', () => {
+  const { rerender } = render(<AdminOwnersChart owners={{ 'Sin asignar': 0 }} />);
+  expect(screen.queryByRole('button', { name: /Asignar propietarios/ })).toBeNull();
+  rerender(<AdminOwnersChart owners={{ 'Sin asignar': 65 }} />);
+  expect(screen.getByRole('button', { name: 'Asignar propietarios', exact: true })).toBeDefined();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('guarda un auto a la vez, pide el nombre de otra entidad y termina con la cola vacía', async () => {
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  const firstOwner = await open();
+  expect(screen.queryByText('Elegí un dueño, guardá y continuá con el siguiente auto.')).toBeNull();
+  expect(document.activeElement).toBe(firstOwner);
+  expect(screen.getByText('Toyota Corolla')).toBeDefined();
+  expect(screen.queryByText('Ford Focus')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Guardar y siguiente' }).disabled).toBe(true);
+  fireEvent.click(firstOwner);
+  expect(mocks.assign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y siguiente' }));
+  await screen.findByText('Ford Focus');
+  expect(mocks.assign).toHaveBeenCalledExactlyOnceWith('one', 'Miguel', '');
+  expect(screen.queryByText('Toyota Corolla')).toBeNull();
+  expect(screen.getByText(/Papelera/)).toBeDefined();
+  expect(screen.getByRole('radio', { name: 'Miguel', exact: true }).checked).toBe(false);
+  fireEvent.click(screen.getByRole('radio', { name: 'Otra entidad' }));
+  const entity = screen.getByLabelText('¿Cómo se llama la entidad?');
+  expect(document.activeElement).toBe(entity);
+  fireEvent.change(entity, { target: { value: '   ' } });
+  expect(screen.getByRole('button', { name: 'Guardar y finalizar' }).disabled).toBe(true);
+  fireEvent.change(entity, { target: { value: 'Agencia Sur' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y finalizar' }));
+  await screen.findByText('Todos los vehículos tienen propietario');
+  expect(mocks.assign).toHaveBeenLastCalledWith('two', 'Otra entidad', 'Agencia Sur');
+  expect(screen.getByText('2 vehículos asignados en esta sesión.')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('bloquea envíos dobles y cierre mientras guarda; conserva la selección al fallar', async () => {
+  let rejectSave;
+  mocks.assign.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject; }));
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  fireEvent.click(await open());
+  const save = screen.getByRole('button', { name: 'Guardar y siguiente' });
+  fireEvent.click(save);
+  fireEvent.submit(save.closest('form'));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Cerrar asignación' }).disabled).toBe(true);
+  expect(screen.getByRole('dialog')).toBeDefined();
+  expect(mocks.assign).toHaveBeenCalledOnce();
+  await act(async () => rejectSave(new Error('No se pudo guardar')));
+  expect(screen.getByRole('alert').textContent).toBe('No se pudo guardar');
+  expect(screen.getByText('Toyota Corolla')).toBeDefined();
+  expect(screen.getByRole('radio', { name: 'Miguel', exact: true }).checked).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y siguiente' }));
+  await screen.findByText('Ford Focus');
+});
+
+it('recupera la cola si otro administrador ya asignó o eliminó el auto', async () => {
+  mocks.assign.mockRejectedValueOnce(new Error('Este vehículo ya tiene propietario.'));
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  fireEvent.click(await open());
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y siguiente' }));
+  await screen.findByRole('alert');
+  mocks.fetch.mockResolvedValueOnce([second]);
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar pendientes' }));
+  await screen.findByText('Ford Focus');
+  expect(screen.queryByText('Toyota Corolla')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Guardar y finalizar' }).disabled).toBe(true);
+});
+
+it('permite reintentar la carga y restaura el foco y el scroll al cerrar', async () => {
+  mocks.fetch.mockRejectedValueOnce(new Error('Error de red'));
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  const opener = screen.getByRole('button', { name: /Asignar propietarios/ });
+  opener.focus();
+  const originalOverflow = document.body.style.overflow;
+  fireEvent.click(opener);
+  await screen.findByRole('alert');
+  expect(document.body.style.overflow).toBe('hidden');
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  await screen.findByText('Toyota Corolla');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.activeElement).toBe(opener);
+  expect(document.body.style.overflow).toBe(originalOverflow);
+});

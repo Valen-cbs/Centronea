@@ -20,6 +20,13 @@ export function clearAdminCatalogCache() {
   adminCatalogs.clear();
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('centronea_admin_auth', clearAdminCatalogCache);
+  window.addEventListener('storage', event => {
+    if (event.key === 'centronea_admin_inventory_change') clearAdminCatalogCache();
+  });
+}
+
 export function getCachedCatalogQuery(filters = {}) {
   const key = JSON.stringify(filters);
   const entry = queryCache.get(key);
@@ -211,29 +218,45 @@ function readAdminCatalogSession() {
   return token;
 }
 
+function selectAdminCatalog(catalog, filters) {
+  const data = catalog.data.filter(car => filters.trash === 'only' ? Boolean(car.deleted_at)
+    : !car.deleted_at && (filters.sold === 'only'
+      ? Boolean(car.sold_at) || car.estado === 'Vendido'
+      : !car.sold_at && car.estado !== 'Vendido'));
+  return selectCatalog({ ...catalog, data, total: data.length }, filters, { admin: true });
+}
+
+/** Ficha completa ya autenticada, conservada sólo durante la sesión actual. */
+export function getCachedAdminAuto(id) {
+  if (!readAdminCatalogSession()) return null;
+  const entry = adminCatalogs.get('inventory');
+  if (!entry?.catalog || Date.now() - entry.timestamp >= QUERY_CACHE_TTL_MS ||
+      isCatalogVersionBehind(entry.catalog.version, getStoredCatalogVersion())) return null;
+  const row = entry.catalog.data.find(car => String(car.id) === String(id));
+  if (!row || row.revision == null || !Object.hasOwn(row, 'fotos_historial') ||
+      !Object.hasOwn(row, 'propietario') || !Array.isArray(row.fotos) || row.fotos.length < (row.fotos_total ?? 0)) return null;
+  return { ...row, version: entry.catalog.version };
+}
+
 /** Lectura síncrona privada para que cambiar de sección no desmonte la tabla. */
 export function getCachedAdminCatalog(filters = {}) {
   if (!readAdminCatalogSession()) return null;
-  const key = `${filters.trash || 'exclude'}:${filters.sold || 'exclude'}`;
+  const key = 'inventory';
   const entry = adminCatalogs.get(key);
   if (!entry?.catalog || Date.now() - entry.timestamp >= QUERY_CACHE_TTL_MS ||
       isCatalogVersionBehind(entry.catalog.version, getStoredCatalogVersion())) return null;
-  return selectCatalog(entry.catalog, filters, { admin: true });
+  return selectAdminCatalog(entry.catalog, filters);
 }
 
-/** Una preparación por vigencia, únicamente mientras se usa el inventario. */
+/** Una lectura por vigencia, compartida por inicio, publicados, vendidos y papelera. */
 export async function prefetchAdminInventory() {
   if (!getAdminSession()?.token) return;
-  await Promise.allSettled([
-    { trash: 'exclude', sold: 'exclude' },
-    { trash: 'exclude', sold: 'only' },
-    { trash: 'only', sold: 'exclude' },
-  ].map(filters => fetchAdminAutosRows(filters)));
+  await Promise.allSettled([fetchAdminAutosRows()]);
 }
 
 export async function fetchAdminAutosRows(filters = {}) {
   const token = readAdminCatalogSession();
-  const key = `${filters.trash || 'exclude'}:${filters.sold || 'exclude'}`;
+  const key = 'inventory';
   const cached = token ? adminCatalogs.get(key) : null;
   if (cached && Date.now() - cached.timestamp < QUERY_CACHE_TTL_MS) {
     const generation = adminGeneration;
@@ -241,7 +264,8 @@ export async function fetchAdminAutosRows(filters = {}) {
     if ((getAdminSession()?.token ?? null) !== token) throw new Error('La sesión administrativa cambió.');
     if (generation !== adminGeneration) return fetchAdminAutosRows(filters);
     if (!isCatalogVersionBehind(catalog?.version, getStoredCatalogVersion())) {
-      return selectCatalog(catalog, filters, { admin: true });
+      return isCompleteCatalog(catalog) ? selectAdminCatalog(catalog, filters)
+        : api.get('/api/autos', { ...filters, photos: 'all' });
     }
     adminCatalogs.delete(key);
   }
@@ -250,9 +274,8 @@ export async function fetchAdminAutosRows(filters = {}) {
     sortBy: 'price_desc',
     pageSize: 100,
     photos: 'all',
+    inventory: 'all',
   };
-  if (filters.trash) params.trash = filters.trash;
-  if (filters.sold) params.sold = filters.sold;
   const promise = api.get('/api/autos', params);
   const entry = { promise, timestamp: Date.now(), catalog: null };
   if (token) adminCatalogs.set(key, entry);
@@ -267,7 +290,7 @@ export async function fetchAdminAutosRows(filters = {}) {
     }
     entry.catalog = catalog;
     entry.timestamp = Date.now();
-    return selectCatalog(catalog, filters, { admin: true });
+    return selectAdminCatalog(catalog, filters);
   } catch (error) {
     if (adminCatalogs.get(key) === entry) adminCatalogs.delete(key);
     throw error;

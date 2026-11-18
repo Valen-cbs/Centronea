@@ -1,8 +1,10 @@
+import { prepareAdminPage } from '../../lib/adminPages.js';
+
 export default function AdminCarActions({ auto, onEdit, onDelete, onMarkSold, onUnmarkSold, isSold = false, disabled = false }) {
   const base = 'inline-flex min-h-[38px] items-center justify-center rounded-xl border px-2 sm:px-3 text-[11px] sm:text-xs font-semibold transition touch-manipulation shrink-0 disabled:opacity-50 cursor-pointer';
   return (
     <div className="admin-vehicle-actions">
-      <button type="button" disabled={disabled} onClick={() => onEdit?.(auto)} className={`${base} border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800`}>
+      <button type="button" disabled={disabled} onPointerEnter={() => prepareAdminPage(`/admin/editar/${auto.id}`)} onFocus={() => prepareAdminPage(`/admin/editar/${auto.id}`)} onPointerDown={() => prepareAdminPage(`/admin/editar/${auto.id}`)} onClick={() => onEdit?.(auto)} className={`${base} border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800`}>
         Editar
       </button>
       {(isSold ? onUnmarkSold : onMarkSold) && (

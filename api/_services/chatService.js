@@ -39,7 +39,6 @@ export function sanitizeUserMessage(content) {
 
 export async function processChatStream(messages, options = {}) {
   const startedAt = Date.now();
-  const isLive = Boolean(options.isLive || options.sessionId === 'live-voice-session');
   let availableCars = [];
   let businessGuide = null;
   
@@ -57,11 +56,10 @@ export async function processChatStream(messages, options = {}) {
   const currentCar = options.currentCarId
     ? availableCars.find((c) => String(c.id) === String(options.currentCarId)) || null
     : null;
-  const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { isLive, currentCar });
+  const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { currentCar });
   const contextMs = Date.now() - startedAt;
 
-  // En modo Live optimizamos la latencia limitando el contexto a los últimos 6 turnos y limpiando artefactos visuales previos
-  const conversationMessages = messages.slice(isLive ? -6 : -10).map((m) => {
+  const conversationMessages = messages.slice(-10).map((m) => {
     if (m.role === 'user') {
       return {
         role: 'user',
@@ -70,17 +68,11 @@ export async function processChatStream(messages, options = {}) {
     }
     return {
       role: m.role,
-      content: isLive
-        ? m.content
-            .replace(/\[\s*(?:ver\s+auto|ver\s+ficha|ver\s+m[aá]s|click|hablar\s+con\s+miguel)[^\]]*\]\([^)]*\)/gi, '')
-            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-            .replace(/(?:[-–—|•/,.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+ficha|ver\s+m[aá]s|hac[eé]\s+clic)\b\.?/gi, '')
-            .trim()
-        : m.content,
+      content: m.content,
     };
   });
 
-  const candidates = getCandidateModels({ isLive });
+  const candidates = getCandidateModels();
 
   if (candidates.length === 0) {
     throw new ChatServiceError(503, 'El asesor virtual no está disponible temporalmente (falta configurar GOOGLE_GENERATIVE_AI_API_KEY o GROQ_API_KEY). Podés escribirnos por WhatsApp.', true);
@@ -102,9 +94,9 @@ export async function processChatStream(messages, options = {}) {
         model: candidate.model,
         system: systemPrompt,
         messages: conversationMessages,
-        temperature: isLive ? 0.7 : 0.65,
+        temperature: 0.65,
         abortSignal: candidateSignal,
-        maxOutputTokens: isLive ? 180 : 600,
+        maxOutputTokens: 600,
         maxRetries: 0, // No esperar reintentos largos; saltar inmediatamente al siguiente candidato
         providerOptions: candidate.providerOptions,
       });

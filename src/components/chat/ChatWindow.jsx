@@ -9,7 +9,6 @@ import {
   ArrowDown 
 } from 'lucide-react';
 import './chat-window.css';
-const CentroAILiveModal = React.lazy(() => import('../CentroAILiveModal.jsx'));
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
 import ChatMessageItem from './ChatMessageItem.jsx';
 import ChatSuggestionsBar from './ChatSuggestionsBar.jsx';
@@ -24,7 +23,6 @@ import { resolveActiveCar } from '../../lib/activeCarContext.js';
 export default function ChatWindow({ isOpen, onClose }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const prefersReducedMotion = useReducedMotion();
-  const [isLiveOpen, setIsLiveOpen] = useState(false);
 
   const location = useLocation();
   const activeCar = resolveActiveCar(location?.pathname, location?.state);
@@ -119,12 +117,10 @@ export default function ChatWindow({ isOpen, onClose }) {
   useEffect(() => {
     if (isOpen) return;
     if (isListening || isVoiceProcessing) cancelListening();
-    setIsLiveOpen(false);
   }, [isOpen, isListening, isVoiceProcessing, cancelListening]);
 
   const handleClose = () => {
     if (isListening || isVoiceProcessing) cancelListening();
-    setIsLiveOpen(false);
     onClose();
   };
 
@@ -357,26 +353,12 @@ export default function ChatWindow({ isOpen, onClose }) {
                     handleStartVoice();
                   }
                 }}
-                onOpenLive={() => {
-                  if (isListening || isVoiceProcessing) handleCancelVoice();
-                  setIsLiveOpen(true);
-                }}
               />
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Modal Dedicado CentroAI LIVE */}
-      {isLiveOpen && (
-        <React.Suspense fallback={null}>
-          <CentroAILiveModal
-            isOpen={isLiveOpen}
-            onClose={() => setIsLiveOpen(false)}
-            initialMessages={messages}
-          />
-        </React.Suspense>
-      )}
     </>
   );
 }

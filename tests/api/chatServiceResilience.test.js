@@ -21,7 +21,7 @@ vi.mock('../../api/_lib/dataCache.js', () => ({
 
 import { processChatStream, ChatServiceError } from '../../api/_services/chatService.js';
 
-describe('chatServiceResilience - Timeouts, Fallbacks y Modo Live Speech Sanitization', () => {
+describe('chatServiceResilience - Timeouts y Fallbacks', () => {
   const sampleMessages = [{ role: 'user', content: '¿Qué autos tienen?' }];
 
   beforeEach(() => {
@@ -92,33 +92,4 @@ describe('chatServiceResilience - Timeouts, Fallbacks y Modo Live Speech Sanitiz
     });
   });
 
-  it('limpia enlaces markdown y llamadas a la acción visuales en mensajes previos cuando mode="live"', async () => {
-    deps.models.mockReturnValue([{ name: 'voice-model', model: {} }]);
-    deps.streamText.mockReturnValue({
-      textStream: (async function* () {
-        yield 'Perfecto.';
-      })(),
-    });
-
-    const historyWithVisuals = [
-      { role: 'user', content: 'Quiero ver la camioneta' },
-      {
-        role: 'assistant',
-        content: 'Tenemos una Toyota Hilux 2022. [Ver ficha técnica](https://centronea.com/auto/123) - hacé clic para ver el auto.',
-      },
-      { role: 'user', content: '¿Aceptan permuta?' },
-    ];
-
-    const result = await processChatStream(historyWithVisuals, { isLive: true });
-    await result.iterator.return?.();
-
-    const passedMessages = deps.streamText.mock.calls[0][0].messages;
-    const sanitizedAssistantMsg = passedMessages.find((m) => m.role === 'assistant');
-
-    // En modo Live debe haber eliminado [Ver ficha técnica](...) y "hacé clic para ver el auto" para evitar pronunciaciones robotizadas
-    expect(sanitizedAssistantMsg.content).not.toContain('http');
-    expect(sanitizedAssistantMsg.content).not.toContain('[Ver ficha');
-    expect(sanitizedAssistantMsg.content).not.toContain('hacé clic');
-    expect(sanitizedAssistantMsg.content).toContain('Toyota Hilux 2022');
-  });
 });

@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readTextStream } from '../../src/services/textStream.js';
-import { LiveAudioCapture } from '../../src/services/audio/liveAudioCapture.js';
 const { api } = vi.hoisted(() => ({ api: { post: vi.fn(), delete: vi.fn(), put: vi.fn() } }));
 vi.mock('../../src/lib/apiClient.js', () => ({ api }));
 import { uploadCarImages } from '../../src/lib/storage.js';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 beforeEach(() => { api.post.mockReset(); api.delete.mockReset().mockResolvedValue({ ok: true }); });
 it('decodes multibyte UTF-8 across packet boundaries', async () => {
   const bytes = new TextEncoder().encode('Hola, vehículo 🚗');
@@ -28,30 +27,6 @@ it('cancels a pending read when the caller aborts', async () => {
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   expect(cancel).toHaveBeenCalledOnce();
   expect(body.locked).toBe(false);
-});
-it('releases microphone permission granted after the session closed', async () => {
-  let grant;
-  const getUserMedia = vi.fn(() => new Promise(resolve => { grant = resolve; }));
-  const capture = new LiveAudioCapture({ getUserMedia, recorder: { cancel: vi.fn() }, detector: { stop: vi.fn() } });
-  const pending = capture.acquire();
-  capture.dispose();
-  const track = { stop: vi.fn(), readyState: 'live' };
-  grant({ getTracks: () => [track] });
-  expect(await pending).toBeNull();
-  expect(track.stop).toHaveBeenCalledOnce();
-  expect(capture.stream).toBeNull();
-});
-it('reuses live tracks and reacquires ended tracks', async () => {
-  const old = { stop: vi.fn(), readyState: 'live', enabled: true };
-  const fresh = { stop: vi.fn(), readyState: 'live', enabled: true };
-  const stream = track => ({ getTracks: () => [track], getAudioTracks: () => [track] });
-  const capture = new LiveAudioCapture({ getUserMedia: vi.fn().mockResolvedValueOnce(stream(old)).mockResolvedValueOnce(stream(fresh)),
-    recorder: { cancel: vi.fn() }, detector: { stop: vi.fn() } });
-  await capture.acquire(); capture.pause(); expect(old.enabled).toBe(false);
-  await capture.acquire(); expect(old.enabled).toBe(true);
-  old.readyState = 'ended'; await capture.acquire();
-  expect(capture.stream.getTracks()).toEqual([fresh]);
-  capture.dispose(); expect(fresh.stop).toHaveBeenCalledOnce();
 });
 it('cleans every successful upload when another file in the batch fails', async () => {
   vi.stubGlobal('FileReader', class { readAsDataURL() { this.result = 'data:image/webp;base64,UklGRg=='; queueMicrotask(() => this.onload()); } });
@@ -107,4 +82,30 @@ it('keeps the compressed original if thumbnail encoding is unavailable', async (
   expect(api.post).toHaveBeenCalledExactlyOnceWith('/api/upload', {
     dataUrl: 'data:image/jpeg;base64,compressed', autoId: null,
   });
+});
+
+it('uses asynchronous encoding and never copies the original high-resolution file to base64', async () => {
+  const original = new Blob(['original-photo'], { type: 'image/jpeg' });
+  const encodings = [];
+  const reads = [];
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:original-photo');
+  const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0,
+    getContext: () => ({ fillRect: vi.fn(), drawImage: vi.fn() }),
+    toDataURL: () => { throw new Error('Synchronous encoder must not be used'); },
+    toBlob: (callback, type) => { encodings.push(type); queueMicrotask(() => callback(new Blob(['encoded'], { type }))); },
+  }) });
+  vi.stubGlobal('Image', class { naturalWidth = 4032; naturalHeight = 3024;
+    set src(value) { expect(value).toBe('blob:original-photo'); queueMicrotask(() => this.onload()); } });
+  vi.stubGlobal('FileReader', class { readAsDataURL(blob) {
+    reads.push(blob); this.result = 'data:image/jpeg;base64,ZW5jb2RlZA=='; queueMicrotask(() => this.onload());
+  } });
+  api.post.mockResolvedValue({ url: 'https://photos.example/upload.jpg' });
+  await uploadCarImages([original]);
+  expect(encodings).toEqual(['image/jpeg', 'image/jpeg']);
+  expect(reads).toHaveLength(2);
+  expect(reads).not.toContain(original);
+  expect(createUrl).toHaveBeenCalledOnce();
+  expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:original-photo');
+  expect(api.post).toHaveBeenCalledOnce();
 });

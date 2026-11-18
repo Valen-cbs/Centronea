@@ -38,12 +38,12 @@ it('filters vehicle type without another request', async () => {
 it('loads complete administrative photos once and derives the requested page locally', async () => {
   get.mockResolvedValue({ data: [{ id: 'one' }], total: 1 });
   await fetchAdminAutosRows({ query: '', estado: 'Todos', sortBy: 'published_desc', page: 1, pageSize: 12 });
-  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', { sortBy: 'price_desc', pageSize: 100, photos: 'all' });
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', { sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' });
 });
 it('keeps archives private and separate when downloading the complete administrative list', async () => {
   get.mockResolvedValue({ data: [], total: 0 });
   await fetchAdminAutosRows({ sold: 'only', trash: 'exclude' });
-  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', expect.objectContaining({ photos: 'all', sold: 'only', trash: 'exclude' }));
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', expect.objectContaining({ photos: 'all', inventory: 'all' }));
 });
 
 it('normalizes photos and reuses only populated cached results', async () => {

@@ -1,0 +1,36 @@
+.admin-owners-assign { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; width: 100%; min-height: 42px; margin-top: 20px; padding: 10px 14px; border: 1px solid var(--admin-line); border-radius: 12px; background: var(--home-gold-soft); color: var(--home-gold); font-size: 13px; font-weight: 600; }
+.admin-owners-assign:hover { border-color: currentColor; }
+.admin-owner-assignment-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background: rgb(9 12 18 / .65); }
+.admin-owner-assignment-card { display: flex; flex-direction: column; width: 100%; max-width: 460px; max-height: calc(100dvh - max(24px, env(safe-area-inset-top)) - max(24px, env(safe-area-inset-bottom))); min-width: 0; border: 1px solid var(--admin-line); border-radius: 20px; background: var(--home-bg); color: var(--home-text); box-shadow: 0 20px 60px rgb(0 0 0 / .2); }
+.admin-owner-assignment-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; padding: 18px 16px 14px; border-bottom: 1px solid var(--admin-line); }
+.admin-owner-assignment-header h3 { font-size: 16px; font-weight: 600; }
+.admin-owner-assignment-header button { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--home-soft); }
+.admin-owner-assignment-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; touch-action: pan-y; }
+.admin-owner-assignment-progress { margin-bottom: 12px; font-size: 12px; color: var(--home-muted); font-variant-numeric: tabular-nums; }
+.admin-owner-assignment-photo { display: grid; place-items: center; aspect-ratio: 16 / 9; width: 100%; border-radius: 12px; background: var(--home-soft); color: var(--home-muted); }
+.admin-owner-assignment-photo img { display: block; width: 100%; height: 100%; min-height: 0; aspect-ratio: 16 / 9; object-fit: contain; border-radius: inherit; }
+.admin-owner-assignment-vehicle { margin: 14px 0 18px; overflow-wrap: anywhere; }
+.admin-owner-assignment-vehicle h4 { font-size: 17px; font-weight: 600; line-height: 1.4; }
+.admin-owner-assignment-vehicle p { margin-top: 5px; color: var(--home-muted); font-size: 12px; line-height: 1.5; }
+.admin-owner-assignment-content fieldset { min-width: 0; }
+.admin-owner-assignment-content legend, .admin-owner-assignment-entity label { display: block; margin-bottom: 9px; font-size: 12px; font-weight: 600; }
+.admin-owner-assignment-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.admin-owner-assignment-options label { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 10px; border: 1px solid var(--admin-line); border-radius: 11px; font-size: 13px; cursor: pointer; }
+.admin-owner-assignment-options label.is-selected { border-color: var(--home-gold); background: var(--home-gold-soft); }
+.admin-owner-assignment-options input { flex-shrink: 0; accent-color: var(--home-gold); }
+.admin-owner-assignment-options span { overflow-wrap: anywhere; }
+.admin-owner-assignment-entity { margin-top: 16px; }
+.admin-owner-assignment-entity input { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--admin-line); border-radius: 10px; background: var(--home-soft); color: inherit; font-size: 16px; }
+.admin-owner-assignment-primary, .admin-owner-assignment-secondary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 18px; padding: 10px 12px; border-radius: 11px; font-size: 13px; font-weight: 600; }
+.admin-owner-assignment-primary { background: var(--home-text); color: var(--home-bg); }
+.admin-owner-assignment-secondary { border: 1px solid var(--admin-line); background: var(--home-soft); }
+.admin-owner-assignment-card button:disabled, .admin-owner-assignment-card fieldset:disabled { opacity: .5; cursor: default; }
+.admin-owner-assignment-card :focus-visible, .admin-owners-assign:focus-visible { outline: 2px solid var(--home-gold); outline-offset: 3px; }
+.admin-owner-assignment-status { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 30px 0; font-size: 13px; }
+.admin-owner-assignment-error { margin-top: 14px; color: #be3847; font-size: 13px; line-height: 1.5; }
+.dark .admin-owner-assignment-error { color: #fda4af; }
+.admin-owner-assignment-complete { padding: 24px 0 8px; text-align: center; }
+.admin-owner-assignment-complete > svg { margin: 0 auto 12px; color: var(--home-gold); }
+.admin-owner-assignment-complete h4 { font-size: 16px; font-weight: 600; }
+.admin-owner-assignment-complete p { margin-top: 8px; color: var(--home-muted); font-size: 13px; }
+@media (min-width: 640px) { .admin-owner-assignment-header { padding: 22px 24px 18px; } .admin-owner-assignment-content { padding: 20px 24px 24px; } }

@@ -22,6 +22,8 @@ describe('ChatInputForm - Visibilidad y Control del Micrófono', () => {
 
     const micBtn = screen.getByRole('button', { name: /hablar por micrófono/i });
     expect(micBtn).toBeDefined();
+    expect(screen.queryByRole('button', { name: /conversación en vivo/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Enviar mensaje' }).disabled).toBe(true);
   });
 
   it('al pulsar el botón de micrófono, dispara onToggleVoice', () => {

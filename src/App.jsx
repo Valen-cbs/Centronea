@@ -6,6 +6,7 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import PageLoader from './components/PageLoader.jsx';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { fetchAutosRows } from './services/catalogService.js';
+import { loadAdminPage } from './lib/adminPages.js';
 
 // Prefetch silencioso al cargar el bundle: precalienta el Edge CDN (/api/autos)
 // y llena el queryCache para que el catálogo aparezca instantáneo en 0-20ms.
@@ -18,12 +19,12 @@ const homePromise = import('./pages/Home.jsx');
 const Home = lazy(() => homePromise);
 const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
-const AdminActivity = lazy(() => import('./pages/AdminActivity.jsx'));
-const AdminPanel = lazy(() => import('./pages/AdminPanel.jsx'));
-const AdminReport = lazy(() => import('./pages/AdminReport.jsx'));
-const AdminCarousel = lazy(() => import('./pages/AdminCarousel.jsx'));
-const AdminAgent = lazy(() => import('./pages/AdminAgent.jsx'));
-const AdminCarEdit = lazy(() => import('./pages/AdminCarEdit.jsx'));
+const AdminActivity = lazy(() => loadAdminPage('activity'));
+const AdminPanel = lazy(() => loadAdminPage('panel'));
+const AdminReport = lazy(() => loadAdminPage('report'));
+const AdminCarousel = lazy(() => loadAdminPage('carousel'));
+const AdminAgent = lazy(() => loadAdminPage('agent'));
+const AdminCarEdit = lazy(() => loadAdminPage('edit'));
 
 function filterPrivatePageViews(event) {
   const pathname = new URL(event.url, window.location.origin).pathname;

@@ -1,4 +1,4 @@
-import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -20,8 +20,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { Check, GripVertical, Trash2, Upload } from 'lucide-react';
 import RemovePhotosModal from './RemovePhotosModal.jsx';
 
-const PhotoEditor = lazy(() => import('./PhotoEditor.jsx'));
-const CarLightbox = lazy(() => import('../CarLightbox.jsx'));
+import PhotoEditor from './PhotoEditor.jsx';
+import CarLightbox from '../CarLightbox.jsx';
 
 function formatFileSize(size) {
   if (!size) return '';
@@ -599,7 +599,7 @@ export default function ImageManager({
       )}
       {pendingRemoval && <RemovePhotosModal photos={pendingRemoval} disabled={disabled}
         onClose={() => setPendingRemoval(null)} onConfirm={confirmRemoval} />}
-      {selectedPhoto && !disabled && <Suspense fallback={null}>
+      {selectedPhoto && !disabled && <>
         {editing ? <PhotoEditor key={`${selectedPhoto.isNew}:${selectedPhoto.id}`} photo={selectedPhoto.photo}
           onApply={file => onEditPhoto(selectedPhoto.id, file, selectedPhoto.isNew)}
           onRestore={() => onRestorePhoto(selectedPhoto.id, selectedPhoto.isNew)}
@@ -610,8 +610,8 @@ export default function ImageManager({
               if (next) setSelected({ id: next.id, isNew: next.isNew });
             }}
             autoTitle="Fotos del vehículo"
-            onEdit={onEditPhoto ? () => startTransition(() => setEditing(true)) : null} />}
-      </Suspense>}
+            onEdit={onEditPhoto ? () => setEditing(true) : null} />}
+      </>}
     </section>
   );
 }

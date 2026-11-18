@@ -42,7 +42,7 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
   });
 
   it('prioritizes Groq for regular chat purpose with Gemini as fallback, excluding parse models', () => {
-    const chatCandidates = getCandidateModels({ purpose: 'chat', isLive: false });
+    const chatCandidates = getCandidateModels({ purpose: 'chat' });
     const names = chatCandidates.map((c) => c.name);
 
     // Groq prioritario en chat general (ultra-rápido LPU)
@@ -52,17 +52,6 @@ describe('aiModelRegistry - Model Availability & Configuration Contract', () => 
     expect(names[2]).toBe('google:gemini-3.6-flash');
     // qwen3.8-27b es solo para parse estructurado, no debe estar en chat general
     expect(names).not.toContain('groq:qwen/qwen3.8-27b');
-  });
-
-  it('prioritizes Gemini for live voice session with Groq as fallback', () => {
-    const liveCandidates = getCandidateModels({ purpose: 'chat', isLive: true });
-    const names = liveCandidates.map((c) => c.name);
-
-    // Gemini prioritario en llamadas Live por prosodia rioplatense
-    expect(names[0]).toBe('google:gemini-3.5-flash-lite');
-    expect(names[1]).toBe('google:gemini-3.6-flash');
-    // Groq como fallback de respaldo
-    expect(names[2]).toBe('groq:openai/gpt-oss-120b');
   });
 
   it('handles missing API keys gracefully without throwing exceptions', () => {

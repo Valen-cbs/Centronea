@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
 import { SlidersHorizontal, Clock, Save, Loader2, Eye } from 'lucide-react';
-import { fetchAdminAutosRows } from '../services/catalogService.js';
+import { fetchAdminAutosRows, getCachedAdminCatalog } from '../services/catalogService.js';
 import { useVehiclesQuery } from '../hooks/useVehiclesQuery.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import {
@@ -20,6 +20,7 @@ export default function AdminCarousel() {
   const { autos, loading } = useVehiclesQuery({
     filters: { pageSize: 100, sortBy: 'price_desc', photos: 'all' },
     fetcher: fetchAdminAutosRows,
+    readCachedSnapshot: getCachedAdminCatalog,
     defaultSortBy: 'price_desc',
   });
   const { carouselConfig, updateCarouselConfig, usdToArsRate } = useConfig();

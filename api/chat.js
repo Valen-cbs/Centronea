@@ -9,14 +9,13 @@ import { processChatStream, logChatInteraction, ChatServiceError } from './_serv
 export const config = { maxDuration: 60 };
 export default createRouter({
   POST: apiHandler({ body: chatRequestSchema, rateLimit: 'chat' }, async (req, res) => {
-    const { messages, sessionId, mode, currentCarId } = req.body;
+    const { messages, sessionId, currentCarId } = req.body;
     const connection = createResponseStream(res, 45000);
     const { signal } = connection;
     let iterator;
     try {
       const result = await processChatStream(messages, {
         sessionId,
-        isLive: mode === 'live' || sessionId === 'live-voice-session',
         currentCarId,
         signal,
       });

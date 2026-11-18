@@ -32,7 +32,7 @@ Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio
 - **Estado Actual**: El proyecto cuenta con **11 funciones activas** consolidadas en `api/`:
   1. `api/autos.js`: Catálogo público, búsqueda multi-token, paginación y cron de mantenimiento.
   2. `api/autos/[id].js`: Detalle de vehículo, galería y mutaciones de estado (`sell`, `unsell`, `restore`, `permanent-delete`).
-  3. `api/chat.js`: Orquestación de streaming para CentroAI (chat web y modo live).
+  3. `api/chat.js`: Orquestación de streaming para CentroAI (chat web).
   4. `api/config.js`: Cotización USD/ARS, carrusel y directivas comerciales del agente.
   5. `api/login.js`: Autenticación administrativa segura con JWT HS256.
   6. `api/og-preview.js`: Metadatos dinámicos OpenGraph para WhatsApp y redes sociales.
@@ -162,7 +162,7 @@ flowchart TD
 | `/api/config` | GET | Opcional | `s-maxage=60` (público) / `no-store` (admin) | Público: devuelve sólo `usd_to_ars_rate`, `centronea_carousel_config` y `catalog_version`. Admin (`?scope=admin` con JWT): configuración completa, incluyendo `agent_business_guide`. |
 | `/api/config` | PUT | Requerida (JWT) | `no-store` | Actualización de cotización, carrusel o guía comercial. Invalida inmediatamente la caché local en memoria. |
 | `/api/login` | POST | Pública | `no-store` | Comparación de credenciales en tiempo constante (`timingSafeEqual`) resistente a ataques de temporización. Rate limited (5 req/min). Retorna JWT HS256 con validez de 12 horas. |
-| `/api/chat` | POST | Pública | `no-store, no-transform` | Streaming HTTP de CentroAI. Recibe `messages`, `sessionId`, `mode` (`'live'`) y `currentCarId`. Inyecta `<user_current_context>` en el System Prompt. Registra auditoría asíncrona en `chat_logs`. |
+| `/api/chat` | POST | Pública | `no-store, no-transform` | Streaming HTTP de CentroAI. Recibe `messages`, `sessionId` y `currentCarId`. Inyecta `<user_current_context>` en el System Prompt. Registra auditoría asíncrona en `chat_logs`. |
 | `/api/transcribe` | POST | Pública | `no-store` | Convierte audio base64 (hasta 3 MiB) a texto mediante Google Gemini Flash. Rate limited (15 req/min). |
 | `/api/tts` | GET / POST | Pública | `s-maxage=604800` (GET < 500 chars) / `no-store` (POST) | Síntesis de voz neural argentina (Microsoft Edge TTS Tomás con fallback a Google TTS). Streaming de audio MPEG. |
 | `/api/parse-car` | POST | Requerida (JWT) | `no-store` | Extracción inteligente de ficha vehicular por IA (Gemini / Groq) a partir de texto libre o dictado por voz. |
@@ -267,13 +267,6 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
    - Desplazamiento horizontal automático mientras se dicta, respetando estrictamente la Regla 3 (sin alterar `window.scrollY`).
 2. **Modo Dictado en Widget de Chat (`src/components/chat/ChatInputForm.jsx`)**:
    - Micrófono para dictar mensajes con auto-envío opcional al finalizar la locución.
-3. **Modo LIVE Conversacional Continuo (`src/components/CentroAILiveModal.jsx` y `src/hooks/useLiveSession.js`)**:
-   - Modal a pantalla completa con visualizador de orbe neural holográfico a 30 FPS.
-   - Bucle conversacional continuo: `listening -> thinking -> speaking -> listening`.
-   - **Aislamiento de Scroll (`useScrollIsolation`)**: Previene cualquier movimiento o rebote del scroll de la página de fondo durante la interacción por voz en dispositivos móviles y de escritorio.
-   - **Síntesis de Voz Neural Argentina**: Generada por Microsoft Edge TTS (voz rioplatense *"Tomás"*) con fallback a Google TTS.
-   - **Capacidad de Interrupción Inmediata (Barge-in)**: Si el usuario comienza a hablar mientras el asistente está reproduciendo audio, la reproducción se detiene instantáneamente y pasa a escuchar.
-
 ### 8.4. Sanitización y Derivación a WhatsApp
 - **Erradicación de Tablas Markdown (`src/lib/chatMarkdownCleaner.js`)**: Las tablas con pipes (`|`) se desbordan en pantallas móviles (320px–420px). El limpiador las transforma determinísticamente en viñetas fluidas:
   ```markdown

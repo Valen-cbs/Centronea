@@ -1,9 +1,9 @@
 /** @vitest-environment happy-dom */
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-const mocks = vi.hoisted(() => ({ load: vi.fn(), render: vi.fn() }));
+const mocks = vi.hoisted(() => ({ preview: vi.fn(), load: vi.fn(), render: vi.fn() }));
 vi.mock('../../src/lib/photoEditor.js', async importOriginal => ({
-  ...await importOriginal(), loadEditableImage: mocks.load, renderPhotoEdit: mocks.render,
+  ...await importOriginal(), loadPhotoPreview: mocks.preview, loadEditableImage: mocks.load, renderPhotoEdit: mocks.render,
 }));
 import PhotoEditor from '../../src/components/admin/PhotoEditor.jsx';
 
@@ -11,6 +11,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const photo = { url: 'https://photos.example/autos/current.webp', history: [] };
 const open = (overrides = {}) => {
   mocks.load.mockResolvedValue({ src: photo.url, naturalWidth: 1600, naturalHeight: 1200 });
+  mocks.preview.mockResolvedValue({ src: photo.url, naturalWidth: 1600, naturalHeight: 1200 });
   const props = { photo, onApply: vi.fn(), onRestore: vi.fn(), onClose: vi.fn(), ...overrides };
   render(<PhotoEditor {...props} />);
   return props;
@@ -38,6 +39,20 @@ it('cancelar descarta el recorte sin aplicar cambios al formulario', async () =>
   expect(props.onClose).toHaveBeenCalledOnce();
   expect(props.onApply).not.toHaveBeenCalled();
   expect(props.onRestore).not.toHaveBeenCalled();
+  expect(mocks.load).not.toHaveBeenCalled();
+});
+it('permite ajustar el recorte antes de preparar el archivo editable y conserva el control al fallar el servidor', async () => {
+  const props = open();
+  mocks.load.mockRejectedValueOnce(new Error('Servidor no disponible'));
+  await screen.findByAltText('Imagen para recortar');
+  expect(mocks.load).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '1:1' }));
+  expect(screen.getByRole('button', { name: 'Aplicar' }).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+  await screen.findByRole('alert');
+  expect(props.onApply).not.toHaveBeenCalled();
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Cancelar' }).disabled).toBe(false);
 });
 it('aplica la proporción elegida sólo al confirmar', async () => {
   const file = new File(['crop'], 'foto.webp', { type: 'image/webp' });

@@ -1,7 +1,7 @@
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
 import { waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler } from './_lib/apiHandler.js';
-import { getCatalog, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.js';
+import { getCatalog, getUnassignedAutos, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.js';
 import { processPendingFlyerJobs } from './_services/flyerAnalysisService.js';
 import { verifyToken } from './_lib/auth.js';
 import { HttpError } from './_lib/httpError.js';
@@ -12,6 +12,12 @@ export const config = { maxDuration: 300 };
 
 export default createRouter({
   GET: apiHandler(async (req, res) => {
+    if (req.query?.action === 'unassigned') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
+      try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
+      return res.json({ data: await getUnassignedAutos() });
+    }
     // URL fija exclusiva del cron diario; el catálogo público conserva su caché.
     if (req.query?.action === 'maintenance') {
       res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
@@ -34,7 +40,7 @@ export default createRouter({
     const rawQuery = req.query || {};
     req.query = autoQuerySchema.parse(req.query || {});
     const canonicalCatalog = Object.keys(rawQuery).every(key => !(key in req.query));
-    const isAdmin = req.query.photos === 'all' || req.query.trash === 'only' || req.query.sold === 'only';
+    const isAdmin = req.query.inventory === 'all' || req.query.photos === 'all' || req.query.trash === 'only' || req.query.sold === 'only';
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');

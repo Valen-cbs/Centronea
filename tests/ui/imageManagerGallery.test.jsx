@@ -7,7 +7,7 @@ import { useCarPhotosState } from '../../src/hooks/useCarPhotosState.js';
 
 const editor = vi.hoisted(() => ({ load: vi.fn(), render: vi.fn() }));
 vi.mock('../../src/lib/photoEditor.js', async importOriginal => ({
-  ...await importOriginal(), loadEditableImage: editor.load, renderPhotoEdit: editor.render,
+  ...await importOriginal(), loadPhotoPreview: editor.load, loadEditableImage: editor.load, renderPhotoEdit: editor.render,
 }));
 
 const originals = ['https://photos.example/cover.webp', 'https://photos.example/interior.webp'];

@@ -11,23 +11,30 @@ function invalidateAllLocalCaches(version) {
   invalidateCatalogCaches(version);
 }
 
+export async function fetchUnassignedCars() {
+  const result = await api.get('/api/autos', { action: 'unassigned' }, { admin: true });
+  return result.data;
+}
+
+export async function assignCarOwner(id, propietario, propietarioEntidad = '') {
+  const result = await api.post(`/api/autos/${id}?action=assign-owner`, {
+    propietario,
+    propietario_entidad: propietario === 'Otra entidad' ? propietarioEntidad.trim() : null,
+  });
+  invalidateAllLocalCaches(result?.version);
+  notifyAdminInventoryChange('update', id);
+  return result;
+}
+
 export async function saveCarPhoto({ id, index, originalUrl, file }) {
-  const current = await api.get(`/api/autos/${id}`, {}, { admin: true });
-  if (current.fotos?.[index] !== originalUrl) throw new Error('La foto cambió. Cerrá la galería y volvé a intentarlo.');
   const uploaded = await uploadCarImages([file], id);
   let submitted = false;
   try {
-    const fotos = [...current.fotos];
-    fotos[index] = uploaded[0];
-    const history = { ...current.fotos_historial, [uploaded[0]]: [
-      ...(current.fotos_historial?.[originalUrl] || []),
-      { url: originalUrl, savedAt: new Date().toISOString() },
-    ] };
     submitted = true;
-    const result = await api.put(`/api/autos/${id}`, { fotos, fotos_historial: history });
+    const result = await api.post(`/api/autos/${id}?action=update-photo`, { index, originalUrl, url: uploaded[0] });
     invalidateAllLocalCaches(result?.version);
     notifyAdminInventoryChange('update', id);
-    return fotos;
+    return result.fotos;
   } catch (error) {
     if (!submitted || (error.status >= 400 && error.status < 500)) {
       try { await removeCarImages(uploaded); } catch { /* La limpieza durable del servidor conserva el respaldo. */ }

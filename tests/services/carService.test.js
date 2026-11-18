@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const deps = vi.hoisted(() => ({ api: {invalidateCatalogRequests:vi.fn(),post:vi.fn(),put:vi.fn(),delete:vi.fn()}, upload:vi.fn(),remove:vi.fn() }));
 vi.mock('../../src/lib/apiClient.js', () => ({api:deps.api}));
 vi.mock('../../src/lib/storage.js', () => ({uploadCarImages:deps.upload,removeCarImages:deps.remove}));
-import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarSold, permanentlyDeleteCar } from '../../src/services/carService.js';
+import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarSold, permanentlyDeleteCar, assignCarOwner, saveCarPhoto } from '../../src/services/carService.js';
 import { readCatalogSnapshot, saveCatalogSnapshot } from '../../src/lib/catalogCache.js';
 const input = {values:{marca:'Ford',modelo:'Ranger',anio:2023,kilometros:100,precio:100,estado:'Usado'},newFiles:[{}]};
 beforeEach(() => { for(const fn of Object.values(deps.api)) fn.mockReset(); deps.upload.mockReset().mockResolvedValue(['https://photos.example/autos/a.webp']);deps.remove.mockReset().mockResolvedValue(); });
@@ -65,6 +65,38 @@ it.each([
 it('delegates deletion to the server without a second R2 deletion', async () => {
   deps.api.delete.mockResolvedValue({ok:true});
   await deleteCar({id:'one',fotos:['https://photos.example/autos/a.webp']});
+  expect(deps.remove).not.toHaveBeenCalled();
+});
+it('saves a crop with one partial mutation and compensates uploads only after a confirmed rejection', async () => {
+  const input = { id: 'one', index: 1, originalUrl: 'https://photos.example/original.webp', file: {} };
+  const fotos = ['https://photos.example/cover.webp', 'https://photos.example/autos/a.webp'];
+  deps.api.post.mockResolvedValueOnce({ ok: true, fotos });
+  await expect(saveCarPhoto(input)).resolves.toEqual(fotos);
+  expect(deps.api.post).toHaveBeenCalledExactlyOnceWith('/api/autos/one?action=update-photo', {
+    index: 1, originalUrl: input.originalUrl, url: fotos[1],
+  });
+  expect(deps.api.put).not.toHaveBeenCalled();
+  deps.api.post.mockRejectedValueOnce(Object.assign(new Error('La foto cambió'), { status: 409 }));
+  await expect(saveCarPhoto(input)).rejects.toThrow('La foto cambió');
+  expect(deps.remove).toHaveBeenCalledWith([fotos[1]]);
+  deps.remove.mockClear();
+  deps.api.post.mockRejectedValueOnce(new Error('Failed to fetch'));
+  await expect(saveCarPhoto(input)).rejects.toThrow('Failed to fetch');
+  expect(deps.remove).not.toHaveBeenCalled();
+});
+it('assigns an owner with a partial write and clears the catalog only after confirmation', async () => {
+  saveCatalogSnapshot([{ id: 'one' }], 1);
+  let confirm;
+  deps.api.post.mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
+  const pending = assignCarOwner('one', 'Otra entidad', '  Agencia Sur  ');
+  expect(deps.api.post).toHaveBeenCalledExactlyOnceWith('/api/autos/one?action=assign-owner', {
+    propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur',
+  });
+  expect(readCatalogSnapshot()?.total).toBe(1);
+  confirm({ ok: true });
+  await pending;
+  expect(readCatalogSnapshot()).toBeNull();
+  expect(deps.upload).not.toHaveBeenCalled();
   expect(deps.remove).not.toHaveBeenCalled();
 });
 it('delegates restore to the server and clears cache', async () => {

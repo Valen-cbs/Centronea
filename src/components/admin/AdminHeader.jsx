@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, DollarSign, Bot, LayoutGrid, LogOut, CarFront, Plus, Menu, X, House, Sun, Moon, ChartNoAxesCombined, ArrowUpRight } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext.jsx';
+import { prepareAdminPage } from '../../lib/adminPages.js';
 import './admin.css';
 import './admin-navigation.css';
 
@@ -23,10 +24,10 @@ export default function AdminHeader({
   const goInventory = () => onViewChange ? onViewChange('catalog') : navigate('/admin/vehiculos');
   const newVehicle = () => onNewVehicle ? onNewVehicle() : navigate('/admin/vehiculos', { state: { newVehicle: true } });
   const shortcuts = [
-    { value: 'home', label: 'Inicio', title: 'Inicio', icon: House, onClick: goHome },
-    { value: 'carousel', label: 'Carrusel de portada', title: 'Configurar Carrusel', icon: LayoutGrid, onClick: () => onOpenCarouselConfig ? onOpenCarouselConfig() : navigate('/admin/carrusel') },
-    { value: 'agent', label: 'CentroAI', title: 'CentroAI (Asesor IA)', icon: Bot, onClick: () => onOpenAgentConfig ? onOpenAgentConfig() : navigate('/admin/asesor') },
-    { value: 'report', label: 'Informes', title: 'Ver Informe', icon: FileText, onClick: () => onOpenReport ? onOpenReport() : navigate('/admin/report') },
+    { value: 'home', path: '/admin', label: 'Inicio', title: 'Inicio', icon: House, onClick: goHome },
+    { value: 'carousel', path: '/admin/carrusel', label: 'Carrusel de portada', title: 'Configurar Carrusel', icon: LayoutGrid, onClick: () => onOpenCarouselConfig ? onOpenCarouselConfig() : navigate('/admin/carrusel') },
+    { value: 'agent', path: '/admin/asesor', label: 'CentroAI', title: 'CentroAI (Asesor IA)', icon: Bot, onClick: () => onOpenAgentConfig ? onOpenAgentConfig() : navigate('/admin/asesor') },
+    { value: 'report', path: '/admin/report', label: 'Informes', title: 'Ver Informe', icon: FileText, onClick: () => onOpenReport ? onOpenReport() : navigate('/admin/report') },
     { label: 'Cotización', title: 'Cotización del Dólar', icon: DollarSign, onClick: () => onOpenRateConfig?.() },
   ];
   useEffect(() => {
@@ -87,7 +88,7 @@ export default function AdminHeader({
         <div className="admin-drawer-heading" onTouchStart={event => { drawerSwipe.current = event.touches[0]?.clientX; }} onTouchEnd={event => { if (drawerSwipe.current != null && event.changedTouches[0]?.clientX - drawerSwipe.current > 65) setMenuOpen(false); drawerSwipe.current = null; }}><h2 id="admin-drawer-title">Accesos rápidos</h2><button ref={drawerCloseRef} type="button" onClick={() => setMenuOpen(false)} aria-label="Cerrar herramientas"><X /></button></div>
         <p className="admin-sidebar-label admin-tools-desktop-label">Herramientas</p>
         <nav aria-label="Herramientas de administración">
-          {shortcuts.map(({ value, label, title: shortcutTitle, icon: Icon, onClick }) => <button key={label} className={value === 'home' ? 'admin-tool-home' : undefined} type="button" disabled={saving} onClick={() => { setMenuOpen(false); if (!value || value !== activeTool) onClick(); }} aria-current={value && value === activeTool ? 'page' : undefined} aria-label={shortcutTitle} title={shortcutTitle}><Icon /><span>{label}</span></button>)}
+          {shortcuts.map(({ value, path, label, title: shortcutTitle, icon: Icon, onClick }) => <button key={label} className={value === 'home' ? 'admin-tool-home' : undefined} type="button" disabled={saving} onPointerEnter={() => { if (path) prepareAdminPage(path); }} onFocus={() => { if (path) prepareAdminPage(path); }} onPointerDown={() => { if (path) prepareAdminPage(path); }} onClick={() => { setMenuOpen(false); if (!value || value !== activeTool) onClick(); }} aria-current={value && value === activeTool ? 'page' : undefined} aria-label={shortcutTitle} title={shortcutTitle}><Icon /><span>{label}</span></button>)}
         </nav>
         <a className="admin-public-link" href="/" target="_blank" rel="noopener noreferrer"><ArrowUpRight /><span>Ver sitio web</span></a>
         {onLogout && <div className="admin-sidebar-footer"><button type="button" onClick={() => { setMenuOpen(false); onLogout(); }} disabled={saving} className="admin-sidebar-logout" aria-label="Cerrar sesión"><LogOut /><span>Cerrar sesión</span></button></div>}

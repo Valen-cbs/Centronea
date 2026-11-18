@@ -26,35 +26,15 @@ describe('agentPrompt - Generación de System Prompt y Control de Integridad', (
       },
     ];
 
-    const formatted = formatInventoryForPrompt(cars, false);
+    const formatted = formatInventoryForPrompt(cars);
     expect(formatted).toContain('- [Toyota Corolla 2022](/auto/123)');
     expect(formatted).toContain('USD 24000 / ARS $28.000.000');
     expect(formatted).toContain('45.000 km');
     expect(formatted).toContain('Usado');
   });
 
-  it('formatea inventario para modo Live sin corchetes ni URLs', () => {
-    const cars = [
-      {
-        id: '123',
-        marca: 'Toyota',
-        modelo: 'Corolla',
-        anio: 2022,
-        precio_usd: 24000,
-        precio_ars: null,
-        kilometros: null,
-        estado: 'Nuevo',
-      },
-    ];
-
-    const formatted = formatInventoryForPrompt(cars, true);
-    expect(formatted).not.toContain('[');
-    expect(formatted).not.toContain('](/auto/');
-    expect(formatted).toContain('- Toyota Corolla año 2022: USD 24000, 0 km, estado Nuevo.');
-  });
-
   it('buildAgentSystemPrompt incluye etiquetas XML y guía de negocio por defecto', () => {
-    const prompt = buildAgentSystemPrompt([], null, { isLive: false });
+    const prompt = buildAgentSystemPrompt([]);
     expect(prompt).toContain('<role>');
     expect(prompt).toContain('<security_guardrails>');
     expect(prompt).toContain('<business_rules>');
@@ -123,17 +103,17 @@ describe('CentroAI - respuestas específicas y contexto de financiación', () =>
     financiacion_detalle: 'Entrega: $ 25.680.000. 12 cuotas fijas de $ 3.498.842.',
   };
 
-  it.each([false, true])('conserva descripción y financiación de autos nombrados desde catálogo (live=%s)', (isLive) => {
-    const prompt = buildAgentSystemPrompt([car], 'Las condiciones se evalúan en agencia.', { isLive });
+  it('conserva descripción y financiación de autos nombrados desde catálogo', () => {
+    const prompt = buildAgentSystemPrompt([car], 'Las condiciones se evalúan en agencia.');
     expect(prompt).toContain(car.descripcion);
     expect(prompt).toContain(car.financiacion_detalle);
     expect(prompt).toContain('No traslades condiciones de un auto a otro');
     expect(prompt).toContain('solo cuando estén informados');
   });
 
-  it('no introduce enlaces del auto activo ni obliga a recitar su ficha o hacer preguntas en live', () => {
-    const prompt = buildAgentSystemPrompt([car], null, { isLive: true, currentCar: car });
-    expect(prompt).not.toContain('/auto/financing-car');
+  it('incluye enlaces del auto activo sin obligar a recitar su ficha o hacer preguntas', () => {
+    const prompt = buildAgentSystemPrompt([car], null, { currentCar: car });
+    expect(prompt).toContain('/auto/financing-car');
     expect(prompt).toContain('sin deletrear ni separar letras');
     expect(prompt).toContain('Para una consulta puntual basta una oración');
     expect(prompt).not.toContain('siempre con una pregunta');
