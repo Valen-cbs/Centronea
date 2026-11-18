@@ -5,6 +5,10 @@ interface Window {
   webkitSpeechRecognition?: new () => SpeechRecognition;
 }
 
+interface WindowEventMap {
+  'centronea:catalog-version-changed': CustomEvent<import('./catalog.js').CatalogVersionChange>;
+}
+
 interface Navigator {
   getUserMedia?: (constraints: MediaStreamConstraints, success: (stream: MediaStream) => void, failure: (error: unknown) => void) => void;
   webkitGetUserMedia?: (constraints: MediaStreamConstraints, success: (stream: MediaStream) => void, failure: (error: unknown) => void) => void;

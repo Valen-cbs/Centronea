@@ -1,10 +1,13 @@
+import type { AdminVehicleRow } from '../types/catalog.js';
+import type { AutoCatalogItem } from '../types/domain.js';
+
 /**
  * Normaliza cualquier entrada de foto a una URL string limpia.
  */
-function getPhotoUrl(photo) {
+function getPhotoUrl(photo: unknown): string {
   if (!photo) return '';
   if (typeof photo === 'string') return photo.trim();
-  if (typeof photo === 'object' && typeof photo.url === 'string') return photo.url.trim();
+  if (typeof photo === 'object' && 'url' in photo && typeof photo.url === 'string') return photo.url.trim();
   return '';
 }
 
@@ -12,7 +15,7 @@ function getPhotoUrl(photo) {
  * Normaliza colecciones de fotos (arrays, JSON strings o strings individuales).
  * Garantiza un array de strings con URLs válidas.
  */
-export function normalizeCarPhotos(photos) {
+export function normalizeCarPhotos(photos: unknown): string[] {
   if (!photos) return [];
 
   if (Array.isArray(photos)) {
@@ -38,7 +41,7 @@ export function normalizeCarPhotos(photos) {
 /**
  * Parsea un valor a número finito o null.
  */
-export function parseOptionalNumber(value) {
+export function parseOptionalNumber(value: unknown): number | null {
   if (
     value === '' ||
     value === null ||
@@ -67,8 +70,8 @@ export function parseOptionalNumber(value) {
  * Parsea un entero positivo dentro de un rango máximo.
  * Retorna `fallback` si el valor no es un entero válido >= 1.
  */
-export function parsePositiveInteger(value, fallback, max) {
-  const parsed = Number.parseInt(value, 10);
+export function parsePositiveInteger(value: unknown, fallback: number, max: number): number {
+  const parsed = Number.parseInt(String(value), 10);
   if (!Number.isFinite(parsed) || parsed < 1) {
     return fallback;
   }
@@ -78,7 +81,7 @@ export function parsePositiveInteger(value, fallback, max) {
 /**
  * Verifica si un valor tiene representación numérica finita válida.
  */
-export function hasNumericValue(value) {
+export function hasNumericValue(value: unknown) {
   return parseOptionalNumber(value) !== null;
 }
 
@@ -89,7 +92,7 @@ const esArNumberFormatter = new Intl.NumberFormat('es-AR', {
 /**
  * Formatea un número con separación de miles en formato es-AR.
  */
-function formatLocalizedNumber(value) {
+function formatLocalizedNumber(value: unknown) {
   const num = parseOptionalNumber(value);
   if (num === null) return '';
   return esArNumberFormatter.format(num);
@@ -98,24 +101,24 @@ function formatLocalizedNumber(value) {
 /**
  * Formatea un número como precio en formato es-AR.
  */
-export function formatPrice(value) {
+export function formatPrice(value: unknown) {
   return formatLocalizedNumber(value);
 }
 
 /**
  * Formatea kilometraje en formato es-AR.
  */
-export function formatKilometers(value) {
+export function formatKilometers(value: unknown) {
   return formatLocalizedNumber(value);
 }
 
 /**
  * Transforma la respuesta cruda de la base de datos o API en una entidad Car
  * normalizada y predecible para todo el frontend.
- * @param {Object} row - Fila cruda recibida de la API o base de datos.
- * @returns {import('../types/domain.js').AutoCatalogItem|null}
  */
-export function normalizeAutoRow(row) {
+export function normalizeAutoRow(row: AdminVehicleRow): AutoCatalogItem;
+export function normalizeAutoRow(row: AdminVehicleRow | null | undefined): AutoCatalogItem | null;
+export function normalizeAutoRow(row: AdminVehicleRow | null | undefined): AutoCatalogItem | null {
   if (!row) return null;
 
   const fotos = normalizeCarPhotos(row.fotos);

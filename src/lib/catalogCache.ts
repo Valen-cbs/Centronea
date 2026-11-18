@@ -1,4 +1,8 @@
 import { compareCatalogVersions, isCatalogVersionBehind } from './catalogRevision.js';
+import { isCatalogPage, isVehicleRow } from './catalogPayload.js';
+import type {
+  CatalogVersion, NumericInput, PublicCatalogSnapshot, PublicVehicleRow, VehicleId, VehicleRevision,
+} from '../types/catalog.js';
 
 const KEY = 'centronea_default_catalog_cache_v3';
 export const CATALOG_VERSION_STORAGE_KEY = 'centronea_catalog_version';
@@ -7,7 +11,7 @@ export const CATALOG_CHANGED_EVENT = 'centronea:catalog-version-changed';
 const VERSION_KEY = CATALOG_VERSION_STORAGE_KEY;
 const MAX_AGE_MS = 86_400_000; // 24 horas de retención para render instantáneo SWR
 
-function getAvailableStorages() {
+function getAvailableStorages(): Storage[] {
   if (typeof window === 'undefined') return [];
   const storages = [];
   try {
@@ -21,7 +25,7 @@ function getAvailableStorages() {
 
 export function getStoredCatalogVersion() {
   const storages = getAvailableStorages();
-  let latest = null;
+  let latest: string | null = null;
   for (const storage of storages) {
     try {
       const v = storage.getItem(VERSION_KEY);
@@ -31,7 +35,7 @@ export function getStoredCatalogVersion() {
   return latest;
 }
 
-export function saveCatalogVersion(version, { notify = true } = {}) {
+export function saveCatalogVersion(version: CatalogVersion | null | undefined, { notify = true } = {}) {
   if (version == null) return;
   const str = String(version);
   const current = getStoredCatalogVersion();
@@ -51,24 +55,22 @@ export function saveCatalogVersion(version, { notify = true } = {}) {
   }
 }
 
-export function readCatalogSnapshot(maxAge = MAX_AGE_MS) {
+export function readCatalogSnapshot(maxAge = MAX_AGE_MS): PublicCatalogSnapshot | null {
   const storages = getAvailableStorages();
   const currentVersion = getStoredCatalogVersion();
   for (const storage of storages) {
     try {
       const raw = storage.getItem(KEY);
       if (!raw) continue;
-      const data = JSON.parse(raw);
+      const data: unknown = JSON.parse(raw);
       if (
-        data &&
-        Array.isArray(data.data) &&
-        Number.isFinite(data.total) &&
+        isCatalogPage(data) && 'timestamp' in data && typeof data.timestamp === 'number' &&
         (!maxAge || Date.now() - data.timestamp < maxAge)
       ) {
         if (data.version && isCatalogVersionBehind(data.version, currentVersion)) {
           continue;
         }
-        return data;
+        return { ...data, timestamp: data.timestamp };
       }
     } catch {
       // Ignorar entradas corruptas y probar el siguiente almacenamiento
@@ -77,7 +79,12 @@ export function readCatalogSnapshot(maxAge = MAX_AGE_MS) {
   return null;
 }
 
-export function saveCatalogSnapshot(data, total, version = null, exchangeRate = null) {
+export function saveCatalogSnapshot(
+  data: PublicVehicleRow[],
+  total: number,
+  version: CatalogVersion | null = null,
+  exchangeRate: NumericInput = null,
+) {
   if (!Array.isArray(data) || !Number.isFinite(total)) return;
   // Una respuesta vieja del CDN no puede convertirse en nueva por conocer la
   // revisión de /config. El snapshot conserva únicamente su versión de origen.
@@ -86,9 +93,10 @@ export function saveCatalogSnapshot(data, total, version = null, exchangeRate = 
   const storages = getAvailableStorages();
   for (const storage of storages) {
     try {
-      let previous = null;
-      try { previous = JSON.parse(storage.getItem(KEY)); } catch {}
-      if (previous?.version && isCatalogVersionBehind(version, previous.version)) continue;
+      const raw = storage.getItem(KEY);
+      let previous: unknown = null;
+      try { if (raw) previous = JSON.parse(raw); } catch {}
+      if (isCatalogPage(previous) && previous.version && isCatalogVersionBehind(version, previous.version)) continue;
       storage.setItem(KEY, payload);
     } catch {
       /* Manejo silencioso en caso de quota excedida o storage deshabilitado */
@@ -110,7 +118,12 @@ export function clearCatalogSnapshot() {
 // -------------------------------------------------------------
 // Caché de detalle de vehículo individual (memoria + sessionStorage)
 // -------------------------------------------------------------
-const detailMemoryCache = new Map();
+interface DetailEntry {
+  row: PublicVehicleRow;
+  timestamp: number;
+}
+
+const detailMemoryCache = new Map<string, DetailEntry>();
 const DETAIL_TTL_MS = 300_000;
 const DETAIL_PREFIX = 'centronea_auto_detail_';
 const MAX_DETAILS = 100;
@@ -126,12 +139,19 @@ export function clearAutoDetailCache() {
   }
 }
 
-export function getCachedDetail(targetId, revision) {
+export function getCachedDetail(targetId: VehicleId | null | undefined, revision?: VehicleRevision | null): PublicVehicleRow | null {
   if (!targetId) return null;
   const strId = String(targetId);
   let entry = detailMemoryCache.get(strId);
   try {
-    if (!entry) entry = JSON.parse(sessionStorage.getItem(`${DETAIL_PREFIX}${strId}`));
+    if (!entry) {
+      const raw = sessionStorage.getItem(`${DETAIL_PREFIX}${strId}`);
+      const stored: unknown = raw ? JSON.parse(raw) : null;
+      if (typeof stored === 'object' && stored !== null && 'row' in stored && isVehicleRow(stored.row) &&
+          'timestamp' in stored && typeof stored.timestamp === 'number') {
+        entry = { row: stored.row, timestamp: stored.timestamp };
+      }
+    }
   } catch {}
   if (entry?.row && String(entry.row.id) === strId &&
       Date.now() - entry.timestamp < DETAIL_TTL_MS &&
@@ -144,13 +164,13 @@ export function getCachedDetail(targetId, revision) {
   return null;
 }
 
-export function saveCachedDetail(targetId, row) {
+export function saveCachedDetail(targetId: VehicleId | null | undefined, row: PublicVehicleRow | null | undefined) {
   if (!targetId || !row) return;
   const strId = String(targetId);
   const entry = { row, timestamp: Date.now() };
   detailMemoryCache.set(strId, entry);
-  if (detailMemoryCache.size > MAX_DETAILS) {
-    const oldest = detailMemoryCache.keys().next().value;
+  const oldest = detailMemoryCache.keys().next().value;
+  if (detailMemoryCache.size > MAX_DETAILS && oldest !== undefined) {
     detailMemoryCache.delete(oldest);
     try { sessionStorage.removeItem(`${DETAIL_PREFIX}${oldest}`); } catch {}
   }

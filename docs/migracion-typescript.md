@@ -78,6 +78,12 @@ El puerto entre la SPA y el Web Worker ya usa tipos compartidos para la solicitu
 
 Los comandos de recorte y asignación viven en un módulo TypeScript y siguen accesibles mediante `carService.js`. El cliente usa los tipos de entrada de Zod y los servicios y repositorios reciben los tipos de salida después de validar. El cliente HTTP existente entrega los recibos tipados y el servidor sigue validando los cuerpos. Una versión auxiliar nula permite confirmar la operación y publicar la invalidación. El recorte intenta compensar ante un 4xx y conserva la imagen subida cuando falta confirmación del commit. [Contratos compartidos](../shared/vehicleCommands.ts) · [Comandos del navegador](../src/services/vehicleCommands.ts) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-07](uml/svg/uc-07-propietario.svg)
 
+### Lecturas y cachés en TypeScript
+
+La fachada de catálogo delega en tres módulos. El público conserva la URL canónica y el snapshot v3. El privado conserva una entrada en RAM por sesión y vuelve a comprobar la sesión después de la consulta de respaldo por sección. Las fotos mantienen sus propias promesas, vigencia y revisión de la unidad. Los hooks conservan sus puntos de entrada y tipan las filas, filtros y estados de consulta. [Fachada](../src/services/catalogService.ts) · [Contratos de catálogo](../src/types/catalog.ts) · [UC-01](uml/svg/uc-01-catalogo.svg) · [UC-02](uml/svg/uc-02-ficha.svg) · [UC-04](uml/svg/uc-04-inventario.svg)
+
+El cálculo de avance cuenta los archivos originales `.js`, `.jsx` y `.mjs` de `src/`, `api/`, `shared/` y `scripts/` en `d4b0e2c`. Un archivo se cuenta como convertido cuando su implementación equivalente pasó a TypeScript y supera los controles aplicables. Los módulos nuevos no aumentan el numerador. Las pruebas, las migraciones SQL, los estilos y los diagramas quedan fuera del conteo. El porcentaje mide archivos, con esfuerzo variable según su función.
+
 | Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
 | --- | --- | --- | --- |
 | **0. Diseño previo** | Versionar documentación actual, propuesta, UML y trazabilidad. | Se puede revisar qué cambia y qué comportamiento se compara. | UC-01 a UC-18 |

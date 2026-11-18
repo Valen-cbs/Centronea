@@ -3,13 +3,14 @@ import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useAutosMutations } from './useAutosMutations.js';
 import { useCallback, useEffect } from 'react';
 import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
+import type { InventoryFilters } from '../types/catalog.js';
 
 /**
  * Hook especializado para la administración de vehículos.
  * Principio GRASP: Controlador de vista protegida que combina la consulta completa
  * de fotos con las capacidades de mutación.
  */
-export function useAdminAutos(filters = {}, { enabled = true } = {}) {
+export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true } = {}) {
   const { autos, loading, error: queryError, pagination, refetch: fetchRows, removeAutos } = useVehiclesQuery({
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,

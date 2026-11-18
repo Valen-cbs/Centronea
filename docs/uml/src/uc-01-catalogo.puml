@@ -4,7 +4,7 @@ autonumber
 actor Visitante as V
 boundary "Home / App prefetch" as UI
 control "useAutosCatalog / useVehiclesQuery" as Hook
-control catalogService as C
+control "catalogService / publicCatalog" as C
 collections "queryCache / catálogo v3" as S
 participant apiClient as H
 participant "CDN Vercel" as Edge

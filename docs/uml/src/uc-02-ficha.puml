@@ -5,7 +5,7 @@ actor Visitante as V
 boundary "CarDetail / CarDetailGallery" as UI
 control useAutoDetail as Hook
 collections "Estado de navegación / catálogo v3 / detalle" as S
-control catalogService as C
+control "catalogService / vehiclePhotos" as C
 boundary "apiClient / Edge / autos/:id" as A
 entity "autoService / repositorio" as DB
 participant "Origen R2" as R2

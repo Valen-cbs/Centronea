@@ -4,7 +4,7 @@ autonumber
 actor Administrador as U
 boundary "AdminPanel / AdminCarEdit" as UI
 control "useAdminAutos / useAutoDetail" as Hook
-control catalogService as C
+control "catalogService / adminInventory" as C
 control adminDataService as Detail
 collections "RAM ligada a sesión" as S
 boundary "apiClient / api/autos" as API
@@ -25,6 +25,7 @@ else primera lectura o vencimiento
   else conjunto parcial
     C -> API : GET por sección con photos=all
     API --> C : página privada
+    C -> C : comprobar otra vez la sesión y la generación
   else sesión cambió
     C -> C : rechazar el resultado anterior
   else generación cambió en la misma sesión

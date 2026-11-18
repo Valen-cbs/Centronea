@@ -1,26 +1,35 @@
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { extractSearchCriteria } from '../../shared/catalogSearch.js';
 import { parseOptionalNumber, parsePositiveInteger } from './carNormalizer.js';
+import type { AdminVehicleRow, CatalogPage, InventoryFilters, PublicVehicleRow } from '../types/catalog.js';
 
-const normalize = value => String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const normalize = (value: unknown) => String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const automaticCorpus = /caja automatica|transmision:? automatica|transmision:? cvt|caja cvt|continuamente variable|tiptronic|dsg|powershift|cvt/;
 const manualCorpus = /caja manual|transmision:? manual|caja mecanica|manual de/;
-const timestampValue = value => {
+const timestampValue = (value: unknown) => {
   const text = String(value ?? '');
   const milliseconds = Date.parse(text);
   // PostgreSQL conserva microsegundos; no perder el orden de ediciones cercanas.
   return Number.isFinite(milliseconds) ? milliseconds * 1000 + Number((text.match(/\.(\d+)/)?.[1] || '').padEnd(6, '0').slice(3, 6)) : null;
 };
 
-export function isCompleteCatalog(snapshot) {
+declare const completeCatalog: unique symbol;
+
+export function isCompleteCatalog<Row extends PublicVehicleRow>(
+  snapshot: CatalogPage<Row> | null | undefined,
+): snapshot is CatalogPage<Row> & { readonly [completeCatalog]: true } {
   return Array.isArray(snapshot?.data) && Number.isFinite(snapshot.total) && snapshot.data.length >= snapshot.total;
 }
 
 /** Misma búsqueda del SQL, sobre un stock pequeño ya descargado. */
-export function selectCatalog(snapshot, filters = {}, { admin = false } = {}) {
+export function selectCatalog<Row extends AdminVehicleRow>(
+  snapshot: CatalogPage<Row>,
+  filters: InventoryFilters = {},
+  { admin = false } = {},
+): CatalogPage<Row> {
   const { textTokens, isAuto, isManual } = extractSearchCriteria(filters.query);
-  const rate = parseOptionalNumber(snapshot.exchangeRate);
-  const price = car => {
+  const rate = parseOptionalNumber(snapshot.exchangeRate) ?? 0;
+  const price = (car: Row) => {
     const usd = parseOptionalNumber(car.precio), ars = parseOptionalNumber(car.precio_ars);
     return (filters.currency || 'USD') === 'USD'
       ? usd ?? (rate > 0 && ars != null ? ars / rate : null)
@@ -44,7 +53,7 @@ export function selectCatalog(snapshot, filters = {}, { admin = false } = {}) {
   const archive = admin && !/^(created|published)_/.test(sort)
     ? filters.trash === 'only' ? 'deleted_at' : filters.sold === 'only' ? 'sold_at' : null : null;
   const ascending = !archive && sort.endsWith('_asc');
-  const orderValue = car => archive ? timestampValue(car[archive]) : sort.startsWith('price_')
+  const orderValue = (car: Row) => archive ? timestampValue(car[archive]) : sort.startsWith('price_')
     ? parseOptionalNumber(car.precio_ars) ?? (rate > 0 && car.precio != null ? Number(car.precio) * rate : null)
     : sort.startsWith('year_') ? parseOptionalNumber(car.anio)
       : timestampValue(sort.startsWith('created_') ? car.fecha_agregacion : car.updated_at || car.revision || car.fecha_agregacion);

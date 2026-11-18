@@ -7,14 +7,15 @@ import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useCatalogRevalidation } from './useCatalogRevalidation.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
+import type { CatalogPage, CatalogVersion, CatalogVersionChange, InventoryFilters } from '../types/catalog.js';
 
 /** Muestra el snapshot inmediatamente y revalida con la URL pública limpia. */
-export function useAutosCatalog(filters = {}) {
+export function useAutosCatalog(filters: InventoryFilters = {}) {
   const { catalogVersion } = useConfig() || {};
   const activeVersion = getStoredCatalogVersion() || catalogVersion;
   const requestKey = JSON.stringify(filters);
-  const queryRef = useRef(null);
-  const fetchedRevision = useRef({ received: false, version: null });
+  const queryRef = useRef<ReturnType<typeof useVehiclesQuery> | null>(null);
+  const fetchedRevision = useRef<{ received: boolean; version: CatalogVersion | null }>({ received: false, version: null });
   const { observe, reset } = useCatalogRevalidation(() => queryRef.current?.refetch(), requestKey);
 
   const isDefaultView =
@@ -35,7 +36,7 @@ export function useAutosCatalog(filters = {}) {
     return getCachedCatalogQuery({}) || readCatalogSnapshot();
   });
 
-  const handleDataFetched = useCallback((result) => {
+  const handleDataFetched = useCallback((result: CatalogPage | null) => {
     fetchedRevision.current = { received: true, version: result?.version ?? null };
     // El servicio persiste sólo la versión que vino junto con los datos.
     observe(result?.version, getStoredCatalogVersion());
@@ -51,7 +52,7 @@ export function useAutosCatalog(filters = {}) {
   });
   queryRef.current = queryResult;
   const { refetch } = queryResult;
-  const lastKnownVersion = useRef(activeVersion);
+  const lastKnownVersion = useRef<CatalogVersion | null | undefined>(activeVersion);
 
   useEffect(() => {
     if (!activeVersion || activeVersion === lastKnownVersion.current) return;
@@ -66,7 +67,7 @@ export function useAutosCatalog(filters = {}) {
   }, [activeVersion, refetch, reset]);
 
   useEffect(() => {
-    const handleVersionEvent = (event) => {
+    const handleVersionEvent = (event: CustomEvent<CatalogVersionChange>) => {
       const version = event.detail?.version;
       const changed = version && lastKnownVersion.current && version !== lastKnownVersion.current;
       const initialMismatch = version && fetchedRevision.current.received &&

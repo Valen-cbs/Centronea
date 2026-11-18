@@ -20,7 +20,7 @@ export async function assignCarOwner(
     propietario,
     propietario_entidad: propietario === 'Otra entidad' ? propietarioEntidad.trim() : null,
   };
-  const result: AssignOwnerReceipt = await api.post(`/api/autos/${id}?action=assign-owner`, body);
+  const result = await api.post<AssignOwnerReceipt>(`/api/autos/${id}?action=assign-owner`, body);
   invalidateVehicleMutationCaches(result?.version);
   notifyAdminInventoryChange('update', id);
   return result;
@@ -31,7 +31,7 @@ export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit):
   const body: ReplacePhotoBody = { index, originalUrl, url: uploaded[0] };
   let result: ReplacePhotoReceipt;
   try {
-    result = await api.post(`/api/autos/${id}?action=update-photo`, body);
+    result = await api.post<ReplacePhotoReceipt>(`/api/autos/${id}?action=update-photo`, body);
   } catch (error) {
     // Un error de red puede llegar después del commit. Compensar un rechazo 4xx.
     if (typeof error === 'object' && error !== null && 'status' in error &&

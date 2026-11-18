@@ -2,21 +2,23 @@ import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeAutoRow, parsePositiveInteger, parseOptionalNumber } from '../lib/carNormalizer.js';
 import { catalogPagination } from '../lib/catalogPagination.js';
+import type { CatalogPage, InventoryFilters } from '../types/catalog.js';
+import type { AutoCatalogItem } from '../types/domain.js';
 
 /**
- * useVehiclesQuery - Hook base de alta cohesión para consulta paginada y filtrada de vehículos.
- * Aísla el ciclo de vida de peticiones de red, protección anti race-conditions y normalización de entidades.
- *
- * @param {Object} params
- * @param {Object} params.filters - Filtros actuales (query, estado, sortBy, page, pageSize, minPrice, maxPrice, currency).
- * @param {(filters: Object) => Promise<{ data: any[], total: number }>} params.fetcher - Función de consulta de red.
- * @param {string} [params.defaultSortBy='price_desc'] - Criterio de orden por defecto.
- * @param {Object|null} [params.initialSnapshot=null] - Snapshot inicial para renderizado instantáneo (caché).
- * @param {boolean} [params.isDefaultView=false] - Indica si es la vista pública principal por defecto.
- * @param {(result: { data: any[], total: number }) => void} [params.onDataFetched=null] - Callback ejecutado tras carga exitosa.
- * @param {boolean} [params.enabled=true] - Permite suspender consultas de vistas administrativas ocultas.
- * @param {((filters: Object) => any)|null} [params.readCachedSnapshot=null] - Lectura síncrona de caché vigente al navegar.
+ * El hook coordina la vista y descarta respuestas de consultas anteriores.
  */
+interface VehiclesQuery {
+  filters?: InventoryFilters;
+  fetcher: (filters: InventoryFilters) => Promise<CatalogPage | null>;
+  defaultSortBy?: string;
+  initialSnapshot?: CatalogPage | null;
+  isDefaultView?: boolean;
+  onDataFetched?: ((result: CatalogPage | null) => void) | null;
+  enabled?: boolean;
+  readCachedSnapshot?: ((filters: InventoryFilters) => CatalogPage | null) | null;
+}
+
 export function useVehiclesQuery({
   filters = {},
   fetcher,
@@ -26,16 +28,16 @@ export function useVehiclesQuery({
   onDataFetched = null,
   enabled = true,
   readCachedSnapshot = null,
-}) {
+}: VehiclesQuery) {
   const requestVersionRef = useRef(0);
-  const autosRef = useRef([]);
+  const autosRef = useRef<AutoCatalogItem[]>([]);
   const autosLengthRef = useRef(0);
   const isInitialMountRef = useRef(true);
 
   const [startingSnapshot] = useState(() => initialSnapshot || (enabled
     ? readCachedSnapshot?.({ ...filters, sortBy: filters.sortBy ?? defaultSortBy }) : null));
-  const [autos, setAutos] = useState(() =>
-    startingSnapshot?.data ? startingSnapshot.data.map(normalizeAutoRow) : []
+  const [autos, setAutos] = useState<AutoCatalogItem[]>(() =>
+    startingSnapshot?.data ? startingSnapshot.data.map(row => normalizeAutoRow(row)) : []
   );
   autosLengthRef.current = autos.length;
   autosRef.current = autos;
@@ -89,7 +91,7 @@ export function useVehiclesQuery({
     const previous = previousQuery.filters;
     const sectionChanged = previous.trash !== queryFilters.trash || previous.sold !== queryFilters.sold;
     if (cached) {
-      setAutos(cached.data.map(normalizeAutoRow));
+      setAutos(cached.data.map(row => normalizeAutoRow(row)));
       setPagination(catalogPagination(cached.total, queryFilters));
       setLoading(false);
       setIsNavigating(false);
@@ -113,7 +115,7 @@ export function useVehiclesQuery({
 
     const cached = readCachedSnapshot?.(queryFilters);
     if (cached) {
-      setAutos(cached.data.map(normalizeAutoRow));
+      setAutos(cached.data.map(row => normalizeAutoRow(row)));
       setPagination(catalogPagination(cached.total, queryFilters));
       setLoading(false);
       setIsNavigating(false);
@@ -135,7 +137,7 @@ export function useVehiclesQuery({
       const result = await fetcher(queryFilters);
       if (requestVersion !== requestVersionRef.current) return;
 
-      const normalizedList = (result?.data || []).map(normalizeAutoRow);
+      const normalizedList = (result?.data || []).map(row => normalizeAutoRow(row));
       setAutos(normalizedList);
       setPagination(catalogPagination(result?.total ?? 0, queryFilters));
 
@@ -144,7 +146,8 @@ export function useVehiclesQuery({
       }
     } catch (fetchError) {
       if (requestVersion !== requestVersionRef.current) return;
-      setError(fetchError.message || 'No se pudieron cargar los vehículos.');
+      const message = fetchError instanceof Error ? fetchError.message : '';
+      setError(message || 'No se pudieron cargar los vehículos.');
       if (!isDefaultView && autosLengthRef.current === 0) setAutos([]);
     } finally {
       if (requestVersion === requestVersionRef.current) {
@@ -156,7 +159,7 @@ export function useVehiclesQuery({
 
   // Retirar únicamente filas cuya salida ya fue confirmada por el servidor.
   // La reconsulta posterior completa la página y verifica filtros y totales.
-  const removeAutos = useCallback((ids) => {
+  const removeAutos = useCallback((ids: ReadonlySet<string> | null) => {
     const removed = ids == null ? autosRef.current : autosRef.current.filter(auto => ids.has(String(auto.id)));
     if (!removed.length && ids != null) return;
     const removedIds = new Set(removed.map(auto => String(auto.id)));

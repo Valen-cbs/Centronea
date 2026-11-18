@@ -16,13 +16,16 @@ import { getCachedPhotos } from '../services/catalogService.js';
 import { compareCatalogVersions, isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { useCatalogRevalidation } from './useCatalogRevalidation.js';
 import { toPublicAuto } from '../../shared/publicAuto.js';
+import { isVehicleRow } from '../lib/catalogPayload.js';
+import type { AdminVehicleRow, CatalogVersion, CatalogVersionChange, VehicleId } from '../types/catalog.js';
+import type { AutoCatalogItem } from '../types/domain.js';
 
 export { clearAutoDetailCache };
 
-const isPublished = row => row && !row.deleted_at && !row.sold_at && row.estado !== 'Vendido';
+const isPublished = (row?: AdminVehicleRow | null) => row && !row.deleted_at && !row.sold_at && row.estado !== 'Vendido';
 
-function extendPhotoPreview(row, photos) {
-  const preview = row.fotos || [];
+function extendPhotoPreview(row: AutoCatalogItem, photos: unknown): AutoCatalogItem {
+  const preview = row.fotos;
   if (Array.isArray(photos) && photos.length > preview.length &&
       photos.length === row.fotos_total && preview.every((url, index) => photos[index] === url)) {
     return { ...row, fotos: photos };
@@ -30,49 +33,51 @@ function extendPhotoPreview(row, photos) {
   return row;
 }
 
-function selectLatestDetail(candidates) {
-  const rows = candidates.filter(Boolean);
-  const latest = rows.reduce((current, candidate) => {
+function selectLatestDetail(candidates: (AdminVehicleRow | null | undefined)[]) {
+  const rows = candidates.filter(row => row != null);
+  const latest = rows.reduce<AdminVehicleRow | null>((current, candidate) => {
     if (!current) return candidate;
     if (candidate.revision != null && current.revision == null) return candidate;
     const comparison = compareCatalogVersions(candidate.revision, current.revision);
     return comparison > 0 || (comparison === 0 && !isPublished(candidate)) ? candidate : current;
   }, null);
-  if (!isPublished(latest)) return null;
+  if (!latest || !isPublished(latest)) return null;
+  const normalized = normalizeAutoRow(latest);
+  if (!normalized) return null;
   return rows.reduce((result, candidate) => (
     (candidate.revision ?? null) === (latest.revision ?? null)
       ? extendPhotoPreview(result, candidate.fotos)
       : result
-  ), normalizeAutoRow(latest));
+  ), normalized);
 }
 
-function latestVersion(versions) {
-  return versions.filter(value => value != null).reduce((current, candidate) => (
+function latestVersion(versions: (CatalogVersion | null | undefined)[]) {
+  return versions.filter(value => value != null).reduce<CatalogVersion | null>((current, candidate) => (
     current == null || compareCatalogVersions(candidate, current) > 0 ? candidate : current
   ), null);
 }
 
-export function useAutoDetail(id, { admin = false } = {}) {
+export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {}) {
   const location = useLocation();
   const adminToken = admin ? getAdminSession()?.token ?? null : null;
 
-  const resolveInitialAuto = useCallback((targetId) => {
+  const resolveInitialAuto = useCallback((targetId: VehicleId | undefined) => {
+    const routeVehicle: unknown = location.state?.auto;
+    const seed = isVehicleRow(routeVehicle) && String(routeVehicle.id) === String(targetId) ? routeVehicle : null;
     // Un formulario sólo reutiliza detalles completos de la misma sesión privada.
     if (admin) {
       if (!adminToken) return null;
-      const seed = String(location.state?.auto?.id) === String(targetId) ? location.state.auto : null;
       return normalizeAutoRow(getCachedAdminDetail(targetId, seed?.revision) || seed);
     }
 
-    const matchesId = row => row && String(row.id) === String(targetId);
-    const snapshotRow = readCatalogSnapshot()?.data?.find(matchesId);
-    const stateRow = matchesId(location.state?.auto) ? location.state.auto : null;
+    const snapshotRow = readCatalogSnapshot()?.data?.find(row => String(row.id) === String(targetId));
     // Leer el detalle completo antes de considerar el snapshot parcial. Resolver
     // el primer frame nunca debe sobrescribir ese detalle en caché con tres fotos.
-    const found = selectLatestDetail([stateRow, snapshotRow, getCachedDetail(targetId)]);
-    if (!found) return null;
-    const args = found.revision == null ? [targetId] : [targetId, found.revision];
-    return normalizeAutoRow(toPublicAuto(extendPhotoPreview(found, getCachedPhotos(...args))));
+    const found = selectLatestDetail([seed, snapshotRow, getCachedDetail(targetId)]);
+    if (!found || targetId == null) return null;
+    const args: Parameters<typeof getCachedPhotos> = found.revision == null ? [targetId] : [targetId, found.revision];
+    const projected: unknown = toPublicAuto(extendPhotoPreview(found, getCachedPhotos(...args)));
+    return isVehicleRow(projected) ? normalizeAutoRow(projected) : null;
   }, [location.state, admin, adminToken]);
 
   // 1. Sincronización instantánea (0ms) ante montajes y cambios de id en navegación interna
@@ -93,7 +98,7 @@ export function useAutoDetail(id, { admin = false } = {}) {
     if (typeof window === 'undefined') return;
     // En formularios administrativos, no revalidar por cambios
     // globales de versión para no interrumpir formularios que el usuario está editando activamente.
-    const handleVersionChange = (event) => {
+    const handleVersionChange = (event: CustomEvent<CatalogVersionChange>) => {
       if (admin || event.detail?.pricingOnly) return;
       if (!event.detail?.invalidated && event.detail?.version == null) return;
       reset();
@@ -130,15 +135,15 @@ export function useAutoDetail(id, { admin = false } = {}) {
       try {
         const normalizedId = Number.isNaN(Number(currentTargetId)) ? currentTargetId : Number(currentTargetId);
         const isAdmin = admin;
-        const row = isAdmin
+        const row: unknown = isAdmin
           ? await fetchAdminDetail(normalizedId)
-          : await api.get(`/api/autos/${normalizedId}`);
+          : await api.get<unknown>(`/api/autos/${normalizedId}`);
 
         if (!isMounted) {
           return;
         }
 
-        if (row) {
+        if (isVehicleRow(row)) {
           if (!isAdmin) {
             const knownAuto = selectLatestDetail([visibleData, resolveInitialAuto(currentTargetId)]);
             const expectedVersion = latestVersion([
@@ -152,7 +157,7 @@ export function useAutoDetail(id, { admin = false } = {}) {
               // degradar la ficha visible ni guardar esa respuesta como reciente.
               if (knownAuto) setAuto(knownAuto);
               else if (isPublished(row)) setAuto(normalizeAutoRow(row));
-              observe(oldVersion ? row.version : row.revision, oldVersion ? expectedVersion : knownAuto.revision);
+              observe(oldVersion ? row.version : row.revision, oldVersion ? expectedVersion : knownAuto?.revision);
               return;
             }
             if (!isPublished(row)) {
@@ -174,8 +179,10 @@ export function useAutoDetail(id, { admin = false } = {}) {
         }
 
         // Si ya teníamos el auto precargado, mantenemos los datos visibles y registramos el error
-        if (!visibleData || fetchError.status === 404 || (admin && !getCachedAdminDetail(currentTargetId))) {
-          setError(fetchError.message || 'No se pudo cargar el vehículo.');
+        const missing = typeof fetchError === 'object' && fetchError !== null && 'status' in fetchError && fetchError.status === 404;
+        if (!visibleData || missing || (admin && !getCachedAdminDetail(currentTargetId))) {
+          const message = fetchError instanceof Error ? fetchError.message : '';
+          setError(message || 'No se pudo cargar el vehículo.');
           setAuto(null);
         }
       } finally {

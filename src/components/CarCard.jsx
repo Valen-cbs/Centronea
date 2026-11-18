@@ -16,6 +16,7 @@ const EMPTY_PHOTOS = [];
 const preloadCarDetail = (id, revision) => {
   import('../pages/CarDetail.jsx');
   if (id) {
+    /** @type {Parameters<typeof fetchAndCachePhotos>} */
     const args = revision == null ? [id] : [id, revision];
     fetchAndCachePhotos(...args).catch(() => {});
   }
@@ -99,6 +100,7 @@ function CarCard({ auto, priority = false }) {
       setPhotoState({ source: photoSource, photos: loaded });
       return loaded;
     };
+    /** @type {Parameters<typeof fetchAndCachePhotos>} */
     const args = auto.revision == null ? [auto.id] : [auto.id, auto.revision];
     const cached = getCachedPhotos(...args);
     if (matchesPhotoPreview(cached, catalogPhotos, totalPhotos)) return applyPhotos(cached);

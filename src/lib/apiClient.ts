@@ -1,12 +1,20 @@
 import { getAdminSession, logoutAdmin } from './adminAuth.js';
 
 export class ApiError extends Error {
-  constructor(message, status, issues = []) { super(message); this.name = 'ApiError'; this.status = status; this.issues = issues; }
+  constructor(message: string, readonly status: number, readonly issues: unknown[] = []) {
+    super(message);
+    this.name = 'ApiError';
+  }
 }
 
-const inFlightRequests = new Map();
+interface RequestOptions extends RequestInit {
+  auth?: boolean;
+  admin?: boolean;
+}
 
-async function request(endpoint, options = {}) {
+const inFlightRequests = new Map<string, { promise: Promise<unknown> | null }>();
+
+async function request(endpoint: string, options: RequestOptions = {}): Promise<unknown> {
   const method = (options.method || 'GET').toUpperCase();
   const token = getAdminSession()?.token;
 
@@ -27,9 +35,8 @@ async function request(endpoint, options = {}) {
   // Deduplicación en vuelo: si dos componentes solicitan el mismo GET público al mismo tiempo,
   // reutilizan la misma promesa de red en lugar de abrir peticiones duplicadas a Vercel
   const isDeduplicable = method === 'GET' && !attachToken;
-  if (isDeduplicable && inFlightRequests.has(endpoint)) {
-    return inFlightRequests.get(endpoint).promise;
-  }
+  const pending = isDeduplicable ? inFlightRequests.get(endpoint)?.promise : null;
+  if (pending) return pending;
 
   const headers = {
     'Content-Type': 'application/json',
@@ -37,7 +44,7 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const entry = { promise: null };
+  const entry: { promise: Promise<unknown> | null } = { promise: null };
   const executeRequest = async () => {
     try {
       const response = await fetch(endpoint, {
@@ -48,13 +55,16 @@ async function request(endpoint, options = {}) {
         headers,
       });
 
-      const data = await response.json().catch(() => { throw new ApiError('Respuesta inválida del servidor.', response.status >= 400 ? response.status : 502); });
+      const data: unknown = await response.json().catch(() => { throw new ApiError('Respuesta inválida del servidor.', response.status >= 400 ? response.status : 502); });
 
       if (!response.ok) {
         if (response.status === 401 && token) {
           logoutAdmin();
         }
-        throw new ApiError(data.error || `Error ${response.status}: ${response.statusText}`, response.status, data.issues);
+        const error = typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
+        const message = typeof error.error === 'string' && error.error;
+        throw new ApiError(message || `Error ${response.status}: ${response.statusText}`, response.status,
+          Array.isArray(error.issues) ? error.issues : []);
       }
 
       return data;
@@ -78,7 +88,9 @@ export const api = {
       if (/^\/api\/autos(?:[/?]|$)/.test(endpoint)) inFlightRequests.delete(endpoint);
     }
   },
-  get(path, queryParams = {}, options = {}) {
+  // Los consumidores migrados eligen el DTO o validan unknown. El valor por
+  // defecto mantiene compatibles las llamadas JS todavía sin contrato.
+  get<Result = any>(path: string, queryParams: object = {}, options: RequestOptions = {}): Promise<Result> {
     const searchParams = new URLSearchParams();
     Object.entries(queryParams).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== '') {
@@ -89,52 +101,52 @@ export const api = {
     const queryString = searchParams.toString();
     const url = queryString ? `${path}?${queryString}` : path;
 
-    return request(url, { method: 'GET', ...options });
+    return request(url, { method: 'GET', ...options }) as Promise<Result>;
   },
 
-  post(path, body, options = {}) {
+  post<Result = any>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
     return request(path, {
       method: 'POST',
       body: JSON.stringify(body),
       ...options,
-    });
+    }) as Promise<Result>;
   },
 
-  put(path, body, options = {}) {
+  put<Result = any>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
     return request(path, {
       method: 'PUT',
       body: JSON.stringify(body),
       ...options,
-    });
+    }) as Promise<Result>;
   },
 
-  delete(path, body, options = {}) {
+  delete<Result = any>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
     return request(path, {
       method: 'DELETE',
       ...(body ? { body: JSON.stringify(body) } : {}),
       ...options,
-    });
+    }) as Promise<Result>;
   },
 };
 
-/**
- * Cliente HTTP de chat y voz.
- * Desacopla los componentes de red directos y unifica la configuración de endpoints.
- */
+interface ChatRequest {
+  messages: { role: string; content: string }[];
+  sessionId?: string;
+  currentCarId?: string;
+  signal?: AbortSignal;
+}
+
+/** Cliente HTTP de chat y voz. */
 export const chatApi = {
   /**
    * Envía mensajes a /api/chat y devuelve el stream HTTP Response
-   * @param {{ messages: Array<{role: string, content: string}>, sessionId?: string, currentCarId?: string, signal?: AbortSignal }} params
-   * @returns {Promise<Response>}
    */
-  async streamChat({ messages, sessionId = 'web-session', currentCarId, signal }) {
+  async streamChat({ messages, sessionId = 'web-session', currentCarId, signal }: ChatRequest): Promise<Response> {
     const payload = {
       messages: messages.filter(m => m.content?.trim()).slice(-10),
       sessionId,
+      ...(currentCarId ? { currentCarId } : {}),
     };
-    if (currentCarId) {
-      payload.currentCarId = currentCarId;
-    }
 
     const response = await fetch('/api/chat', {
       method: 'POST',
@@ -154,10 +166,10 @@ export const chatApi = {
   /**
    * Sintetiza texto a voz neural argentina MP3 (/api/tts)
    * Mantiene el texto de la conversación fuera de URLs y cachés compartidas.
-   * @param {{ text: string, voice?: string, signal?: AbortSignal }} params
-   * @returns {Promise<ArrayBuffer>}
    */
-  async synthesizeSpeech({ text, voice = 'es-AR-TomasNeural', signal }) {
+  async synthesizeSpeech({ text, voice = 'es-AR-TomasNeural', signal }: {
+    text: string; voice?: string; signal?: AbortSignal;
+  }): Promise<ArrayBuffer> {
     const res = await fetch('/api/tts', {
       method: 'POST',
       cache: 'no-store',

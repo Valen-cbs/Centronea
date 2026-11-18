@@ -7,6 +7,7 @@ import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 const preloadCarDetail = (id, revision) => {
   import('../pages/CarDetail.jsx');
   if (id) {
+    /** @type {Parameters<typeof import('../services/catalogService.js').fetchAndCachePhotos>} */
     const args = revision == null ? [id] : [id, revision];
     import('../services/catalogService.js').then((m) => m.fetchAndCachePhotos(...args)).catch(() => {});
   }

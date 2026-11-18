@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
+import type { CatalogVersion } from '../types/catalog.js';
 
 // Sólo se reintenta una discrepancia conocida, nunca se sondea el catálogo.
 // 4 minutos cubren TTL local + Edge; el segundo intento deja terminar el SWR.
 const RETRY_DELAYS = [240_000, 5_000];
 
-export function useCatalogRevalidation(refetch, requestKey) {
+interface RetryState {
+  version: string | null;
+  attempts: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+export function useCatalogRevalidation(refetch: () => unknown, requestKey: string) {
   const refetchRef = useRef(refetch);
   refetchRef.current = refetch;
-  const retry = useRef({ version: null, attempts: 0, timer: null });
+  const retry = useRef<RetryState>({ version: null, attempts: 0, timer: null });
 
   const reset = useCallback(() => {
-    clearTimeout(retry.current.timer);
+    if (retry.current.timer !== null) clearTimeout(retry.current.timer);
     retry.current = { version: null, attempts: 0, timer: null };
   }, []);
 
@@ -20,7 +27,7 @@ export function useCatalogRevalidation(refetch, requestKey) {
     return reset;
   }, [requestKey, reset]);
 
-  const observe = useCallback((actual, expected) => {
+  const observe = useCallback((actual?: CatalogVersion | null, expected?: CatalogVersion | null) => {
     if (!isCatalogVersionBehind(actual, expected)) {
       reset();
       return;

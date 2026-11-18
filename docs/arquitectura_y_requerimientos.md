@@ -121,7 +121,7 @@ flowchart TD
     L3 -- Inmutable: max-age=1 año --> FotosDelivery[Entrega Perimetral R2 $0 Egress]
 ```
 
-### 4.1. Nivel 1 — Navegador / Cliente (`src/lib/catalogCache.js`)
+### 4.1. Nivel 1 — Navegador / Cliente (`src/lib/catalogCache.ts`)
 - Almacena un snapshot del catálogo predeterminado en `localStorage` / `sessionStorage` (`centronea_default_catalog_cache_v3`, retención de 24 horas).
 - Al recargar la web o volver a ella, la interfaz se renderiza en **0 ms** sin pantallas en blanco ni spinners lentos, mientras valida en segundo plano mediante SWR.
 - Incluye caché en memoria para fichas individuales (`centronea_auto_detail_${id}`).
@@ -145,7 +145,7 @@ flowchart TD
 - Fotos servidas con `Cache-Control: public, max-age=31536000, immutable`. Cero costo de transferencia saliente.
 - Los primeros 3 elementos de fotos (`fotos[1:3]`) se devuelven en la consulta pública del catálogo, eliminando viajes de red secundarios para las portadas.
 
-### 4.4. Deduplicación en Vuelo y Desacoplamiento de Tokens (`src/lib/apiClient.js`)
+### 4.4. Deduplicación en Vuelo y Desacoplamiento de Tokens (`src/lib/apiClient.ts`)
 - Deduplica llamadas GET idénticas concurrentes en el frontend compartiendo la misma promesa en memoria (`inFlightRequests`).
 - Desacopla el token de autenticación administrativa de las consultas públicas: no inyecta `Authorization` en llamadas públicas ordinarias para no provocar bypass involuntario de la caché perimetral en el CDN.
 
@@ -249,7 +249,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
   - **Cero Promesas de Financiación Fija**: Toda financiación prendaria o toma de permuta se evalúa caso por caso en la agencia. Si el auto cuenta con placa publicitaria de financiación, rigen esas condiciones con prioridad.
 
 ### 8.2. Inyección de Contexto Activo de Vehículo en 0 ms
-- En la ficha del vehículo (`/auto/:id`), `src/lib/activeCarContext.js` resuelve síncronamente en 0 ms la entidad del vehículo desde el estado de navegación de React Router o el snapshot de memoria de `catalogCache.js`, sin provocar llamadas de red.
+- En la ficha del vehículo (`/auto/:id`), `src/lib/activeCarContext.js` resuelve síncronamente la entidad del vehículo desde el estado de navegación de React Router o el snapshot de `catalogCache.ts`, sin provocar llamadas de red.
 - **Saludo Personalizado**: *"¡Hola! Soy CentroAI 🚗🤖 ¿En qué te puedo orientar sobre este Toyota Corolla 2022?"*.
 - **Sugerencias Rápidas Dinámicas**: Botones de consulta frecuente contextualizados al auto en pantalla.
 - **Inyección en Servidor**: Al enviar una consulta, `api/chat.js` recibe `currentCarId`, localiza el vehículo en memoria e inyecta la etiqueta `<user_current_context>` en el System Prompt, permitiendo a la IA responder con total precisión a preguntas como *"¿Cuánto vale este auto?"* o *"¿Qué detalles tiene?"*.

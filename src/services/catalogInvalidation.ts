@@ -5,9 +5,10 @@ import {
 } from '../lib/catalogCache.js';
 import { clearCatalogQueryCache, clearPhotosCache } from './catalogService.js';
 import { invalidateAdminData } from './adminDataCache.js';
+import type { CatalogVersion } from '../types/catalog.js';
 
 // Vaciar primero: los suscriptores nunca deben reconsultar la memoria anterior.
-export function invalidateCatalogCaches(version, { snapshot = true, pricingOnly = false } = {}) {
+export function invalidateCatalogCaches(version?: CatalogVersion | null, { snapshot = true, pricingOnly = false } = {}) {
   if (snapshot) clearCatalogSnapshot();
   clearCatalogQueryCache();
   if (!pricingOnly) {

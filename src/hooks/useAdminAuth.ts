@@ -18,7 +18,7 @@ export function useAdminAuth() {
     };
   }, []);
 
-  const login = async (username, password) => {
+  const login = async (username: string, password: string) => {
     const result = await loginAdmin(username, password);
 
     if (result.ok) {

@@ -1,5 +1,21 @@
 const STORAGE_KEY = 'centronea_admin_session';
 
+export interface AdminSession {
+  token: string;
+  username?: string;
+  loggedAt?: string;
+}
+
+type LoginResult =
+  | { ok: true; blocked?: never; message?: never; retryAfter?: never }
+  | { ok: false; blocked: true; retryAfter: number; message?: never }
+  | { ok: false; message: string; blocked?: never; retryAfter?: never };
+
+function hasSessionToken(value: unknown): value is AdminSession {
+  return typeof value === 'object' && value !== null && 'token' in value &&
+    typeof value.token === 'string' && value.token.length > 0;
+}
+
 function getSessionStorage() {
   if (typeof window === 'undefined') {
     return null;
@@ -12,7 +28,7 @@ function getSessionStorage() {
   }
 }
 
-export async function loginAdmin(username, password) {
+export async function loginAdmin(username: string, password: string): Promise<LoginResult> {
   try {
     const res = await fetch('/api/login', {
       method: 'POST',
@@ -30,7 +46,8 @@ export async function loginAdmin(username, password) {
       return { ok: false, message: data.error || 'Usuario o contraseña incorrectos.' };
     }
 
-    const sessionPayload = {
+    if (!hasSessionToken(data)) return { ok: false, message: 'Respuesta inválida del servidor.' };
+    const sessionPayload: AdminSession = {
       username: data.username || username,
       token: data.token,
       loggedAt: new Date().toISOString(),
@@ -62,7 +79,7 @@ export function logoutAdmin() {
   }
 }
 
-export function getAdminSession() {
+export function getAdminSession(): AdminSession | null {
   const storage = getSessionStorage();
   const rawSession = storage?.getItem(STORAGE_KEY);
 
@@ -71,11 +88,13 @@ export function getAdminSession() {
   }
 
   try {
-    return JSON.parse(rawSession);
+    const session: unknown = JSON.parse(rawSession);
+    if (hasSessionToken(session)) return session;
   } catch {
-    storage?.removeItem(STORAGE_KEY);
-    return null;
+    // Un valor inválido se descarta igual que una sesión sin token.
   }
+  storage?.removeItem(STORAGE_KEY);
+  return null;
 }
 
 export function isAdminAuthenticated() {
