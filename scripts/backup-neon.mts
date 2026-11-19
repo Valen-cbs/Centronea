@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import fs from 'fs';
+import fs from 'node:fs';
 import { config } from 'dotenv';
 
 config({ quiet: true });
@@ -43,7 +43,8 @@ async function main() {
   console.log(`- Tamaño del backup: ${sizeMb} MB`);
 }
 
-main().catch((error) => {
-  console.error('\nError realizando el backup:', error?.name || 'Error');
+main().catch((error: unknown) => {
+  const name = error instanceof Error ? error.name : 'Error';
+  console.error('\nError realizando el backup:', name);
   process.exitCode = 1;
 });

@@ -2,6 +2,15 @@ import { config } from 'dotenv';
 import { neon } from '@neondatabase/serverless';
 import { scanCarForFinancing } from '../api/_services/flyerAnalysisService.ts';
 
+interface CarForFlyerScan {
+  id: string;
+  marca: string;
+  modelo: string;
+  anio: number | null;
+  fotos: string[] | null;
+  financiacion_detalle: string | null;
+}
+
 config({ quiet: true });
 
 const databaseUrl = process.env.DATABASE_URL || process.env.VITE_NEON_DATABASE_URL;
@@ -20,7 +29,7 @@ const cars = await sql`
   FROM autos
   WHERE deleted_at IS NULL
   ORDER BY updated_at DESC
-`;
+` as CarForFlyerScan[];
 
 console.log(`📋 Total de autos activos a evaluar: ${cars.length}`);
 
@@ -58,7 +67,7 @@ for (let i = 0; i < cars.length; i++) {
       emptyCount++;
     }
   } catch (err) {
-    console.log(`❌ Error: ${err.message}`);
+    console.log(`❌ Error: ${err instanceof Error ? err.message : String(err)}`);
     errorCount++;
   }
 

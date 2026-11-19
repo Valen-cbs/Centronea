@@ -1,5 +1,5 @@
 import { config } from 'dotenv';
-import { assertServerOnlySecrets } from './security-env.mjs';
+import { assertServerOnlySecrets } from './security-env.mts';
 
 config({ quiet: true });
 assertServerOnlySecrets(process.env);
@@ -16,7 +16,7 @@ const required = [
   'R2_BUCKET_NAME',
   'R2_PUBLIC_URL',
   'GOOGLE_GENERATIVE_AI_API_KEY',
-];
+] as const;
 
 const optionalRecommended = [
   'GROQ_API_KEY',
@@ -34,24 +34,27 @@ if (missing.length) {
   process.exit(1);
 }
 
-if (!/^[\x21-\x7e]{16,}$/.test(process.env.CRON_SECRET)) {
+const { CRON_SECRET, ADMIN_JWT_SECRET, ADMIN_PASSWORD, DATABASE_URL, R2_PUBLIC_URL } = process.env as
+  NodeJS.ProcessEnv & Record<typeof required[number], string>;
+
+if (!/^[\x21-\x7e]{16,}$/.test(CRON_SECRET)) {
   console.error('❌ CRON_SECRET debe tener al menos 16 caracteres ASCII visibles, sin espacios ni saltos de línea.');
   process.exit(1);
 }
 
-if (new TextEncoder().encode(process.env.ADMIN_JWT_SECRET).length < 32 || process.env.ADMIN_PASSWORD.length < 16) {
+if (new TextEncoder().encode(ADMIN_JWT_SECRET).length < 32 || ADMIN_PASSWORD.length < 16) {
   console.error('❌ ADMIN_JWT_SECRET debe tener al menos 32 bytes y ADMIN_PASSWORD al menos 16 caracteres.');
   process.exit(1);
 }
-if (process.env.CRON_SECRET === process.env.ADMIN_JWT_SECRET || process.env.CRON_SECRET === process.env.ADMIN_PASSWORD) {
+if (CRON_SECRET === ADMIN_JWT_SECRET || CRON_SECRET === ADMIN_PASSWORD) {
   console.error('❌ CRON_SECRET debe ser independiente de las credenciales administrativas.');
   process.exit(1);
 }
 try {
-  const database = new URL(process.env.DATABASE_URL);
-  const media = new URL(process.env.R2_PUBLIC_URL);
+  const database = new URL(DATABASE_URL);
+  const media = new URL(R2_PUBLIC_URL);
   if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
-      !['require', 'verify-full'].includes(database.searchParams.get('sslmode')) ||
+      !['require', 'verify-full'].includes(database.searchParams.get('sslmode') ?? '') ||
       media.protocol !== 'https:' || media.username || media.password || media.search || media.hash) throw new Error('Invalid URL');
 } catch {
   console.error('❌ DATABASE_URL debe exigir TLS y R2_PUBLIC_URL debe ser HTTPS sin credenciales, query ni fragmento.');
@@ -59,7 +62,8 @@ try {
 }
 
 for (const name of ['GEMINI_CHAT_THINKING_LEVEL', 'GEMINI_PARSE_THINKING_LEVEL']) {
-  if (process.env[name] && !['minimal', 'low', 'medium', 'high'].includes(process.env[name])) {
+  const level = process.env[name];
+  if (level && !['minimal', 'low', 'medium', 'high'].includes(level)) {
     console.error(`❌ ${name} debe ser minimal, low, medium o high.`);
     process.exit(1);
   }

@@ -10,8 +10,8 @@ const sql = neon(databaseUrl);
 const migrationsDir = new URL('../migrations', import.meta.url);
 const files = (await readdir(migrationsDir)).filter((f) => f.endsWith('.sql')).sort();
 
-function splitSqlStatements(sqlText) {
-  const statements = [];
+function splitSqlStatements(sqlText: string) {
+  const statements: string[] = [];
   let current = '';
   let inDollarQuote = false;
 

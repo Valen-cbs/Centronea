@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Manifest } from 'vite';
 
 export function checkInitialBundle(root = process.cwd()) {
   // Revisar el grafo real de producción: los nombres de chunks cambian entre builds.
-  const manifest = JSON.parse(readFileSync(resolve(root, 'dist/.vite/manifest.json'), 'utf8'));
-  const visited = new Set();
-  function visit(key) {
+  const manifest = JSON.parse(readFileSync(resolve(root, 'dist/.vite/manifest.json'), 'utf8')) as Manifest;
+  const visited = new Set<string>();
+  function visit(key: string) {
     if (visited.has(key)) return;
     if (!manifest[key]) throw new Error(`Chunk faltante: ${key}`);
     visited.add(key);
@@ -28,7 +29,7 @@ export function checkInitialBundle(root = process.cwd()) {
   let gzipBytes = 0;
   for (const key of visited) {
     const chunk = manifest[key];
-    if (forbidden.test(chunk.name)) {
+    if (chunk.name && forbidden.test(chunk.name)) {
       throw new Error(`${chunk.name} volvió a la carga inicial de la portada`);
     }
     if (!chunk.file.endsWith('.js')) continue;

@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 
 // Hashes del HTML final: permite únicamente los scripts y handlers incluidos
 // en la compilación, sin autorizar cualquier script inline en producción.
-export function hardenHtmlCsp(html) {
-  const hashes = new Set();
-  const addHash = source => hashes.add(`'sha256-${createHash('sha256').update(source).digest('base64')}'`);
+export function hardenHtmlCsp(html: string) {
+  const hashes = new Set<string>();
+  const addHash = (source: string) => hashes.add(`'sha256-${createHash('sha256').update(source).digest('base64')}'`);
   for (const [, attributes, source] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
     if (!/\bsrc\s*=/i.test(attributes) && source.trim()) addHash(source);
   }

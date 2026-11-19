@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessAudit } from '../scripts/check-dependencies.mjs';
+import { assessAudit } from '../scripts/check-dependencies.mts';
 
 const now = Date.parse('2026-11-18T12:00:00Z');
 function fixture() {

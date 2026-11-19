@@ -2,8 +2,8 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 import { createDevApiMiddleware } from './api/_lib/devMiddleware.ts';
-import { assertServerOnlySecrets } from './scripts/security-env.mjs';
-import { hardenHtmlCsp } from './scripts/html-csp.mjs';
+import { assertServerOnlySecrets } from './scripts/security-env.mts';
+import { hardenHtmlCsp } from './scripts/html-csp.mts';
 
 function apiDevPlugin() {
   return {

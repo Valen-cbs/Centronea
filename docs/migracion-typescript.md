@@ -104,6 +104,12 @@ Los esquemas de alta, edición, recorte y asignación de propietario se comparte
 
 Una escritura confirmada primero invalida las cachés del navegador y después notifica el cambio a las vistas administrativas. Un rechazo HTTP 4xx permite intentar retirar las fotos recién subidas. Si se pierde la confirmación, se conservan esas fotos. El proveedor de configuración conserva la deduplicación de lecturas, la protección frente a respuestas atrasadas y la invalidación de cotización que preserva las galerías. [Efectos de mutación](../src/services/vehicleMutationEffects.ts) · [UC-05](uml/svg/uc-05-guardar-vehiculo.svg) · [UC-08](uml/svg/uc-08-estados.svg) · [UC-09](uml/svg/uc-09-configuracion.svg)
 
+### Scripts de operación y controles de calidad
+
+Los doce scripts activos de `scripts/` usan módulos `.mts` con chequeo estricto de Node. `npm run migrate`, `npm run check:production-env`, `npm run check:performance`, `npm run check:dependencies`, `npm run audit:security` y `npm run test:integration` conservan sus nombres. Los scripts de ejecución directa se invocan con `node scripts/backup-neon.mts`, `node scripts/migrate-car-owner.mts` y `node scripts/migrate-car-flyers.mts`. Este último conserva `--force`. Vite importa los auxiliares tipados para comprobar el entorno y generar los hashes del HTML final. [Configuración TypeScript de Node](../tsconfig.node.json) · [Node.js 22.18](https://nodejs.org/en/blog/release/v22.18.0#type-stripping-is-enabled-by-default)
+
+El respaldo sigue leyendo vehículos y configuración dentro de una transacción de solo lectura y escribe dos archivos JSON con los nombres y opciones de apertura existentes. Los verificadores de lectura conservan las consultas y sus salidas. Las dos utilidades históricas continúan en `scripts/archive/`.
+
 | Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
 | --- | --- | --- | --- |
 | **0. Diseño previo** | Versionar documentación actual, propuesta, UML y trazabilidad. | Se puede revisar qué cambia y qué comportamiento se compara. | UC-01 a UC-18 |

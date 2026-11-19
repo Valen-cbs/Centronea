@@ -59,7 +59,7 @@ Centronea/
 ## Desarrollo Local y Verificación
 
 ### Requisitos
-- **Node.js**: Versión 22 o superior.
+- Usá Node.js 22.18 o posterior para ejecutar los scripts TypeScript directamente. [Soporte nativo en Node.js 22.18](https://nodejs.org/en/blog/release/v22.18.0#type-stripping-is-enabled-by-default)
 - **NPM**: 10 o superior (`npm ci` recomendado).
 
 ### Instalación y Ejecución
