@@ -1,6 +1,7 @@
 import { api } from '../lib/apiClient.js';
 import { getCachedDetail } from '../lib/catalogCache.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
+import { createMemoryReadCache } from '../lib/memoryReadCache.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
 
 interface PhotoSnapshot {
@@ -9,8 +10,9 @@ interface PhotoSnapshot {
 }
 
 // Las listas cambian aunque cada archivo de R2 sea inmutable.
-const PHOTO_TTL_MS = 300_000;
-const photosCache = new Map<string, { photos: string[]; revision: VehicleRevision | null; timestamp: number }>();
+const photosCache = createMemoryReadCache<{ photos: string[]; revision: VehicleRevision | null }>({
+  ttlMs: 300_000, maxEntries: 100,
+});
 const inFlightPhotos = new Map<string, Promise<string[]>>();
 let generation = 0;
 
@@ -21,12 +23,8 @@ export async function fetchAutoPhotosById(id: VehicleId): Promise<string[]> {
 
 export function getCachedPhotos(id: VehicleId, revision?: VehicleRevision | null): string[] | null {
   const key = String(id);
-  const entry = photosCache.get(key);
-  if (entry) {
-    if (Date.now() - entry.timestamp < PHOTO_TTL_MS &&
-        (revision == null || String(entry.revision) === String(revision))) return entry.photos;
-    photosCache.delete(key);
-  }
+  const entry = photosCache.peek(key, value => revision == null || String(value.revision) === String(revision));
+  if (entry) return entry.photos;
   const detail = getCachedDetail(id, revision);
   const photos = normalizeCarPhotos(detail?.fotos);
   return photos.length && (detail?.fotos_total == null || photos.length >= Number(detail.fotos_total)) ? photos : null;
@@ -35,7 +33,7 @@ export function getCachedPhotos(id: VehicleId, revision?: VehicleRevision | null
 export function clearPhotosCache(id?: VehicleId | null, invalidateTransport = true) {
   generation++;
   if (invalidateTransport) api.invalidateCatalogRequests();
-  if (id == null) photosCache.clear();
+  if (id == null) photosCache.invalidate();
   else photosCache.delete(String(id));
   inFlightPhotos.clear();
 }
@@ -55,11 +53,7 @@ export async function fetchAndCachePhotos(id: VehicleId, revision?: VehicleRevis
         throw Object.assign(new Error('Las fotos todavía se están actualizando.'), { code: 'STALE_PHOTO_REVISION' });
       }
       const photos = normalizeCarPhotos(result.fotos);
-      if (photos.length) {
-        photosCache.set(String(id), { photos, revision: result.revision ?? null, timestamp: Date.now() });
-        const oldest = photosCache.keys().next().value;
-        if (photosCache.size > 100 && oldest !== undefined) photosCache.delete(oldest);
-      }
+      if (photos.length) photosCache.set(String(id), { photos, revision: result.revision ?? null });
       return photos;
     })
     .finally(() => { if (inFlightPhotos.get(key) === request) inFlightPhotos.delete(key); });

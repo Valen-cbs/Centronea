@@ -19,7 +19,6 @@ export function invalidateCatalogCaches(version?: CatalogVersion | null, {
     invalidateAdminData(vehicleId == null ? 'detail:' : `detail:${vehicleId}`);
     invalidateAdminData('inventory:');
     invalidateAdminData('analytics:day:');
-    invalidateAdminData('image:');
   }
   if (pricingOnly && version != null && typeof window !== 'undefined') {
     try { window.localStorage.setItem(CATALOG_PRICING_VERSION_STORAGE_KEY, String(version)); } catch {}

@@ -6,39 +6,56 @@ boundary "AdminPanel / AdminCarEdit" as UI
 control "useAdminAutos / useAutoDetail" as Hook
 control "catalogService / adminInventory" as C
 control adminDataService as Detail
-collections "RAM ligada a sesión" as S
+collections "ReadCache / memoria privada" as S
 boundary "apiClient / api/autos" as API
 entity "autosRepository / Neon" as DB
 U -> UI : entrar al panel
 UI ->> C : prefetchAdminInventory()
-C -> S : buscar entrada inventory para la sesión
-alt vigente o pendiente
-  S --> C : snapshot o promesa existente
+C -> S : read(inventory:snapshot, loadInventory, {ttlMs,accept})
+alt snapshot vigente
+  S --> C : inventario completo desde memoria
+else lectura en vuelo
+  S --> C : esperar la misma consulta privada
 else primera lectura o vencimiento
+  S -> C : ejecutar loadInventory(params)
   C -> API : GET autos?sortBy=price_desc&pageSize=100&photos=all&inventory=all
   API -> API : verificar JWT / no-store
   API -> DB : getPaginatedCatalog(query, true)
   DB --> API : filas, total, cotización y versión
   API --> C : 200 alcance privado
-  alt misma sesión/generación y conjunto completo
-    C -> S : conservar inventario 5 min
-  else conjunto parcial
-    C -> API : GET por sección con photos=all
-    API --> C : página privada
-    C -> C : comprobar otra vez la sesión y la generación
+  C --> S : respuesta privada validada
+  alt misma sesión, clave vigente y conjunto completo
+    S -> S : conservar inventario 5 min
+    S --> C : instantánea completa
+  else conjunto parcial o antiguo
+    S --> C : entregar la respuesta sin conservarla
+    C -> C : devolver null como instantánea
   else sesión cambió
-    C -> C : rechazar el resultado anterior
-  else generación cambió en la misma sesión
-    C -> C : repetir fetchAdminAutosRows(filtros)
+    S --> C : rechazar el resultado anterior
+  else clave invalidada en la misma sesión
+    S -> S : resolver otra vez read(inventory:snapshot)
+    S --> C : respuesta vigente o error
   end
 end
 U -> UI : cambiar a vendidos, publicados o papelera
 UI -> Hook : ajustar filtros de sección
 Hook -> C : getCachedAdminCatalog(filtros)
 C -> S : leer instantánea vigente
-C -> C : selectAdminCatalog + selectCatalog
+C -> C : selectInventory + selectCatalog
 C --> Hook : filas de la sección o null
 Hook --> UI : vista derivada; lectura si faltan datos
+opt no hay una instantánea utilizable después de fetchAdminInventorySnapshot()
+  Hook -> C : fetchAdminAutosRows(filtros)
+  C -> S : read(inventory:section:filtros, loadInventory)
+  S -> C : ejecutar loadInventory con photos=all
+  C -> API : GET privado por sección
+  API -> DB : getPaginatedCatalog(filtros, true)
+  DB --> API : página de la sección
+  API --> C : página privada o error
+  C --> S : resultado validado
+  S --> C : página sin conservarla
+  C --> Hook : filas de la sección o error
+end
 U -> UI : editar vehículo id
 UI -> Hook : useAutoDetail(id, admin=true)
 Hook -> Detail : getCachedAdminDetail(id)

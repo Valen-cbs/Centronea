@@ -6,10 +6,10 @@ import {
 import { isCatalogPage, isVehicleRow } from '../lib/catalogPayload.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { isCompleteCatalog, selectCatalog } from '../lib/catalogQuery.js';
+import { createMemoryReadCache } from '../lib/memoryReadCache.js';
 import type { CatalogFilters, CatalogPage, CatalogVersion, InventoryFilters } from '../types/catalog.js';
 
-const QUERY_TTL_MS = 300_000;
-const queryCache = new Map<string, { data: CatalogPage; timestamp: number }>();
+const queryCache = createMemoryReadCache<CatalogPage>({ ttlMs: 300_000, maxEntries: 60 });
 let generation = 0;
 let snapshotRefresh: Promise<void> | null = null;
 let snapshotRefreshAt = 0;
@@ -17,27 +17,17 @@ let snapshotRefreshAt = 0;
 export function clearPublicCatalogQueries() {
   generation++;
   api.invalidateCatalogRequests();
-  queryCache.clear();
+  queryCache.invalidate();
   snapshotRefresh = null;
   snapshotRefreshAt = 0;
 }
 
 export function getCachedCatalogQuery(filters: CatalogFilters = {}): CatalogPage | null {
-  const key = JSON.stringify(filters);
-  const entry = queryCache.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.timestamp >= QUERY_TTL_MS ||
-      isCatalogVersionBehind(entry.data.version, getStoredCatalogVersion())) {
-    queryCache.delete(key);
-    return null;
-  }
-  return entry.data;
+  return queryCache.peek(JSON.stringify(filters), entry => !isCatalogVersionBehind(entry.version, getStoredCatalogVersion()));
 }
 
 function cacheQuery(filters: CatalogFilters, data: CatalogPage) {
-  queryCache.set(JSON.stringify(filters), { data, timestamp: Date.now() });
-  const oldestKey = queryCache.keys().next().value;
-  if (queryCache.size > 60 && oldestKey !== undefined) queryCache.delete(oldestKey);
+  queryCache.set(JSON.stringify(filters), data);
 }
 
 function getMemoryCatalog() {

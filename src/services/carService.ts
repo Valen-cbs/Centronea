@@ -12,10 +12,11 @@ import {
   vehicleSaveReceiptSchema, vehicleSectionReceiptSchema,
 } from '../../shared/vehicleCommands.js';
 import type { MutationReceipt } from '../../shared/vehicleCommands.js';
-import type { AdminVehicleRow, VehicleId, VehicleRevision } from '../types/catalog.js';
+import type { VehicleId, VehicleRevision } from '../types/catalog.js';
 import type { EditableVehiclePhoto, UploadPhotoFile, VehiclePhotoRevision } from '../types/vehiclePhotos.js';
 
 export { assignCarOwner, saveCarPhoto } from './vehicleCommands.js';
+export { fetchUnassignedCars, getCachedUnassignedCars } from './ownerAssignmentQueries.js';
 
 type VehicleReference = { id: VehicleId };
 type PendingPhoto = Partial<Pick<EditableVehiclePhoto, 'url' | 'history' | 'pendingFile'>>;
@@ -42,11 +43,6 @@ export interface SaveCarInput {
 }
 
 export type VehicleSaveProgress = PhotoUploadProgress | { phase: 'saving-vehicle' };
-
-export async function fetchUnassignedCars() {
-  const result = await api.get<{ data: AdminVehicleRow[] }>('/api/autos', { action: 'unassigned' }, { admin: true });
-  return result.data;
-}
 
 export async function saveCar({ id, expectedRevision, creation, values, existingPhotos = [], newFiles = [], onProgress }: SaveCarInput) {
   const pending = !id ? creation?.pending : undefined;

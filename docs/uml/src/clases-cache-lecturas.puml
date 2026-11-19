@@ -1,0 +1,46 @@
+@startuml
+title Caché de lecturas del navegador
+skinparam classAttributeIconSize 0
+
+interface "ReadCache<Value>" as Port {
+  +peek(key, accept): Value | null
+  +set(key, value, ttlMs): void
+  +read(key, load, options): Promise<Value>
+  +delete(key): void
+  +invalidate(prefix): void
+}
+class "Adaptador de createMemoryReadCache" as Memory {
+  -entries: Map<string, Entry<Value>>
+  -scopeVersion: number
+  +peek(key, accept): Value | null
+  +set(key, value, ttlMs): void
+  +read(key, load, options): Promise<Value>
+  +delete(key): void
+  +invalidate(prefix): void
+}
+class "Entry<Value>" as Entry {
+  +value: { data, expiresAt } [0..1]
+  +pending: Promise<Value> [0..1]
+}
+class adminDataCache <<módulo>>
+class adminDataService <<módulo>>
+class adminInventory <<módulo>>
+class ownerAssignmentQueries <<módulo>>
+class publicCatalog <<módulo>>
+class vehiclePhotos <<módulo>>
+class apiClient <<adaptador HTTP>>
+class adminAuth <<módulo>>
+
+Memory ..|> Port
+Memory "1" *--> "0..*" Entry
+adminDataCache --> "1" Port : memoria privada
+publicCatalog --> "1" Port : resultados del catálogo
+vehiclePhotos --> "1" Port : listas por vehículo
+adminDataCache ..> adminAuth : aplica el alcance de sesión
+adminDataService ..> adminDataCache
+adminInventory ..> adminDataCache
+ownerAssignmentQueries ..> adminInventory : proyecta la instantánea
+ownerAssignmentQueries ..> adminDataCache : respaldo privado
+adminInventory ..> apiClient : GET autenticado
+ownerAssignmentQueries ..> apiClient : GET autenticado de respaldo
+@enduml

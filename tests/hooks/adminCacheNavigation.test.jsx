@@ -115,6 +115,7 @@ it('shares one cold request when switching sections before the first response an
   expect(result.current.pagination.total).toBe(0);
   rerender({ section: 'published' });
   expect(result.current.loading).toBe(true);
+  await vi.waitFor(() => expect(get).toHaveBeenCalledOnce());
   await act(async () => resolveSnapshot(sectionResult({ inventory: 'all' })));
   expect(result.current.autos[0].id).toBe('published');
   expect(result.current.loading).toBe(false);

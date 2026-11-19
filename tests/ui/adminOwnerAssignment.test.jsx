@@ -2,8 +2,8 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), assign: vi.fn() }));
-vi.mock('../../src/services/carService.js', () => ({ fetchUnassignedCars: mocks.fetch, assignCarOwner: mocks.assign }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), peek: vi.fn(), assign: vi.fn() }));
+vi.mock('../../src/services/carService.js', () => ({ fetchUnassignedCars: mocks.fetch, getCachedUnassignedCars: mocks.peek, assignCarOwner: mocks.assign }));
 import AdminOwnersChart from '../../src/components/admin/AdminOwnersChart.jsx';
 
 const first = { id: 'one', marca: 'Toyota', modelo: 'Corolla', anio: 2023, fotos: ['https://example.com/car.webp'] };
@@ -15,10 +15,20 @@ const open = async () => {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.peek.mockReturnValue(null);
   mocks.fetch.mockResolvedValue([first, second]);
   mocks.assign.mockResolvedValue({ ok: true });
 });
 afterEach(cleanup);
+
+it('muestra el primer vehículo en el primer render al abrir con caché', () => {
+  mocks.peek.mockReturnValue([first, second]);
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Asignar propietarios' }));
+  expect(screen.getByRole('heading', { name: 'Toyota Corolla' })).toBeDefined();
+  expect(screen.queryByText('Cargando vehículos…')).toBeNull();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
 
 it('oculta el acceso cuando no hay vehículos sin asignar', () => {
   const { rerender } = render(<AdminOwnersChart owners={{ 'Sin asignar': 0 }} />);
@@ -87,6 +97,7 @@ it('recupera la cola si otro administrador ya asignó o eliminó el auto', async
   mocks.fetch.mockResolvedValueOnce([second]);
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar pendientes' }));
   await screen.findByText('Ford Focus');
+  expect(mocks.fetch).toHaveBeenLastCalledWith({ force: true });
   expect(screen.queryByText('Toyota Corolla')).toBeNull();
   expect(screen.getByRole('button', { name: 'Guardar y finalizar' }).disabled).toBe(true);
 });

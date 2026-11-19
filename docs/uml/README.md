@@ -11,6 +11,7 @@ El mapa muestra actores y objetivos. Cada realización abre el sistema y muestra
 | Venta, papelera y restauración | Actual | [Estados de inventario](svg/estado-inventario.svg) · [fuente](src/estado-inventario.puml) |
 | Dirección de dependencias | Propuesta | [Módulos](svg/modulos-propuestos.svg) · [fuente](src/modulos-propuestos.puml) |
 | Interfaces, multiplicidades y navegabilidad | Propuesta | [Clases e interfaces](svg/clases-propuestas.svg) · [fuente](src/clases-propuestas.puml) |
+| Dependencias y contrato de caché de lecturas en el navegador | Actual | [Clases e interfaces](svg/clases-cache-lecturas.svg) · [fuente](src/clases-cache-lecturas.puml) |
 | Render síncrono y revalidación de catálogo | Propuesta | [Interacción UC-01 en TypeScript](svg/propuesta-uc-01.svg) · [fuente](src/propuesta-uc-01.puml) |
 | Consulta inmediata de ficha privada | Propuesta | [Interacción UC-04 en TypeScript](svg/propuesta-uc-04.svg) · [fuente](src/propuesta-uc-04.puml) |
 | Recepción de resultado de recorte | Propuesta | [Interacción UC-06 en TypeScript](svg/propuesta-uc-06.svg) · [fuente](src/propuesta-uc-06.puml) |

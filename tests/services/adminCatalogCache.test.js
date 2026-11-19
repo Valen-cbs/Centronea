@@ -15,7 +15,7 @@ it('deduplica carga privada en vuelo y filtra en memoria sin persistir datos pri
   mocks.get.mockReturnValueOnce(new Promise(done => { resolve = done; }));
   const first = fetchAdminAutosRows({ query: 'Toyota' });
   const second = fetchAdminAutosRows({ query: 'Ford' });
-  expect(mocks.get).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(mocks.get).toHaveBeenCalledOnce());
   resolve(result);
   expect((await first).data[0].marca).toBe('Toyota');
   expect((await second).data[0].marca).toBe('Ford');

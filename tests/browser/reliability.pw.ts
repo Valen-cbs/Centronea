@@ -37,6 +37,10 @@ async function mockFleet(page: Page, origin: string) {
         : route.fulfill({ status: 401, json: { error: 'Credenciales incorrectas' } });
     }
     if (url.pathname === '/api/config') {
+      if (isAdmin && url.searchParams.get('view') === 'overview') {
+        return route.fulfill({ json: { total: rows.length, published: rows.length, sold: 0, trash: 0,
+          owners: { Miguel: rows.length - 1, 'Sin asignar': 1 } } });
+      }
       return route.fulfill({ json: { usd_to_ars_rate: '1500', catalog_version: version } });
     }
     if (url.pathname === '/api/autos') {
@@ -45,7 +49,8 @@ async function mockFleet(page: Page, origin: string) {
         await catalogGate;
       } else inventoryReads.push(url.pathname + url.search);
       return route.fulfill({ json: {
-        data: isAdmin ? rows : rows.slice(0, 12), catalogData: rows, total: rows.length, version, exchangeRate: 1500,
+        data: isAdmin ? rows.map((row, index) => ({ ...row, propietario: index === 0 ? null : 'Miguel' })) : rows.slice(0, 12),
+        catalogData: rows, total: rows.length, version, exchangeRate: 1500,
       } });
     }
     if (url.pathname === '/api/upload' && request.method() === 'POST' && isAdmin) {
@@ -120,6 +125,21 @@ test('usa una consulta canónica y muestra el catálogo guardado durante la reva
   await expect(page).toHaveURL(`/auto/${vehicleId}`);
   await expect(page.getByRole('heading', { name: 'Prueba 1', exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Ford Prueba 1' })).toBeVisible();
+});
+
+test('abre y vuelve a abrir la asignación de propietarios con una sola lectura privada', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  const prefetch = page.waitForResponse(response => response.url().includes('inventory=all') && response.ok());
+  await login(page);
+  await prefetch;
+  const open = page.getByRole('button', { name: 'Asignar propietarios' });
+  const dialog = page.getByRole('dialog', { name: 'Asignar propietarios' });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await open.click();
+    await expect(dialog.getByRole('heading', { name: 'Ford Prueba 1' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cerrar asignación' }).click();
+  }
+  expect(fleet.inventoryReads).toEqual(['/api/autos?sortBy=price_desc&pageSize=100&photos=all&inventory=all']);
 });
 
 test('inicia sesión, edita un vehículo con una foto nueva y recibe una confirmación', async ({ page, baseURL }) => {

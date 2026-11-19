@@ -88,7 +88,7 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
     let active = true;
     let requestVersion = 0;
     const loadInventory = (change: { action: string } = { action: 'revalidate' }) => {
-      if (change.action !== 'revalidate') invalidateAdminData('inventory:');
+      if (change.action !== 'revalidate') invalidateAdminData('inventory:overview');
       const version = ++requestVersion;
       fetchAdminOverview().then(data => {
         if (!active || version !== requestVersion) return;

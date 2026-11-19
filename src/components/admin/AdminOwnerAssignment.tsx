@@ -1,18 +1,18 @@
 import type { FormEvent } from 'react';
 import type { CarOwner } from '../../../shared/carOwners.js';
-import type { AdminVehicleRow } from '../../types/catalog.js';
 import { useEffect, useRef, useState } from 'react';
 import { CarFront, Check, Loader2, X } from 'lucide-react';
 import { CAR_OWNERS, isCarOwner } from '../../../shared/carOwners.js';
-import { assignCarOwner, fetchUnassignedCars } from '../../services/carService.js';
+import { assignCarOwner, fetchUnassignedCars, getCachedUnassignedCars } from '../../services/carService.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
 import { useScrollIsolation } from '../../hooks/useScrollIsolation.js';
 import './admin-owner-assignment.css';
 
 export default function AdminOwnerAssignment({ onClose }: { onClose: () => void }) {
-  const [cars, setCars] = useState<AdminVehicleRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialCars] = useState(getCachedUnassignedCars);
+  const [cars, setCars] = useState(() => initialCars ?? []);
+  const [loading, setLoading] = useState(initialCars === null);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -27,27 +27,28 @@ export default function AdminOwnerAssignment({ onClose }: { onClose: () => void 
   const savingRef = useRef(false);
   const toast = useToast();
   const car = cars[0];
-  const cover = (car?.fotos as string[] | null | undefined)?.[0];
+  const cover = Array.isArray(car?.fotos) && typeof car.fotos[0] === 'string' ? car.fotos[0] : undefined;
   const validOwner = isCarOwner(owner) && (owner !== 'Otra entidad' || Boolean(entity.trim()));
 
   useDialogFocus({ isOpen: true, dialogRef, onClose, canClose: !saving });
   useScrollIsolation({ containerRef: dialogRef, scrollableRef: contentRef, isActive: true });
 
   useEffect(() => {
+    if (reload === 0 && initialCars !== null) return;
     let active = true;
     setLoading(true);
     setLoadError('');
-    fetchUnassignedCars().then(data => {
+    fetchUnassignedCars({ force: reload > 0 }).then(data => {
       if (!active) return;
       setCars(data);
       setOwner('');
       setEntity('');
       setSaveError('');
-    }).catch(error => {
-      if (active) setLoadError(error.message || 'No se pudieron cargar los vehículos pendientes.');
+    }).catch((error: unknown) => {
+      if (active) setLoadError((error instanceof Error && error.message) || 'No se pudieron cargar los vehículos pendientes.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [reload]);
+  }, [initialCars, reload]);
 
   useEffect(() => {
     if (car) firstOwnerRef.current?.focus({ preventScroll: true });

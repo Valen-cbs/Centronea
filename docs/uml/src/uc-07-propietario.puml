@@ -2,22 +2,51 @@
 title UC-07 Asignar propietarios pendientes
 autonumber
 actor Administrador as U
+boundary AdminPanel as Panel
 boundary AdminOwnerAssignment as UI
-control "carService / vehicleCommands" as C
+control ownerAssignmentQueries as Q
+control adminInventory as Inv
+collections "ReadCache / memoria privada" as Cache
+control vehicleCommands as C
 boundary "api/autos y api/autos/:id" as A
 control autoService as S
 entity "autosRepository / Neon" as DB
 control "Cache / eventos" as Fx
-U -> UI : abrir Asignar propietarios
-UI -> C : fetchUnassignedCars()
-C -> A : GET /api/autos?action=unassigned + JWT
-A -> A : verificar JWT, private no-store
-A -> S : getUnassignedAutos()
-S -> DB : SELECT propietario IS NULL\norden por sección y precio descendente
-DB --> S : pendientes con portada
-S --> A : candidatos pendientes
-A --> C : 200 data, o error
-C --> UI : cola inicial o reintento
+U -> Panel : entrar al panel
+Panel ->> Inv : prefetchAdminInventory()
+ref over Inv, DB : UC-04 leer inventory:snapshot y compartir la carga en vuelo
+U -> Panel : clic en Asignar propietarios
+Panel -> UI : montar diálogo
+UI -> Q : getCachedUnassignedCars()
+Q -> Cache : peek(inventory:owner-assignment)
+Cache --> Q : cola de respaldo vigente o null
+opt sin cola de respaldo
+  Q -> Inv : getCachedAdminInventory()
+  Inv -> Cache : peek(inventory:snapshot, isCurrentInventory)
+  Cache --> Inv : instantánea vigente o null
+  Inv --> Q : inventario completo o null
+  Q -> Q : proyectar propietario NULL, orden y portada
+end
+Q --> UI : cola disponible o null
+alt cola disponible
+  UI --> U : primer vehículo o estado vacío en el primer render
+else sin cola disponible
+  UI --> U : mostrar carga
+  UI -> Q : fetchUnassignedCars({force:false})
+  Q -> Inv : fetchAdminInventorySnapshot()
+  Inv -> Cache : read(inventory:snapshot, loadInventory)
+  Cache --> Inv : respuesta compartida (o error)
+  Inv --> Q : inventario completo, null si no es vigente, o error
+  alt proyección disponible
+    Q --> UI : cola derivada del inventario completo
+  else inventario incompleto o sin propietario en el contrato
+    ref over Q, DB : consultar pendientes (force=false)
+    Q --> UI : pendientes o error
+  else falla la lectura del inventario
+    Q --> UI : error para reintentar
+  end
+  UI --> U : mostrar cola, estado vacío o error
+end
 loop por cada pendiente que el administrador confirma
   U -> UI : elegir propietario y, si aplica, nombre de entidad
   UI -> UI : validar selección y bloquear envío repetido
@@ -38,8 +67,42 @@ loop por cada pendiente que el administrador confirma
   else asignación concurrente o vehículo eliminado
     DB --> S : 0 filas
     S -> DB : getAutoById(id,true)
+    DB --> S : vehículo o null
+    S --> A : conflicto o vehículo inexistente
     A --> C : 409 o 404
     C --> UI : mostrar error y ofrecer actualizar pendientes
+  else fallo al guardar o confirmar la respuesta
+    C --> UI : conservar la selección y mostrar el error
+  end
+end
+opt Reintentar o Actualizar pendientes
+  U -> UI : pedir una lectura del servidor
+  UI -> Q : fetchUnassignedCars({force:true})
+  ref over Q, DB : consultar pendientes (force=true)
+  Q --> UI : cola nueva o error
+  UI --> U : mostrar cola, estado vacío o error
+end
+== Consultar pendientes ==
+Q -> Cache : read(inventory:owner-assignment, load, {force})
+alt cola de respaldo vigente y force=false
+  Cache --> Q : devolver cola en RAM
+else hay una carga en vuelo
+  Cache --> Q : esperar la respuesta de esa carga
+else carga nueva
+  Cache -> Q : ejecutar load()
+  Q -> A : GET /api/autos?action=unassigned + JWT
+  A -> A : verificar JWT y aplicar private no-store
+  A -> S : getUnassignedAutos()
+  S -> DB : SELECT propietario IS NULL\norden por sección, precio descendente e ID ascendente
+  DB --> S : pendientes con portada
+  S --> A : candidatos pendientes
+  A --> Q : 200 data o error
+  Q --> Cache : DTO validado o error
+  alt respuesta vigente en la misma sesión
+    Cache -> Cache : guardar resultado 60 s
+    Cache --> Q : cola confirmada
+  else error o cambio de sesión
+    Cache --> Q : rechazar lectura
   end
 end
 @enduml

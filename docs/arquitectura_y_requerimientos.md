@@ -150,6 +150,16 @@ flowchart TD
 - Deduplica llamadas GET idénticas concurrentes en el frontend compartiendo la misma promesa en memoria (`inFlightRequests`).
 - Desacopla el token de autenticación administrativa de las consultas públicas: no inyecta `Authorization` en llamadas públicas ordinarias para no provocar bypass involuntario de la caché perimetral en el CDN.
 
+### 4.5. Puerto de caché de lecturas en el navegador
+
+`ReadCache<Value>` define lectura síncrona (`peek`), escritura con TTL (`set`), carga bajo demanda (`read`), borrado exacto e invalidación por prefijo. `createMemoryReadCache` implementa el patrón cache-aside: comparte cargas concurrentes, descarta fallos, mide la vigencia desde la respuesta y vuelve a leer si hubo una invalidación durante la carga. Cambiar ese adaptador modifica la política común de memoria. Cada servicio conserva sus claves, TTL y reglas de aceptación por revisión y completitud. [Clases y dependencias](uml/svg/clases-cache-lecturas.svg)
+
+El catálogo público y la galería usan el adaptador para valores en RAM. El catálogo persistido de 24 horas, la deduplicación HTTP, el CDN y R2 conservan sus políticas. El servidor tiene su propia caché por instancia y la copia de imágenes para recorte tiene un presupuesto por bytes. Un reemplazo que requiera I/O asíncrona puede funcionar como fuente detrás de `read`; `peek` debe seguir disponible de forma síncrona para el primer render.
+
+`adminDataCache` compone el adaptador con copias defensivas y una identidad de sesión. Inventario completo, resumen, detalle, configuración y analíticas usan ese puerto. Las respuestas privadas viven en RAM y el servidor autentica cada consulta privada. Las mutaciones confirmadas y los avisos entre pestañas invalidan las lecturas afectadas. El cambio de sesión descarta toda la memoria privada y rechaza lecturas en vuelo de la sesión anterior.
+
+En «Asignar propietarios», `ownerAssignmentQueries` proyecta la foto de portada y los datos de los vehículos sin propietario a partir de la misma instantánea privada que se precarga al entrar al panel (TTL de 5 minutos). Ordena primero publicados, luego vendidos y finalmente papelera. Dentro de cada sección usa precio efectivo en ARS descendente y el ID ascendente para desempatar. Si la precarga sigue en vuelo, el diálogo espera esa misma consulta. Un inventario parcial o sin el campo `propietario` activa la consulta privada de pendientes (TTL de 60 segundos). «Reintentar» y «Actualizar pendientes» fuerzan la consulta de pendientes, y el guardado continúa condicionado por `propietario IS NULL` en PostgreSQL. [Secuencia UC-07](uml/svg/uc-07-propietario.svg)
+
 ---
 
 ## 5. Contratos de la API Serverless
