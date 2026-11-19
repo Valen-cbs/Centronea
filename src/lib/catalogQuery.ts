@@ -36,16 +36,22 @@ export function selectCatalog<Row extends AdminVehicleRow>(
       : ars ?? (rate > 0 && usd != null ? usd * rate : null);
   };
   const min = parseOptionalNumber(filters.minPrice), max = parseOptionalNumber(filters.maxPrice);
+  const searchesText = textTokens.length > 0 || isAuto || isManual;
   const data = snapshot.data.filter(car => {
-    const corpus = normalize([car.marca, car.modelo, car.color, car.combustible, car.transmision, car.anio, car.descripcion,
-      ...(admin ? [car.estado, car.kilometros, car.precio, car.precio_ars] : [])].join(' '));
-    const transmission = normalize(car.transmision);
-    const model = normalize(car.modelo);
-    if (!textTokens.every(token => corpus.includes(token))) return false;
-    if (isAuto && !(/automat|cvt/.test(transmission) || automaticCorpus.test(corpus) || /\b(at|6at|aut|tiptronic|cvt|dsg)\b/.test(model))) return false;
-    if (isManual && !(/manual|mecanic/.test(transmission) || manualCorpus.test(corpus) || /\b(mt|manual)\b/.test(model))) return false;
     if (filters.estado && filters.estado !== 'Todos' && car.estado !== filters.estado) return false;
     if (filters.tipo_vehiculo && car.tipo_vehiculo !== filters.tipo_vehiculo) return false;
+    if (searchesText) {
+      const corpus = normalize([car.marca, car.modelo, car.color, car.combustible, car.transmision, car.anio, car.descripcion,
+        ...(admin ? [car.estado, car.kilometros, car.precio, car.precio_ars] : [])].join(' '));
+      if (!textTokens.every(token => corpus.includes(token))) return false;
+      if (isAuto || isManual) {
+        const transmission = normalize(car.transmision);
+        const model = normalize(car.modelo);
+        if (isAuto && !(/automat|cvt/.test(transmission) || automaticCorpus.test(corpus) || /\b(at|6at|aut|tiptronic|cvt|dsg)\b/.test(model))) return false;
+        if (isManual && !(/manual|mecanic/.test(transmission) || manualCorpus.test(corpus) || /\b(mt|manual)\b/.test(model))) return false;
+      }
+    }
+    if (min == null && max == null) return true;
     const value = price(car);
     return (min == null || (value != null && value >= min)) && (max == null || (value != null && value <= max));
   });
@@ -58,14 +64,18 @@ export function selectCatalog<Row extends AdminVehicleRow>(
     : sort.startsWith('year_') ? parseOptionalNumber(car.anio)
       : timestampValue(sort.startsWith('created_') ? car.fecha_agregacion : car.updated_at || car.revision || car.fecha_agregacion);
   // Un snapshot antiguo sin cotización conserva el orden calculado por SQL.
-  if (archive || !sort.startsWith('price_') || rate > 0) data.sort((a, b) => {
-    const left = orderValue(a), right = orderValue(b);
-    if (left == null && right != null) return 1;
-    if (right == null && left != null) return -1;
-    const difference = left != null && right != null ? (left - right) * (ascending ? 1 : -1) : 0;
-    const idOrder = String(a.id) < String(b.id) ? 1 : String(a.id) > String(b.id) ? -1 : 0;
-    return difference || idOrder * (ascending && /^(created|published)_/.test(sort) ? -1 : 1);
-  });
+  if (archive || !sort.startsWith('price_') || rate > 0) {
+    const orderValues = new Map(data.map(car => [car, orderValue(car)]));
+    const tieDirection = ascending && /^(created|published)_/.test(sort) ? -1 : 1;
+    data.sort((a, b) => {
+      const left = orderValues.get(a), right = orderValues.get(b);
+      if (left == null && right != null) return 1;
+      if (right == null && left != null) return -1;
+      const difference = left != null && right != null ? (left - right) * (ascending ? 1 : -1) : 0;
+      const idOrder = String(a.id) < String(b.id) ? 1 : String(a.id) > String(b.id) ? -1 : 0;
+      return difference || idOrder * tieDirection;
+    });
+  }
   const page = parsePositiveInteger(filters.page, 1, 100000);
   const pageSize = parsePositiveInteger(filters.pageSize, DEFAULT_PAGE_SIZE, 100);
   return { ...snapshot, data: data.slice((page - 1) * pageSize, page * pageSize), total: data.length };

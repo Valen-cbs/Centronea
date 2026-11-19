@@ -79,7 +79,7 @@ Antes de desplegar o dar por finalizada cualquier modificación, se ejecutan las
 
 ```sh
 npm test                      # Suite Vitest; verificar el total vigente
-npm run test:browser           # Catálogo, edición con fotos y permiso de micrófono en Chromium
+npm run test:browser           # Catálogo, edición, recorte y permiso de micrófono en Chromium
 npm run check:types           # Verificación de tipos estáticos con TypeScript
 npm run lint                  # Control de estilo y calidad con ESLint (--max-warnings=0)
 npm run check:performance     # Validación de presupuesto de bundle JavaScript (máximo 150 KiB gzip)

@@ -4,6 +4,7 @@ import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { MAX_CAR_PHOTOS } from '../../shared/constants.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
+import type { PhotoUploadProgress } from './photoUploadQueue.js';
 import { applyVehicleMutationEffects, parseVehicleWriteReceipt, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 import {
   emptyTrashReceiptSchema, permanentDeleteReceiptSchema, vehicleDeleteReceiptSchema,
@@ -23,14 +24,17 @@ export interface SaveCarInput {
   values: object;
   existingPhotos?: (string | PendingPhoto)[];
   newFiles?: UploadPhotoFile[];
+  onProgress?: (progress: VehicleSaveProgress) => void;
 }
+
+export type VehicleSaveProgress = ({ phase: 'uploading-photos' } & PhotoUploadProgress) | { phase: 'saving-vehicle' };
 
 export async function fetchUnassignedCars() {
   const result = await api.get<{ data: AdminVehicleRow[] }>('/api/autos', { action: 'unassigned' }, { admin: true });
   return result.data;
 }
 
-export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }: SaveCarInput) {
+export async function saveCar({ id, values, existingPhotos = [], newFiles = [], onProgress }: SaveCarInput) {
   carFieldsSchema.parse(values);
   if (existingPhotos.length + newFiles.length < 1 || existingPhotos.length + newFiles.length > MAX_CAR_PHOTOS) {
     throw new Error('El vehículo debe tener entre 1 y 50 fotos.');
@@ -39,7 +43,9 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
     ...newFiles.map(file => ({ pendingFile: file, history: file.history || [] }))];
   const files = [...new Set(photos.flatMap(photo => [photo.pendingFile,
     ...(photo.history || []).map(revision => revision.file)]).filter((file): file is File => Boolean(file)))];
-  const uploadedUrls = await uploadCarImages(files, id);
+  const uploadedUrls = onProgress
+    ? await uploadCarImages(files, id, progress => onProgress({ phase: 'uploading-photos', ...progress }))
+    : await uploadCarImages(files, id);
   const uploaded = new Map(files.map((file, index) => [file, uploadedUrls[index]]));
   const resolveUrl = (photo: VehiclePhotoRevision) => photo.file ? uploaded.get(photo.file) : photo.url;
   let submitted = false;
@@ -49,6 +55,7 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [] }
       ? [[urls[index], photo.history.map(revision => ({ url: resolveUrl(revision), savedAt: revision.savedAt }))]] : []));
     const hasHistory = photos.some(photo => Object.hasOwn(photo, 'history'));
     const payload = normalizeCarPayload({ ...values, ...(hasHistory ? { fotos_historial: history } : {}) }, urls);
+    onProgress?.({ phase: 'saving-vehicle' });
     submitted = true;
     const reply = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
     const result = parseVehicleWriteReceipt(vehicleSaveReceiptSchema, reply);

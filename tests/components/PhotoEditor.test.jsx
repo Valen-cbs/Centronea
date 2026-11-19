@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 const mocks = vi.hoisted(() => ({ preview: vi.fn(), load: vi.fn(), render: vi.fn() }));
 vi.mock('../../src/lib/photoEditor.js', async importOriginal => ({
   ...await importOriginal(), loadPhotoPreview: mocks.preview, loadEditableImage: mocks.load, renderPhotoEdit: mocks.render,
@@ -64,4 +64,27 @@ it('aplica la proporción elegida sólo al confirmar', async () => {
   await vi.waitFor(() => expect(props.onApply).toHaveBeenCalledWith(file));
   expect(mocks.render).toHaveBeenCalledWith(expect.anything(), { x: .125, y: 0, width: .75, height: 1 }, { width: 1200, height: 1200 });
   expect(props.onClose).toHaveBeenCalledOnce();
+});
+
+it('muestra el progreso, propaga el error de guardado y reutiliza el recorte al reintentar', async () => {
+  const file = new File(['crop'], 'foto.webp', { type: 'image/webp' });
+  mocks.render.mockResolvedValue(file);
+  let fail;
+  const onApply = vi.fn().mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }))
+    .mockResolvedValueOnce(undefined);
+  const { onClose } = open({ onApply });
+  await screen.findByAltText('Imagen para recortar');
+  fireEvent.click(screen.getByRole('button', { name: '1:1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+  expect(screen.getByRole('status').textContent).toBe('Preparando recorte…');
+  await screen.findByText('Aplicando recorte…');
+  expect(screen.getByRole('button', { name: 'Aplicar' }).disabled).toBe(true);
+  await act(async () => { fail(new Error('La foto cambió.')); });
+  expect(screen.getByRole('alert').textContent).toBe('La foto cambió.');
+  expect(onClose).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(mocks.render).toHaveBeenCalledOnce();
+  expect(onApply.mock.calls).toEqual([[file], [file]]);
 });

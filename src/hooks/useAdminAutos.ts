@@ -11,7 +11,7 @@ import type { InventoryFilters } from '../types/catalog.js';
  * de fotos con las capacidades de mutación.
  */
 export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true } = {}) {
-  const { autos, loading, error: queryError, pagination, refetch: fetchRows, removeAutos } = useVehiclesQuery({
+  const { autos, loading, isNavigating, error: queryError, pagination, refetch: fetchRows, removeAutos } = useVehiclesQuery({
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,
     readCachedSnapshot: getCachedAdminCatalog,
@@ -41,6 +41,7 @@ export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true }
 
   const {
     saving,
+    pendingAction,
     mutationError,
     createAuto,
     updateAuto,
@@ -57,8 +58,11 @@ export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true }
   return {
     autos,
     loading,
+    isNavigating,
     saving,
+    pendingAction,
     error,
+    queryError,
     pagination,
     refetch,
     createAuto,

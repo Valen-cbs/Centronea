@@ -19,6 +19,7 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
   const drag = useRef<{ pointerId: number; y: number; value: number; moved: boolean; offset: number } | null>(null);
   const [newRate, setNewRate] = useState(String(usdToArsRate));
   const [updatingRate, setUpdatingRate] = useState(false);
+  const rateRequestPending = useRef(false);
   const [wheelOffset, setWheelOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
 
@@ -91,16 +92,18 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
 
   const handleUpdateRate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!validRate || !changed || updatingRate) return;
+    if (!validRate || !changed || rateRequestPending.current) return;
+    rateRequestPending.current = true;
     setUpdatingRate(true);
     try {
       const result = await api.put<{ version?: string | null }>('/api/config', { clave: 'usd_to_ars_rate', valor: newRate });
       updateUsdToArsRate(newRate, result?.version ?? null);
       success('Cotización actualizada correctamente');
       onClose?.();
-    } catch {
-      error('Error al actualizar la cotización.');
+    } catch (cause) {
+      error((cause instanceof Error && cause.message) || 'Error al actualizar la cotización.');
     } finally {
+      rateRequestPending.current = false;
       setUpdatingRate(false);
     }
   };

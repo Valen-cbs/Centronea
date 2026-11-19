@@ -3,14 +3,18 @@ title SI-01 Preparar y subir archivos pendientes
 autonumber
 control "carService.saveCar / saveCarPhoto" as C
 control "storage.uploadCarImages" as S
+control "createPhotoUploadQueue" as Q
 participant "Puente / ImageCompression.worker" as W
 participant "Canvas del navegador" as Canvas
 boundary "POST /api/upload" as A
 control storageService as Store
 participant "Cloudflare R2" as R2
 database "media_cleanup_jobs" as Queue
-C -> S : uploadCarImages(files, autoId)
-loop lotes de hasta tres archivos
+C -> S : uploadCarImages(files, autoId, onProgress?)
+S -> Q : iniciar trabajo con adaptadores de preparación y envío
+Q --> C : onProgress(0,total) si hay observador
+loop por cada uno de hasta tres turnos concurrentes
+  Q -> S : preparar la próxima foto
   S -> W : compressImageInWorker(file, mime)
   alt worker disponible
     W -> W : encolar por id y procesar una foto por vez
@@ -20,6 +24,8 @@ loop lotes de hasta tres archivos
     Canvas --> S : principal y miniatura si disponible
   end
   S -> S : generar data URLs de los resultados
+  S --> Q : variantes listas
+  Q -> S : enviar variantes para autoId
   S -> A : POST JSON {dataUrl,thumbnailDataUrl?,autoId} + JWT
   A -> A : validar esquema, MIME y firmas binarias
   A -> Store : uploadImage o uploadImagePair
@@ -28,6 +34,9 @@ loop lotes de hasta tres archivos
     R2 --> Store : confirmación
     Store --> A : URL principal
     A --> S : 200 {ok,url,key}
+    S --> Q : URL validada
+    Q -> Q : registrar URL por índice y liberar el turno
+    Q --> C : onProgress(completadas,total)
   else falla una variante del par
     R2 --> Store : error
     Store -> R2 : compensar las claves nuevas
@@ -36,16 +45,20 @@ loop lotes de hasta tres archivos
     end
     Store --> A : fallo original
     A --> S : error HTTP
+    S --> Q : error de subida
+    Q -> Q : detener nuevas solicitudes y esperar las iniciadas
   end
 end
-alt lote completado
-  S --> C : URLs en orden de los archivos
-else lote con rechazo
+alt todas las fotos confirmadas
+  Q --> C : URLs en orden de los archivos
+else una foto falla
+  Q -> S : compensar las subidas confirmadas
   S -> A : DELETE /api/upload con las URLs previas confirmadas
   note over A,R2
     DELETE verifica referencias y elimina las URLs no usadas.
-    En este camino, un fallo de DELETE no tiene encolado garantizado.
+    Si falla el borrado, encola el trabajo para reintentar.
   end note
-  S --> C : propagar rechazo de la subida
+  S --> Q : limpieza completada, encolada o rechazada
+  Q --> C : propagar el error de subida
 end
 @enduml
