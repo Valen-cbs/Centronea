@@ -1,3 +1,4 @@
+import type { VehicleId } from '../types/catalog.js';
 import { getAdminSession, logoutAdmin } from './adminAuth.js';
 
 export class ApiError extends Error {
@@ -136,7 +137,7 @@ export const api = {
 interface ChatRequest {
   messages: { role: string; content: string }[];
   sessionId?: string;
-  currentCarId?: string;
+  currentCarId?: VehicleId;
   signal?: AbortSignal;
 }
 

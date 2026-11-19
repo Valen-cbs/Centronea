@@ -8,7 +8,7 @@ import './admin-navigation.css';
 
 export default function AdminHeader({
   onOpenReport, onOpenRateConfig, onOpenAgentConfig, onOpenCarouselConfig,
-  onLogout, onHome, onOpenActivity, adminView = 'catalog', onViewChange, onNewVehicle,
+  onLogout, onHome, onOpenActivity, adminView = /** @type {string | null} */ ('catalog'), onViewChange, onNewVehicle,
   saving = false, formExpanded = false, title = 'Centronea', mobileTitle, description,
   headerActions, activeTool, showInventoryViews = true, showThemeToggle = true,
 }) {

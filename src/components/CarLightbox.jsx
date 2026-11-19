@@ -5,6 +5,7 @@ import { motion, useMotionValue, animate, useReducedMotion } from 'framer-motion
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
+/** @param {{isOpen: boolean, onClose: () => void, photos?: string[], currentIndex?: number, onNavigate: (index: number) => void, autoTitle?: string, totalCount?: number, carId?: string | number, onEdit?: ((index: number) => void) | null}} props */
 export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex = 0,
   onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null }) {
   const stageRef = useRef(null);

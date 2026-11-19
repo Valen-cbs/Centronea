@@ -1,3 +1,4 @@
+import type { VehicleId } from '../types/catalog.js';
 import type {
   AssignOwnerBody,
   AssignOwnerReceipt,
@@ -8,7 +9,7 @@ import { api } from '../lib/apiClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { applyVehicleMutationEffects, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 
-type PhotoEdit = Pick<ReplacePhotoBody, 'index' | 'originalUrl'> & { id: string; file: File };
+type PhotoEdit = Pick<ReplacePhotoBody, 'index' | 'originalUrl'> & { id: VehicleId; file: File };
 
 export async function assignCarOwner(
   id: string,

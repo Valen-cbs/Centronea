@@ -255,7 +255,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 - **Inyección en Servidor**: Al enviar una consulta, `api/chat.ts` recibe `currentCarId`, localiza el vehículo en memoria e inyecta la etiqueta `<user_current_context>` en el System Prompt, permitiendo a la IA responder con total precisión a preguntas como *"¿Cuánto vale este auto?"* o *"¿Qué detalles tiene?"*.
 
 ### 8.3. Modos de Audio y Voz
-1. **Búsqueda por Voz en Portada (`src/components/SearchBar.jsx` y `src/hooks/useVoiceInput.js`)**:
+1. **Búsqueda por Voz en Portada (`src/components/SearchBar.tsx` y `src/hooks/useVoiceInput.js`)**:
    - Micrófono integrado en la barra de búsqueda principal.
    - Utiliza Web Speech API nativa con fallback automático a grabación binaria (`AudioRecorder`) y transcripción mediante `/api/transcribe`. [Secuencia de dictado](uml/svg/uc-12-dictado.svg)
    - Desplazamiento horizontal automático mientras se dicta, respetando estrictamente la Regla 3 (sin alterar `window.scrollY`).

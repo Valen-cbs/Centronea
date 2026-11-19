@@ -110,6 +110,12 @@ Los doce scripts activos de `scripts/` usan módulos `.mts` con chequeo estricto
 
 El respaldo sigue leyendo vehículos y configuración dentro de una transacción de solo lectura y escribe dos archivos JSON con los nombres y opciones de apertura existentes. Los verificadores de lectura conservan las consultas y sus salidas. Las dos utilidades históricas continúan en `scripts/archive/`.
 
+### Arranque y recorridos de presentación
+
+La entrada de React, la composición de rutas y los contextos de tema y notificaciones pasan al chequeo estricto. El catálogo tipa los filtros, los datos de cada tarjeta y los eventos de navegación. El prefetch sigue usando la misma lectura canónica que la portada. Tailwind procesa las extensiones JSX y TSX durante la convivencia. [Entrada React](../src/main.tsx) · [Rutas](../src/App.tsx) · [UC-01](uml/svg/uc-01-catalogo.svg) · [UC-10](uml/svg/uc-10-carrusel.svg)
+
+Las listas de inventario comparten el contrato de vehículo normalizado, paginación y acciones. Las analíticas distinguen los resultados conectados de los estados sin datos. El chat usa un tipo común para los mensajes de la sesión y conserva la cancelación y lectura por fragmentos. Los diálogos de salida tipan las acciones pendientes y los elementos responsables del foco. [Listas de inventario](../src/types/adminInventory.ts) · [UC-04](uml/svg/uc-04-inventario.svg) · [UC-08](uml/svg/uc-08-estados.svg) · [UC-11](uml/svg/uc-11-chat.svg) · [UC-15](uml/svg/uc-15-analiticas.svg)
+
 | Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
 | --- | --- | --- | --- |
 | **0. Diseño previo** | Versionar documentación actual, propuesta, UML y trazabilidad. | Se puede revisar qué cambia y qué comportamiento se compara. | UC-01 a UC-18 |
