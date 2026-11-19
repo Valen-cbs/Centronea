@@ -76,7 +76,7 @@ El primer tramo agregó verificaciones estrictas de navegador y worker a `npm ru
 
 ### Segundo tramo en `migration/typescript`
 
-Los comandos de recorte y asignación viven en un módulo TypeScript y siguen accesibles mediante `carService.js`. El cliente usa los tipos de entrada de Zod y los servicios y repositorios reciben los tipos de salida después de validar. El cliente HTTP existente entrega los recibos tipados y el servidor sigue validando los cuerpos. Una versión auxiliar nula permite confirmar la operación y publicar la invalidación. El recorte intenta compensar ante un 4xx y conserva la imagen subida cuando falta confirmación del commit. [Contratos compartidos](../shared/vehicleCommands.ts) · [Comandos del navegador](../src/services/vehicleCommands.ts) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-07](uml/svg/uc-07-propietario.svg)
+Los comandos de recorte y asignación viven en un módulo TypeScript y siguen accesibles mediante `carService.ts`. El cliente usa los tipos de entrada de Zod y los servicios y repositorios reciben los tipos de salida después de validar. El cliente HTTP existente entrega los recibos tipados y el servidor sigue validando los cuerpos. Una versión auxiliar nula permite confirmar la operación y publicar la invalidación. El recorte intenta compensar ante un 4xx y conserva la imagen subida cuando falta confirmación del commit. [Contratos compartidos](../shared/vehicleCommands.ts) · [Comandos del navegador](../src/services/vehicleCommands.ts) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-07](uml/svg/uc-07-propietario.svg)
 
 ### Lecturas y cachés en TypeScript
 
@@ -97,6 +97,12 @@ Las once funciones se cargan desde archivos `.ts`. El middleware de Vite resuelv
 La rama usa TypeScript 6.0.3 porque el compilador de funciones de Vercel y typescript-eslint consumen su API de JavaScript. Node local carga los imports explícitos `.ts`. El compilador reescribe esas extensiones a `.js` en los artefactos publicados. [Compatibilidad de TypeScript 6 y 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0) · [Versiones de typescript-eslint](https://typescript-eslint.io/users/dependency-versions/)
 
 El árbol `api/` está completamente en TypeScript. Los repositorios tipan las proyecciones SQL, y los servicios de inventario, analíticas, análisis de imágenes y borradores tipan los resultados que reciben de sus dependencias. Se conservan las consultas, los prompts y las políticas de caché de cada recorrido.
+
+### Mutaciones del inventario y configuración
+
+Los esquemas de alta, edición, recorte y asignación de propietario se comparten entre cliente y servidor. La proyección pública conserva su lista positiva en tiempo de ejecución. Las referencias a los archivos y a su historial comparten tipos entre edición, compresión y subida, con objetos `File` nativos. [Esquemas de vehículos](../shared/carSchemas.ts) · [Contratos de escritura](../shared/vehicleCommands.ts) · [Fotos del formulario](../src/types/vehiclePhotos.ts)
+
+Una escritura confirmada primero invalida las cachés del navegador y después notifica el cambio a las vistas administrativas. Un rechazo HTTP 4xx permite intentar retirar las fotos recién subidas. Si se pierde la confirmación, se conservan esas fotos. El proveedor de configuración conserva la deduplicación de lecturas, la protección frente a respuestas atrasadas y la invalidación de cotización que preserva las galerías. [Efectos de mutación](../src/services/vehicleMutationEffects.ts) · [UC-05](uml/svg/uc-05-guardar-vehiculo.svg) · [UC-08](uml/svg/uc-08-estados.svg) · [UC-09](uml/svg/uc-09-configuracion.svg)
 
 | Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
 | --- | --- | --- | --- |

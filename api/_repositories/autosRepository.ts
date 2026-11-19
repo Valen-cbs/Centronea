@@ -1,11 +1,11 @@
 import { getSql } from '../_lib/db.ts';
-import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
-import { extractSearchCriteria } from '../../shared/catalogSearch.js';
+import { DEFAULT_PAGE_SIZE } from '../../shared/constants.ts';
+import { extractSearchCriteria } from '../../shared/catalogSearch.ts';
 import type { z } from 'zod';
 import type { AutoQuery, autoCreateSchema, autoUpdateSchema } from '../_schemas/autoSchemas.ts';
 import type { AssignOwnerCommand, OwnerAssignmentRow, PhotoReplacementRow, ReplacePhotoCommand } from '../../shared/vehicleCommands.ts';
 import type { CleanupJobId } from './mediaCleanupRepository.ts';
-export { parseSearchTokens } from '../../shared/catalogSearch.js';
+export { parseSearchTokens } from '../../shared/catalogSearch.ts';
 
 const ORDER_BY: Record<AutoQuery['sortBy'], string> & Partial<Record<string, string>> = {
   // Los registros históricos pueden no tener updated_at. En ese caso, su

@@ -1,4 +1,4 @@
-import { carIdSchema } from '../shared/carSchemas.js';
+import { carIdSchema } from '../shared/carSchemas.ts';
 import { getAutoDetail } from './_services/autoService.ts';
 import type { ApiRequest, ApiResponse } from './_lib/apiHandler.ts';
 

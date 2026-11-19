@@ -126,7 +126,7 @@ flowchart TD
 - Al recargar la web o volver a ella, la interfaz se renderiza en **0 ms** sin pantallas en blanco ni spinners lentos, mientras valida en segundo plano mediante SWR.
 - Incluye caché en memoria para fichas individuales (`centronea_auto_detail_${id}`).
 - El evento de ventana `centronea:catalog-version-changed` y los cambios de storage propagan las revisiones. El servicio descarta entradas afectadas cuando observa una revisión nueva.
-- Las mutaciones confirmadas de inventario invalidan cachés locales mediante `carService.js`. La cotización invalida las consultas correspondientes y conserva galerías. [Secuencia del catálogo](uml/svg/uc-01-catalogo.svg) · [Secuencia de configuración](uml/svg/uc-09-configuracion.svg)
+- Las mutaciones confirmadas de inventario invalidan cachés locales mediante `carService.ts`. La cotización invalida las consultas correspondientes y conserva galerías. [Secuencia del catálogo](uml/svg/uc-01-catalogo.svg) · [Secuencia de configuración](uml/svg/uc-09-configuracion.svg)
 
 ### 4.2. Nivel 2 — Edge CDN con SWR (`vercel.json` y `api/autos.ts`)
 - Nodo de Edge en San Pablo, Brasil (`gru1`), con latencia mínima hacia Argentina.

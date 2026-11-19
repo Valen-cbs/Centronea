@@ -1,9 +1,9 @@
 import { getCarSummariesByIds } from '../_repositories/autosRepository.ts';
-import { carIdSchema } from '../../shared/carSchemas.js';
+import { carIdSchema } from '../../shared/carSchemas.ts';
 import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { rememberData, invalidateData } from '../_lib/dataCache.ts';
-import { toPublicAuto } from '../../shared/publicAuto.js';
+import { toPublicAuto } from '../../shared/publicAuto.ts';
 import type { ConfigCommand } from '../_schemas/configSchemas.ts';
 
 const PUBLIC_CAROUSEL_KEYS = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3Cars',

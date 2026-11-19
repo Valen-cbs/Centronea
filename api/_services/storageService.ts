@@ -1,7 +1,7 @@
 import { HttpError } from '../_lib/httpError.ts';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.ts';
-import { getThumbnailKey } from '../../shared/photoVariants.js';
+import { getThumbnailKey } from '../../shared/photoVariants.ts';
 
 let cachedR2Client: S3Client | null = null;
 

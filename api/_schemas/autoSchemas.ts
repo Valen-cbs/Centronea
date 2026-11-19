@@ -1,24 +1,9 @@
 import { z } from 'zod';
-import { CAR_STATES, VEHICLE_TYPES, carIdSchema, carUpdateSchema, carWriteSchema, photoUrlSchema } from '../../shared/carSchemas.js';
-import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
-import { CAR_OWNERS } from '../../shared/carOwners.js';
+import { CAR_STATES, VEHICLE_TYPES, carIdSchema, carUpdateSchema, carWriteSchema } from '../../shared/carSchemas.ts';
+import { DEFAULT_PAGE_SIZE } from '../../shared/constants.ts';
+export { autoPhotoUpdateSchema, autoOwnerAssignmentSchema } from '../../shared/vehicleCommands.ts';
 
 export type AutoQuery = z.output<typeof autoQuerySchema>;
-
-export const autoPhotoUpdateSchema = z.object({
-  index: z.number().int().min(0).max(49),
-  originalUrl: photoUrlSchema,
-  url: photoUrlSchema,
-}).strict();
-
-export const autoOwnerAssignmentSchema = z.object({
-  propietario: z.enum(CAR_OWNERS),
-  propietario_entidad: z.string().trim().max(100).nullable().optional(),
-}).strict().superRefine((data, ctx) => {
-  if (data.propietario === 'Otra entidad' && !data.propietario_entidad) {
-    ctx.addIssue({ code: 'custom', path: ['propietario_entidad'], message: 'Ingresá el nombre de la entidad propietaria.' });
-  }
-}).transform(data => ({ ...data, propietario_entidad: data.propietario === 'Otra entidad' ? (data.propietario_entidad ?? null) : null }));
 
 export const autoIdQuerySchema = z.object({
   id: carIdSchema,

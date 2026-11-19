@@ -8,7 +8,9 @@ control "storage / upload" as Media
 boundary "api/autos o api/autos/:id" as A
 control autoService as S
 entity "autosRepository / Neon" as DB
-control "catalogInvalidation / adminInventoryEvents" as Fx
+control vehicleMutationEffects as Fx
+control catalogInvalidation as Cache
+control adminInventoryEvents as Events
 U -> UI : completar datos, fotos y confirmar guardado
 UI -> UI : validar formulario y congelar datos enviados
 alt datos inválidos o guardado en curso
@@ -45,7 +47,16 @@ else formulario aceptado
       end
       S --> A : ok y versión, null si falló lectura auxiliar
       A --> C : 201 alta o 200 edición
-      C -> Fx : limpiar cachés, guardar versión y publicar cambios
+      C -> Fx : applyVehicleMutationEffects(version,create/update,id)
+      Fx -> Fx : clearEditableImageCache()
+      Fx -> Cache : invalidateCatalogCaches(version)
+      Cache -> Cache : vaciar snapshot, consultas y detalle local
+      Cache -> Cache : guardar versión disponible y emitir evento de catálogo
+      Cache --> Fx : invalidación completada
+      Fx -> Events : notifyAdminInventoryChange(action,id)
+      Events -> Events : emitir evento local y guardar señal entre pestañas
+      Events --> Fx : señal publicada
+      Fx --> C : efectos completados
       C --> UI : confirmar y continuar navegación de guardado
     else rechazo conocido antes de commit
       A --> C : 4xx

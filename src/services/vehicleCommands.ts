@@ -6,8 +6,7 @@ import type {
 } from '../../shared/vehicleCommands.js';
 import { api } from '../lib/apiClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
-import { notifyAdminInventoryChange } from './adminInventoryEvents.js';
-import { invalidateVehicleMutationCaches } from './vehicleMutationEffects.js';
+import { applyVehicleMutationEffects, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 
 type PhotoEdit = Pick<ReplacePhotoBody, 'index' | 'originalUrl'> & { id: string; file: File };
 
@@ -21,8 +20,7 @@ export async function assignCarOwner(
     propietario_entidad: propietario === 'Otra entidad' ? propietarioEntidad.trim() : null,
   };
   const result = await api.post<AssignOwnerReceipt>(`/api/autos/${id}?action=assign-owner`, body);
-  invalidateVehicleMutationCaches(result?.version);
-  notifyAdminInventoryChange('update', id);
+  applyVehicleMutationEffects(result?.version, 'update', id);
   return result;
 }
 
@@ -34,14 +32,12 @@ export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit):
     result = await api.post<ReplacePhotoReceipt>(`/api/autos/${id}?action=update-photo`, body);
   } catch (error) {
     // Un error de red puede llegar después del commit. Compensar un rechazo 4xx.
-    if (typeof error === 'object' && error !== null && 'status' in error &&
-        typeof error.status === 'number' && error.status >= 400 && error.status < 500) {
+    if (wasVehicleWriteRejected(error)) {
       try { await removeCarImages(uploaded); } catch { /* Conservar el error de escritura. */ }
     }
     throw error;
   }
 
-  invalidateVehicleMutationCaches(result?.version);
-  notifyAdminInventoryChange('update', id);
+  applyVehicleMutationEffects(result?.version, 'update', id);
   return result.fotos;
 }

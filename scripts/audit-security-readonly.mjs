@@ -1,7 +1,7 @@
 // Sólo SELECT y GET anónimos. Nunca imprime conexiones, credenciales ni filas.
 import { config } from 'dotenv';
 import { neon } from '@neondatabase/serverless';
-import { PUBLIC_AUTO_FIELDS } from '../shared/publicAuto.js';
+import { PUBLIC_AUTO_FIELDS } from '../shared/publicAuto.ts';
 import { assertServerOnlySecrets } from './security-env.mjs';
 
 config({ quiet: true });
@@ -23,7 +23,7 @@ try {
   if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) {
     throw new Error('Invalid audit origin');
   }
-  const allowed = new Set(PUBLIC_AUTO_FIELDS);
+  const allowed = new Set(/** @type {readonly string[]} */ (PUBLIC_AUTO_FIELDS));
   const unexpected = car => Object.keys(car).filter(key => !allowed.has(key));
   async function read(path) {
     const response = await fetch(new URL(path, origin), { signal: AbortSignal.timeout(15000), redirect: 'error' });

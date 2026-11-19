@@ -11,15 +11,52 @@ import {
 import { compareCatalogVersions } from '../lib/catalogRevision.js';
 import { invalidateCatalogCaches } from '../services/catalogInvalidation.js';
 import { updateCachedAdminConfig } from '../services/adminDataService.js';
+import type { PropsWithChildren } from 'react';
+import type { CatalogVersion, CatalogVersionChange, NumericInput, PublicVehicleRow, VehicleId } from '../types/catalog.js';
 
 const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
 
-const ConfigContext = createContext({
+type CarouselEntry = VehicleId | PublicVehicleRow;
+interface CarouselConfig {
+  initialCars?: CarouselEntry[];
+  cycle1Cars?: CarouselEntry[];
+  cycle2Cars?: CarouselEntry[];
+  cycle3Cars?: CarouselEntry[];
+  savedAt?: number | null;
+  intervalHours?: number;
+  resetHours?: number;
+  maxCycles?: number;
+  carsPerCycle?: number;
+  peakHourStart?: number;
+  peakHourEnd?: number;
+  cycleOverride?: number | null;
+}
+
+interface PublicConfig {
+  usd_to_ars_rate?: NumericInput;
+  centronea_carousel_config?: string | CarouselConfig | null;
+  whatsapp_phone?: string | null;
+  catalog_version?: CatalogVersion | null;
+}
+
+interface ConfigContextValue {
+  usdToArsRate: number | null;
+  carouselConfig: CarouselConfig | null;
+  whatsappPhone: string;
+  configMap: PublicConfig;
+  configReady: boolean;
+  catalogVersion: CatalogVersion | null;
+  refreshConfig(): Promise<void>;
+  updateCarouselConfig(config: CarouselConfig): Promise<void>;
+  updateUsdToArsRate(value: NumericInput, version?: CatalogVersion | null): void;
+}
+
+const ConfigContext = createContext<ConfigContextValue>({
   usdToArsRate: null,
   carouselConfig: null,
   whatsappPhone: MIGUEL_WHATSAPP_PHONE,
-  configMap: /** @type {Record<string, string>} */ ({}),
+  configMap: {},
   configReady: false,
   catalogVersion: null,
   refreshConfig: () => Promise.resolve(),
@@ -27,7 +64,11 @@ const ConfigContext = createContext({
   updateUsdToArsRate: (_value, _version = null) => {},
 });
 
-export function ConfigProvider({ children }) {
+function parseCarouselConfig(value: string): CarouselConfig | null {
+  return JSON.parse(value) as CarouselConfig | null;
+}
+
+export function ConfigProvider({ children }: PropsWithChildren) {
   const [usdToArsRate, setUsdToArsRate] = useState(() => {
     try {
       const stored = localStorage.getItem(RATE_STORAGE_KEY) || sessionStorage.getItem(RATE_STORAGE_KEY);
@@ -38,23 +79,23 @@ export function ConfigProvider({ children }) {
   });
 
   const [configReady, setConfigReady] = useState(false);
-  const [configMap, setConfigMap] = useState(/** @type {Record<string, string>} */ ({}));
+  const [configMap, setConfigMap] = useState<PublicConfig>({});
 
   const [carouselConfig, setCarouselConfig] = useState(() => {
     try {
       const stored = localStorage.getItem(CAROUSEL_STORAGE_KEY);
-      if (stored) return JSON.parse(stored);
+      if (stored) return parseCarouselConfig(stored);
     } catch {}
     return null;
   });
 
-  const [catalogVersion, setCatalogVersion] = useState(() => getStoredCatalogVersion());
+  const [catalogVersion, setCatalogVersion] = useState<CatalogVersion | null>(() => getStoredCatalogVersion());
   const rateRef = useRef(usdToArsRate);
   const mutationGenerationRef = useRef(0);
-  const pendingRefresh = useRef(null);
+  const pendingRefresh = useRef<Promise<void> | null>(null);
   const lastFocusRefreshRef = useRef(Date.now());
 
-  const applyRate = useCallback((rate) => {
+  const applyRate = useCallback((rate: number) => {
     const changed = rateRef.current != null && rateRef.current !== rate;
     rateRef.current = rate;
     setUsdToArsRate(rate);
@@ -66,12 +107,13 @@ export function ConfigProvider({ children }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const handleVersionChange = (e) => {
-      if (e.detail?.version) {
-        setCatalogVersion(e.detail.version);
+    const handleVersionChange = (event: Event) => {
+      const { detail } = event as CustomEvent<CatalogVersionChange>;
+      if (detail?.version) {
+        setCatalogVersion(detail.version);
       }
     };
-    const handleStorage = (event) => {
+    const handleStorage = (event: StorageEvent) => {
       if (event.storageArea && event.storageArea !== window.localStorage) return;
       if (event.key === CATALOG_VERSION_STORAGE_KEY && event.newValue &&
           compareCatalogVersions(event.newValue, getStoredCatalogVersion()) >= 0) {
@@ -97,7 +139,7 @@ export function ConfigProvider({ children }) {
         try {
           const stored = localStorage.getItem(CAROUSEL_STORAGE_KEY);
           if (!stored) return;
-          const carousel = JSON.parse(stored);
+          const carousel = parseCarouselConfig(stored);
           mutationGenerationRef.current += 1;
           setCarouselConfig(carousel);
           setConfigMap(current => ({ ...current, centronea_carousel_config: stored }));
@@ -117,52 +159,52 @@ export function ConfigProvider({ children }) {
     lastFocusRefreshRef.current = Date.now();
     const generation = mutationGenerationRef.current;
     const request = (async () => {
-    try {
-      const data = await api.get('/api/config');
-      // También protege cambios sin revisión (p. ej. carrusel o una lectura de
-      // revisión fallida después del COMMIT) frente a un GET previo en vuelo.
-      if (generation !== mutationGenerationRef.current) return;
-      // El CDN puede devolver una versión anterior a una mutación ya confirmada.
-      if (data?.catalog_version && getStoredCatalogVersion() &&
-          compareCatalogVersions(data.catalog_version, getStoredCatalogVersion()) < 0) return;
-      if (data && typeof data === 'object') {
-        setConfigMap(data);
-      }
-      const rate = Number(data?.usd_to_ars_rate);
-      const rateChanged = Number.isFinite(rate) && rate > 0 ? applyRate(rate) : false;
-      if (data?.centronea_carousel_config) {
-        try {
-          const parsed = typeof data.centronea_carousel_config === 'string'
-            ? JSON.parse(data.centronea_carousel_config)
-            : data.centronea_carousel_config;
-          setCarouselConfig(parsed);
-          localStorage.setItem(CAROUSEL_STORAGE_KEY, JSON.stringify(parsed));
-        } catch {}
-      }
-      if (data?.catalog_version) {
-        const storedVersion = getStoredCatalogVersion();
-        const incomingVersion = String(data.catalog_version);
-        if (storedVersion && String(storedVersion) !== incomingVersion) {
-          invalidateCatalogCaches(incomingVersion);
-          setCatalogVersion(incomingVersion);
-        } else if (!storedVersion) {
-          saveCatalogVersion(incomingVersion);
-          setCatalogVersion(incomingVersion);
+      try {
+        const data = await api.get<PublicConfig | null>('/api/config');
+        // También protege cambios sin revisión (p. ej. carrusel o una lectura de
+        // revisión fallida después del COMMIT) frente a un GET previo en vuelo.
+        if (generation !== mutationGenerationRef.current) return;
+        // El CDN puede devolver una versión anterior a una mutación ya confirmada.
+        if (data?.catalog_version && getStoredCatalogVersion() &&
+            compareCatalogVersions(data.catalog_version, getStoredCatalogVersion()) < 0) return;
+        if (data && typeof data === 'object') {
+          setConfigMap(data);
         }
-        if (rateChanged && storedVersion === incomingVersion) invalidateCatalogCaches(null, { pricingOnly: true });
-      } else if (rateChanged) {
-        invalidateCatalogCaches(null, { pricingOnly: true });
+        const rate = Number(data?.usd_to_ars_rate);
+        const rateChanged = Number.isFinite(rate) && rate > 0 ? applyRate(rate) : false;
+        if (data?.centronea_carousel_config) {
+          try {
+            const parsed = typeof data.centronea_carousel_config === 'string'
+              ? parseCarouselConfig(data.centronea_carousel_config)
+              : data.centronea_carousel_config;
+            setCarouselConfig(parsed);
+            localStorage.setItem(CAROUSEL_STORAGE_KEY, JSON.stringify(parsed));
+          } catch {}
+        }
+        if (data?.catalog_version) {
+          const storedVersion = getStoredCatalogVersion();
+          const incomingVersion = String(data.catalog_version);
+          if (storedVersion && String(storedVersion) !== incomingVersion) {
+            invalidateCatalogCaches(incomingVersion);
+            setCatalogVersion(incomingVersion);
+          } else if (!storedVersion) {
+            saveCatalogVersion(incomingVersion);
+            setCatalogVersion(incomingVersion);
+          }
+          if (rateChanged && storedVersion === incomingVersion) invalidateCatalogCaches(null, { pricingOnly: true });
+        } else if (rateChanged) {
+          invalidateCatalogCaches(null, { pricingOnly: true });
+        }
+      } finally {
+        setConfigReady(true);
+        pendingRefresh.current = null;
       }
-    } finally {
-      setConfigReady(true);
-      pendingRefresh.current = null;
-    }
     })();
     pendingRefresh.current = request;
     return request;
   }, [applyRate]);
 
-  const updateCarouselConfig = useCallback(async (newConfig) => {
+  const updateCarouselConfig = useCallback(async (newConfig: CarouselConfig) => {
     await api.put('/api/config', {
       clave: 'centronea_carousel_config',
       valor: JSON.stringify(newConfig),
@@ -176,7 +218,7 @@ export function ConfigProvider({ children }) {
     } catch {}
   }, []);
 
-  const updateUsdToArsRate = useCallback((value, version = null) => {
+  const updateUsdToArsRate = useCallback((value: NumericInput, version: CatalogVersion | null = null) => {
     const rate = Number(value);
     if (!Number.isFinite(rate) || rate <= 0) return;
     mutationGenerationRef.current += 1;

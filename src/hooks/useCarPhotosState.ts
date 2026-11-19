@@ -1,10 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type { PhotoHistory } from '../types/catalog.js';
+import type { EditableVehiclePhoto, UploadPhotoFile } from '../types/vehiclePhotos.js';
 
-export function normalizeExistingPhotos(photos = [], history = {}) {
+type ExistingPhotoInput = string | { url?: string } | null | undefined;
+
+export function normalizeExistingPhotos(photos: ExistingPhotoInput[] = [], history: PhotoHistory = {}): EditableVehiclePhoto[] {
   if (!Array.isArray(photos)) return [];
   return photos
     .map((photo) => (typeof photo === 'string' ? photo : photo?.url))
-    .filter(Boolean)
+    .filter((url): url is string => Boolean(url))
     .map((url, index) => ({
       id: `photo-${index}-${url.slice(-12)}`,
       url,
@@ -18,11 +22,11 @@ export function normalizeExistingPhotos(photos = [], history = {}) {
  * Aísla la creación y revocación de object URLs de los componentes visuales del formulario.
  * Mantiene objetos File nativos 100% compatibles con FileReader, Canvas y FormData sin envoltorios Proxy.
  */
-export function useCarPhotosState(initialPhotos = [], initialHistory = {}) {
+export function useCarPhotosState(initialPhotos: ExistingPhotoInput[] = [], initialHistory: PhotoHistory = {}) {
   const [existingPhotos, setExistingPhotos] = useState(() => normalizeExistingPhotos(initialPhotos, initialHistory));
-  const [removedPhotos, setRemovedPhotos] = useState([]);
-  const [newFiles, setNewFiles] = useState([]);
-  const editPreviews = useRef(new Set());
+  const [removedPhotos, setRemovedPhotos] = useState<EditableVehiclePhoto[]>([]);
+  const [newFiles, setNewFiles] = useState<UploadPhotoFile[]>([]);
+  const editPreviews = useRef(new Set<string>());
 
   const newFilesRef = useRef(newFiles);
   newFilesRef.current = newFiles;
@@ -37,7 +41,7 @@ export function useCarPhotosState(initialPhotos = [], initialHistory = {}) {
     };
   }, []);
 
-  const resetPhotos = useCallback((nextRawPhotos = [], history = {}) => {
+  const resetPhotos = useCallback((nextRawPhotos: ExistingPhotoInput[] = [], history: PhotoHistory = {}) => {
     newFilesRef.current.forEach((file) => {
       if (file?.preview) URL.revokeObjectURL(file.preview);
     });
@@ -48,7 +52,7 @@ export function useCarPhotosState(initialPhotos = [], initialHistory = {}) {
     setNewFiles([]);
   }, []);
 
-  const handleFilesSelected = useCallback((files) => {
+  const handleFilesSelected = useCallback((files?: ArrayLike<UploadPhotoFile> | null) => {
     if (!files || !files.length) return;
     const timestamp = Date.now();
     const preparedFiles = Array.from(files).map((file, index) => {
@@ -78,7 +82,7 @@ export function useCarPhotosState(initialPhotos = [], initialHistory = {}) {
     setNewFiles((previous) => [...previous, ...preparedFiles]);
   }, []);
 
-  const handleRemoveNewFile = useCallback((fileOrPreview) => {
+  const handleRemoveNewFile = useCallback((fileOrPreview: string | UploadPhotoFile) => {
     const preview = typeof fileOrPreview === 'string' ? fileOrPreview : fileOrPreview?.preview;
     const fileId = typeof fileOrPreview === 'object' ? fileOrPreview?.id : null;
     setNewFiles((previous) => {
@@ -93,25 +97,26 @@ export function useCarPhotosState(initialPhotos = [], initialHistory = {}) {
     });
   }, []);
 
-  const handleRemoveExistingPhoto = useCallback((photoToRemove) => {
+  const handleRemoveExistingPhoto = useCallback((photoToRemove: EditableVehiclePhoto) => {
     setExistingPhotos((previous) => previous.filter((photo) => photo.id !== photoToRemove.id));
     if (photoToRemove?.databaseId || photoToRemove?.url) {
       setRemovedPhotos((previous) => [...previous, photoToRemove]);
     }
   }, []);
 
-  const handleReorderExistingPhotos = useCallback((reorderedPhotos) => {
+  const handleReorderExistingPhotos = useCallback((reorderedPhotos: EditableVehiclePhoto[]) => {
     setExistingPhotos(reorderedPhotos);
   }, []);
 
-  const handleReorderNewFiles = useCallback((reorderedFiles) => {
+  const handleReorderNewFiles = useCallback((reorderedFiles: UploadPhotoFile[]) => {
     setNewFiles(reorderedFiles);
   }, []);
 
   // La identidad y la posición se conservan aunque cambie el archivo visible.
-  const handleEditPhoto = useCallback((id, file, isNew = false) => {
-    file.preview = URL.createObjectURL(file);
-    editPreviews.current.add(file.preview);
+  const handleEditPhoto = useCallback((id: string, file: UploadPhotoFile, isNew = false) => {
+    const preview = URL.createObjectURL(file);
+    file.preview = preview;
+    editPreviews.current.add(preview);
     const savedAt = new Date().toISOString();
     if (isNew) {
       setNewFiles(previous => previous.map(photo => {
@@ -122,17 +127,17 @@ export function useCarPhotosState(initialPhotos = [], initialHistory = {}) {
       }));
     } else {
       setExistingPhotos(previous => previous.map(photo => photo.id !== id ? photo : {
-        ...photo, url: file.preview, pendingFile: file,
+        ...photo, url: preview, pendingFile: file,
         history: [...photo.history, { url: photo.url, file: photo.pendingFile, savedAt }],
       }));
     }
   }, []);
 
-  const handleRestorePhoto = useCallback((id, isNew = false) => {
+  const handleRestorePhoto = useCallback((id: string, isNew = false) => {
     if (isNew) {
       setNewFiles(previous => previous.map(photo => {
-        if (photo.id !== id || !photo.history?.length) return photo;
-        const revision = photo.history.at(-1);
+        const revision = photo.history?.at(-1);
+        if (photo.id !== id || !photo.history || !revision) return photo;
         // No mutar una versión que aún puede estar en uso por el editor.
         const restored = new File([revision.file], revision.file.name, { type: revision.file.type });
         Object.assign(restored, { id: photo.id, preview: revision.url, history: photo.history.slice(0, -1) });
@@ -140,8 +145,8 @@ export function useCarPhotosState(initialPhotos = [], initialHistory = {}) {
       }));
     } else {
       setExistingPhotos(previous => previous.map(photo => {
-        if (photo.id !== id || !photo.history.length) return photo;
         const revision = photo.history.at(-1);
+        if (photo.id !== id || !revision) return photo;
         return { ...photo, url: revision.url, pendingFile: revision.file, history: photo.history.slice(0, -1) };
       }));
     }

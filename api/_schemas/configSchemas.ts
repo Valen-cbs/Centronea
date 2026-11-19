@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { carIdSchema } from '../../shared/carSchemas.js';
+import { carIdSchema } from '../../shared/carSchemas.ts';
 
 export type ConfigCommand = z.output<typeof configUpdateSchema>;
 

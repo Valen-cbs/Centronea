@@ -1,7 +1,6 @@
 /**
- * speechCleaner.js
  * Normalizador Fonético y Filtro de Artefactos Visuales para Síntesis de Voz (SOLID: SRP / GRASP: Information Expert).
- * 
+ *
  * Responsabilidad Única:
  * - Desinfectar texto generado por LLM eliminando enlaces, botones visuales ("ver auto") y sintaxis Markdown.
  * - Traducir monedas, números, distancias y siglas automotrices al dialecto oral rioplatense (humano, cálido y fluido).
@@ -18,7 +17,7 @@ const CTA_LINK_REGEX = /\[\s*(?:ver\s+auto|ver\s+el\s+auto|ver\s+veh[ií]culo|ve
 // Regex para frases textuales residuales de botones de pantalla
 const RESIDUAL_CTA_REGEX = /(?:[-–—|•/,.]\s*)?\b(?:ver\s+el\s+auto|ver\s+auto|ver\s+veh[ií]culo|ver\s+ficha(?:\s+t[eé]cnica)?|ver\s+m[aá]s|ver\s+detalle|hac[eé]\s+clic\s+ac[aá]|hac[eé]\s+clic|click\s+ac[aá]|toc[aá]\s+el\s+bot[oó]n|toc[aá]\s+el\s+enlace|en\s+el\s+siguiente\s+link|abrir\s+enlace)\b\.?/gi;
 
-export function formatSpokenNumber(numStr) {
+export function formatSpokenNumber(numStr: string) {
   const clean = String(numStr).replace(/\./g, '').replace(/,/g, '');
   const n = parseInt(clean, 10);
   if (isNaN(n)) return numStr;
@@ -45,10 +44,8 @@ export function formatSpokenNumber(numStr) {
 
 /**
  * Normaliza el texto para síntesis de voz en español rioplatense (humano, cálido y fluido).
- * @param {string} text 
- * @returns {string}
  */
-export function cleanTextForSpeech(text) {
+export function cleanTextForSpeech(text?: string | null) {
   if (!text) return '';
 
   let cleaned = text;
@@ -57,7 +54,7 @@ export function cleanTextForSpeech(text) {
   cleaned = cleaned.replace(CTA_LINK_REGEX, '');
 
   // 2. Extraer texto limpio de enlaces de autos (ej: [Toyota Yaris 2022](/auto/12) -> Toyota Yaris 2022)
-  cleaned = cleaned.replace(/\[([^\]]+)\]\([^)]+\)/g, (_, linkText) => {
+  cleaned = cleaned.replace(/\[([^\]]+)\]\([^)]+\)/g, (_, linkText: string) => {
     const trimmed = linkText.replace(/\s*[-–—|•/]\s*(?:ver\s+auto|ver\s+el\s+auto|ver\s+ficha|ver\s+m[aá]s|ver\s+detalle|m[aá]s\s+info|click|hac[eé]\s+clic).*$/i, '').trim();
     if (/^(?:ver\s+auto|ver\s+veh[ií]culo|ver\s+ficha|ver\s+m[aá]s|ver\s+detalle|click|hac[eé]\s+clic|hablar|whatsapp)$/i.test(trimmed)) {
       return '';

@@ -7,10 +7,8 @@ export const MAX_CAR_PHOTOS = 50;
 
 /**
  * Genera un enlace oficial de WhatsApp https://wa.me/
- * @param {{ phone?: string, text?: string }} options
- * @returns {string}
  */
-export function buildWhatsAppUrl({ phone = MIGUEL_WHATSAPP_PHONE, text = '' } = {}) {
+export function buildWhatsAppUrl({ phone = MIGUEL_WHATSAPP_PHONE, text = '' }: { phone?: string; text?: string } = {}) {
   const cleanPhone = (phone || MIGUEL_WHATSAPP_PHONE).replace(/\D/g, '');
   if (!text) {
     return `https://wa.me/${cleanPhone}`;

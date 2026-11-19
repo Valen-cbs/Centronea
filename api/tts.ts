@@ -2,7 +2,7 @@ import { createResponseStream } from './_lib/responseStream.ts';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.ts';
 import { enforceRateLimit } from './_lib/rateLimiter.ts';
 import { ttsSchema } from './_schemas/mediaSchemas.ts';
-import { cleanTextForSpeech } from '../shared/speechCleaner.js';
+import { cleanTextForSpeech } from '../shared/speechCleaner.ts';
 import { synthesizeSpeech } from './_services/speechService.ts';
 
 export const config = { maxDuration: 30 };

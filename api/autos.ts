@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
+import { DEFAULT_PAGE_SIZE } from '../shared/constants.ts';
 import { waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler } from './_lib/apiHandler.ts';
 import { getCatalog, getUnassignedAutos, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.ts';

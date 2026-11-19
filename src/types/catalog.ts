@@ -1,4 +1,4 @@
-import type { CAR_OWNERS } from '../../shared/carOwners.js';
+import type { CarOwner } from '../../shared/carOwners.js';
 
 export type VehicleId = string | number;
 export type CatalogVersion = string | number;
@@ -35,7 +35,7 @@ export interface AdminVehicleRow extends PublicVehicleRow {
   deleted_at?: string | null;
   sold_at?: string | null;
   fotos_historial?: PhotoHistory | null;
-  propietario?: (typeof CAR_OWNERS)[number] | null;
+  propietario?: CarOwner | null;
   propietario_entidad?: string | null;
 }
 

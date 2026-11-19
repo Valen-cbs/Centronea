@@ -143,14 +143,17 @@ it.each([
   let confirm;
   const response = new Promise(resolve => { confirm = resolve; });
   for (const method of ['post', 'put', 'delete']) deps.api[method].mockReturnValue(response);
-  const listener = vi.fn();
+  saveCatalogSnapshot([{ id: 'one' }], 1);
+  const listener = vi.fn(() => readCatalogSnapshot());
   window.addEventListener('centronea:admin-inventory-changed', listener);
   try {
     const pending = operation();
     expect(listener).not.toHaveBeenCalled();
+    expect(readCatalogSnapshot()?.total).toBe(1);
     confirm({ ok: true, id: 'one' });
     await pending;
     expect(listener).toHaveBeenCalledOnce();
+    expect(listener.mock.results[0].value).toBeNull();
     expect(listener.mock.calls[0][0].detail).toMatchObject({ action, id: action === 'empty-trash' ? null : 'one' });
     const signal = JSON.parse(localStorage.getItem('centronea_admin_inventory_change'));
     expect(Object.keys(signal).sort()).toEqual(['action', 'id', 'nonce']);

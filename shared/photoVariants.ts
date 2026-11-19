@@ -3,11 +3,11 @@
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const FULL_KEY = new RegExp(`^autos/(?:uploads|${UUID})/foto-${UUID}-full\\.(webp|jpg|png)$`, 'i');
 
-export function getThumbnailKey(key) {
+export function getThumbnailKey(key: unknown) {
   return typeof key === 'string' && FULL_KEY.test(key) ? key.replace(/-full\./i, '-thumb.') : null;
 }
 
-export function getThumbnailUrl(source) {
+export function getThumbnailUrl(source: unknown) {
   if (typeof source !== 'string') return null;
   try {
     const url = new URL(source);
@@ -23,12 +23,12 @@ export function getThumbnailUrl(source) {
   }
 }
 
-export function getPhotoSrcSet(source) {
+export function getPhotoSrcSet(source?: string | null) {
   const thumbnail = getThumbnailUrl(source);
   return thumbnail ? `${thumbnail} 640w, ${source} 1600w` : undefined;
 }
 
-export function isThumbnailPhotoUrl(source) {
+export function isThumbnailPhotoUrl(source: unknown) {
   return typeof source === 'string' && /-thumb\.(?:webp|jpg|png)$/i.test(source) &&
     Boolean(getThumbnailUrl(source.replace(/-thumb\.(webp|jpg|png)$/i, '-full.$1')));
 }

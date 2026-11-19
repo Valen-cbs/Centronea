@@ -7,9 +7,12 @@ import * as cleanupRepository from '../_repositories/mediaCleanupRepository.ts';
 import type { CleanupJobId } from '../_repositories/mediaCleanupRepository.ts';
 import { waitUntil } from '@vercel/functions';
 import { scanCarForFinancing } from './flyerAnalysisService.ts';
-import { toPublicAuto } from '../../shared/publicAuto.js';
-import type { AssignOwnerCommand, AssignOwnerReceipt, ReplacePhotoCommand, ReplacePhotoReceipt } from '../../shared/vehicleCommands.ts';
-export { toPublicAuto } from '../../shared/publicAuto.js';
+import { toPublicAuto } from '../../shared/publicAuto.ts';
+import type {
+  AssignOwnerCommand, AssignOwnerReceipt, EmptyTrashReceipt, MutationReceipt, PermanentDeleteReceipt,
+  ReplacePhotoCommand, ReplacePhotoReceipt, VehicleDeleteReceipt, VehicleSaveReceipt,
+} from '../../shared/vehicleCommands.ts';
+export { toPublicAuto } from '../../shared/publicAuto.ts';
 
 export async function getCatalog(query: CatalogQuery & { sortBy: string }, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
@@ -138,14 +141,14 @@ function dispatchBackgroundFlyerScan(autoId: string, fotos: string[]) {
   } catch { /* El servidor local deja completar la promesa. */ }
 }
 
-export async function createAuto(data: CreateVehicle) {
+export async function createAuto(data: CreateVehicle): Promise<VehicleSaveReceipt> {
   const id = await repository.createAuto(data);
   invalidateData('vehicles');
   const version = await readCommittedCatalogVersion();
   dispatchBackgroundFlyerScan(id, data.fotos);
   return { ok: true, id, version };
 }
-export async function updateAuto(id: string, data: UpdateVehicle) {
+export async function updateAuto(id: string, data: UpdateVehicle): Promise<VehicleSaveReceipt> {
   const updated = await repository.updateAuto(id, data);
   if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
@@ -159,7 +162,7 @@ export async function updateAuto(id: string, data: UpdateVehicle) {
   }
   return { ok: true, cleanupPending: false, version };
 }
-export async function deleteAuto(id: string) {
+export async function deleteAuto(id: string): Promise<VehicleDeleteReceipt> {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
@@ -175,7 +178,7 @@ export async function restoreAuto(id: string) {
   return { ok: true, id: restored.id, sold_at: restored.sold_at || null, version };
 }
 
-async function finishArchivedMutation<Result extends { id: string }>(id: string, result: Result | null) {
+async function finishArchivedMutation<Result extends { id: string }>(id: string, result: Result | null): Promise<MutationReceipt & Result> {
   if (!result) {
     const existing = await repository.getAutoById(id, true);
     if (!existing) throw new HttpError(404, 'Vehículo no encontrado');
@@ -194,13 +197,13 @@ export async function unmarkAutoSold(id: string) {
   return finishArchivedMutation(id, await repository.unmarkAutoSold(id));
 }
 
-export async function permanentlyDeleteAuto(id: string) {
+export async function permanentlyDeleteAuto(id: string): Promise<PermanentDeleteReceipt> {
   const result = await finishArchivedMutation(id, await repository.permanentlyDeleteAuto(id));
   scheduleMediaCleanup(retryPendingMediaCleanup());
   return { ...result, cleanupPending: false };
 }
 
-export async function emptyTrash() {
+export async function emptyTrash(): Promise<EmptyTrashReceipt> {
   const result = await repository.emptyTrash();
   invalidateData('vehicles');
   const version = await readCommittedCatalogVersion();

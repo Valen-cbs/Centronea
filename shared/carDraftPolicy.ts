@@ -1,20 +1,20 @@
-const normalize = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const normalize = (text: unknown) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-const normalizePhrase = text => normalize(text)
+const normalizePhrase = (text: unknown) => normalize(text)
   .replace(/[^\p{L}\p{N}]+/gu, ' ')
   .trim();
 
-function instructionMentions(instruction, value) {
+function instructionMentions(instruction: string, value: string) {
   const phrase = normalizePhrase(value);
   return phrase && (` ${instruction} `).includes(` ${phrase} `);
 }
 
-function candidateValueMentioned(field, value, instruction) {
+function candidateValueMentioned(field: string, value: unknown, instruction: string) {
   if (typeof value !== 'string' || !value.trim()) return false;
   if (instructionMentions(instruction, value)) return true;
 
   const normalizedValue = normalizePhrase(value);
-  const aliases = {
+  const aliases: Record<string, Record<string, string[]> | undefined> = {
     color: {
       blanco: ['blanca'], blanca: ['blanco'], negro: ['negra'], negra: ['negro'],
       rojo: ['roja'], roja: ['rojo'], plateado: ['plateada'], plateada: ['plateado'],
@@ -30,11 +30,9 @@ function candidateValueMentioned(field, value, instruction) {
 }
 
 /** Alcance explícito de una edición; las menciones dentro de citas son contenido, no órdenes. */
-export function requestedCarFields(text, proposedFields = {}) {
+export function requestedCarFields(text: unknown, proposedFields: Record<string, unknown> = {}) {
   const instruction = normalize(text).replace(/"[^"]*"|“[^”]*”|'[^']*'/g, '');
   const normalizedInstruction = normalizePhrase(instruction);
-  const fields = new Set();
-  const inferredFields = new Set();
   const patterns = {
     marca: /\bmarca\b/,
     modelo: /\b(?:modelo|version)\b/,
@@ -48,10 +46,14 @@ export function requestedCarFields(text, proposedFields = {}) {
     estado: /\b(?:estado|0\s?km|cero km|a estrenar)\b/,
     descripcion: /\b(?:descripcion|texto|redaccion|detalle|detalles)\b|\b(?:mejorala|mejoramela|reescribila|reescribimela|rehacela|enriquecela)\b/,
   };
-  for (const [field, pattern] of Object.entries(patterns)) {
-    if (pattern.test(instruction)) fields.add(field);
+  type FieldWithPattern = keyof typeof patterns;
+  type DraftField = FieldWithPattern | 'precio' | 'precio_ars';
+  const fields = new Set<DraftField>();
+  const inferredFields = new Set<DraftField>();
+  for (const field of Object.keys(patterns) as FieldWithPattern[]) {
+    if (patterns[field].test(instruction)) fields.add(field);
   }
-  for (const field of ['marca', 'modelo', 'color', 'combustible', 'transmision', 'ubicacion', 'tipo_vehiculo']) {
+  for (const field of ['marca', 'modelo', 'color', 'combustible', 'transmision', 'ubicacion', 'tipo_vehiculo'] as const) {
     if (candidateValueMentioned(field, proposedFields[field], normalizedInstruction)) {
       fields.add(field);
       inferredFields.add(field);

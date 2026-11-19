@@ -3,7 +3,7 @@ const SPANISH_STOP_WORDS = new Set([
   'por', 'para', 'caja', 'auto', 'autos', 'vehiculo', 'vehiculos',
 ]);
 
-export function parseSearchTokens(rawQuery) {
+export function parseSearchTokens(rawQuery?: string | null) {
   const clean = (rawQuery || '')
     .toLowerCase()
     .normalize('NFD')
@@ -17,11 +17,11 @@ export function parseSearchTokens(rawQuery) {
   return filtered.length > 0 ? filtered : rawTokens;
 }
 
-export function extractSearchCriteria(rawQuery) {
+export function extractSearchCriteria(rawQuery?: string | null) {
   const tokens = parseSearchTokens(rawQuery);
   let isAuto = false;
   let isManual = false;
-  const textTokens = [];
+  const textTokens: string[] = [];
 
   for (const t of tokens) {
     if (['automatica', 'automatico', 'automaticas', 'automaticos', 'automat'].includes(t)) {

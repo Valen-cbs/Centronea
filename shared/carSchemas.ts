@@ -1,14 +1,14 @@
 import { z } from 'zod';
-import { MAX_CAR_PHOTOS } from './constants.js';
-import { VEHICLE_TYPES } from './vehicleTypes.js';
-import { CAR_OWNERS } from './carOwners.js';
+import { MAX_CAR_PHOTOS } from './constants.ts';
+import { VEHICLE_TYPES } from './vehicleTypes.ts';
+import { CAR_OWNERS } from './carOwners.ts';
 
 export const carIdSchema = z.string().uuid('ID de vehículo inválido');
-export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Disponible'];
-export { VEHICLE_TYPES } from './vehicleTypes.js';
-const optionalNumber = (schema) => z.preprocess(
+export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Disponible'] as const;
+export { VEHICLE_TYPES } from './vehicleTypes.ts';
+const optionalNumber = (schema: z.ZodType<number>) => z.preprocess(
   (value) => value === '' || value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? null : (typeof value === 'string' || typeof value === 'number') ? value : NaN,
-  /** @type {any} */ (schema).nullable(),
+  schema.nullable(),
 );
 
 const optionalString = (max = 100, defaultValue = '') => z.preprocess(
@@ -42,7 +42,9 @@ const carFields = {
   financiacion_detalle: z.string().max(10000).nullable().optional(),
 };
 
-function requirePrice(car, ctx) {
+const carFieldObject = z.object(carFields);
+
+function requirePrice(car: z.output<typeof carFieldObject>, ctx: z.RefinementCtx) {
   if (car.propietario === 'Otra entidad' && !car.propietario_entidad?.trim()) {
     ctx.addIssue({ code: 'custom', path: ['propietario_entidad'], message: 'Ingresá el nombre de la entidad propietaria.' });
   }
@@ -51,7 +53,7 @@ function requirePrice(car, ctx) {
   }
 }
 
-export const carFieldsSchema = z.object(carFields).superRefine(requirePrice);
+export const carFieldsSchema = carFieldObject.superRefine(requirePrice);
 export const photoUrlSchema = z.string().url().max(2048).refine(
   (value) => /^https?:\/\//i.test(value), 'La foto debe ser una URL HTTP o HTTPS.',
 );

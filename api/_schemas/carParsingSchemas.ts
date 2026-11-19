@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CAR_STATES, VEHICLE_TYPES } from '../../shared/carSchemas.js';
+import { CAR_STATES, VEHICLE_TYPES } from '../../shared/carSchemas.ts';
 
 export const parseRequestSchema = z.object({
   text: z.string().trim().min(1, 'El texto es obligatorio').max(4000),

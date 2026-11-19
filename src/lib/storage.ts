@@ -1,5 +1,6 @@
 import { api } from './apiClient.js';
 import { compressImageInWorker } from './imageCompressionWorker.js';
+import type { VehicleId } from '../types/catalog.js';
 import {
   getScaledDimensions,
   INITIAL_QUALITY,
@@ -26,16 +27,19 @@ function checkWebpSupport() {
 
 const isWebpSupported = checkWebpSupport();
 
-function readFileAsDataUrl(file) {
+function readFileAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('No se pudo leer la imagen.'));
+    };
     reader.onerror = () => reject(reader.error ?? new Error('No se pudo leer la imagen.'));
     reader.readAsDataURL(file);
   });
 }
 
-function loadImage(dataUrl) {
+function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
@@ -44,7 +48,7 @@ function loadImage(dataUrl) {
   });
 }
 
-function estimateDataUrlSize(dataUrl) {
+function estimateDataUrlSize(dataUrl: string) {
   const commaIdx = dataUrl.indexOf(',');
   if (commaIdx === -1) return dataUrl.length;
   const base64Len = dataUrl.length - (commaIdx + 1);
@@ -52,15 +56,17 @@ function estimateDataUrlSize(dataUrl) {
 }
 
 /** El encoder asíncrono evita bloquear los gestos y el pintado de la interfaz. */
-async function encodeCanvas(canvas, type, quality) {
+async function encodeCanvas(canvas: HTMLCanvasElement, type: string, quality: number) {
   if (typeof canvas.toBlob !== 'function') return canvas.toDataURL(type, quality);
-  const blob = await new Promise((/** @type {(value: Blob | null) => void} */ resolve) => canvas.toBlob(resolve, type, quality));
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, quality));
   if (!blob) throw new Error('No se pudo procesar la imagen.');
   return blob;
 }
 
-const encodedSize = value => typeof value === 'string' ? estimateDataUrlSize(value) : value.size;
-const encodedDataUrl = value => typeof value === 'string' ? value : readFileAsDataUrl(value);
+const encodedSize = (value: Blob | string) => typeof value === 'string' ? estimateDataUrlSize(value) : value.size;
+const encodedDataUrl = (value: Blob | string) => typeof value === 'string' ? value : readFileAsDataUrl(value);
+
+type PreviewableBlob = Blob & { preview?: string };
 
 /**
  * Comprime y optimiza la imagen adaptativamente en el cliente:
@@ -69,7 +75,7 @@ const encodedDataUrl = value => typeof value === 'string' ? value : readFileAsDa
  * 3. Si supera el tamaño ideal, reduce calidad gradualmente hasta que sea liviana.
  * 4. Genera una miniatura para tarjetas sin volver a decodificar el archivo.
  */
-async function compressImageVariants(file) {
+async function compressImageVariants(file: PreviewableBlob) {
   if (typeof document === 'undefined') return { dataUrl: await readFileAsDataUrl(file) };
   const outputType = isWebpSupported ? 'image/webp' : 'image/jpeg';
   const prepared = await compressImageInWorker(file, outputType).catch(() => null);
@@ -90,7 +96,7 @@ async function compressImageVariants(file) {
     if (!source) source = await readFileAsDataUrl(file);
     const image = await loadImage(source);
     const { width, height } = getScaledDimensions(image.naturalWidth, image.naturalHeight);
-    
+
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { alpha: false });
 
@@ -134,36 +140,34 @@ async function compressImageVariants(file) {
   }
 }
 
-function isBlobUrl(url) {
+function isBlobUrl(url: unknown) {
   return typeof url === 'string' && /^blob:/i.test(url.trim());
 }
 
-/**
- * @param {Blob[]} [files]
- * @param {string | null} [autoId]
- * @returns {Promise<string[]>}
- */
-export async function uploadCarImages(files = [], autoId = null) {
-  const urls = [];
+export async function uploadCarImages(files: PreviewableBlob[] = [], autoId: VehicleId | null = null): Promise<string[]> {
+  const urls: string[] = [];
   for (let index = 0; index < files.length; index += 3) {
     const results = await Promise.allSettled(files.slice(index, index + 3).map(async file => {
       const images = await compressImageVariants(file);
-      return (await api.post('/api/upload', { ...images, autoId })).url;
+      return (await api.post<{ url: string }>('/api/upload', { ...images, autoId })).url;
     }));
     for (const result of results) if (result.status === 'fulfilled') urls.push(result.value);
     const failure = results.find(result => result.status === 'rejected');
     if (failure) {
-      try { await removeCarImages(urls); } catch { failure.reason.message += ' Quedaron fotos pendientes de limpieza.'; }
-      throw failure.reason;
+      const error: unknown = failure.reason;
+      try { await removeCarImages(urls); } catch {
+        if (error instanceof Error) error.message += ' Quedaron fotos pendientes de limpieza.';
+      }
+      throw error;
     }
   }
   return urls;
 }
 
-export async function removeCarImages(urls = []) {
+export async function removeCarImages(urls: unknown[] = []) {
   if (!Array.isArray(urls) || !urls.length) return;
 
-  const remoteUrls = [];
+  const remoteUrls: string[] = [];
   urls.forEach((url) => {
     if (typeof url === 'string') {
       const cleanUrl = url.trim();

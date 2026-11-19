@@ -5,7 +5,7 @@ import type { parseRequestSchema } from '../_schemas/carParsingSchemas.ts';
 import type { z } from 'zod';
 import { HttpError } from '../_lib/httpError.ts';
 import { getExchangeRate } from './configService.ts';
-import { requestedCarFields } from '../../shared/carDraftPolicy.js';
+import { requestedCarFields } from '../../shared/carDraftPolicy.ts';
 
 type DraftState = z.output<typeof parseRequestSchema>['currentState'];
 type DraftRequest = Omit<z.input<typeof parseRequestSchema>, 'rate'> & { rate?: number | null };
@@ -296,7 +296,7 @@ export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number,
 
   // En una ficha existente, una edición dirigida no puede reescribir campos vecinos,
   // ni siquiera campos vacíos. La carga inicial sin identidad sigue admitiendo dictado completo.
-  const requested = requestedCarFields(text, extractedData);
+  const requested: Set<string> = requestedCarFields(text, extractedData);
   if (requested.size === 0 && descriptionIntent) requested.add('descripcion');
   const editInstruction = text.replace(/\bno\s+(?:(?:me|le|lo|la)\s+)?\p{L}+/giu, '');
   const explicitEdit = /(?:cambi|modific|correg|mejor|reescrib|rehac|reemplaz|actualiz|agreg|suma|sumá|incorpor)/i.test(editInstruction);

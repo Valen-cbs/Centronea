@@ -1,5 +1,7 @@
+import type { AdminVehicleRow } from '../types/catalog.js';
+
 /** Estado editable: conserva cadenas vacías hasta la validación del envío. */
-export function createCarFormValues(car = {}) {
+export function createCarFormValues(car?: Partial<AdminVehicleRow> | null) {
   const safeCar = car || {};
   const estado = safeCar.estado ?? 'Usado';
   return {
@@ -21,7 +23,9 @@ export function createCarFormValues(car = {}) {
   };
 }
 
-export function changeCarField(previous, field, value) {
+type CarFormValues = ReturnType<typeof createCarFormValues>;
+
+export function changeCarField<Field extends keyof CarFormValues>(previous: CarFormValues, field: Field, value: CarFormValues[Field]) {
   const next = { ...previous, [field]: value };
   if (field === 'estado' && value === 'Nuevo' &&
       (previous.kilometros === '' || previous.kilometros == null)) {
@@ -30,7 +34,7 @@ export function changeCarField(previous, field, value) {
   return next;
 }
 
-export function clearCarFieldError(errors, field) {
+export function clearCarFieldError(errors: Record<string, string>, field: string) {
   const next = { ...errors };
   delete next[field];
   if (field === 'precio' || field === 'precio_ars') delete next.precio;
