@@ -43,6 +43,21 @@ it('preserves uploaded photos if a network interruption leaves the commit uncert
   expect(deps.remove).not.toHaveBeenCalled();
 });
 
+it('reintenta una publicación incierta con la misma clave y las fotos ya subidas', async () => {
+  const creation = {};
+  deps.api.post.mockRejectedValueOnce(new Error('network disconnected'))
+    .mockRejectedValueOnce(Object.assign(new Error('expired session'), { status: 401 }))
+    .mockResolvedValue({ ...accepted, id: 'one' });
+  await expect(saveCar({ ...input, creation })).rejects.toThrow('network');
+  await expect(saveCar({ ...input, creation })).rejects.toThrow('expired session');
+  await expect(saveCar({ ...input, creation })).resolves.toMatchObject({ id: 'one' });
+  expect(deps.upload).toHaveBeenCalledOnce();
+  expect(deps.remove).not.toHaveBeenCalled();
+  expect(deps.api.post.mock.calls[0][2].headers['Idempotency-Key']).toEqual(expect.any(String));
+  expect(deps.api.post.mock.calls.every(call => JSON.stringify(call) === JSON.stringify(deps.api.post.mock.calls[0]))).toBe(true);
+  expect(creation.pending).toBeUndefined();
+});
+
 it('conserva las fotos y no publica una confirmación si el servidor responde con un recibo inválido', async () => {
   deps.api.post.mockResolvedValue({ ok: true, version: 123 });
   const listener = vi.fn();

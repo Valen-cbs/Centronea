@@ -28,11 +28,11 @@ export default function AdminCarEdit() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [id]);
 
-  const handleSubmit = async ({ id: carId, values, existingPhotos, newFiles, onProgress }: SaveCarInput) => {
+  const handleSubmit = async (input: SaveCarInput) => {
     if (loading) return;
     setSaving(true);
     try {
-      await saveCar({ id: carId, values, existingPhotos, newFiles, onProgress });
+      await saveCar(input);
       showToast('Cambios guardados correctamente', 'success');
       navigation.navigateAfterSave(returnTo, returnOptions);
     } catch (err) {

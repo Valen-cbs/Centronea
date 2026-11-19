@@ -128,7 +128,12 @@ const DETAIL_TTL_MS = 300_000;
 const DETAIL_PREFIX = 'centronea_auto_detail_';
 const MAX_DETAILS = 100;
 
-export function clearAutoDetailCache() {
+export function clearAutoDetailCache(id?: VehicleId | null) {
+  if (id != null) {
+    detailMemoryCache.delete(String(id));
+    try { sessionStorage.removeItem(`${DETAIL_PREFIX}${id}`); } catch {}
+    return;
+  }
   detailMemoryCache.clear();
   if (typeof window !== 'undefined') {
     try {

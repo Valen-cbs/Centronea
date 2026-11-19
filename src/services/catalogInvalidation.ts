@@ -5,16 +5,18 @@ import {
 } from '../lib/catalogCache.js';
 import { clearCatalogQueryCache, clearPhotosCache } from './catalogService.js';
 import { invalidateAdminData } from './adminDataCache.js';
-import type { CatalogVersion } from '../types/catalog.js';
+import type { CatalogVersion, VehicleId } from '../types/catalog.js';
 
 // Vaciar primero: los suscriptores nunca deben reconsultar la memoria anterior.
-export function invalidateCatalogCaches(version?: CatalogVersion | null, { snapshot = true, pricingOnly = false } = {}) {
+export function invalidateCatalogCaches(version?: CatalogVersion | null, {
+  snapshot = true, pricingOnly = false, vehicleId = null,
+}: { snapshot?: boolean; pricingOnly?: boolean; vehicleId?: VehicleId | null } = {}) {
   if (snapshot) clearCatalogSnapshot();
   clearCatalogQueryCache();
   if (!pricingOnly) {
-    clearAutoDetailCache();
-    clearPhotosCache();
-    invalidateAdminData('detail:');
+    clearAutoDetailCache(vehicleId);
+    clearPhotosCache(vehicleId, false);
+    invalidateAdminData(vehicleId == null ? 'detail:' : `detail:${vehicleId}`);
     invalidateAdminData('inventory:');
     invalidateAdminData('analytics:day:');
     invalidateAdminData('image:');
@@ -25,7 +27,8 @@ export function invalidateCatalogCaches(version?: CatalogVersion | null, { snaps
   saveCatalogVersion(version, { notify: false });
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(CATALOG_CHANGED_EVENT, {
-      detail: { version: getStoredCatalogVersion(), invalidated: true, ...(pricingOnly ? { pricingOnly: true } : {}) },
+      detail: { version: getStoredCatalogVersion(), invalidated: true,
+        ...(pricingOnly ? { pricingOnly: true } : {}), ...(vehicleId != null ? { vehicleId } : {}) },
     }));
   }
 }

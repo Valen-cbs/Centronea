@@ -6,7 +6,9 @@ import { processPendingFlyerJobs } from './_services/flyerAnalysisService.ts';
 import { verifyToken } from './_lib/auth.ts';
 import { HttpError } from './_lib/httpError.ts';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.ts';
+import { carIdSchema } from '../shared/carSchemas.ts';
 import { enforceRateLimit } from './_lib/rateLimiter.ts';
+import { pruneChatLogs } from './_repositories/chatLogsRepository.ts';
 
 export const config = { maxDuration: 300 };
 
@@ -32,24 +34,28 @@ export default createRouter({
       const flyers = processPendingFlyerJobs(10).catch(error => {
         console.error('[maintenance] No se completó el análisis de flyers:', error.message);
       });
-      try { waitUntil(flyers); } catch { /* El servidor local deja completar la promesa. */ }
+      const chatRetention = pruneChatLogs().catch((error: unknown) => {
+        console.error('[maintenance] Falló la retención del registro de chat:', error instanceof Error ? error.message : 'Error desconocido');
+      });
+      try { waitUntil(Promise.all([flyers, chatRetention])); } catch { /* El servidor local deja completar la promesa. */ }
       console.info('[maintenance] Papelera depurada:', { retentionDays: 30, purged: purge.purged });
       return res.json(purge);
     }
 
     const rawQuery = req.query || {};
     const query = autoQuerySchema.parse(rawQuery);
-    const canonicalCatalog = Object.keys(rawQuery).every(key => !(key in query));
+    const canonicalCatalog = Object.keys(rawQuery).every(key => key === 'rate');
+    const legacyRate = Object.hasOwn(rawQuery, 'rate');
     const isAdmin = query.inventory === 'all' || query.photos === 'all' || query.trash === 'only' || query.sold === 'only';
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
-    if (!isAdmin && !canonicalCatalog) await enforceRateLimit(req, res, 'catalogRead');
+    if (!isAdmin && (!canonicalCatalog || legacyRate)) await enforceRateLimit(req, res, 'catalogRead');
     // El stock completo cabe holgadamente en una respuesta. Una URL compartida
     // por todos los visitantes evita consultas por cada filtro y cada página.
     const result = await getCatalog(canonicalCatalog ? { ...query, pageSize: 100 } : query, isAdmin);
-    if (!isAdmin) {
+    if (!isAdmin && !legacyRate) {
       const q = query;
       const isDefault = !q.query && !q.tipo_vehiculo && (!q.estado || q.estado === 'Todos') &&
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
@@ -76,6 +82,10 @@ export default createRouter({
     }
     if (action !== undefined) throw new HttpError(400, 'Acción no válida');
     const body = autoCreateSchema.parse(req.body);
-    return res.status(201).json(await createAuto(body));
+    const requestId = req.headers['idempotency-key'];
+    const started = performance.now();
+    const receipt = requestId === undefined ? await createAuto(body) : await createAuto(body, carIdSchema.parse(requestId));
+    res.setHeader('Server-Timing', `vehicle-save;dur=${Math.round(performance.now() - started)}`);
+    return res.status(201).json(receipt);
   }),
 });

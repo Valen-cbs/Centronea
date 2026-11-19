@@ -253,22 +253,32 @@ export async function getAutoById(id: string, includeArchived = false): Promise<
   return (rows[0] as VehicleDetail | undefined) ?? null;
 }
 
-export async function createAuto({ marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, fotos_historial = {}, financiacion_detalle = null, propietario = null, propietario_entidad = null }: CreateVehicle): Promise<string> {
+async function insertAuto({ marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, fotos_historial = {}, financiacion_detalle = null, propietario = null, propietario_entidad = null }: CreateVehicle, requestId: string | null): Promise<string | null> {
   const rows = await getSql()`
-    INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad, updated_at)
-    VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${JSON.stringify(fotos_historial)}::jsonb, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP)
+    INSERT INTO autos (id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad, updated_at)
+    VALUES (COALESCE(${requestId}::uuid, gen_random_uuid()), ${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${JSON.stringify(fotos_historial)}::jsonb, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP)
+    ON CONFLICT (id) DO NOTHING
     RETURNING id
   `;
-  return rows[0].id;
+  return rows[0]?.id ?? null;
 }
 
-export async function updateAuto(id: string, { marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad }: UpdateVehicle): Promise<InventoryUpdateRow | null> {
+export async function createAuto(data: CreateVehicle): Promise<string> {
+  const id = await insertAuto(data, null);
+  if (!id) throw new Error('No se pudo generar un identificador de vehículo.');
+  return id;
+}
+
+export const createAutoOnce = (data: CreateVehicle, requestId: string) => insertAuto(data, requestId);
+
+export async function updateAuto(id: string, { marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad }: UpdateVehicle, expectedRevision: string | null = null): Promise<InventoryUpdateRow | null> {
   const rows = await getSql()`
     WITH previous AS (
       SELECT fotos, fotos_historial, financiacion_foto_url,
         COALESCE((SELECT status <> 'completed' FROM flyer_analysis_jobs
           WHERE auto_id = ${id} ORDER BY id DESC LIMIT 1), false) AS analysis_pending
-      FROM autos WHERE id = ${id} FOR UPDATE
+      FROM autos WHERE id = ${id} AND (${expectedRevision}::text IS NULL OR
+        COALESCE(updated_at, fecha_agregacion)::text = ${expectedRevision}::text) FOR UPDATE
     ), updated AS (
       UPDATE autos SET marca = ${marca}, modelo = ${modelo}, color = ${color || null}, combustible = ${combustible || null},
         transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
@@ -299,8 +309,8 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
       FROM (SELECT unnest(${fotos}::text[]) AS url
             EXCEPT SELECT unnest(previous.fotos) AS url FROM previous) difference
     ), queued AS (
-      INSERT INTO media_cleanup_jobs (urls)
-      SELECT removed.urls FROM removed, updated WHERE cardinality(removed.urls) > 0
+      INSERT INTO media_cleanup_jobs (urls, next_attempt_at)
+      SELECT removed.urls, now() + interval '49 hours' FROM removed, updated WHERE cardinality(removed.urls) > 0
       RETURNING id
     )
     SELECT updated.id, removed.urls AS cleanup_urls,

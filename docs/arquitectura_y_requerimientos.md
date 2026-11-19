@@ -143,6 +143,7 @@ flowchart TD
 
 ### 4.3. Nivel 3 — Almacenamiento Inmutable (`Cloudflare R2`)
 - Fotos servidas con `Cache-Control: public, max-age=31536000, immutable`. Cero costo de transferencia saliente.
+- La cabecera permite caché en el navegador. La caché compartida de Cloudflare requiere activar un dominio propio para el bucket.
 - Los primeros 3 elementos de fotos (`fotos[1:3]`) se devuelven en la consulta pública del catálogo, eliminando viajes de red secundarios para las portadas.
 
 ### 4.4. Deduplicación en Vuelo y Desacoplamiento de Tokens (`src/lib/apiClient.ts`)
@@ -198,7 +199,7 @@ La acción administrativa de papelera actualiza `deleted_at`. El repositorio exi
    - Si el auto ya estaba en la papelera (`deleted_at IS NOT NULL`), retorna `OLD`, permitiendo el **hard delete** definitivo.
 2. **Trigger `AFTER DELETE` (`trg_autos_after_delete_cleanup`)**:
    - Se dispara únicamente al concretarse un hard delete definitivo (vaciar papelera o purga programada).
-   - Encola las URLs de fotos e historial en `media_cleanup_jobs`. La limpieza comprueba referencias antes de borrar en R2. Durante la permanencia en papelera, las imágenes siguen disponibles para restaurar.
+   - Encola las URLs de fotos e historial en `media_cleanup_jobs`. Para fotos retiradas del inventario espera al menos 49 horas, considerando la vigencia de la respuesta CDN y el snapshot del navegador. Cuando procesa el trabajo, vuelve a comprobar referencias por URL y alias. Durante la permanencia en papelera, las imágenes siguen disponibles para restaurar.
 3. **Purga Automática de 30 Días**:
    - Función SQL `purge_expired_trash_autos(30)`:
      ```sql
@@ -277,7 +278,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 - Se ejecuta en segundo plano con `waitUntil(task)` en Vercel al crear o actualizar un auto, y es auditado por el cron matutino diario.
 
 ### 8.6. Auditoría y Métricas en Admin (`chat_logs`)
-- Cada interacción de chat se almacena asíncronamente en la tabla `chat_logs`.
+- Cada interacción deja un evento asíncrono en `chat_logs` con el modelo, la señal de integridad y el tamaño de la entrada y la salida. Los textos no se guardan en eventos nuevos.
 - Función `auditResponseIntegrity`: Evalúa si la respuesta prometió garantías inexistentes, inventó autos fuera de stock o fijó tasas de interés no autorizadas, activando la bandera `flag_riesgo: true` para su revisión en el panel de administración.
 
 ---
@@ -342,3 +343,11 @@ Antes de realizar despliegues o considerar completada cualquier tarea técnica e
 El detalle de financiación identifica su origen mediante `autos.financiacion_foto_url`. La migración `010_financing_photo_tracking.sql` sustituye el disparador que comparaba el orden del arreglo por una comparación del contenido de sus URLs. Las candidatas y negativas verificadas se guardan en `flyer_analysis_jobs`; no se agrega una función pública ni otra cola. Retirar la placa invalida el detalle en la misma transacción. Retirar una foto diferente conserva un origen vigente; incorporar fotos revisa las nuevas. El barrido recorre desde la última hacia la primera, sin limitarse a dos posiciones, y sólo publica resultados de una reserva propia y de fotos vigentes. Un error de visión no se transforma en ausencia de financiación.
 
 Para el stock de hasta 100 vehículos, la respuesta canónica pública incluye `catalogData` junto con la primera página compatible. Los filtros y las páginas usan el conjunto completo en memoria, comparten la normalización con SQL y conservan cotización y revisión del snapshot. La persistencia pública mantiene la clave v3 y 24 h de retención. El conjunto privado vive en RAM por sesión y alimenta las secciones y las fichas administrativas completas. Las mutaciones, las revisiones nuevas y la vuelta al admin invalidan las consultas correspondientes. [Secuencia del inventario privado](uml/svg/uc-04-inventario.svg)
+
+### Activación del dominio de fotos y controles operativos
+
+1. Aplicar la migración `013_delay_catalog_photo_cleanup.sql` en staging antes del despliegue. Confirma que una baja física encola la foto y el cron existente la puede retirar sólo cuando vence la espera. Las compensaciones de fotos que nunca se publicaron conservan el intento inmediato.
+2. Conectar un dominio propio al bucket existente, habilitar caché para imágenes y permitir `GET`/`HEAD` desde el origen de la web mediante CORS. Configurar la nueva base HTTPS en `R2_PUBLIC_URL` y las bases anteriores del **mismo bucket** en `R2_LEGACY_PUBLIC_URLS`, también durante el build para admitir ambos orígenes en CSP. Conservar el dominio anterior operativo durante la transición. Las respuestas públicas usan la base principal y las operaciones administrativas conservan las URLs originales para comparar revisiones e historial. No desactivar el origen anterior mientras queden referencias almacenadas o respuestas en caché que lo usen.
+3. En staging, abrir una foto anterior, recortarla, restaurar su historial y confirmar que un objeto con referencias en cualquiera de los dos dominios no se borra. Repetir un GET de la foto nueva y observar `CF-Cache-Status` y `Access-Control-Allow-Origin`. En la API, comprobar una única llamada inicial a `/api/autos` y la cabecera `x-vercel-cache` al repetirla.
+4. En DevTools se registran `centronea:admin:photo-prepare`, `photo-upload` y `vehicle-save`. Las respuestas privadas de subida, recorte alternativo y guardado exponen `Server-Timing`. Comparar preparación, transferencia y guardado en móvil antes de evaluar una nueva forma de carga o reducir TTL del servidor. Usar métricas reales para revisar cuánto tarda una edición en aparecer fuera del admin.
+5. El registro nuevo de CentroAI conserva modelo, indicador de integridad y tamaños de mensajes sin almacenar su contenido. Si se necesita correlación, definir `CHAT_AUDIT_HMAC_KEY` para guardar identificadores seudonimizados. `CHAT_AUDIT_RETENTION_DAYS` habilita la retención en el cron existente (1 a 90 días, hasta 1000 filas por ejecución). Confirmar el limitador compartido y las alertas de consumo en el entorno de despliegue.

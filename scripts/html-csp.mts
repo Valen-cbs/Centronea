@@ -12,3 +12,19 @@ export function hardenHtmlCsp(html: string) {
   if (html.includes('onload="this.media=\'all\'"')) addHash("this.media='all'");
   return html.replace(/script-src\s+[^;]+;/, `script-src 'self' 'unsafe-hashes' ${[...hashes].join(' ')} https://www.googletagmanager.com;`);
 }
+
+export function allowPhotoOrigins(html: string, bases: (string | undefined)[]) {
+  const origins = new Set<string>();
+  for (const value of bases) {
+    if (!value?.trim()) continue;
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+      throw new Error('Los orígenes de fotos deben ser HTTPS sin credenciales, parámetros ni fragmento.');
+    }
+    origins.add(url.origin);
+  }
+  return html.replace(/\b(img-src|connect-src) ([^;]+);/g, (match, directive: string, sources: string) => {
+    const added = [...origins].filter(origin => !sources.split(/\s+/).includes(origin));
+    return added.length ? `${directive} ${sources} ${added.join(' ')};` : match;
+  });
+}

@@ -79,7 +79,14 @@ export default createRouter({
     if (!id) throw new HttpError(400, 'ID de vehículo requerido');
 
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    return res.json(await updateAuto(id, req.body));
+    const revision = req.headers['x-vehicle-revision'];
+    if (revision !== undefined && (typeof revision !== 'string' || !revision.trim() || revision.length > 100)) {
+      throw new HttpError(400, 'Revisión de vehículo inválida.');
+    }
+    const started = performance.now();
+    const receipt = revision === undefined ? await updateAuto(id, req.body) : await updateAuto(id, req.body, revision);
+    res.setHeader('Server-Timing', `vehicle-save;dur=${Math.round(performance.now() - started)}`);
+    return res.json(receipt);
   }),
 
   // DELETE: Eliminar vehículo (Protegido)

@@ -3,6 +3,8 @@ import { photoUploadReceiptSchema } from '../../shared/vehicleCommands.js';
 import { compressImageInWorker } from './imageCompressionWorker.js';
 import { createPhotoUploadQueue, type PhotoUploadProgress } from '../services/photoUploadQueue.js';
 import type { VehicleId } from '../types/catalog.js';
+import { fitsPhotoTransport } from '../../shared/mediaTransport.js';
+import { measureAdminOperation } from './adminTiming.js';
 import {
   getScaledDimensions,
   INITIAL_QUALITY,
@@ -147,9 +149,11 @@ function isBlobUrl(url: unknown) {
 }
 
 const uploadPhotos = createPhotoUploadQueue({
-  prepare: compressImageVariants,
+  prepare: (file: PreviewableBlob) => measureAdminOperation('photo-prepare', () => compressImageVariants(file)),
   async send(images, autoId: VehicleId | null) {
-    const result = photoUploadReceiptSchema.safeParse(await api.post('/api/upload', { ...images, autoId }));
+    if (!fitsPhotoTransport(images)) throw new Error('La imagen es demasiado grande. Elegí una foto más liviana.');
+    const reply = await measureAdminOperation('photo-upload', () => api.post('/api/upload', { ...images, autoId }));
+    const result = photoUploadReceiptSchema.safeParse(reply);
     if (!result.success) throw new Error('No se pudo confirmar la subida de la imagen.');
     return result.data.url;
   },

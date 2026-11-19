@@ -125,9 +125,9 @@ export default function AdminPanel() {
     navigate(`/admin/editar/${auto.id}`, { state: { auto, returnTo: inventoryUrl({ view: adminView, query: adminSearch, sort: adminSortBy, page: adminPage }), inventoryScroll: window.scrollY } });
   }, [navigate, adminView, adminSearch, adminSortBy, adminPage]);
 
-  const handleSubmit = async ({ values, newFiles, onProgress }: SaveCarInput) => {
+  const handleSubmit = async (input: SaveCarInput) => {
     try {
-      await createAuto({ values, newFiles, onProgress });
+      await createAuto(input);
       setAdminPage(1);
       showToast('Auto cargado correctamente', 'success');
     } catch (err) {

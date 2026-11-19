@@ -8,8 +8,9 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { assignAutoOwner, getPaginatedCatalog, getReferencedPhotos, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
+import { assignAutoOwner, createAutoOnce, getAutoById, getPaginatedCatalog, getReferencedPhotos, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { enqueueMediaCleanup, getPendingMediaCleanupJobs } from '../../api/_repositories/mediaCleanupRepository.js';
+import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error('TEST_DATABASE_URL es obligatoria para test:database. Usá una base de pruebas.');
@@ -44,7 +45,7 @@ beforeAll(async () => {
     CREATE TABLE configuracion (clave text PRIMARY KEY, valor text, actualizado_en timestamptz);
   `);
   // Ejecutar las migraciones reales de outbox y su trigger, dentro del esquema aislado.
-  for (const file of ['001_media_cleanup_jobs.sql', '003_recycle_bin_soft_delete.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql', '012_photo_edit_history.sql']) {
+  for (const file of ['001_media_cleanup_jobs.sql', '002_chat_logs.sql', '003_recycle_bin_soft_delete.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql', '012_photo_edit_history.sql', '013_delay_catalog_photo_cleanup.sql']) {
     await pool.query(await readFile(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
   }
 });
@@ -56,12 +57,47 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE autos, flyer_analysis_jobs, media_cleanup_jobs, configuracion RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE autos, flyer_analysis_jobs, media_cleanup_jobs, configuracion, chat_logs RESTART IDENTITY CASCADE');
 });
 
 async function createCar(photos = ['old-photo']) {
   return (await pool.query('INSERT INTO autos (marca, modelo, fotos) VALUES ($1,$2,$3) RETURNING id', ['Toyota', 'Corolla', photos])).rows[0].id;
 }
+
+it('acepta una sola edición concurrente con la revisión de origen y difiere el borrado de sus fotos', async () => {
+  const id = await createCar();
+  const { revision } = await getAutoById(id, true);
+  const fields = { marca: 'Toyota', modelo: 'Corolla', anio: 2020, kilometros: 100,
+    precio: 100, precio_ars: null, descripcion: '', estado: 'Usado', fotos: ['new-photo'] };
+  const operations = await Promise.all([updateAuto(id, fields, revision), updateAuto(id, fields, revision)]);
+  expect(operations.filter(Boolean)).toHaveLength(1);
+  const { rows } = await pool.query('SELECT urls, next_attempt_at > now() + interval \'48 hours\' AS deferred FROM media_cleanup_jobs');
+  expect(rows).toEqual([{ urls: ['old-photo'], deferred: true }]);
+  expect(await getPendingMediaCleanupJobs()).toEqual([]);
+});
+
+it('la misma clave de publicación sólo crea un vehículo aun con dos solicitudes simultáneas', async () => {
+  const id = randomUUID();
+  const fields = { marca: 'Toyota', modelo: 'Corolla', anio: 2020, kilometros: 100,
+    precio: 100, precio_ars: null, descripcion: '', estado: 'Usado', fotos: ['photo'] };
+  const attempts = await Promise.all([createAutoOnce(fields, id), createAutoOnce(fields, id)]);
+  expect(attempts.filter(Boolean)).toEqual([id]);
+  const { rows } = await pool.query('SELECT id FROM autos');
+  expect(rows).toEqual([{ id }]);
+});
+
+it('minimiza el registro de chat y retiene sólo los eventos dentro del plazo configurado', async () => {
+  vi.stubEnv('CHAT_AUDIT_HMAC_KEY', 'disposable-test-key');
+  vi.stubEnv('CHAT_AUDIT_RETENTION_DAYS', '30');
+  try {
+    await saveChatLog({ ip: '192.0.2.10', sessionId: 'test-session', userMessage: 'hola', aiResponse: 'buen día' });
+    await pool.query("INSERT INTO chat_logs (creado_en) VALUES (now() - interval '31 days')");
+    await pruneChatLogs();
+    const { rows } = await pool.query('SELECT ip_usuario, session_id, mensaje_usuario, respuesta_ia, metadata FROM chat_logs');
+    expect(rows).toEqual([{ ip_usuario: expect.stringMatching(/^[a-f0-9]{64}$/), session_id: expect.stringMatching(/^[a-f0-9]{64}$/),
+      mensaje_usuario: '', respuesta_ia: '', metadata: { inputLength: 4, outputLength: 8 } }]);
+  } finally { vi.unstubAllEnvs(); }
+});
 
 it('guarda sólo el recorte, mantiene el historial y rechaza una edición concurrente de esa foto', async () => {
   const id = await createCar(['cover', 'original']);

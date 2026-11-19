@@ -9,7 +9,7 @@ export function applyVehicleMutationEffects(
   id?: Parameters<typeof notifyAdminInventoryChange>[1],
 ) {
   clearEditableImageCache();
-  invalidateCatalogCaches(version);
+  invalidateCatalogCaches(version, { vehicleId: id });
   notifyAdminInventoryChange(action, id);
 }
 

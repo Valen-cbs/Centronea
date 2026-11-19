@@ -169,14 +169,14 @@ describe('HTTP contracts through services and repository', () => {
     expect(sql.mock.calls.map(call => call[0].join(' ')).join(' ')).not.toContain('DELETE FROM autos');
     expect(storage).not.toHaveBeenCalled();
   });
-  it('preserves images referenced by another vehicle during an update', async () => {
-    sql.mockResolvedValueOnce([{ id, cleanup_urls: car.fotos, cleanup_job_id: 8 }])
-      .mockResolvedValueOnce([{ url: car.fotos[0] }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  it('queues removed images without deleting objects that may still appear in the catalog', async () => {
+    sql.mockResolvedValueOnce([{ id, cleanup_urls: car.fotos, cleanup_job_id: 8 }]).mockResolvedValueOnce([]);
     await call(detail, { method: 'PUT', query: { id }, body: car, auth: true });
     await Promise.all(background.mock.calls.map(([task]) => task));
-    expect(storage).toHaveBeenCalledWith([]);
+    expect(storage).not.toHaveBeenCalled();
     const updateSql = sql.mock.calls[0][0].join(' ');
     expect(updateSql).toContain('EXCEPT SELECT unnest(previous.fotos) AS url FROM previous');
+    expect(updateSql).toContain("now() + interval '49 hours'");
   });
   it('does not expose internal errors, advertises allowed methods', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -248,8 +248,10 @@ describe('HTTP contracts through services and repository', () => {
     expect(catalogSql).toContain('FROM autos CROSS JOIN catalog_state');
     expect(catalogSql).toContain('precio * catalog_state.exchange_rate');
     expect(sql.mock.calls[0].slice(1)).not.toContain('1');
-    expect(first.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=120, stale-while-revalidate=86400');
-    expect((await call(autos, { method: 'HEAD' })).statusCode).toBe(200);
+    expect(first.headers['Cache-Control']).toBe('no-store');
+    const canonical = await call(autos, { method: 'HEAD' });
+    expect(canonical.statusCode).toBe(200);
+    expect(canonical.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=120, stale-while-revalidate=86400');
     expect((await call(config, { method: 'PUT', auth: true,
       body: { clave: 'usd_to_ars_rate', valor: '1600' } })).body).toEqual({ ok: true, version: '21' });
     const second = await call(autos);

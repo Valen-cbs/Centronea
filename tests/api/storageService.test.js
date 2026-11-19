@@ -20,6 +20,15 @@ it('skips external references without sending deletion requests to another origi
   await expect(deleteImagesFromR2(['https://foreign.example/autos/a.webp','https://photos.example.evil/autos/a.webp'])).resolves.toBeUndefined();
   expect(send).not.toHaveBeenCalled();
 });
+it('lee una foto histórica por la misma clave y rechaza una respuesta superior al límite de Vercel', async () => {
+  vi.stubEnv('R2_LEGACY_PUBLIC_URLS', 'https://legacy.example/media');
+  const body = { destroy: vi.fn(), transformToByteArray: vi.fn() };
+  send.mockResolvedValue({ ContentType: 'image/webp', ContentLength: 4_000_000, Body: body });
+  await expect(readImageForEditing('https://legacy.example/media/autos/a.webp')).rejects.toMatchObject({ status: 413 });
+  expect(send.mock.calls[0][0].input.Key).toBe('autos/a.webp');
+  expect(body.destroy).toHaveBeenCalledOnce();
+  expect(body.transformToByteArray).not.toHaveBeenCalled();
+});
 it('still rejects invalid paths and query strings on the owned origin', async () => {
   for(const url of ['https://photos.example/private/key','https://photos.example/autos/a.webp?v=1']) {
     await expect(deleteImagesFromR2([url])).rejects.toMatchObject({status:400});

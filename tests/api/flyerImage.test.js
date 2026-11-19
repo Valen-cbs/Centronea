@@ -9,6 +9,7 @@ it.each([
   'http://[::1]/', 'https://photos.example.evil.test/media/a.jpg',
   'https://photos.example@evil.test/media/a.jpg', 'file:///etc/passwd',
   'https://photos.example/media/../../secret', 'https://photos.example/media-other/a.jpg',
+  'https://photos.example/media///other.example/a.jpg',
   'https://user:password@photos.example/media/a.jpg',
   'https://photos.example/media/a.jpg?redirect=http://localhost',
 ])('rejects an untrusted URL before any network access: %s', async url => {

@@ -53,8 +53,25 @@ function decodeImage(src: string, editable = true): Promise<HTMLImageElement> {
 // La vista del recorte reutiliza la foto visible, sin esperar CORS ni al servidor.
 export const loadPhotoPreview = (src: string) => decodeImage(src, false);
 
+function directEditorSource(src: string) {
+  const primary = import.meta.env.VITE_R2_PUBLIC_URL;
+  const legacy = import.meta.env.VITE_R2_LEGACY_PUBLIC_URLS as unknown as string[] | undefined;
+  if (!primary || !legacy?.length) return src;
+  try {
+    const url = new URL(src);
+    if (url.search || url.hash || url.username || url.password) return src;
+    for (const value of legacy) {
+      if (!value.trim()) continue;
+      const base = new URL(`${value.trim().replace(/\/+$/, '')}/`);
+      if (base.origin !== url.origin || !url.pathname.startsWith(`${base.pathname}autos/`)) continue;
+      return new URL(url.pathname.slice(base.pathname.length), `${primary.replace(/\/+$/, '')}/`).href;
+    }
+  } catch { /* Mantener el origen original para imágenes locales y antiguas. */ }
+  return src;
+}
+
 export async function loadEditableImage(src: string) {
-  try { return await decodeImage(src); }
+  try { return await decodeImage(directEditorSource(src)); }
   catch (error) {
     if (!/^https?:/.test(src)) throw error;
     const dataUrl = await readEditableImageSource(src, async () => (await api.get<{ dataUrl: string }>('/api/upload', { url: src })).dataUrl);

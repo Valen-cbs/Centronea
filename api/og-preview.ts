@@ -1,5 +1,6 @@
 import { carIdSchema } from '../shared/carSchemas.ts';
 import { getAutoDetail } from './_services/autoService.ts';
+import { publishedPhotoUrl } from './_lib/r2PhotoUrls.ts';
 import type { ApiRequest, ApiResponse } from './_lib/apiHandler.ts';
 
 function escapeHtml(str: unknown): string {
@@ -53,7 +54,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const description = `${details}. Concesionaria Centronea en Resistencia, Chaco. Encontrá tu próximo vehículo con financiación y toma de usados.`;
 
     const imageUrl = (auto.fotos && auto.fotos.length > 0)
-      ? auto.fotos[0]
+      ? publishedPhotoUrl(auto.fotos[0])
       : `${baseUrl}/og-image.webp`;
 
     const pageUrl = `${baseUrl}/auto/${id}`;

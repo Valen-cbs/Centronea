@@ -1,25 +1,17 @@
 import { HttpError } from './httpError.ts';
+import { resolveR2Photo } from './r2PhotoUrls.ts';
 
 export const MAX_FLYER_IMAGE_BYTES = 8 * 1024 * 1024;
 
 // Sólo se descargan objetos del almacenamiento configurado. Sin redirecciones,
 // credenciales en URL ni destinos controlados por el contenido de la tabla.
 export function validateFlyerImageUrl(value: string): string {
-  const publicBase = process.env.R2_PUBLIC_URL;
-  if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
-  let base;
-  let url;
-  try {
-    base = new URL(`${publicBase.replace(/\/$/, '')}/`);
-    url = new URL(value);
-  } catch {
-    throw new HttpError(400, 'URL de imagen inválida.');
-  }
-  if (base.protocol !== 'https:' || url.protocol !== 'https:' || url.origin !== base.origin ||
-      !url.pathname.startsWith(base.pathname) || url.username || url.password || url.search || url.hash) {
+  if (!process.env.R2_PUBLIC_URL) throw new HttpError(503, 'Almacenamiento no configurado.');
+  const image = resolveR2Photo(value, { vehicleOnly: false });
+  if (!image) {
     throw new HttpError(400, 'La imagen debe pertenecer al almacenamiento configurado.');
   }
-  return url.href;
+  return image.urls[0];
 }
 
 export async function fetchImageBuffer(value: string, signal?: AbortSignal | null) {

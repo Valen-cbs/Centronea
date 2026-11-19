@@ -4,14 +4,7 @@ import { base64Schema } from './_schemas/mediaSchemas.ts';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.ts';
 import { uploadImage, uploadImagePair, readImageForEditing } from './_services/storageService.ts';
 import { uploadSchema, uploadDeleteSchema, uploadReadSchema } from './_schemas/uploadSchemas.ts';
-
-export const config = {
-  api: {
-    bodyParser: {
-      sizeLimit: '10mb',
-    },
-  },
-};
+import { fitsPhotoTransport } from '../shared/mediaTransport.ts';
 
 function decodeImage(dataUrl: string) {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -34,12 +27,17 @@ function decodeImage(dataUrl: string) {
 export default createRouter({
   GET: apiHandler({ auth: true, query: uploadReadSchema }, async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.status(200).json({ dataUrl: await readImageForEditing(req.query.url) });
+    const started = performance.now();
+    const dataUrl = await readImageForEditing(req.query.url);
+    res.setHeader('Server-Timing', `r2-read;dur=${Math.round(performance.now() - started)}`);
+    return res.status(200).json({ dataUrl });
   }),
   // POST: Subir imagen a Cloudflare R2 (Protegido y validado)
   POST: apiHandler({ auth: true, body: uploadSchema }, async (req, res) => {
     const { dataUrl, thumbnailDataUrl, autoId } = req.body;
+    if (!fitsPhotoTransport(req.body)) throw new HttpError(413, 'Las imágenes superan el tamaño permitido para subir.');
     // Validate both inputs before sending either object to storage.
+    const started = performance.now();
     const image = decodeImage(dataUrl);
     const thumbnail = thumbnailDataUrl ? decodeImage(thumbnailDataUrl) : null;
     if (thumbnail && image.mimeType !== thumbnail.mimeType) {
@@ -47,9 +45,11 @@ export default createRouter({
     }
     const folder = autoId ? `autos/${autoId}` : 'autos/uploads';
     const key = `${folder}/foto-${randomUUID()}${thumbnail ? '-full' : ''}.${image.ext}`;
+    const validated = performance.now();
     const publicUrl = thumbnail
       ? await uploadImagePair(image, thumbnail, key)
       : await uploadImage(image.buffer, image.mimeType, key);
+    res.setHeader('Server-Timing', `image-validation;dur=${Math.round(validated - started)}, r2-write;dur=${Math.round(performance.now() - validated)}`);
     return res.status(200).json({ ok: true, url: publicUrl, key });
   }),
 

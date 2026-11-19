@@ -16,7 +16,7 @@ UI -> UI : validar formulario y congelar datos enviados
 alt datos inválidos o guardado en curso
   UI --> U : errores de campo o acción ocupada
 else formulario aceptado
-  UI -> C : saveCar({id?,values,existingPhotos,newFiles})
+  UI -> C : saveCar({id?,expectedRevision?,creation?,values,fotos})
   C -> C : parse de campos y reunir archivos pendientes e historial
   ref over C, Media : SI-01 Preparar y subir archivos pendientes
   alt falla la preparación o subida
@@ -24,22 +24,20 @@ else formulario aceptado
   else URLs disponibles
     C -> C : normalizeCarPayload(values, urls)
     alt alta
-      C -> A : POST /api/autos con JWT
+      C -> A : POST /api/autos con JWT e Idempotency-Key
       A -> A : autorizar y validar autoCreateSchema
-      A -> S : createAuto(payload)
-      S -> DB : INSERT autos y triggers
+      A -> S : createAuto(payload,requestId)
+      S -> DB : INSERT con requestId como id; en conflicto no repetir INSERT
     else edición
-      C -> A : PUT /api/autos/id con JWT
+      C -> A : PUT /api/autos/id con JWT y X-Vehicle-Revision
       A -> A : autorizar y validar id y autoUpdateSchema
-      A -> S : updateAuto(id,payload)
-      S -> DB : UPDATE y encolado de fotos removidas en la misma sentencia
+      A -> S : updateAuto(id,payload,expectedRevision)
+      S -> DB : bloquear fila si coincide revisión, UPDATE y encolar fotos removidas
     end
     alt escritura confirmada
       DB --> S : resultado confirmado
       S -> S : invalidar RAM de vehículos
-      opt edición con trabajo de limpieza
-        S ->> S : cleanupPhotos con waitUntil
-      end
+      note over DB : El cron existente retira fotos sin referencias a partir de 49 h.
       S -> DB : leer catalog_version después del commit
       DB --> S : versión global observada o error auxiliar
       opt corresponde análisis de fotos
@@ -49,7 +47,7 @@ else formulario aceptado
       A --> C : 201 alta o 200 edición
       C -> Fx : applyVehicleMutationEffects(version,create/update,id)
       Fx -> Fx : clearEditableImageCache()
-      Fx -> Cache : invalidateCatalogCaches(version)
+      Fx -> Cache : invalidateCatalogCaches(version,vehicleId)
       Cache -> Cache : vaciar snapshot, consultas y detalle local
       Cache -> Cache : guardar versión disponible y emitir evento de catálogo
       Cache --> Fx : invalidación completada
@@ -65,6 +63,18 @@ else formulario aceptado
     else confirmación de escritura perdida
       A --x C : respuesta no disponible
       C --> UI : error; mantener objetos subidos
+      opt mismo borrador de alta todavía abierto
+        U -> UI : reintentar publicación
+        UI -> C : saveCar con el mismo intento
+        C -> A : repetir POST con mismo cuerpo y misma clave
+        A -> S : createAuto(payload,requestId)
+        S -> DB : insertar sólo si el UUID aún no existe
+        DB --> S : fila insertada o confirmación de repetición
+        S --> A : recibo con mismo id
+        A --> C : 201
+        C -> Fx : invalidar y notificar confirmación
+        C --> UI : publicación confirmada
+      end
     end
   end
 end

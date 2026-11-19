@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 
 import { createDevApiMiddleware } from './api/_lib/devMiddleware.ts';
 import { assertServerOnlySecrets } from './scripts/security-env.mts';
-import { hardenHtmlCsp } from './scripts/html-csp.mts';
+import { allowPhotoOrigins, hardenHtmlCsp } from './scripts/html-csp.mts';
 
 function apiDevPlugin() {
   return {
@@ -18,13 +18,19 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   assertServerOnlySecrets({ ...process.env, ...env });
   Object.assign(process.env, env);
+  const photoBase = process.env.R2_PUBLIC_URL;
+  const legacyPhotoBases = (process.env.R2_LEGACY_PUBLIC_URLS || '').split(',');
 
   return {
     plugins: [react(), apiDevPlugin(), {
       name: 'production-script-csp',
       apply: 'build',
-      transformIndexHtml: { order: 'post', handler: hardenHtmlCsp },
+      transformIndexHtml: { order: 'post', handler: html => hardenHtmlCsp(allowPhotoOrigins(html, [photoBase, ...legacyPhotoBases])) },
     }],
+    define: {
+      'import.meta.env.VITE_R2_PUBLIC_URL': JSON.stringify(photoBase || ''),
+      'import.meta.env.VITE_R2_LEGACY_PUBLIC_URLS': JSON.stringify(legacyPhotoBases),
+    },
     server: {
       host: true,
       port: 5173,

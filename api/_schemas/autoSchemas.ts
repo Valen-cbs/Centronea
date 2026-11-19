@@ -20,15 +20,16 @@ export const autoQuerySchema = z.object({
   minPrice: z.coerce.number().nonnegative().optional(),
   maxPrice: z.coerce.number().nonnegative().optional(),
   currency: z.enum(['USD', 'ARS']).optional(),
+  rate: z.unknown().optional(), // Compatibilidad: nunca interviene en el cálculo.
   photos: z.enum(['', 'all']).optional().default(''),
   inventory: z.literal('all').optional(),
   trash: z.enum(['exclude', 'only']).optional().default('exclude'),
   sold: z.enum(['exclude', 'only']).optional().default('exclude'),
-}).refine((q) => !(q.trash === 'only' && q.sold === 'only'), {
+}).strict().refine((q) => !(q.trash === 'only' && q.sold === 'only'), {
   path: ['sold'], message: 'Seleccioná vendidos o papelera, no ambos.',
 }).refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
   path: ['maxPrice'], message: 'El precio máximo debe ser mayor o igual al mínimo.',
-});
+}).transform(({ rate: _clientRate, ...query }) => query);
 
 export const autoCreateSchema = carWriteSchema;
 export const autoUpdateSchema = carUpdateSchema;

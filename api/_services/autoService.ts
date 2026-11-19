@@ -7,12 +7,16 @@ import * as cleanupRepository from '../_repositories/mediaCleanupRepository.ts';
 import type { CleanupJobId } from '../_repositories/mediaCleanupRepository.ts';
 import { waitUntil } from '@vercel/functions';
 import { scanCarForFinancing } from './flyerAnalysisService.ts';
-import { toPublicAuto } from '../../shared/publicAuto.ts';
+import { toPublicAuto as projectPublicAuto } from '../../shared/publicAuto.ts';
+import { getPhotoReferenceAliases, publishedPhotoUrl } from '../_lib/r2PhotoUrls.ts';
 import type {
   AssignOwnerCommand, AssignOwnerReceipt, EmptyTrashReceipt, MutationReceipt, PermanentDeleteReceipt,
   ReplacePhotoCommand, ReplacePhotoReceipt, VehicleDeleteReceipt, VehicleSaveReceipt,
 } from '../../shared/vehicleCommands.ts';
-export { toPublicAuto } from '../../shared/publicAuto.ts';
+export function toPublicAuto<Auto extends { fotos?: string[] | null }>(auto: Auto) {
+  const publicAuto = projectPublicAuto(auto);
+  return Array.isArray(auto.fotos) ? { ...publicAuto, fotos: auto.fotos.map(publishedPhotoUrl) } : publicAuto;
+}
 
 export async function getCatalog(query: CatalogQuery & { sortBy: string }, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
@@ -67,7 +71,8 @@ export async function getAutoPhotos(id: string, isAdmin = false) {
 
 export async function getAutoPhotoSnapshot(id: string, isAdmin = false) {
   if (isAdmin) return repository.getAutoPhotoSnapshot(id, true);
-  return rememberData('vehicles', { type: 'photos', id }, () => repository.getAutoPhotoSnapshot(id));
+  const snapshot = await rememberData('vehicles', { type: 'photos', id }, () => repository.getAutoPhotoSnapshot(id));
+  return snapshot ? { ...snapshot, fotos: snapshot.fotos.map(publishedPhotoUrl) } : null;
 }
 
 export async function getSitemapCars() {
@@ -75,9 +80,10 @@ export async function getSitemapCars() {
 }
 
 export async function removeUnusedImages(urls: string[]) {
-  const referenced = new Set(await repository.getReferencedPhotos(urls));
+  const aliases = urls.map(url => [url, getPhotoReferenceAliases(url)] as const);
+  const referenced = new Set(await repository.getReferencedPhotos([...new Set(aliases.flatMap(([, candidates]) => candidates))]));
   const { deleteImagesFromR2 } = await import('./storageService.ts');
-  await deleteImagesFromR2(urls.filter(url => !referenced.has(url)));
+  await deleteImagesFromR2(aliases.filter(([, candidates]) => !candidates.some(candidate => referenced.has(candidate))).map(([url]) => url));
 }
 
 function describeError(error: unknown): string {
@@ -156,18 +162,23 @@ function dispatchBackgroundFlyerScan(autoId: string, fotos: string[]) {
   } catch { /* El servidor local deja completar la promesa. */ }
 }
 
-export async function createAuto(data: CreateVehicle): Promise<VehicleSaveReceipt> {
-  const id = await repository.createAuto(data);
+export async function createAuto(data: CreateVehicle, requestId?: string): Promise<VehicleSaveReceipt> {
+  const id = requestId ? await repository.createAutoOnce(data, requestId) : await repository.createAuto(data);
   invalidateData('vehicles');
   const version = await readCommittedCatalogVersion();
+  if (id === null) return { ok: true, id: requestId, version };
   dispatchBackgroundFlyerScan(id, data.fotos);
   return { ok: true, id, version };
 }
-export async function updateAuto(id: string, data: UpdateVehicle): Promise<VehicleSaveReceipt> {
-  const updated = await repository.updateAuto(id, data);
-  if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
+export async function updateAuto(id: string, data: UpdateVehicle, expectedRevision?: string): Promise<VehicleSaveReceipt> {
+  const updated = expectedRevision ? await repository.updateAuto(id, data, expectedRevision) : await repository.updateAuto(id, data);
+  if (!updated) {
+    if (expectedRevision && await repository.getAutoById(id, true)) {
+      throw new HttpError(409, 'El vehículo cambió mientras lo editabas. Revisá la ficha actual antes de volver a guardar.');
+    }
+    throw new HttpError(404, 'Vehículo no encontrado');
+  }
   invalidateData('vehicles');
-  scheduleMediaCleanup(cleanupPhotos(updated));
   const version = await readCommittedCatalogVersion();
   const photosChanged = updated.needs_flyer_scan ?? (updated.photos_changed ||
     (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||

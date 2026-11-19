@@ -2,6 +2,8 @@ import { HttpError } from '../_lib/httpError.ts';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.ts';
 import { getThumbnailKey } from '../../shared/photoVariants.ts';
+import { MAX_EDITABLE_IMAGE_BYTES } from '../../shared/mediaTransport.ts';
+import { resolveR2Photo } from '../_lib/r2PhotoUrls.ts';
 
 let cachedR2Client: S3Client | null = null;
 
@@ -44,19 +46,24 @@ export function resetR2ClientForTests() {
 export async function readImageForEditing(value: string): Promise<string> {
   const publicBase = process.env.R2_PUBLIC_URL;
   if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
-  const base = new URL(`${publicBase.replace(/\/$/, '')}/`);
-  const url = new URL(value);
-  const key = url.pathname.slice(base.pathname.length);
-  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.search || url.hash ||
-      !key.startsWith('autos/') || key.includes('..') || key.includes('%')) {
+  const photo = resolveR2Photo(value);
+  if (!photo) {
     throw new HttpError(400, 'La imagen no pertenece al almacenamiento de Centronea.');
   }
-  const result = await getR2Client().send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
-  if (!/^image\/(jpeg|png|webp)$/.test(result.ContentType || '') || (result.ContentLength ?? 0) > 8 * 1024 * 1024) {
+  const result = await getR2Client().send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: photo.key }), {
+    abortSignal: AbortSignal.timeout(10_000),
+  });
+  if ((result.ContentLength ?? 0) > MAX_EDITABLE_IMAGE_BYTES) {
+    if (result.Body && 'destroy' in result.Body) result.Body.destroy();
+    throw new HttpError(413, 'La foto es demasiado grande para el recorte alternativo.');
+  }
+  if (!/^image\/(jpeg|png|webp)$/.test(result.ContentType || '')) {
+    if (result.Body && 'destroy' in result.Body) result.Body.destroy();
     throw new HttpError(400, 'Formato de imagen inválido.');
   }
   if (!result.Body) throw new Error('El almacenamiento no devolvió la imagen.');
   const bytes = await result.Body.transformToByteArray();
+  if (bytes.byteLength > MAX_EDITABLE_IMAGE_BYTES) throw new HttpError(413, 'La foto es demasiado grande para el recorte alternativo.');
   return `data:${result.ContentType};base64,${Buffer.from(bytes).toString('base64')}`;
 }
 
@@ -130,18 +137,11 @@ export async function deleteImagesFromR2(imageUrls: string[] = []) {
 
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
   if (!publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
-  const base = new URL(`${publicBase}/`);
   let skippedExternal = 0;
   const keys = [...new Set(imageUrls.map(value => {
-    const url = new URL(value);
-    if (url.origin !== base.origin) { skippedExternal++; return []; }
-    if (!url.pathname.startsWith(base.pathname) || url.search || url.hash) {
-      throw new HttpError(400, 'La imagen no pertenece al almacenamiento de Centronea.');
-    }
-    const key = url.pathname.slice(base.pathname.length);
-    if (!key.startsWith('autos/') || key.includes('..') || key.includes('%')) {
-      throw new HttpError(400, 'Ruta de imagen inválida.');
-    }
+    const photo = resolveR2Photo(value);
+    if (!photo) { skippedExternal++; return []; }
+    const { key } = photo;
     const thumbnail = getThumbnailKey(key);
     return thumbnail ? [key, thumbnail] : [key];
   }).flat())];

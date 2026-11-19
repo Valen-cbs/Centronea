@@ -1,9 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ApiRequest, ApiResponse, ApiRoute } from './apiHandler.ts';
+import { MAX_MEDIA_JSON_BYTES } from '../../shared/mediaTransport.ts';
 
 const STATIC_ROUTES = Object.fromEntries(['login', 'upload', 'autos', 'chat', 'transcribe', 'tts', 'config', 'sitemap', 'og-preview', 'parse-car']
   .map(name => [`/api/${name}`, `./api/${name}.ts`]));
-const MAX_BODY_BYTES = 4 * 1024 * 1024 + 64 * 1024;
+const MAX_BODY_BYTES = MAX_MEDIA_JSON_BYTES;
 
 export function createDevApiMiddleware(loadModule: (path: string) => Promise<{ default?: ApiRoute }>) {
   return async (incoming: IncomingMessage, outgoing: ServerResponse, next: () => void) => {

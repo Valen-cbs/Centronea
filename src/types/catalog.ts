@@ -73,4 +73,5 @@ export interface CatalogVersionChange {
   refreshed?: boolean;
   invalidated?: boolean;
   pricingOnly?: boolean;
+  vehicleId?: VehicleId;
 }

@@ -45,10 +45,10 @@ it('rechaza una URL inválida sin encolar un reintento permanente', async () => 
   expect(mocks.enqueue).not.toHaveBeenCalled();
 });
 
-it.each(['update', 'permanent-delete', 'empty-trash'])('confirms %s without waiting for R2 and keeps cleanup alive with waitUntil', async action => {
+it.each(['permanent-delete', 'empty-trash'])('confirms %s without waiting for R2 and keeps due cleanup alive with waitUntil', async action => {
   let finish;
   mocks.storage.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-  const result = action === 'update' ? await updateAuto('one', { fotos: [] }) : action === 'permanent-delete' ? await permanentlyDeleteAuto('one') : await emptyTrash();
+  const result = action === 'permanent-delete' ? await permanentlyDeleteAuto('one') : await emptyTrash();
   expect(result.ok).toBe(true);
   expect(result.version).toBe('31');
   expect(mocks.waitUntil).toHaveBeenCalledOnce();
@@ -63,7 +63,8 @@ it('retains a durable retry when R2 fails after the vehicle was saved', async ()
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   mocks.storage.mockRejectedValue(new Error('R2 unavailable'));
   await expect(updateAuto('one', { fotos: [] })).resolves.toMatchObject({ ok: true });
-  await mocks.waitUntil.mock.calls[0][0];
+  expect(mocks.storage).not.toHaveBeenCalled();
+  await expect(retryPendingMediaCleanup()).resolves.toEqual({ processed: 1, completed: 0, pending: 1 });
   expect(mocks.failed).toHaveBeenCalledWith(8, 'R2 unavailable');
   expect(mocks.complete).not.toHaveBeenCalled();
   log.mockRestore();
@@ -103,8 +104,20 @@ it('confirms a committed write if the auxiliary revision read fails without inve
   mocks.revision.mockRejectedValueOnce(new Error('Temporary read failure'));
   await expect(updateAuto('one', { fotos: [] })).resolves.toMatchObject({ ok: true, version: null });
   expect(log).toHaveBeenCalledWith('[catalog] Mutación confirmada; no se pudo leer su revisión:', 'Temporary read failure');
-  await mocks.waitUntil.mock.calls[0][0];
+  expect(mocks.storage).not.toHaveBeenCalled();
   log.mockRestore();
+});
+
+it('protege la foto que sigue referenciada por el dominio anterior', async () => {
+  const oldUrl = 'https://legacy.example/autos/old.webp';
+  vi.stubEnv('R2_PUBLIC_URL', 'https://photos.example');
+  vi.stubEnv('R2_LEGACY_PUBLIC_URLS', 'https://legacy.example');
+  try {
+    mocks.referenced.mockResolvedValue([oldUrl]);
+    await removeOrQueueUnusedImages(urls);
+    expect(mocks.referenced).toHaveBeenCalledWith([...urls, oldUrl]);
+    expect(mocks.storage).toHaveBeenCalledWith([]);
+  } finally { vi.unstubAllEnvs(); }
 });
 
 it('does not acknowledge a mutation whose SQL transaction failed', async () => {

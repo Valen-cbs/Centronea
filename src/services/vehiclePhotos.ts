@@ -32,10 +32,11 @@ export function getCachedPhotos(id: VehicleId, revision?: VehicleRevision | null
   return photos.length && (detail?.fotos_total == null || photos.length >= Number(detail.fotos_total)) ? photos : null;
 }
 
-export function clearPhotosCache() {
+export function clearPhotosCache(id?: VehicleId | null, invalidateTransport = true) {
   generation++;
-  api.invalidateCatalogRequests();
-  photosCache.clear();
+  if (invalidateTransport) api.invalidateCatalogRequests();
+  if (id == null) photosCache.clear();
+  else photosCache.delete(String(id));
   inFlightPhotos.clear();
 }
 

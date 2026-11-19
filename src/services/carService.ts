@@ -4,6 +4,7 @@ import { carFieldsSchema } from '../../shared/carSchemas.js';
 import { MAX_CAR_PHOTOS } from '../../shared/constants.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
+import { measureAdminOperation } from '../lib/adminTiming.js';
 import type { PhotoUploadProgress } from './photoUploadQueue.js';
 import { applyVehicleMutationEffects, parseVehicleWriteReceipt, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 import {
@@ -11,16 +12,29 @@ import {
   vehicleSaveReceiptSchema, vehicleSectionReceiptSchema,
 } from '../../shared/vehicleCommands.js';
 import type { MutationReceipt } from '../../shared/vehicleCommands.js';
-import type { AdminVehicleRow, VehicleId } from '../types/catalog.js';
+import type { AdminVehicleRow, VehicleId, VehicleRevision } from '../types/catalog.js';
 import type { EditableVehiclePhoto, UploadPhotoFile, VehiclePhotoRevision } from '../types/vehiclePhotos.js';
 
 export { assignCarOwner, saveCarPhoto } from './vehicleCommands.js';
 
 type VehicleReference = { id: VehicleId };
 type PendingPhoto = Partial<Pick<EditableVehiclePhoto, 'url' | 'history' | 'pendingFile'>>;
+type CarPayload = ReturnType<typeof normalizeCarPayload>;
+
+export interface VehicleCreationAttempt {
+  pending?: {
+    id: string;
+    files: UploadPhotoFile[];
+    fields: string;
+    payload: CarPayload;
+    uploadedUrls: string[];
+  };
+}
 
 export interface SaveCarInput {
   id?: VehicleId | null;
+  expectedRevision?: VehicleRevision | null;
+  creation?: VehicleCreationAttempt;
   values: object;
   existingPhotos?: (string | PendingPhoto)[];
   newFiles?: UploadPhotoFile[];
@@ -34,7 +48,15 @@ export async function fetchUnassignedCars() {
   return result.data;
 }
 
-export async function saveCar({ id, values, existingPhotos = [], newFiles = [], onProgress }: SaveCarInput) {
+export async function saveCar({ id, expectedRevision, creation, values, existingPhotos = [], newFiles = [], onProgress }: SaveCarInput) {
+  const pending = !id ? creation?.pending : undefined;
+  const fields = creation ? JSON.stringify(values) : '';
+  if (pending) {
+    if (fields !== pending.fields || newFiles.length !== pending.files.length || newFiles.some((file, i) => file !== pending.files[i])) {
+      throw new Error('La publicación anterior no se pudo confirmar. Revisá el inventario antes de enviar un borrador distinto.');
+    }
+    return submitVehicle(pending.payload, pending.uploadedUrls, { creation, onProgress }, true);
+  }
   carFieldsSchema.parse(values);
   if (existingPhotos.length + newFiles.length < 1 || existingPhotos.length + newFiles.length > MAX_CAR_PHOTOS) {
     throw new Error('El vehículo debe tener entre 1 y 50 fotos.');
@@ -48,26 +70,54 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [], 
     : await uploadCarImages(files, id);
   const uploaded = new Map(files.map((file, index) => [file, uploadedUrls[index]]));
   const resolveUrl = (photo: VehiclePhotoRevision) => photo.file ? uploaded.get(photo.file) : photo.url;
-  let submitted = false;
+  let payload: CarPayload;
   try {
     const urls = photos.map(photo => photo.pendingFile ? uploaded.get(photo.pendingFile) : photo.url);
     const history = Object.fromEntries(photos.flatMap((photo, index) => photo.history?.length
       ? [[urls[index], photo.history.map(revision => ({ url: resolveUrl(revision), savedAt: revision.savedAt }))]] : []));
     const hasHistory = photos.some(photo => Object.hasOwn(photo, 'history'));
-    const payload = normalizeCarPayload({ ...values, ...(hasHistory ? { fotos_historial: history } : {}) }, urls);
+    payload = normalizeCarPayload({ ...values, ...(hasHistory ? { fotos_historial: history } : {}) }, urls);
+  } catch (error) {
+    await compensateUpload(uploadedUrls, error);
+    throw error;
+  }
+  if (!id && creation && typeof globalThis.crypto?.randomUUID === 'function') {
+    creation.pending = { id: globalThis.crypto.randomUUID(), fields, files: [...newFiles], payload, uploadedUrls };
+  }
+  return submitVehicle(payload, uploadedUrls, { id, expectedRevision, creation, onProgress });
+}
+
+async function compensateUpload(urls: string[], error: unknown) {
+  if (!urls.length) return;
+  try { await removeCarImages(urls); } catch {
+    if (error instanceof Error) error.message += ' Quedaron fotos pendientes de limpieza.';
+  }
+}
+
+async function submitVehicle(payload: CarPayload, uploadedUrls: string[], {
+  id, expectedRevision, creation, onProgress,
+}: Pick<SaveCarInput, 'id' | 'expectedRevision' | 'creation' | 'onProgress'>, replay = false) {
+  try {
     onProgress?.({ phase: 'saving-vehicle' });
-    submitted = true;
-    const reply = id ? await api.put(`/api/autos/${id}`, payload) : await api.post('/api/autos', payload);
+    const requestId = creation?.pending?.id;
+    const reply = await measureAdminOperation('vehicle-save', () => {
+      if (id) return expectedRevision
+        ? api.put(`/api/autos/${id}`, payload, { headers: { 'X-Vehicle-Revision': String(expectedRevision) } })
+        : api.put(`/api/autos/${id}`, payload);
+      return requestId
+        ? api.post('/api/autos', payload, { headers: { 'Idempotency-Key': requestId } })
+        : api.post('/api/autos', payload);
+    });
     const result = parseVehicleWriteReceipt(vehicleSaveReceiptSchema, reply);
+    if (creation) delete creation.pending;
     applyVehicleMutationEffects(result.version, id ? 'update' : 'create', id || result.id);
     return result;
   } catch (error) {
     // Una interrupción de red puede ocurrir después de confirmar la escritura.
     // Sólo compensar si sabemos que el servidor rechazó la petición.
-    if (uploadedUrls.length && (!submitted || wasVehicleWriteRejected(error))) {
-      try { await removeCarImages(uploadedUrls); } catch {
-        if (error instanceof Error) error.message += ' Quedaron fotos pendientes de limpieza.';
-      }
+    if (!replay && wasVehicleWriteRejected(error)) {
+      if (creation) delete creation.pending;
+      await compensateUpload(uploadedUrls, error);
     }
     throw error;
   }

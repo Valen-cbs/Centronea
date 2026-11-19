@@ -3,6 +3,7 @@ import { carIdSchema } from '../../shared/carSchemas.ts';
 import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { rememberData, invalidateData } from '../_lib/dataCache.ts';
+import { publishedPhotoUrl } from '../_lib/r2PhotoUrls.ts';
 import { toPublicAuto } from '../../shared/publicAuto.ts';
 import type { ConfigCommand } from '../_schemas/configSchemas.ts';
 
@@ -49,7 +50,8 @@ async function buildPublicConfig() {
     }
 
     const currentCars = allIds.size > 0 ? await getCarSummariesByIds([...allIds]) : [];
-    const carMap = new Map(currentCars.map(car => [car.id, toPublicAuto(car)]));
+    const carMap = new Map(currentCars.map(car => [car.id, toPublicAuto(Array.isArray(car.fotos)
+      ? { ...car, fotos: car.fotos.map(publishedPhotoUrl) } : car)]));
 
     for (const [key, ids] of Object.entries(extractedMap)) {
       carousel[key] = ids.map(id => carMap.get(id)).filter(Boolean);

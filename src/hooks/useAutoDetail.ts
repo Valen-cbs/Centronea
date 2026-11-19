@@ -100,13 +100,14 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {})
     // globales de versión para no interrumpir formularios que el usuario está editando activamente.
     const handleVersionChange = (event: CustomEvent<CatalogVersionChange>) => {
       if (admin || event.detail?.pricingOnly) return;
+      if (event.detail?.vehicleId != null && String(event.detail.vehicleId) !== String(id)) return;
       if (!event.detail?.invalidated && event.detail?.version == null) return;
       reset();
       refetch();
     };
     window.addEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
     return () => window.removeEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
-  }, [refetch, reset, admin]);
+  }, [refetch, reset, admin, id]);
 
   // Patrón oficial de React: ajuste síncrono durante render si el id cambia
   // Evita mostrar el auto anterior (stale data) y reevalúa caché de sesión de inmediato

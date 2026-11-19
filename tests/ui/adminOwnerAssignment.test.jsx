@@ -32,7 +32,7 @@ it('guarda un auto a la vez, pide el nombre de otra entidad y termina con la col
   render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
   const firstOwner = await open();
   expect(screen.queryByText('Elegí un dueño, guardá y continuá con el siguiente auto.')).toBeNull();
-  expect(document.activeElement).toBe(firstOwner);
+  await waitFor(() => expect(document.activeElement).toBe(firstOwner));
   expect(screen.getByText('Toyota Corolla')).toBeDefined();
   expect(screen.queryByText('Ford Focus')).toBeNull();
   expect(screen.getByRole('button', { name: 'Guardar y siguiente' }).disabled).toBe(true);

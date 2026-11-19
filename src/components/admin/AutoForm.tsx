@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react';
 import type { AutoCatalogItem } from '../../types/domain.js';
-import type { SaveCarInput, VehicleSaveProgress } from '../../services/carService.js';
+import type { SaveCarInput, VehicleCreationAttempt, VehicleSaveProgress } from '../../services/carService.js';
 import type { CarFormValues } from '../../lib/carFormState.js';
 import type { EditableVehiclePhoto, UploadPhotoFile } from '../../types/vehiclePhotos.js';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -40,6 +40,8 @@ export default function AutoForm({
 
   const currentAutoId = currentAuto?.id != null ? String(currentAuto.id) : null;
   const prevAutoIdRef = useRef(currentAutoId);
+  const draftRevision = useRef(currentAuto?.revision);
+  const creation = useRef<VehicleCreationAttempt>({});
 
   const [values, setValues] = useState(() => createCarFormValues(currentAuto));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -92,6 +94,8 @@ export default function AutoForm({
       return;
     }
     prevAutoIdRef.current = currentAutoId;
+    draftRevision.current = currentAuto?.revision;
+    creation.current = {};
 
     setFieldErrors({});
     setServerError('');
@@ -125,6 +129,7 @@ export default function AutoForm({
   }, [saving, handleFilesSelected, fieldErrors.fotos]);
 
   const resetForm = () => {
+    creation.current = {};
     setValues(createCarFormValues());
     resetPhotos([]);
     setFieldErrors({});
@@ -160,6 +165,8 @@ export default function AutoForm({
     try {
       await onSubmit({
         id: currentAuto?.id,
+        expectedRevision: draftRevision.current,
+        creation: currentAuto ? undefined : creation.current,
         values,
         existingPhotos,
         removedPhotos,

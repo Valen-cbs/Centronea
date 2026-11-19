@@ -64,7 +64,10 @@ async function request(endpoint: string, options: RequestOptions = {}): Promise<
         }
       }
 
-      const data: unknown = await response.json().catch(() => { throw new ApiError('Respuesta inválida del servidor.', response.status >= 400 ? response.status : 502); });
+      const data: unknown = await response.json().catch(() => {
+        const message = response.status === 413 ? 'El archivo supera el tamaño que admite el servidor.' : 'Respuesta inválida del servidor.';
+        throw new ApiError(message, response.status >= 400 ? response.status : 502);
+      });
 
       if (!response.ok) {
         const error = typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
