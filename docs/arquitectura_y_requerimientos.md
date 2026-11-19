@@ -71,7 +71,7 @@ Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio
 
 ### Regla 2: Control Estricto de Alcance y Protección del Footer/Mapa
 - Modificar única y exclusivamente los componentes solicitados por el usuario.
-- **NUNCA** modificar el Footer (`src/components/Footer.jsx`) ni alterar el iframe de Google Maps (`EMBED_MAP_URL`), coordenadas o estilos visuales.
+- **NUNCA** modificar el Footer (`src/components/Footer.tsx`) ni alterar el iframe de Google Maps (`EMBED_MAP_URL`), coordenadas o estilos visuales.
 
 ### Regla 3: CERO Auto-Scroll Vertical Involuntario (`scrollIntoView` PROHIBIDO)
 - **NUNCA** invocar `element.scrollIntoView()` en miniaturas, pestañas o carruseles.
@@ -225,7 +225,7 @@ La acción administrativa de papelera actualiza `deleted_at`. El repositorio exi
 - **Exclusión Mutua Absoluta**: **CERO DUPLICADOS ENTRE CICLOS**. Un auto en el Ciclo 0 no puede estar en el Ciclo 1, 2 o 3. Al autocompletar cupos, se filtran exclusivamente los autos que no hayan sido utilizados en ningún ciclo previo (`usedCarIds`).
 - **Preferencia Horaria del Ciclo 0**: El Ciclo 0 rota día a día entre **Mañana (06-12), Tarde (12-18) y Noche (18-24)**; **NUNCA se muestra en la Madrugada (00-06)**.
 
-### 7.2. Matriz de Rotación Balanceada en el Cliente (`src/lib/carouselRotation.js`)
+### 7.2. Matriz de Rotación Balanceada en el Cliente (`src/lib/carouselRotation.ts`)
 Para no requerir funciones serverless ni consultas extra a Neon, el navegador calcula el ciclo activo de forma determinística según el día y la hora:
 
 | Franja Horaria | Patrón Día 0 | Patrón Día 1 | Patrón Día 2 |
@@ -255,19 +255,19 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 - **Inyección en Servidor**: Al enviar una consulta, `api/chat.ts` recibe `currentCarId`, localiza el vehículo en memoria e inyecta la etiqueta `<user_current_context>` en el System Prompt, permitiendo a la IA responder con total precisión a preguntas como *"¿Cuánto vale este auto?"* o *"¿Qué detalles tiene?"*.
 
 ### 8.3. Modos de Audio y Voz
-1. **Búsqueda por Voz en Portada (`src/components/SearchBar.tsx` y `src/hooks/useVoiceInput.js`)**:
+1. **Búsqueda por Voz en Portada (`src/components/SearchBar.tsx` y `src/hooks/useVoiceInput.ts`)**:
    - Micrófono integrado en la barra de búsqueda principal.
    - Utiliza Web Speech API nativa con fallback automático a grabación binaria (`AudioRecorder`) y transcripción mediante `/api/transcribe`. [Secuencia de dictado](uml/svg/uc-12-dictado.svg)
    - Desplazamiento horizontal automático mientras se dicta, respetando estrictamente la Regla 3 (sin alterar `window.scrollY`).
-2. **Modo Dictado en Widget de Chat (`src/components/chat/ChatInputForm.jsx`)**:
+2. **Modo Dictado en Widget de Chat (`src/components/chat/ChatInputForm.tsx`)**:
    - Micrófono para dictar mensajes con auto-envío opcional al finalizar la locución.
 ### 8.4. Sanitización y Derivación a WhatsApp
-- **Erradicación de Tablas Markdown (`src/lib/chatMarkdownCleaner.js`)**: Las tablas con pipes (`|`) se desbordan en pantallas móviles (320px–420px). El limpiador las transforma determinísticamente en viñetas fluidas:
+- **Erradicación de Tablas Markdown (`src/lib/chatMarkdownCleaner.ts`)**: Las tablas con pipes (`|`) se desbordan en pantallas móviles (320px–420px). El limpiador las transforma determinísticamente en viñetas fluidas:
   ```markdown
   • **Motor**: 1.8 Nafta
   • **Transmisión**: Automática CVT
   ```
-- **Extracción de Intenciones para WhatsApp (`src/lib/chatContextExtractor.js`)**: Analiza la conversación y sintetiza la intención comercial en un mensaje de WhatsApp ultraconciso (entre 90 y 130 caracteres) para Miguel Cabás:
+- **Extracción de Intenciones para WhatsApp (`src/lib/chatContextExtractor.ts`)**: Analiza la conversación y sintetiza la intención comercial en un mensaje de WhatsApp ultraconciso (entre 90 y 130 caracteres) para Miguel Cabás:
   - *"Hola Miguel, te consulto por el Corolla 2022 y entregar mi Gol 2018 en permuta."*
 
 ### 8.5. Analizador de Flyers Publicitarios de Financiación (`api/_services/flyerAnalysisService.ts`)

@@ -14,7 +14,7 @@ import { dedupeCarsById } from '../lib/carouselRotation.js';
  */
 export const sanitizeHeroCars = dedupeCarsById;
 
-export default function HeroCarousel({ cars }: { cars: HeroCar[] }) {
+export default function HeroCarousel({ cars }: { cars: readonly HeroCar[] }) {
   const swiperRef = useRef<SwiperInstance | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 

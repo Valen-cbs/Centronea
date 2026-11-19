@@ -1,11 +1,9 @@
 {
   "compilerOptions": {
-    "allowJs": true,
-    "checkJs": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
-    "strict": false,
+    "strict": true,
     "skipLibCheck": true,
     "moduleResolution": "Bundler",
     "module": "Preserve",
@@ -25,7 +23,7 @@
     "src/**/*",
     "api/**/*",
     "shared/**/*",
-    "scripts/**/*.mjs"
+    "scripts/**/*.mts"
   ],
   "exclude": [
     "dist",

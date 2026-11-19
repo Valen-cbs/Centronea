@@ -54,7 +54,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
   const [errorFallback, setErrorFallback] = useState(false);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isStreamingRef = useRef(false);
   const rafIdRef = useRef<number | null>(null);

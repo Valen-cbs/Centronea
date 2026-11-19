@@ -6,7 +6,7 @@ import HeroSlide from './HeroSlide.jsx';
 
 const HeroCarousel = lazy(() => import('./HeroCarousel.jsx'));
 
-export default function HeroSection({ heroCars = [] }: { heroCars?: HeroCar[] }) {
+export default function HeroSection({ heroCars = [] }: { heroCars?: readonly HeroCar[] }) {
   const hasHeroCars = Array.isArray(heroCars) && heroCars.length >= 3;
 
   return (

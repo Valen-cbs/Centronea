@@ -1,5 +1,5 @@
 import type { MouseEvent, PointerEvent } from 'react';
-import type { AutoCatalogItem } from '../types/domain.js';
+import type { PublicVehicleRow } from '../types/catalog.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
 import type { fetchAndCachePhotos } from '../services/catalogService.js';
 import { useRef } from 'react';
@@ -8,7 +8,7 @@ import { catalogReturnFromLocation } from '../lib/catalogNavigation.js';
 import heroImage from '../assets/hero-car.webp';
 import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
-export type HeroCar = Pick<AutoCatalogItem, 'id' | 'marca' | 'modelo' | 'anio' | 'fotos' | 'revision'>;
+export type HeroCar = Pick<PublicVehicleRow, 'id' | 'marca' | 'modelo' | 'anio' | 'fotos' | 'revision'>;
 
 const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null) => {
   import('../pages/CarDetail.jsx');
@@ -21,7 +21,8 @@ const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null) => {
 export default function HeroSlide({ car, priority = false }: { car: HeroCar; priority?: boolean }) {
   const location = useLocation();
   const pointerDownPos = useRef({ x: 0, y: 0 });
-  const imageUrl = car.fotos?.[0] || heroImage;
+  const photos = car.fotos as string[] | null | undefined;
+  const imageUrl = photos?.[0] || heroImage;
 
   const handlePointerDown = (e: PointerEvent<HTMLAnchorElement>) => {
     pointerDownPos.current = { x: e.clientX, y: e.clientY };

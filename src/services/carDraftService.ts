@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { parseRequestSchema } from '../../api/_schemas/carParsingSchemas.ts';
 import type { SanitizedDraft } from '../../api/_services/carParsingService.ts';
 
-type DraftRequest = z.input<typeof parseRequestSchema>;
+type DraftRequest = Omit<z.input<typeof parseRequestSchema>, 'rate'> & { rate?: number | null };
 
 /** Solicita una propuesta parcial; la vista decide cuándo incorporarla al formulario. */
 export async function requestCarDraft({ text, currentState, rate }: DraftRequest, options?: RequestInit) {

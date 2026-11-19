@@ -108,7 +108,7 @@ Una escritura confirmada primero invalida las cachés del navegador y después n
 
 Los doce scripts activos de `scripts/` usan módulos `.mts` con chequeo estricto de Node. `npm run migrate`, `npm run check:production-env`, `npm run check:performance`, `npm run check:dependencies`, `npm run audit:security` y `npm run test:integration` conservan sus nombres. Los scripts de ejecución directa se invocan con `node scripts/backup-neon.mts`, `node scripts/migrate-car-owner.mts` y `node scripts/migrate-car-flyers.mts`. Este último conserva `--force`. Vite importa los auxiliares tipados para comprobar el entorno y generar los hashes del HTML final. [Configuración TypeScript de Node](../tsconfig.node.json) · [Node.js 22.18](https://nodejs.org/en/blog/release/v22.18.0#type-stripping-is-enabled-by-default)
 
-El respaldo sigue leyendo vehículos y configuración dentro de una transacción de solo lectura y escribe dos archivos JSON con los nombres y opciones de apertura existentes. Los verificadores de lectura conservan las consultas y sus salidas. Las dos utilidades históricas continúan en `scripts/archive/`.
+El respaldo sigue leyendo vehículos y configuración dentro de una transacción de solo lectura y escribe dos archivos JSON con los nombres y opciones de apertura existentes. Los verificadores de lectura conservan las consultas y sus salidas. Las dos utilidades históricas usan `.mts`. Para revisar la migración de fotos sin escribir, ejecutar `node scripts/archive/migrate-neon-photos-to-r2.mts --dry-run` con `R2_BUCKET_NAME` configurado. [Migración histórica de fotos](../scripts/archive/migrate-neon-photos-to-r2.mts) · [Creación de registros de chat](../scripts/archive/setup-chat-logs.mts)
 
 ### Arranque y recorridos de presentación
 
@@ -124,7 +124,13 @@ Las listas de inventario comparten el contrato de vehículo normalizado, paginac
 | **3. Lecturas y caché** | Introducir puertos y fachadas compatibles antes de separar el archivo actual. | Red y caché sostienen render síncrono, una descarga privada, logout y respuestas tardías. | UC-01, UC-02, UC-03, UC-04 |
 | **4. Efectos y persistencia** | Tipar mutaciones, limpiadores y tareas. Separar configuración del Provider en cambios pequeños. | Igualdad de eventos, orden commit/invalidez y semántica de fotos, historial y papelera. | UC-05 a UC-10, UC-14, UC-16 |
 | **5. Integraciones** | Extraer adaptadores IA, analíticas y R2 manteniendo contrato HTTP y sin cambiar la prioridad de proveedores en el mismo PR. | Preservar primer fragmento, límites, fallback por capacidad y progreso OCR. | UC-11 a UC-17 |
-| **6. Presentación y cierre** | Tipar páginas, hooks, scripts compatibles y pruebas. Retirar fachadas temporales cuando ya no tengan consumidores. | Tipado estricto, presupuesto, paridad de UI y API, E2E en entorno aislado y reversión de código ensayada. | Todos |
+| **6. Presentación y cierre** | Tipar páginas, hooks y scripts restantes. Actualizar las pruebas que referencian sus rutas. | Tipado estricto, presupuesto, paridad de UI y API y E2E en entorno aislado. | Todos |
+
+### Inventario migrado
+
+Los **207 archivos originales (100 %)** de `src/`, `api/`, `shared/` y `scripts/` tienen su equivalente en TypeScript. El frontend completo se comprueba con `strict` y los scripts de Node entran en la configuración de servidor. El cliente HTTP exige un tipo de respuesta del consumidor o devuelve `unknown`. Los adaptadores de voz definen contratos para captura de audio, reconocimiento nativo y transcripción remota. [TypeScript de aplicación](../tsconfig.json) · [Cliente HTTP](../src/lib/apiClient.ts) · [Captura de audio](../src/services/audio/audioRecorder.ts) · [Transcripción](../src/services/audio/transcriptionService.ts)
+
+La presentación de vehículos incluye las galerías, el recorte, los formularios y el editor de los cuatro ciclos. El Footer se convierte a TSX con el mismo contenido e iframe. Las pruebas y configuraciones de herramientas fuera de los cuatro directorios siguen fuera del inventario de migración. [UC-02](uml/svg/uc-02-ficha.svg) · [UC-05](uml/svg/uc-05-guardar-vehiculo.svg) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-10](uml/svg/uc-10-carrusel.svg) · [UC-12](uml/svg/uc-12-dictado.svg) · [Footer](../src/components/Footer.tsx)
 
 ## Pruebas de paridad por caso de uso
 

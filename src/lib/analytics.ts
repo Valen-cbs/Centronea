@@ -1,3 +1,5 @@
+export type PhotoNavigationMethod = 'arrow' | 'swipe' | 'keyboard' | 'thumbnail';
+
 /**
  * Envía evento de navegación de fotos a Google Tag Manager / GA4
  *
@@ -19,7 +21,7 @@ export function trackCarPhotoNavigation({
   carTitle?: string;
   photoIndex?: number;
   totalPhotos?: number;
-  method?: 'arrow' | 'swipe' | 'keyboard' | 'thumbnail';
+  method?: PhotoNavigationMethod;
 }) {
   if (typeof window === 'undefined' || !carId) return;
 

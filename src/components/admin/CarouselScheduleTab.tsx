@@ -1,4 +1,4 @@
-import type { AutoCatalogItem } from '../../types/domain.js';
+import type { CarouselCycle } from '../../lib/carouselRotation.js';
 import { Layers } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
 
@@ -6,7 +6,7 @@ export default function CarouselScheduleTab({
   previewCycles = [],
   activeCycleInfo = { activeCycleIndex: null },
 }: {
-  previewCycles?: { cycleIndex: number; name: string; isCustom: boolean; cars: AutoCatalogItem[] }[];
+  previewCycles?: CarouselCycle[];
   activeCycleInfo?: { activeCycleIndex: number | null };
 }) {
   return (

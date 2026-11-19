@@ -17,8 +17,8 @@ import type { CatalogVersion, CatalogVersionChange, NumericInput, PublicVehicleR
 const RATE_STORAGE_KEY = 'centronea_usd_to_ars_rate';
 const CAROUSEL_STORAGE_KEY = 'centronea_carousel_config';
 
-type CarouselEntry = VehicleId | PublicVehicleRow;
-interface CarouselConfig {
+export type CarouselEntry = VehicleId | PublicVehicleRow;
+export interface CarouselConfig {
   initialCars?: CarouselEntry[];
   cycle1Cars?: CarouselEntry[];
   cycle2Cars?: CarouselEntry[];

@@ -12,7 +12,7 @@ import { applyVehicleMutationEffects, wasVehicleWriteRejected } from './vehicleM
 type PhotoEdit = Pick<ReplacePhotoBody, 'index' | 'originalUrl'> & { id: VehicleId; file: File };
 
 export async function assignCarOwner(
-  id: string,
+  id: VehicleId,
   propietario: AssignOwnerBody['propietario'],
   propietarioEntidad = '',
 ): Promise<AssignOwnerReceipt> {

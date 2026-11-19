@@ -4,8 +4,8 @@ import path from 'node:path';
 
 describe('formInvariants - Verificación Estricta de Reglas de UI y Accesibilidad en Formularios', () => {
   const rootDir = process.cwd();
-  const carFieldsGridPath = path.join(rootDir, 'src/components/admin/CarFieldsGrid.jsx');
-  const autoFormPath = path.join(rootDir, 'src/components/admin/AutoForm.jsx');
+  const carFieldsGridPath = path.join(rootDir, 'src/components/admin/CarFieldsGrid.tsx');
+  const autoFormPath = path.join(rootDir, 'src/components/admin/AutoForm.tsx');
 
   it('REGLA ESTRICTA 1: CarFieldsGrid no debe contener ningún placeholder con ejemplos aclaratorios', () => {
     const content = fs.readFileSync(carFieldsGridPath, 'utf-8');
@@ -23,7 +23,7 @@ describe('formInvariants - Verificación Estricta de Reglas de UI y Accesibilida
   });
 
   it('REGLA ESTRICTA 1: AdminVoiceAssistant no debe contener ningún placeholder con ejemplos aclaratorios', () => {
-    const voiceAssistantPath = path.join(rootDir, 'src/components/admin/AdminVoiceAssistant.jsx');
+    const voiceAssistantPath = path.join(rootDir, 'src/components/admin/AdminVoiceAssistant.tsx');
     const content = fs.readFileSync(voiceAssistantPath, 'utf-8');
     expect(content).not.toMatch(/placeholder\s*=\s*["'`][^"'`]*(?:ej:|ejemplo|toyota|corolla|2022|21000)/i);
   });

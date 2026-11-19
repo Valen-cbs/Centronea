@@ -11,8 +11,8 @@ import type { RefObject } from 'react';
  *   coordinando los límites de desplazamiento del contenedor con scroll.
  * 
  * @param {Object} params
- * @param {import('react').RefObject<any>} params.containerRef - Ref al contenedor principal de la ventana de chat
- * @param {import('react').RefObject<any>} [params.scrollableRef] - Ref al elemento interno con scroll (lista de mensajes)
+ * @param {RefObject<HTMLElement | null>} params.containerRef - Ref al contenedor principal de la ventana de chat
+ * @param {RefObject<HTMLElement | null>} [params.scrollableRef] - Ref al elemento interno con scroll (lista de mensajes)
  * @param {boolean} params.isActive - Indica si el chat está abierto
  * @param {boolean} [params.isExpanded] - Indica si la ventana está en pantalla agrandada
  */

@@ -23,7 +23,7 @@ export function createCarFormValues(car?: Partial<AdminVehicleRow> | null) {
   };
 }
 
-type CarFormValues = ReturnType<typeof createCarFormValues>;
+export type CarFormValues = ReturnType<typeof createCarFormValues>;
 
 export function changeCarField<Field extends keyof CarFormValues>(previous: CarFormValues, field: Field, value: CarFormValues[Field]) {
   const next = { ...previous, [field]: value };
