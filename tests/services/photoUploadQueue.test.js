@@ -22,6 +22,11 @@ it('siguen las subidas mientras una foto demora, con hasta tres turnos y orden e
 
   await expect(result).resolves.toEqual([1, 2, 3, 4, 5].map(photo => `https://photos.example/${photo}`));
   expect(highWater).toBe(3);
-  expect(progress.mock.calls.map(([value]) => value)).toEqual(Array.from({ length: 6 }, (_, completed) => ({ completed, total: 5 })));
+  const updates = progress.mock.calls.map(([value]) => value);
+  expect(updates[0]).toEqual({ phase: 'preparing-photos', completed: 0, total: 5 });
+  expect(updates.some(value => value.phase === 'preparing-photos' && value.completed === 5)).toBe(true);
+  expect(updates.filter(value => value.phase === 'uploading-photos').at(-1)).toEqual(
+    { phase: 'uploading-photos', completed: 5, total: 5 },
+  );
   expect(compensate).not.toHaveBeenCalled();
 });

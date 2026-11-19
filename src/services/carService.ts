@@ -27,7 +27,7 @@ export interface SaveCarInput {
   onProgress?: (progress: VehicleSaveProgress) => void;
 }
 
-export type VehicleSaveProgress = ({ phase: 'uploading-photos' } & PhotoUploadProgress) | { phase: 'saving-vehicle' };
+export type VehicleSaveProgress = PhotoUploadProgress | { phase: 'saving-vehicle' };
 
 export async function fetchUnassignedCars() {
   const result = await api.get<{ data: AdminVehicleRow[] }>('/api/autos', { action: 'unassigned' }, { admin: true });
@@ -44,7 +44,7 @@ export async function saveCar({ id, values, existingPhotos = [], newFiles = [], 
   const files = [...new Set(photos.flatMap(photo => [photo.pendingFile,
     ...(photo.history || []).map(revision => revision.file)]).filter((file): file is File => Boolean(file)))];
   const uploadedUrls = onProgress
-    ? await uploadCarImages(files, id, progress => onProgress({ phase: 'uploading-photos', ...progress }))
+    ? await uploadCarImages(files, id, onProgress)
     : await uploadCarImages(files, id);
   const uploaded = new Map(files.map((file, index) => [file, uploadedUrls[index]]));
   const resolveUrl = (photo: VehiclePhotoRevision) => photo.file ? uploaded.get(photo.file) : photo.url;

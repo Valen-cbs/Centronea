@@ -204,7 +204,11 @@ export default function AutoForm({
 
       <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
         {submitting && <p role="status" className="text-sm font-medium text-slate-700 dark:text-dm-200">
-          {progress?.phase === 'uploading-photos' ? `Subiendo fotos (${progress.completed}/${progress.total})` : 'Guardando vehículo…'}
+          {progress?.phase === 'preparing-photos'
+            ? `Optimizando fotos (${progress.completed}/${progress.total})`
+            : progress?.phase === 'uploading-photos'
+              ? `Subiendo fotos (${progress.completed}/${progress.total})`
+              : 'Guardando vehículo…'}
         </p>}
         <fieldset disabled={isBusy} className="min-w-0 space-y-4 sm:space-y-5" aria-label="Ficha del vehículo">
         <div className="admin-form-section-heading">

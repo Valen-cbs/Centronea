@@ -1,4 +1,4 @@
-export type PhotoUploadProgress = { completed: number; total: number };
+export type PhotoUploadProgress = { phase: 'preparing-photos' | 'uploading-photos'; completed: number; total: number };
 
 interface PhotoUploadSteps<FileInput, PreparedPhoto, Target> {
   prepare(file: FileInput): Promise<PreparedPhoto>;
@@ -16,6 +16,7 @@ export function createPhotoUploadQueue<FileInput, PreparedPhoto, Target>(
     const total = files.length;
     let next = 0;
     let completed = 0;
+    let preparedCount = 0;
     let failure: { reason: unknown } | undefined;
 
     async function uploadNext() {
@@ -24,16 +25,19 @@ export function createPhotoUploadQueue<FileInput, PreparedPhoto, Target>(
         try {
           const prepared = await steps.prepare(files[index]);
           if (failure) return;
+          preparedCount += 1;
+          onProgress?.({ phase: 'preparing-photos', completed: preparedCount, total });
+          if (preparedCount === total) onProgress?.({ phase: 'uploading-photos', completed, total });
           urls[index] = await steps.send(prepared, target);
           completed += 1;
-          if (!failure) onProgress?.({ completed, total });
+          if (!failure && preparedCount === total) onProgress?.({ phase: 'uploading-photos', completed, total });
         } catch (reason) {
           failure ??= { reason };
         }
       }
     }
 
-    if (total > 0) onProgress?.({ completed, total });
+    if (total > 0) onProgress?.({ phase: 'preparing-photos', completed: 0, total });
     // Una foto lenta ocupa sólo su turno. Las respuestas conservan el orden original.
     await Promise.all(Array.from({ length: Math.min(3, total) }, () => uploadNext()));
     if (failure) {
