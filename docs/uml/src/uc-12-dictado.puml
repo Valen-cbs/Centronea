@@ -1,0 +1,122 @@
+@startuml
+title UC-12 Dictar texto en la búsqueda, chat o formulario
+autonumber
+actor Usuario as U
+boundary "SearchBar / ChatInputForm / AdminVoiceAssistant" as UI
+control useVoiceInput as H
+participant "AudioRecorder\n(AudioCapture)" as Mic
+participant "Captura del navegador" as Media
+participant "HybridTranscriptionStrategy\n(TranscriptionService)" as T
+participant "WebSpeechTranscriptionStrategy\n(LiveTranscription)" as W
+participant "SpeechRecognition" as Speech
+participant "RemoteAITranscriptionStrategy" as C
+boundary "POST /api/transcribe" as A
+control "transcriptionService" as S
+participant "Groq Whisper / Gemini" as AI
+U -> UI : iniciar dictado
+UI -> H : startListening(texto actual)
+H -> Mic : start()
+opt hace falta un stream activo
+  Mic -> Media : getUserMedia({audio: true})
+  Media --> Mic : stream o error de permiso
+end
+opt stream disponible
+  Mic -> Media : crear MediaRecorder y llamar start()
+end
+Mic --> H : stream o error de captura
+opt sesión vigente y reconocimiento compatible
+  H -> T : getWebSpeech()
+  T --> H : estrategia nativa
+  H -> W : startListening(callbacks)
+  W -> Speech : configurar eventos y llamar start()
+end
+alt fallan la captura y el reconocimiento
+  H --> UI : informe de micrófono o conexión segura
+else sesión disponible
+  loop mientras el navegador emite resultados en la sesión vigente
+    Speech -> W : onresult(event)
+    W -> W : combinar fragmentos y quitar repeticiones
+    W -> H : onTranscript(texto)
+    H -> UI : onTranscript(texto base + texto, false)
+  end
+  alt usuario detiene el dictado
+    U -> UI : finalizar dictado
+    UI -> H : stopListening(autoSend)
+  else vence el temporizador de voz
+    H -> H : stopListening(false)
+  end
+  opt reconocimiento nativo activo
+    H -> W : stopListening()
+    W -> Speech : retirar callbacks y llamar stop()
+  end
+  alt texto nativo útil
+    H -> Mic : stop() sin esperar o releaseHardware()
+    H -> UI : onTranscript(texto base + texto, autoSend)
+  else sin texto nativo útil
+    alt grabación activa
+      H -> Mic : await stop()
+      Mic -> Media : MediaRecorder.stop()
+      Media -> Mic : eventos de datos y onstop
+      Mic -> Media : liberar pistas
+      Mic --> H : Blob o error
+    else sin grabación activa
+      H -> Mic : releaseHardware()
+    end
+    alt sesión vigente, al menos 400 ms y Blob de al menos 800 bytes
+      H -> T : transcribe(blob, {signal})
+      T -> C : transcribe(blob, {signal})
+      alt menos de 1800 bytes o codificación vacía
+        C --> T : texto vacío
+      else audio para transcribir
+        C -> C : convertir Blob a base64 y fijar plazo de 8 s
+        C -> A : POST /api/transcribe con audio, mimeType y provider
+        A -> A : validar, aplicar límite y decodificar Buffer
+        A -> S : transcribeAudio({audioBuffer, mimeType, providerId})
+        opt Groq configurado para el proveedor por defecto
+          S -> AI : transcribir con Whisper, límite de 4,5 s
+          AI --> S : texto, silencio confirmado o falla
+        end
+        alt Groq devuelve texto o silencio confirmado
+          S -> S : aceptar el resultado
+        else Groq ausente o falla
+          S -> AI : probar candidatos de Gemini según sus plazos
+          AI --> S : texto, silencio o falla
+        end
+        S --> A : texto, vacío o error
+        A --> C : {text} o error
+        C --> T : texto, vacío por timeout o error
+      end
+      T --> H : resultado de transcripción
+      opt sesión todavía vigente
+        H -> UI : onTranscript(texto base + texto, autoSend) o informar silencio/error
+      end
+    else audio insuficiente con sesión vigente
+      H -> H : limpiar estado; informar falta de voz desde los 400 ms
+    end
+  end
+  opt sesión todavía vigente
+    H -> UI : onStop()
+  end
+end
+group Cancelación mientras hay captura o transcripción pendiente
+  UI -> H : cancelListening() / releaseSession()
+  H -> H : incrementar la generación y abortar la señal de sesión
+  opt fetch pendiente
+    H -> C : notificar aborto por AbortSignal
+    C -> A : cerrar la petición del navegador
+  end
+  opt reconocimiento nativo activo
+    H -> W : abortListening()
+    W -> Speech : retirar callbacks y llamar abort()
+  end
+  H -> Mic : cancel()
+  H -> H : descartar resultados tardíos de la generación cancelada
+  opt cancelación explícita
+    H -> UI : onCancel(texto original) y onStop()
+  end
+end
+note over A,S
+  La ruta actual no enlaza el cierre de HTTP
+  a la señal de transcripción del proveedor.
+end note
+@enduml

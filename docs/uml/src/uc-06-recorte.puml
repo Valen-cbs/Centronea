@@ -1,0 +1,67 @@
+@startuml
+title UC-06 Recortar y reemplazar una foto publicada
+autonumber
+actor Administrador as U
+boundary "AdminVehicleGallery / PhotoEditor" as UI
+control photoEditor as E
+control "carService / vehicleCommands" as C
+control "storage / upload" as Media
+boundary "POST /api/autos/:id" as A
+control autoService as S
+entity "autosRepository / Neon" as DB
+control "Cache / eventos" as Fx
+U -> UI : abrir miniatura y elegir recorte
+UI -> E : loadPhotoPreview(src)
+E --> UI : imagen visible
+U -> UI : ajustar región y pulsar Aplicar
+UI -> E : loadEditableImage(src)
+alt origen accesible a Canvas
+  E --> UI : imagen decodificada con CORS
+else falla CORS en URL HTTP(S)
+  E -> Media : readEditableImageSource / GET upload?url con JWT
+  Media --> E : data URL privada desde caché o R2
+  E --> UI : imagen editable o error
+end
+UI -> E : renderPhotoEdit(imagen, región, dimensiones)
+E --> UI : File del recorte
+UI -> C : saveCarPhoto(id,index,originalUrl,file)
+ref over C, Media : SI-01 Preparar y subir archivos pendientes
+break falla preparación o subida
+  C --> UI : error de guardado
+end
+C -> A : POST action=update-photo + JWT\n{index, originalUrl, url}
+A -> A : autenticar, validar UUID y autoPhotoUpdateSchema
+break autorización o validación rechazada
+  A --> C : 4xx
+  C -> Media : intentar compensar la subida
+  C --> UI : error de escritura
+end
+A -> S : updateAutoPhoto(id,body)
+S -> DB : UPDATE foto e historial si fotos[index+1] = originalUrl
+alt filas actualizadas
+  DB --> S : fotos confirmadas e historial persistido
+  S -> S : invalidar caché de vehículos y config
+  S -> DB : getCatalogRevision() posterior al commit
+  DB --> S : versión global o error auxiliar
+  S ->> S : scanCarForFinancing(id,fotos) con waitUntil (UC-14)
+  S --> A : {ok,fotos,version}
+  A --> C : 200
+  C -> Fx : limpiar antes de emitir update(id)
+  C --> UI : fotos actualizadas
+  UI --> U : volver a galería sin depender del orden de la tabla
+else cero filas, rechazo conocido
+  S -> DB : getAutoById(id,true)
+  DB --> S : existente o ausente
+  A --> C : 409 foto cambió o 404
+  C -> Media : intento de borrar URLs recién subidas
+  Media --> C : compensación completada o fallida
+  C --> UI : propagar el error de escritura
+else confirmación incierta
+  A --x C : fallo de red o respuesta ambigua
+  C --> UI : error; conservar la nueva URL
+end
+note over C,Media
+  Una foto sustituida permanece referenciada por su historial.
+  El DELETE de compensación no encola todos sus fallos.
+end note
+@enduml

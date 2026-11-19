@@ -1,0 +1,70 @@
+@startuml
+title Clases e interfaces propuestas para inventario y CentroAI
+hide empty members
+interface PublicCatalogReader {
+  +peek(filtros): CatalogSlice | null
+  +read(filtros, contexto): Promise<CatalogSlice>
+}
+interface AdminInventoryReader {
+  +peek(consulta, sesión): CatalogSlice | null
+  +read(consulta, sesión, contexto): Promise<CatalogSlice>
+  +peekDetail(id, sesión): AdminVehicle | null
+}
+interface PublicSnapshotStore {
+  +read(): PublicCatalogSnapshot | null
+  +write(snapshot: PublicCatalogSnapshot): void
+}
+class PublicCatalogCoordinator
+class AdminInventoryCoordinator
+class AdminInventoryMemory
+class PublicCatalogSnapshot <<DTO>>
+class AdminInventorySnapshot <<DTO>>
+interface InventoryWriteRepository {
+  +replacePhotoIfCurrent(comando): Promise<PhotoList | null>
+  +assignOwnerIfMissing(comando): Promise<OwnerAssignment | null>
+}
+interface VehicleMutationPort {
+  +replacePhoto(comando, contexto): Promise<WriteOutcome>
+  +assignOwner(comando, contexto): Promise<WriteOutcome>
+}
+interface MutationEffects {
+  +afterCommit(cambio, recibo): void
+  +afterExchangeRate(recibo): void
+}
+class InventoryWriteUseCases
+class NeonInventoryWriteRepository
+class VehicleMutationClient
+interface ChatContextPort {
+  +loadPublishedContext(id): Promise<ChatContext>
+}
+interface ChatCompletionPort {
+  +open(request, signal): Promise<AsyncIterable<string>>
+}
+interface ChatAuditPort {
+  +record(record): Promise<void>
+}
+class ChatUseCase
+class ChatHttpHandler
+class GroqChatAdapter
+class GeminiChatAdapter
+PublicCatalogCoordinator ..|> PublicCatalogReader
+AdminInventoryCoordinator ..|> AdminInventoryReader
+PublicCatalogCoordinator "1" --> "1" PublicSnapshotStore
+PublicSnapshotStore ..> PublicCatalogSnapshot
+AdminInventoryCoordinator "1" --> "1" AdminInventoryMemory
+AdminInventoryMemory "1" --> "0..1" AdminInventorySnapshot : sesión activa
+InventoryWriteUseCases "1" --> "1" InventoryWriteRepository
+NeonInventoryWriteRepository ..|> InventoryWriteRepository
+VehicleMutationClient ..|> VehicleMutationPort
+VehicleMutationClient "1" --> "1" MutationEffects
+ChatUseCase "1" --> "1" ChatContextPort
+ChatUseCase "1" --> "1..*" ChatCompletionPort : candidatos ordenados
+ChatHttpHandler --> ChatUseCase
+ChatHttpHandler --> ChatAuditPort : respuesta completa
+GroqChatAdapter ..|> ChatCompletionPort
+GeminiChatAdapter ..|> ChatCompletionPort
+note right of VehicleMutationClient
+  Los efectos locales se ejecutan
+  después de observar el commit.
+end note
+@enduml

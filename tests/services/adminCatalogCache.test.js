@@ -61,3 +61,16 @@ it('una invalidación durante un GET no publica la respuesta administrativa ante
   expect((await second).version).toBe('2');
   expect(mocks.get).toHaveBeenCalledTimes(2);
 });
+
+it('descarta la lectura de respaldo por sección si se cerró o cambió la sesión', async () => {
+  let resolveSection;
+  mocks.get.mockResolvedValueOnce({ ...result, total: 101 })
+    .mockReturnValueOnce(new Promise(resolve => { resolveSection = resolve; }));
+  const pending = fetchAdminAutosRows({ sold: 'only' });
+  const rejected = expect(pending).rejects.toThrow('La sesión administrativa cambió.');
+  await vi.waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('/api/autos', { sold: 'only', photos: 'all' }));
+  session('other-admin');
+  resolveSection(result);
+  await rejected;
+  expect(readCatalogSnapshot()).toBeNull();
+});

@@ -8,7 +8,7 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { getPaginatedCatalog, getReferencedPhotos, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
+import { assignAutoOwner, getPaginatedCatalog, getReferencedPhotos, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { enqueueMediaCleanup, getPendingMediaCleanupJobs } from '../../api/_repositories/mediaCleanupRepository.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -75,6 +75,21 @@ it('guarda sólo el recorte, mantiene el historial y rechaza una edición concur
   expect(row.propietario).toBe('Miguel');
   expect(await getReferencedPhotos(['original'])).toEqual(['original']);
   expect(await updateAutoPhoto(id, { index: 1, originalUrl: 'original', url: 'conflict' })).toBeNull();
+});
+
+it('confirma una sola asignación concurrente y conserva las fotos de la unidad', async () => {
+  const id = await createCar(['cover']);
+  const results = await Promise.all([
+    assignAutoOwner(id, { propietario: 'Miguel', propietario_entidad: null }),
+    assignAutoOwner(id, { propietario: 'Otra entidad', propietario_entidad: 'Agencia Sur' }),
+  ]);
+  const committed = results.filter(Boolean);
+  expect(committed).toHaveLength(1);
+  expect(results).toContain(null);
+  const { rows: [saved] } = await pool.query(
+    'SELECT id, propietario, propietario_entidad, fotos FROM autos WHERE id = $1', [id],
+  );
+  expect(saved).toEqual({ ...committed[0], fotos: ['cover'] });
 });
 
 it('conserva versiones restaurables y limpia todo el historial al eliminar definitivamente', async () => {

@@ -1,0 +1,48 @@
+@startuml
+title UC-16 Purgar papelera y reintentar trabajos pendientes
+autonumber
+actor "Cron de Vercel" as Cron
+boundary "GET /api/autos?action=maintenance" as A
+control autoService as S
+entity "autosRepository / mediaCleanupRepository" as R
+database Neon as DB
+participant "Cloudflare R2" as R2
+control flyerAnalysisService as OCR
+Cron -> A : GET a las 07:00 ART + Bearer CRON_SECRET
+A -> A : verificar método y secreto, no-store
+break secreto inválido o ausente
+  A --> Cron : 401
+end
+A -> S : purgeExpiredTrash(30)
+S -> R : purgeExpiredTrash(30)
+R -> DB : DELETE deleted_at anterior al límite
+DB -> DB : trigger encola URLs del auto e historial
+DB --> R : cantidad purgada
+R --> S : cantidad confirmada
+opt se purgaron filas
+  S -> S : descartar cachés vehicles y config
+end
+S ->> R : retryPendingMediaCleanup() registrado con waitUntil
+S --> A : {ok,purged}
+A ->> OCR : processPendingFlyerJobs(10) con waitUntil
+A --> Cron : 200
+note over A,OCR
+  Las tareas pueden empezar antes de responder y continuar
+  después. La respuesta sólo espera la purga SQL.
+end note
+par limpieza, incluso si purged = 0
+  R -> DB : getPendingMediaCleanupJobs()
+  loop por trabajo
+    R -> DB : getReferencedPhotos(urls)
+    DB --> R : referencias de fotos e historial
+    R -> R2 : borrar sólo URLs no referenciadas
+    alt limpieza exitosa
+      R -> DB : markMediaCleanupComplete(id)
+    else falla
+      R -> DB : markMediaCleanupFailed(id,error), backoff
+    end
+  end
+else OCR
+  ref over OCR,DB : UC-14 Detectar financiación
+end
+@enduml

@@ -1,8 +1,0 @@
-/** Sólo se permite volver a la portada y sus filtros, nunca a un origen externo. */
-export function safeCatalogReturn(value) {
-  return typeof value === 'string' && /^\/(?:[?#]|$)/.test(value) ? value : '/';
-}
-
-export function catalogReturnFromLocation(location) {
-  return location.pathname === '/' ? `/${location.search}${location.hash}` : '/';
-}

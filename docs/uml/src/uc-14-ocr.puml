@@ -1,0 +1,60 @@
+@startuml
+title UC-14 Detectar financiación y persistir sólo resultados vigentes
+autonumber
+participant "Mutación de auto o mantenimiento" as Start
+control flyerAnalysisService as S
+entity flyerAnalysisRepository as R
+database "Neon / flyer_analysis_jobs" as DB
+control flyerImage as Image
+participant "Origen Cloudflare R2" as R2
+participant "Google Gemini visión" as AI
+control dataCache as Cache
+Start ->> S : scanCarForFinancing(id,fotos) o processPendingFlyerJobs()
+S -> R : claimFlyerJobs si no recibió reserva
+R -> DB : reservar atómicamente con FOR UPDATE SKIP LOCKED
+DB --> R : trabajo con attempt, candidatas y negativas previas
+R --> S : reserva o null
+alt no hay trabajo
+  S --> Start : sin efecto
+else trabajo reservado
+  loop URLs candidatas aún no verificadas, hasta hallar placa o fallar
+    S -> Image : fetchImageBuffer(url,signal)
+    Image -> R2 : HTTPS a origen configurado con límites
+    R2 --> Image : imagen o error
+    Image --> S : buffer y MIME
+    S -> AI : analyzeImageForFlyer(buffer,mime,signal)
+    AI --> S : resultado estructurado o fallo
+    alt negativo válido
+      S -> R : recordNonFinancingPhoto(job,url)
+      R -> DB : registrar progreso de la reserva vigente
+      DB --> R : aplicado o reemplazado
+      R --> S : resultado de la comprobación
+      opt reserva reemplazada
+        S -> S : terminar barrido con error
+      end
+    else placa válida
+      S -> S : conservar resumen y URL; terminar barrido
+    else timeout, lectura de imagen o proveedor falla
+      S -> S : terminar barrido con error
+    end
+  end
+  alt barrido terminó sin fallo y la señal sigue vigente
+    S -> R : completeFlyerAnalysis(id,fotos,summary,job,photoUrl)
+    R -> DB : confirmar sólo reserva propia y fotos vigentes
+    DB --> R : aplicado o descartado
+    R --> S : aplicado
+    opt cambió financiación o su fuente
+      S -> Cache : invalidateData('vehicles')
+    end
+  else barrido falla o la señal vence
+    S -> R : failFlyerJob(job,error,continueScan)
+    R -> DB : guardar intento o progreso si la reserva sigue vigente
+    S --> Start : error para registrar o continuar con otro trabajo
+  end
+end
+note over S,DB
+  Tiempo de barrido total de hasta 270 s.
+  Un negativo persistido no cambia revisión por cada foto.
+  Si no se encuentra otra placa se conserva una fuente vigente, si existe.
+end note
+@enduml

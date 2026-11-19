@@ -1,0 +1,45 @@
+@startuml
+title UC-07 Asignar propietarios pendientes
+autonumber
+actor Administrador as U
+boundary AdminOwnerAssignment as UI
+control "carService / vehicleCommands" as C
+boundary "api/autos y api/autos/:id" as A
+control autoService as S
+entity "autosRepository / Neon" as DB
+control "Cache / eventos" as Fx
+U -> UI : abrir Asignar propietarios
+UI -> C : fetchUnassignedCars()
+C -> A : GET /api/autos?action=unassigned + JWT
+A -> A : verificar JWT, private no-store
+A -> S : getUnassignedAutos()
+S -> DB : SELECT propietario IS NULL\norden por sección y precio descendente
+DB --> S : pendientes con portada
+S --> A : candidatos pendientes
+A --> C : 200 data, o error
+C --> UI : cola inicial o reintento
+loop por cada pendiente que el administrador confirma
+  U -> UI : elegir propietario y, si aplica, nombre de entidad
+  UI -> UI : validar selección y bloquear envío repetido
+  UI -> C : assignCarOwner(id,owner,entity)
+  C -> A : POST action=assign-owner + JWT
+  A -> A : validar UUID y autoOwnerAssignmentSchema
+  A -> S : assignAutoOwner(id,body)
+  S -> DB : UPDATE propietario y entidad WHERE propietario IS NULL
+  alt guardado
+    DB --> S : propietario confirmado
+    S -> S : invalidar caché de vehículos y config
+    S -> DB : getCatalogRevision()
+    DB --> S : versión o error auxiliar
+    A --> C : 200 {ok,id,propietario,propietario_entidad,version}
+    C -> Fx : invalidar y emitir update(id)
+    C --> UI : éxito
+    UI --> U : retirar pendiente y avanzar
+  else asignación concurrente o vehículo eliminado
+    DB --> S : 0 filas
+    S -> DB : getAutoById(id,true)
+    A --> C : 409 o 404
+    C --> UI : mostrar error y ofrecer actualizar pendientes
+  end
+end
+@enduml

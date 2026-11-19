@@ -1,0 +1,59 @@
+@startuml
+title Casos de uso vigentes de Centronea
+left to right direction
+actor Visitante
+actor Administrador
+actor "Cron de Vercel" as Cron
+actor "Cliente de síntesis" as TTS
+actor "Rastreador o bot social" as Bot
+
+rectangle Centronea {
+  package "Catálogo y asistencia" {
+    usecase "UC-01 Consultar catálogo" as UC01
+    usecase "UC-02 Consultar ficha y fotos" as UC02
+    usecase "UC-11 Consultar a CentroAI" as UC11
+    usecase "UC-12 Dictar texto" as UC12
+  }
+  package "Administración" {
+    usecase "UC-03 Iniciar sesión" as UC03
+    usecase "UC-04 Consultar inventario" as UC04
+    usecase "UC-05 Guardar vehículo" as UC05
+    usecase "UC-06 Recortar foto publicada" as UC06
+    usecase "UC-07 Asignar propietario" as UC07
+    usecase "UC-08 Cambiar estado de inventario" as UC08
+    usecase "UC-09 Configurar cotización o guía" as UC09
+    usecase "UC-10 Publicar selección del carrusel" as UC10
+    usecase "UC-13 Preparar borrador con IA" as UC13
+    usecase "UC-15 Consultar indicadores y actividad" as UC15
+  }
+  package "Procesamiento y distribución" {
+    usecase "UC-14 Detectar financiación en fotos" as UC14
+    usecase "UC-16 Ejecutar mantenimiento diario" as UC16
+    usecase "UC-17 Sintetizar texto" as UC17
+    usecase "UC-18 Consultar metadatos públicos" as UC18
+  }
+}
+Visitante -- UC01
+Visitante -- UC02
+Visitante -- UC11
+Visitante -- UC12
+Administrador -- UC03
+Administrador -- UC04
+Administrador -- UC05
+Administrador -- UC06
+Administrador -- UC07
+Administrador -- UC08
+Administrador -- UC09
+Administrador -- UC10
+Administrador -- UC12
+Administrador -- UC13
+Administrador -- UC15
+Cron -- UC16
+TTS -- UC17
+Bot -- UC18
+note right of UC14
+  Se activa al procesar trabajo pendiente.
+  Las realizaciones UC-05, UC-06 y UC-16
+  muestran cómo se inicia.
+end note
+@enduml

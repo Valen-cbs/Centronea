@@ -1,0 +1,44 @@
+@startuml
+title Dependencias de módulos propuestas para la migración
+package "Navegador" {
+  [Páginas y hooks] as UI
+  [Catálogo público] as CP
+  [Inventario privado] as IP
+  [Edición y medios] as CM
+  [Adaptadores HTTP, DOM y worker] as AB
+  interface "Puertos del navegador" as PB
+  [Composición de la SPA] as RootB
+}
+package "Compartido" {
+  [Tipos de datos y reglas puras] as Types
+}
+package "Servidor" {
+  [Handlers de Vercel] as H
+  [Casos de uso de inventario y configuración] as I
+  [Casos de uso de medios y CentroAI] as M
+  interface "Puertos por capacidad" as PS
+  [Adaptadores Neon, R2 e IA] as AS
+  [Composición del servidor] as RootS
+}
+UI ..> CP
+UI ..> IP
+UI ..> CM
+CP ..> PB
+IP ..> PB
+CM ..> PB
+CP ..> Types
+IP ..> Types
+CM ..> Types
+AB ..|> PB
+RootB ..> AB
+RootB ..> UI
+H ..> I
+H ..> M
+I ..> Types
+M ..> Types
+I ..> PS
+M ..> PS
+AS ..|> PS
+RootS ..> AS
+RootS ..> H
+@enduml

@@ -1,0 +1,14 @@
+import { createHash } from 'node:crypto';
+
+// Hashes del HTML final: permite únicamente los scripts y handlers incluidos
+// en la compilación, sin autorizar cualquier script inline en producción.
+export function hardenHtmlCsp(html: string) {
+  const hashes = new Set<string>();
+  const addHash = (source: string) => hashes.add(`'sha256-${createHash('sha256').update(source).digest('base64')}'`);
+  for (const [, attributes, source] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (!/\bsrc\s*=/i.test(attributes) && source.trim()) addHash(source);
+  }
+  // Este handler carga la fuente asíncrona; conservar su comportamiento sin unsafe-inline.
+  if (html.includes('onload="this.media=\'all\'"')) addHash("this.media='all'");
+  return html.replace(/script-src\s+[^;]+;/, `script-src 'self' 'unsafe-hashes' ${[...hashes].join(' ')} https://www.googletagmanager.com;`);
+}

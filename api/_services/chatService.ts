@@ -1,0 +1,155 @@
+import { getExchangeRate } from './configService.ts';
+import { withAbort } from '../_lib/abort.ts';
+import { rememberData } from '../_lib/dataCache.ts';
+import { streamText } from 'ai';
+import { buildAgentSystemPrompt, sanitizePromptText } from '../_lib/agentPrompt.ts';
+import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.ts';
+import { getConfigValue } from '../_repositories/configRepository.ts';
+import { saveChatLog } from '../_repositories/chatLogsRepository.ts';
+import type { ChatAuditRecord } from '../_repositories/chatLogsRepository.ts';
+import type { ChatCommand } from '../_schemas/chatSchemas.ts';
+import { getCandidateModels } from './aiModelRegistry.ts';
+
+export class ChatServiceError extends Error {
+  readonly status: number;
+  readonly fallbackToWhatsApp: boolean;
+
+  constructor(status: number, message: string, fallbackToWhatsApp = false) {
+    super(message);
+    this.status = status;
+    this.fallbackToWhatsApp = fallbackToWhatsApp;
+  }
+}
+
+async function getAgentContext() {
+  const [rate, businessGuide, cars] = await Promise.all([
+    getExchangeRate(),
+    rememberData('config', { type: 'agent-guide' },
+      () => getConfigValue('agent_business_guide', null), { ttlSeconds: 120 }),
+    rememberData('vehicles', { type: 'agent-cars' },
+      () => getAllAvailableCarsForAgent(), { ttlSeconds: 120 }),
+  ]);
+  const availableCars = cars.map(car => ({
+    ...car,
+    precio_usd: car.precio !== null ? Number(car.precio) : car.precio_ars !== null ? Math.round(Number(car.precio_ars) / rate) : null,
+    precio_ars: car.precio_ars !== null ? Number(car.precio_ars) : car.precio !== null ? Math.round(Number(car.precio) * rate) : null,
+    foto_url: car.foto_principal,
+  }));
+  return { availableCars, businessGuide };
+}
+
+export function sanitizeUserMessage(content: string) {
+  return sanitizePromptText(content).trim();
+}
+
+type ChatContext = Awaited<ReturnType<typeof getAgentContext>>;
+type ChatOptions = Pick<ChatCommand, 'sessionId' | 'currentCarId'> & { signal?: AbortSignal };
+
+export async function processChatStream(messages: ChatCommand['messages'], options: ChatOptions = {}) {
+  const startedAt = Date.now();
+  let availableCars: ChatContext['availableCars'];
+  let businessGuide: ChatContext['businessGuide'];
+
+  try {
+    const context = await getAgentContext();
+    availableCars = context.availableCars;
+    businessGuide = context.businessGuide;
+  } catch (dbError) {
+    console.error('[Chat API] Error al obtener datos de DB:', dbError);
+    throw new ChatServiceError(503, 'No pude verificar el inventario. Reintentá en unos instantes.', true);
+  }
+
+  // El asistente debe conocer la totalidad del stock disponible para responder con precisión sobre cualquier auto
+  const carsForPrompt = availableCars;
+  const currentCar = options.currentCarId
+    ? availableCars.find((c) => String(c.id) === String(options.currentCarId)) || null
+    : null;
+  const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { currentCar });
+  const contextMs = Date.now() - startedAt;
+
+  const conversationMessages = messages.slice(-10).map((m) => {
+    if (m.role === 'user') {
+      return {
+        role: 'user' as const,
+        content: sanitizeUserMessage(m.content),
+      };
+    }
+    return {
+      role: m.role,
+      content: m.content,
+    };
+  });
+
+  const candidates = getCandidateModels();
+
+  if (candidates.length === 0) {
+    throw new ChatServiceError(503, 'El asesor virtual no está disponible temporalmente (falta configurar GOOGLE_GENERATIVE_AI_API_KEY o GROQ_API_KEY). Podés escribirnos por WhatsApp.', true);
+  }
+
+  let successfulModelName: string | null = null;
+  let iterator: AsyncIterator<string> | null = null;
+  let firstChunk = '';
+
+  const requestSignal = options.signal || AbortSignal.timeout(45000);
+  for (const candidate of candidates) {
+    requestSignal.throwIfAborted();
+    const candidateController = new AbortController();
+    const candidateSignal = AbortSignal.any([requestSignal, candidateController.signal]);
+    const firstTokenTimer = setTimeout(() => candidateController.abort(), 4500);
+    let iter: AsyncIterator<string> | undefined;
+    try {
+      const streamResult = streamText({
+        model: candidate.model,
+        system: systemPrompt,
+        messages: conversationMessages,
+        temperature: 0.65,
+        abortSignal: candidateSignal,
+        maxOutputTokens: 600,
+        maxRetries: 0, // No esperar reintentos largos; saltar inmediatamente al siguiente candidato
+        providerOptions: candidate.providerOptions,
+      });
+
+      iter = streamResult.textStream[Symbol.asyncIterator]();
+      const first = await withAbort(iter.next(), candidateSignal);
+      clearTimeout(firstTokenTimer);
+
+      // Si el stream terminó sin emitir texto (error 429, 503 o cuota agotada), pasar al siguiente modelo
+      if (first.done || !first.value) {
+        console.warn(`[Chat Fallback] Modelo ${candidate.name} no devolvió tokens, probando siguiente...`);
+        candidateController.abort();
+        await iter.return?.();
+        continue;
+      }
+
+      firstChunk = first.value;
+      iterator = iter;
+      successfulModelName = candidate.name;
+      console.info('[CentroAI Latency]', { model: candidate.name, contextMs,
+        firstTextMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
+      break;
+    } catch (candidateError) {
+      candidateController.abort();
+      try { await iter?.return?.(); } catch {}
+      requestSignal.throwIfAborted();
+      const message = candidateError instanceof Error ? candidateError.message : String(candidateError);
+      console.warn(`[Chat Fallback] Modelo ${candidate.name} no disponible (${message}), probando siguiente...`);
+    } finally {
+      clearTimeout(firstTokenTimer);
+    }
+  }
+
+  if (!iterator || !successfulModelName) {
+    throw new ChatServiceError(503, 'Nuestros servidores de atención automática están con alta demanda en este momento. Por favor contactanos por WhatsApp para recibir atención personalizada.', true);
+  }
+
+  return {
+    iterator,
+    firstChunk,
+    successfulModelName,
+    availableCars
+  };
+}
+
+export async function logChatInteraction(params: ChatAuditRecord) {
+  return saveChatLog(params);
+}

@@ -1,0 +1,278 @@
+import type { FormEvent } from 'react';
+import type { AutoCatalogItem } from '../../types/domain.js';
+import type { SaveCarInput } from '../../services/carService.js';
+import type { CarFormValues } from '../../lib/carFormState.js';
+import type { EditableVehiclePhoto, UploadPhotoFile } from '../../types/vehiclePhotos.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle } from 'lucide-react';
+import ImageManager from './ImageManager.jsx';
+import CarFieldsGrid from './CarFieldsGrid.jsx';
+import AdminVoiceAssistant from './AdminVoiceAssistant.jsx';
+import { validateCarForm } from '../../lib/carForm.js';
+import { createCarFormValues, changeCarField, clearCarFieldError } from '../../lib/carFormState.js';
+import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
+import { normalizeCarPhotos } from '../../lib/carNormalizer.js';
+import './admin-tools.css';
+
+export default function AutoForm({
+  currentAuto,
+  onCancel = null,
+  onSubmit,
+  saving,
+  hideHeaderTitle = false,
+  hideTopCancel = false,
+  formId = 'car-form',
+  onDirtyChange,
+}: {
+  currentAuto?: AutoCatalogItem | null; onCancel?: (() => void) | null;
+  onSubmit: (input: SaveCarInput & { removedPhotos: EditableVehiclePhoto[] }) => void | Promise<unknown>;
+  saving?: boolean; hideHeaderTitle?: boolean; hideTopCancel?: boolean; formId?: string;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
+  const formTopRef = useRef<HTMLElement>(null);
+  const marcaInputRef = useRef<HTMLInputElement>(null);
+  const modeloInputRef = useRef<HTMLInputElement>(null);
+  const anioInputRef = useRef<HTMLInputElement>(null);
+  const kmInputRef = useRef<HTMLInputElement>(null);
+  const precioInputRef = useRef<HTMLInputElement>(null);
+
+  const currentAutoId = currentAuto?.id != null ? String(currentAuto.id) : null;
+  const prevAutoIdRef = useRef(currentAutoId);
+
+  const [values, setValues] = useState(() => createCarFormValues(currentAuto));
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submissionRef = useRef(false);
+  const isBusy = Boolean(saving || submitting);
+  const guardEdit = <Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => { if (!saving && !submissionRef.current) action(...args); };
+
+  const {
+    existingPhotos,
+    removedPhotos,
+    newFiles,
+    totalPhotosCount,
+    handleFilesSelected,
+    handleRemoveNewFile,
+    handleRemoveExistingPhoto,
+    handleReorderExistingPhotos,
+    handleReorderNewFiles,
+    resetPhotos,
+    handleEditPhoto,
+    handleRestorePhoto,
+  } = useCarPhotosState(currentAuto?.fotos, currentAuto?.fotos_historial);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  useEffect(() => {
+    if (!onDirtyChange) return;
+    const initial = createCarFormValues(currentAuto);
+    const fieldsChanged = (Object.keys(values) as (keyof CarFormValues)[]).some(key => String(values[key] ?? '') !== String(initial[key] ?? ''));
+    const photosChanged = normalizeCarPhotos(existingPhotos).join('\n') !== normalizeCarPhotos(currentAuto?.fotos).join('\n');
+    onDirtyChange(fieldsChanged || photosChanged || newFiles.length > 0 || removedPhotos.length > 0);
+  }, [currentAuto, values, existingPhotos, newFiles, removedPhotos, onDirtyChange]);
+
+  useEffect(() => {
+    // Si el ID del vehículo no cambió, NO resetear el formulario bajo ninguna circunstancia.
+    // Esto previene que re-renders del componente o la selección de fotos borren los datos.
+    if (prevAutoIdRef.current === currentAutoId) {
+      return;
+    }
+    prevAutoIdRef.current = currentAutoId;
+
+    setFieldErrors({});
+    setServerError('');
+    setValues(createCarFormValues(currentAuto));
+    resetPhotos(currentAuto?.fotos, currentAuto?.fotos_historial);
+  }, [currentAutoId, currentAuto, resetPhotos]);
+
+  const title = useMemo(
+    () => (currentAuto ? 'Editar vehículo' : 'Publicar nuevo vehículo'),
+    [currentAuto],
+  );
+
+  const handleFieldChange = (field: keyof CarFormValues, nextValue: string) => {
+    if (saving || submissionRef.current) return;
+    setValues((previous) => changeCarField(previous, field, nextValue));
+    if (fieldErrors[field] || (fieldErrors.precio && (field === 'precio' || field === 'precio_ars'))) {
+      setFieldErrors((previous) => clearCarFieldError(previous, field));
+    }
+  };
+
+  const onFilesSelected = (files: ArrayLike<UploadPhotoFile>) => {
+    if (saving || submissionRef.current) return;
+    handleFilesSelected(files);
+    if (fieldErrors.fotos) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next.fotos;
+        return next;
+      });
+    }
+  };
+
+  const resetForm = () => {
+    setValues(createCarFormValues());
+    resetPhotos([]);
+    setFieldErrors({});
+    setServerError('');
+  };
+
+  const handleCancel = () => {
+    if (saving || submissionRef.current) return;
+    onCancel?.();
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving || submissionRef.current) return;
+    setFieldErrors({});
+    setServerError('');
+
+    const { isValid, errors } = validateCarForm(values, totalPhotosCount);
+
+    // Si hay errores de validación, mostrarlos inline y enfocar el primer campo afectado
+    if (!isValid) {
+      setFieldErrors(errors);
+      if (errors.marca) marcaInputRef.current?.focus();
+      else if (errors.modelo) modeloInputRef.current?.focus();
+      else if (errors.anio) anioInputRef.current?.focus();
+      else if (errors.kilometros) kmInputRef.current?.focus();
+      else if (errors.precio) precioInputRef.current?.focus();
+      return;
+    }
+
+    submissionRef.current = true;
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        id: currentAuto?.id,
+        values,
+        existingPhotos,
+        removedPhotos,
+        newFiles,
+      });
+
+      if (!currentAuto) {
+        resetForm();
+      }
+    } catch (error) {
+      setServerError((error instanceof Error && error.message) || 'Ocurrió un error inesperado al guardar el vehículo.');
+    } finally {
+      submissionRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  const handleApplyAiDraft = (changes: Partial<CarFormValues>) => {
+    if (saving || submissionRef.current) return;
+    setValues((prev) => ({ ...prev, ...changes }));
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      Object.keys(changes).forEach((key) => {
+        delete next[key];
+      });
+      if (changes.precio || changes.precio_ars) {
+        delete next.precio;
+      }
+      return next;
+    });
+  };
+
+  return (
+    <section ref={formTopRef} className="admin-auto-form">
+      {!hideHeaderTitle && (
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
+        </div>
+      )}
+
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+        <fieldset disabled={isBusy} className="min-w-0 space-y-4 sm:space-y-5" aria-label="Ficha del vehículo">
+        <div className="admin-form-section-heading">
+          <h3 className="admin-form-section-label">Ficha del vehículo</h3>
+          <div className="admin-form-assistant-actions flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
+            <AdminVoiceAssistant
+              disabled={isBusy}
+              currentState={values}
+              onApplyDraft={handleApplyAiDraft}
+              label={currentAuto ? 'Editar con voz' : 'Cargar con voz'}
+              className="admin-voice-controls w-full sm:w-auto"
+            />
+
+            {currentAuto && !hideTopCancel && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="btn-secondary w-full sm:w-auto shrink-0"
+              >
+                Cancelar edición
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="admin-auto-fields">
+          <CarFieldsGrid
+            values={values}
+            errors={fieldErrors}
+            onChange={handleFieldChange}
+            refs={{
+              marca: marcaInputRef,
+              modelo: modeloInputRef,
+              anio: anioInputRef,
+              kilometros: kmInputRef,
+              precio: precioInputRef,
+            }}
+          />
+        </div>
+
+        {/* Administrador de Fotos */}
+        <div className="admin-auto-photos space-y-3 border-t border-slate-100 dark:border-dm-800 pt-4">
+          <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">
+            Fotos del vehículo <span className="text-rose-500">*</span>
+          </label>
+          <ImageManager
+            newFiles={newFiles}
+            onFilesSelected={onFilesSelected}
+            onRemoveNewFile={guardEdit(handleRemoveNewFile)}
+            onReorderNewFiles={guardEdit(handleReorderNewFiles)}
+            existingPhotos={existingPhotos}
+            onRemoveExistingPhoto={guardEdit(handleRemoveExistingPhoto)}
+            onReorderExistingPhotos={guardEdit(handleReorderExistingPhotos)}
+            onEditPhoto={guardEdit(handleEditPhoto)}
+            onRestorePhoto={guardEdit(handleRestorePhoto)}
+            disabled={isBusy}
+          />
+          {fieldErrors.fotos && (
+            <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2.5 animate-in fade-in duration-150">
+              <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-rose-500" />
+              <span>{fieldErrors.fotos}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Error general del servidor (si falla la red o BD) */}
+        {serverError && (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
+            <span>{serverError}</span>
+          </div>
+        )}
+
+        <div className="admin-form-footer">
+          <button type="submit" disabled={isBusy} className="btn-primary">
+            {isBusy ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
+          </button>
+          <button
+            type="button"
+            onClick={guardEdit(currentAuto ? handleCancel : resetForm)}
+            className="btn-secondary"
+          >
+            {currentAuto ? 'Cancelar edición' : 'Limpiar formulario'}
+          </button>
+        </div>
+        </fieldset>
+      </form>
+    </section>
+  );
+}

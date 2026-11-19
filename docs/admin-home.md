@@ -1,6 +1,6 @@
 # Inicio del administrador
 
-Después de iniciar sesión en `/login`, `/admin` muestra el resumen general. Las secciones Publicados, Vendidos y Papelera conservan sus tablas y operaciones. Nuevo vehículo está en la cabecera.
+Después de iniciar sesión en `/login`, `/admin` muestra el resumen general. El panel precarga el inventario privado completo con fotos si hay una sesión válida. Las secciones Publicados, Vendidos y Papelera comparten esa lectura. Nuevo vehículo está en la cabecera. [Realización de inventario](uml/svg/uc-04-inventario.svg) · [Realización de analíticas](uml/svg/uc-15-analiticas.svg)
 
 Los indicadores cuentan toda la tabla, independientemente de la búsqueda o la página del inventario. Papelera tiene prioridad sobre vendido para evitar duplicados. El total incluye los registros conservados; no representa un histórico de vehículos eliminados definitivamente. La cotización es la referencia manual configurada por la agencia, compartida con el catálogo.
 
@@ -45,11 +45,11 @@ Se reutiliza `/api/config?scope=admin&view=overview` para el inventario, `view=a
 
 ## Actualización del inventario y tema
 
-Las consultas administrativas ya omitían las cachés del navegador, CDN y servidor. La demora adicional estaba en esperar una segunda consulta antes de cerrar las confirmaciones y, al editar fotos o eliminar definitivamente, en esperar a R2. El resumen sólo se cargaba al entrar y no recibía avisos de otras pestañas.
+La lectura privada usa `no-store` en HTTP y se deduplica en RAM durante cinco minutos por sesión. Si el conjunto es parcial, el panel consulta la sección correspondiente. La edición puede reutilizar una ficha de inventario si incluye revisión, propietario, historial y fotos suficientes. El inicio consulta sus indicadores por una ruta independiente del listado para contar todos los registros.
 
-Ahora `carService` emite una señal después de cada escritura confirmada: alta, edición, papelera, restauración, venta, regreso a publicados, eliminación definitiva y vaciado. La sección abierta retira inmediatamente las filas que salieron y verifica en segundo plano la página, sus filtros y totales. Una respuesta iniciada antes del cambio no puede reemplazar la revalidación nueva. Si falla la escritura, no se modifica el listado. Los errores de reconsulta se muestran sin presentar la escritura confirmada como fallida.
+`carService` emite la señal de inventario después de confirmar el alta, edición, recorte, asignación de propietario, cambios de estado o borrado. La sección abierta aplica el cambio local que puede determinar y revalida en segundo plano. La generación de caché protege la vista de respuestas que comenzaron antes de invalidarla. Los fallos de reconsulta se muestran como tales. [Secuencia del recorte](uml/svg/uc-06-recorte.svg) · [Secuencia de asignación de propietario](uml/svg/uc-07-propietario.svg)
 
-El inicio reconsulta sus indicadores al recibir la señal y al recuperar el foco. El inventario con fotos sólo se consulta en las secciones que lo muestran. Las otras pestañas del mismo navegador reciben una señal mediante `storage` (acción e ID, sin datos del vehículo ni credenciales). Los cambios desde otro dispositivo se recogen al volver al panel o cambiar de sección; no se implementa sincronización continua entre dispositivos.
+El inicio reconsulta sus indicadores al recibir la señal y al recuperar el foco. La señal que llega a otras pestañas mediante `storage` contiene la acción y el ID cuando corresponde. Los cambios desde otro dispositivo los recoge una lectura posterior.
 
 La limpieza de fotos conserva la outbox y sus reintentos, y se registra con `waitUntil` en la función existente para continuar después de responder. La escritura SQL y la versión del catálogo siguen confirmándose antes de responder. No se agregan sondeos periódicos. Las métricas de visitas conservan su propio período y caché, y no se consultan de nuevo por cambios de vehículos.
 

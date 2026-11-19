@@ -1,0 +1,49 @@
+@startuml
+title UC-10 Publicar selección y resolver carrusel público
+autonumber
+actor Administrador as U
+actor Visitante as V
+boundary "AdminCarousel / useCarouselEditor" as UI
+control "catalogService / ConfigContext" as C
+boundary "api/config" as A
+entity "configService / Neon" as DB
+control "useHeroCarousel / carouselRotation" as Hero
+U -> UI : abrir configuración del carrusel
+UI -> C : leer catálogo administrativo vigente
+C --> UI : stock publicado y configuración
+loop selecciones de ciclos 0 a 3
+  U -> UI : toggleCar(ciclo, auto)
+  UI -> UI : impedir duplicados entre ciclos y exceso de cupos
+end
+U -> UI : guardar
+alt selección inválida, no vigente o envío en curso
+  UI --> U : impedir publicación o informar error
+else selección válida
+  UI -> C : updateCarouselConfig(newConfig)
+  C -> A : PUT centronea_carousel_config JSON + JWT
+  A -> A : validar configUpdateSchema
+  A -> DB : updateConfigValue()
+  DB --> A : commit
+  A --> C : 200 ok
+  C -> C : actualizar estado y copia de configuración local
+  C --> UI : confirmación
+end
+V -> Hero : cargar portada
+Hero -> C : obtener configuración y catálogo completo
+opt actualización pública de config
+  C -> A : GET /api/config
+  A -> DB : getPublicConfig, hidratar IDs publicados
+  A --> C : configuración pública sujeta a SWR
+end
+opt no hay stock completo vigente
+  Hero -> C : fetchAutosRows(pageSize=100)
+end
+C --> Hero : datos y cotización
+Hero -> Hero : buildCarouselCycles con usedCarIds
+Hero -> Hero : getActiveCycleInfo y shuffleCarsByHour
+Hero --> V : selección de franja, hasta cinco por ciclo
+note over Hero
+  Cuatro ciclos, sin duplicados, ciclo 0 fuera de madrugada.
+  Si el stock no alcanza, se aceptan cupos vacíos.
+end note
+@enduml

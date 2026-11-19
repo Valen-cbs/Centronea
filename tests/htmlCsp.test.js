@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { hardenHtmlCsp } from '../scripts/html-csp.mjs';
+import { hardenHtmlCsp } from '../scripts/html-csp.mts';
 
 it('replaces unrestricted inline scripts with hashes of the exact trusted source', () => {
   const original = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

@@ -1,0 +1,23 @@
+@startuml
+title Estados de inventario observables
+[*] --> Publicado : alta
+Publicado --> Vendido : sell
+Vendido --> Publicado : unsell [estado distinto de Vendido histórico]
+Vendido --> Vendido : unsell [estado = Vendido histórico]
+Publicado --> Papelera : DELETE lógico
+Vendido --> Papelera : DELETE lógico / conserva sold_at
+Papelera --> Publicado : restore [sold_at nulo y sin Vendido histórico]
+Papelera --> Vendido : restore [sold_at vigente o Vendido histórico]
+Papelera --> Eliminado : permanent-delete / empty-trash / purga
+Papelera --> Papelera : DELETE lógico repetido
+Eliminado --> [*]
+note right of Papelera
+  deleted_at tiene precedencia en la clasificación.
+  La purga compara deleted_at con el límite de 30 días.
+end note
+note right of Vendido
+  La escritura moderna usa sold_at.
+  La proyección administrativa también admite
+  el valor histórico estado = Vendido.
+end note
+@enduml

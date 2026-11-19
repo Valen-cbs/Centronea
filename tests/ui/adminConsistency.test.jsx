@@ -13,7 +13,7 @@ import SearchBar from '../../src/components/SearchBar.jsx';
 describe('Admin Design Consistency & UI Invariants', () => {
   const rootDir = process.cwd();
   const indexCssPath = path.join(rootDir, 'src/index.css');
-  const footerPath = path.join(rootDir, 'src/components/Footer.jsx');
+  const footerPath = path.join(rootDir, 'src/components/Footer.tsx');
 
   it('CarFieldsGrid aplica la clase admin-input en todos sus inputs y selectores de opciones', () => {
     const { container } = render(
@@ -63,7 +63,7 @@ describe('Admin Design Consistency & UI Invariants', () => {
     expect(css).toMatch(/\.btn-secondary\s*\{[^}]*h-\[38px\]\s+sm:h-10/);
   });
 
-  it('REGLA ESTRICTA 2: src/components/Footer.jsx no fue modificado y preserva EMBED_MAP_URL', () => {
+  it('REGLA ESTRICTA 2: Footer conserva EMBED_MAP_URL', () => {
     const footerContent = fs.readFileSync(footerPath, 'utf-8');
     expect(footerContent).toContain('EMBED_MAP_URL');
   });

@@ -11,6 +11,8 @@ import {
 
 describe('Architectural Invariants & Project Directives (Guardrails)', () => {
   const rootDir = process.cwd();
+  const sourceExtension = /\.(js|jsx|ts|tsx)$/;
+  const routeExtension = /\.(js|ts|mjs|mts|cjs|cts)$/;
 
   describe('REGLA ESTRICTA 3: Prohibición Absoluta de scrollIntoView() en src/', () => {
     function getSourceFiles(dir) {
@@ -20,7 +22,7 @@ describe('Architectural Invariants & Project Directives (Guardrails)', () => {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           results = results.concat(getSourceFiles(fullPath));
-        } else if (/\.(js|jsx)$/.test(entry.name)) {
+        } else if (sourceExtension.test(entry.name)) {
           results.push(fullPath);
         }
       }
@@ -61,7 +63,6 @@ describe('Architectural Invariants & Project Directives (Guardrails)', () => {
       const apiDir = path.join(rootDir, 'api');
       const entries = fs.readdirSync(apiDir, { withFileTypes: true });
 
-      // En Vercel, los archivos .js directos en api/ y api/autos/[id].js son serverless functions
       let serverlessCount = 0;
       const functionFiles = [];
 
@@ -69,13 +70,13 @@ describe('Architectural Invariants & Project Directives (Guardrails)', () => {
         if (entry.name.startsWith('_')) continue; // Directorios privados (_lib, _services, etc.) no son endpoints
 
         const fullPath = path.join(apiDir, entry.name);
-        if (entry.isFile() && entry.name.endsWith('.js')) {
+        if (entry.isFile() && routeExtension.test(entry.name)) {
           serverlessCount++;
           functionFiles.push(entry.name);
         } else if (entry.isDirectory()) {
           const subEntries = fs.readdirSync(fullPath, { withFileTypes: true });
           for (const sub of subEntries) {
-            if (sub.isFile() && sub.name.endsWith('.js')) {
+            if (sub.isFile() && routeExtension.test(sub.name)) {
               serverlessCount++;
               functionFiles.push(`${entry.name}/${sub.name}`);
             }
@@ -93,7 +94,7 @@ describe('Architectural Invariants & Project Directives (Guardrails)', () => {
   describe('REGLA ESTRICTA 1: Form Invariants en Componentes Admin', () => {
     it('ningún componente en src/components/admin/ debe tener placeholders con ejemplos aclaratorios', () => {
       const adminDir = path.join(rootDir, 'src/components/admin');
-      const files = fs.readdirSync(adminDir).filter((f) => /\.(jsx|js)$/.test(f));
+      const files = fs.readdirSync(adminDir).filter((f) => sourceExtension.test(f));
 
       const exampleRegex = /placeholder\s*=\s*["'`][^"'`]*(?:ej:|ejemplo|toyota|corolla|2022|21000|0\s+si\s+es\s+nuevo)/i;
       const violations = [];

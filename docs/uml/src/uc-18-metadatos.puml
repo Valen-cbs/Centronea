@@ -1,0 +1,37 @@
+@startuml
+title UC-18 Consultar sitemap o vista previa social
+autonumber
+actor "Rastreador o bot social" as Bot
+participant "Rewrites y CDN Vercel" as Edge
+boundary "api/sitemap o api/og-preview" as A
+control autoService as S
+entity "autosRepository / Neon" as DB
+Bot -> Edge : GET /sitemap.xml o /auto/id con user-agent reconocido
+alt respuesta disponible en CDN
+  Edge --> Bot : XML o HTML cacheado
+else invocación a origen
+  alt sitemap
+    Edge -> A : rewrite /api/sitemap
+    A -> S : getSitemapCars()
+    opt dataCache miss
+      S -> DB : getSitemapCars(), sólo publicados
+      DB --> S : ids y updated_at
+    end
+    S --> A : registros publicados
+    A --> Edge : XML canónico, 3600 s + SWR
+  else vista previa social
+    Edge -> A : rewrite /api/og-preview?id=id
+    A -> A : comprobar id y método
+    A -> S : getAutoDetail(id) para id válido
+    S --> A : fila publicada o null
+    alt auto accesible
+      A --> Edge : HTML con campos escapados, 300 s + SWR
+    else id inválido o auto ausente
+      A --> Edge : 302 a portada, no-store
+    else falla de lectura
+      A --> Edge : 302 a ficha pública, no-store
+    end
+  end
+  Edge --> Bot : entregar respuesta
+end
+@enduml

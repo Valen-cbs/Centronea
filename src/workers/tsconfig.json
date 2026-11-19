@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.strict.json",
+  "compilerOptions": {
+    "allowJs": false,
+    "lib": ["ES2023", "WebWorker"],
+    "types": []
+  },
+  "include": ["**/*.worker.ts"],
+  "exclude": []
+}

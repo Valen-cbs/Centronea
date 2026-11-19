@@ -1,0 +1,53 @@
+@startuml
+title UC-08 Vender, volver a publicar, archivar, restaurar o eliminar
+autonumber
+actor Administrador as U
+boundary "AdminPanel / Confirmación" as UI
+control "useAutosMutations / carService" as C
+boundary "api/autos y api/autos/:id" as A
+control autoService as S
+entity "autosRepository / Neon" as DB
+control "Inventario y cachés locales" as Fx
+U -> UI : confirmar acción en una unidad o papelera
+UI -> C : ejecutar comando de la sección
+alt marcar vendido o volver a publicar
+  C -> A : POST id?action=sell o unsell + JWT
+  A -> S : markAutoSold(id) o unmarkAutoSold(id)
+  S -> DB : UPDATE sold_at en auto fuera de papelera
+else enviar a papelera
+  C -> A : DELETE /api/autos/id + JWT
+  A -> S : deleteAuto(id)
+  S -> DB : UPDATE deleted_at preservando sold_at
+  opt cero filas en UPDATE
+    S -> DB : comprobar repetición sobre auto archivado
+  end
+else restaurar
+  C -> A : POST id?action=restore + JWT
+  A -> S : restoreAuto(id)
+  S -> DB : UPDATE deleted_at = NULL para fila de papelera
+else borrar definitivamente o vaciar
+  C -> A : POST id?action=permanent-delete o autos?action=empty-trash
+  A -> S : permanentlyDeleteAuto(id) o emptyTrash()
+  S -> DB : DELETE filas de papelera + trigger de outbox
+end
+note over A
+  apiHandler valida JWT antes de ejecutar el handler.
+end note
+alt actualización aceptada
+  DB --> S : resultado del cambio
+  S -> S : invalidar caché de vehículos
+  S -> DB : getCatalogRevision posterior al commit
+  opt eliminación física
+    S ->> S : retryPendingMediaCleanup() con waitUntil
+  end
+  S --> A : respuesta de la acción, con versión
+  A --> C : 200 con id, sold_at, count u otros datos según acción
+  C -> Fx : limpiar caché y emitir acción confirmada
+  Fx ->> Fx : retirar filas que salen de la sección y revalidar
+  C --> UI : mostrar confirmación
+else vehículo ausente o estado incompatible
+  S --> A : 404 o 409 según operación
+  A --> C : rechazo
+  C --> UI : mostrar error y mantener fila
+end
+@enduml

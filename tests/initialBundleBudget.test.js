@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { checkInitialBundle } from '../scripts/check-initial-bundle.mjs';
+import { checkInitialBundle } from '../scripts/check-initial-bundle.mts';
 
 it('el comando de rendimiento rechaza un bundle que excede el presupuesto, aunque sus chunks estén permitidos', () => {
   const cwd = mkdtempSync(resolve(tmpdir(), 'centronea-bundle-'));

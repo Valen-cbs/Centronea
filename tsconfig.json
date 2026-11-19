@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
-    "allowJs": true,
-    "checkJs": true,
     "noEmit": true,
-    "strict": false,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "strict": true,
     "skipLibCheck": true,
     "moduleResolution": "Bundler",
     "module": "Preserve",
@@ -21,13 +21,14 @@
   },
   "include": [
     "src/**/*",
-    "api/**/*.js",
-    "shared/**/*.js",
-    "scripts/**/*.mjs"
+    "api/**/*",
+    "shared/**/*",
+    "scripts/**/*.mts"
   ],
   "exclude": [
     "dist",
     "node_modules",
-    "backups"
+    "backups",
+    "src/workers/**/*.worker.ts"
   ]
 }

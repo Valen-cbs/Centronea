@@ -8,16 +8,16 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check:performance": "vite build --manifest && node scripts/check-initial-bundle.mjs",
+    "check:performance": "vite build --manifest && node scripts/check-initial-bundle.mts",
     "lint": "eslint . --max-warnings=0",
-    "check:types": "tsc -p tsconfig.json",
+    "check:types": "tsc -p tsconfig.json && tsc -p tsconfig.strict.json && tsc -p src/workers/tsconfig.json && tsc -p tsconfig.node.json",
     "quality": "npm run lint && npm run check:types && npm test && npm run check:performance && npm run check:dependencies",
-    "migrate": "node scripts/migrate.mjs",
-    "check:production-env": "node scripts/check-production-env.mjs",
-    "audit:security": "node scripts/audit-security-readonly.mjs",
-    "test:integration": "node scripts/verify-api-readonly.mjs && node scripts/verify-integrations.mjs",
+    "migrate": "node scripts/migrate.mts",
+    "check:production-env": "node scripts/check-production-env.mts",
+    "audit:security": "node scripts/audit-security-readonly.mts",
+    "test:integration": "node scripts/verify-api-readonly.mts && node scripts/verify-integrations.mts",
     "test:database": "vitest run --config vitest.database.config.js",
-    "check:dependencies": "node scripts/check-dependencies.mjs"
+    "check:dependencies": "node scripts/check-dependencies.mts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.64",
@@ -57,7 +57,8 @@
     "pg": "^8.23.1",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
-    "typescript": "^7.0.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.71.1",
     "vite": "^6.3.5",
     "vitest": "^5.0.0"
   },

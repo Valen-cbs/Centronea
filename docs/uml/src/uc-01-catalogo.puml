@@ -1,0 +1,87 @@
+@startuml
+title UC-01 Consultar, filtrar y paginar catálogo
+autonumber
+actor Visitante as V
+boundary "Home / App prefetch" as UI
+control "useAutosCatalog / useVehiclesQuery" as Hook
+control "catalogService / publicCatalog" as C
+collections "queryCache / catálogo v3" as S
+participant apiClient as H
+participant "CDN Vercel" as Edge
+boundary "GET /api/autos" as A
+control "autoService / dataCache" as Server
+entity "autosRepository / Neon" as DB
+V -> UI : abrir portada con URL de filtros
+UI -> Hook : montar con filtros de la URL
+Hook -> C : getCatalogSnapshotForFilters(filtros)
+C -> S : getCachedCatalogQuery / readCatalogSnapshot()
+S --> C : snapshot vigente o null
+alt snapshot completo
+  C -> C : selectCatalog(snapshot, filtros)
+  C --> Hook : filas / total / versión / cotización
+  Hook --> UI : mostrar sin esperar red
+else sin snapshot completo
+  C --> Hook : null
+end
+Hook -> C : fetchAutosRows(filtros)
+alt conjunto completo en RAM
+  C --> Hook : selección local sin consulta de red
+else conjunto completo sólo en almacenamiento persistente
+  C ->> C : revalidateSnapshot(version)
+  C --> Hook : selección local inmediata
+  note over C,H
+    Revalida la URL canónica en segundo plano si no hay refresh en vuelo
+    ni uno iniciado dentro de los últimos 30 s.
+  end note
+else sin conjunto completo
+  C -> C : fetchCatalogPage()
+end
+opt carga inicial o revalidación que requiere red
+  C -> H : api.get('/api/autos', parámetros por defecto omitidos)
+  note over UI,H
+    El prefetch de App puede iniciar primero.
+    Si dos GET coinciden en vuelo, apiClient comparte la promesa.
+  end note
+  H -> Edge : GET /api/autos sin Authorization
+  alt hit fresco o stale entregable
+    Edge --> H : 200 desde CDN
+    opt revalidación SWR
+      Edge ->> A : revalidar misma URL
+    end
+  else miss
+    Edge -> A : GET canónico
+  end
+  opt petición llega a origen
+    A -> Server : getCatalog(query con pageSize=100, false)
+    Server -> Server : rememberData('vehicles', key, load, TTL 90 s)
+    opt caché de origen no disponible
+      Server -> DB : getPaginatedCatalog(query, false)
+      DB --> Server : filas, total, cotización y revisión del mismo SQL
+    end
+    Server -> Server : validar cotización y aplicar toPublicAuto
+    Server --> A : catálogo público
+    A --> Edge : data primeras 12 + catalogData, 120 s + SWR
+  end
+  opt respuesta de origen esperada por el cliente
+    Edge --> H : 200 JSON
+  end
+  H --> C : respuesta o error
+  alt respuesta válida, generación y revisión vigentes
+    C -> S : guardar query y snapshot con versión de origen
+    opt respuesta parcial de un CDN anterior en carga inicial
+      C -> H : GET /api/autos?pageSize=100
+      H --> C : conjunto completo o respuesta para fallback filtrado
+    end
+  else generación cambió
+    C -> C : repetir lectura desde la generación actual
+  else versión anterior o falla de red
+    C -> C : evitar escritura vieja; mantener snapshot válido si lo hay
+  end
+end
+V -> UI : cambiar búsqueda, orden, tipo o página
+UI -> Hook : actualizar filtros preservando URL
+Hook -> C : fetchAutosRows(filtros)
+C -> C : selectCatalog si stock completo
+C --> Hook : página derivada
+Hook --> UI : publicar sólo la consulta vigente
+@enduml
