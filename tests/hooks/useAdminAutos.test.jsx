@@ -16,7 +16,22 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('muestra que el filtro está en curso y conserva la última lista si falla la consulta', async () => {
+  const { result, rerender } = renderHook(({ query }) => useAdminAutos({ query }), { initialProps: { query: '' } });
+  await waitFor(() => expect(result.current.autos).toHaveLength(1));
+  let rejectFilter;
+  mocks.fetch.mockImplementationOnce(() => new Promise((_, reject) => { rejectFilter = reject; }));
+  rerender({ query: 'Ranger' });
+  expect(result.current.isNavigating).toBe(true);
+  expect(result.current.autos).toHaveLength(1);
+  await act(async () => { rejectFilter(new Error('Inventario temporalmente no disponible')); });
+  expect(result.current.isNavigating).toBe(false);
+  expect(result.current.queryError).toBe('Inventario temporalmente no disponible');
+  expect(result.current.autos).toHaveLength(1);
+});
+
 it('removes a confirmed sale and releases saving before the follow-up read; ignores an older read', async () => {
+  mocks.post.mockResolvedValueOnce({ ok: true, id: car.id, sold_at: '2026-11-18', version: '2' });
   const { result } = renderHook(() => useAdminAutos());
   await waitFor(() => expect(result.current.autos).toHaveLength(1));
   const older = deferred();
@@ -44,6 +59,7 @@ it('keeps a vehicle and avoids refetching when the mutation fails', async () => 
 });
 
 it('clears the entire trash total immediately, including records on other pages', async () => {
+  mocks.post.mockResolvedValueOnce({ ok: true, count: 25, version: '2' });
   mocks.fetch.mockResolvedValueOnce({ data: [car], total: 25 });
   const { result } = renderHook(() => useAdminAutos({ trash: 'only', pageSize: 12 }));
   await waitFor(() => expect(result.current.pagination.total).toBe(25));

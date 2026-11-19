@@ -104,6 +104,10 @@ export function useVehiclesQuery({
       setError('');
     } else if (!previousQuery.enabled && enabled) {
       setLoading(autos.length === 0);
+    } else if (enabled) {
+      setLoading(autos.length === 0);
+      setIsNavigating(autos.length !== 0);
+      setError('');
     }
   }
 

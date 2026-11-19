@@ -35,7 +35,7 @@ export default function AdminPanel() {
   const [adminSortBy, setAdminSortBy] = useState(() => readInventoryLocation(location).sort);
   const [adminPage, setAdminPage] = useState(() => readInventoryLocation(location).page);
 
-  const { autos, loading, saving, error, pagination, createAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete } = useAdminAutos({
+  const { autos, loading, isNavigating, saving, pendingAction, error, queryError, refetch, pagination, createAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete } = useAdminAutos({
     query: adminSearch,
     sortBy: adminSortBy,
     page: adminPage,
@@ -125,9 +125,9 @@ export default function AdminPanel() {
     navigate(`/admin/editar/${auto.id}`, { state: { auto, returnTo: inventoryUrl({ view: adminView, query: adminSearch, sort: adminSortBy, page: adminPage }), inventoryScroll: window.scrollY } });
   }, [navigate, adminView, adminSearch, adminSortBy, adminPage]);
 
-  const handleSubmit = async ({ values, newFiles }: SaveCarInput) => {
+  const handleSubmit = async ({ values, newFiles, onProgress }: SaveCarInput) => {
     try {
-      await createAuto({ values, newFiles });
+      await createAuto({ values, newFiles, onProgress });
       setAdminPage(1);
       showToast('Auto cargado correctamente', 'success');
     } catch (err) {
@@ -205,7 +205,7 @@ export default function AdminPanel() {
       );
     } catch (err) {
       console.error('Error al eliminar vehículo:', err);
-      showToast('Error al eliminar el vehículo.', 'error');
+      showToast((err instanceof Error && err.message) || 'Error al eliminar el vehículo.', 'error');
     } finally {
       setDeletingAutoState(false);
     }
@@ -217,7 +217,7 @@ export default function AdminPanel() {
       showToast(result.sold_at ? 'Vehículo restaurado a Autos vendidos' : 'Vehículo restaurado correctamente', 'success');
     } catch (err) {
       console.error('Error al restaurar vehículo:', err);
-      showToast('Error al restaurar el vehículo.', 'error');
+      showToast((err instanceof Error && err.message) || 'Error al restaurar el vehículo.', 'error');
     }
   };
 
@@ -245,7 +245,7 @@ export default function AdminPanel() {
       showToast('Papelera vaciada correctamente', 'success');
     } catch (err) {
       console.error('Error al vaciar papelera:', err);
-      showToast('Error al vaciar la papelera.', 'error');
+      showToast((err instanceof Error && err.message) || 'Error al vaciar la papelera.', 'error');
     } finally {
       setEmptyingTrashState(false);
     }
@@ -281,7 +281,8 @@ export default function AdminPanel() {
 
       {error && adminView !== 'home' && (
         <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
-          {error}
+          <p role="alert">{error}</p>
+          {queryError && <button type="button" className="btn-secondary mt-2" onClick={() => void refetch()}>Reintentar consulta</button>}
         </div>
       )}
 
@@ -302,6 +303,8 @@ export default function AdminPanel() {
       )}
 
       {!formExpanded && adminView !== 'home' && <section className="admin-inventory-section" aria-label="Inventario de vehículos">
+        {pendingAction === 'restore' && <p role="status" className="px-3 py-2 text-sm text-slate-700 dark:text-dm-200">Restaurando vehículo…</p>}
+        {(loading || isNavigating) && <p role="status" className="px-3 py-2 text-sm text-slate-700 dark:text-dm-200">Actualizando inventario…</p>}
         <nav className="admin-inventory-tabs" aria-label="Estado de los vehículos">
           {[{ value: 'catalog', label: 'Publicados', icon: CarFront }, { value: 'sold', label: 'Vendidos', icon: CircleCheck }, { value: 'trash', label: 'Papelera', icon: Trash2 }].map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-label={label} aria-pressed={adminView === value} disabled={saving} onClick={() => handleViewChange(value)}><Icon aria-hidden="true" /><span>{label}</span>{adminView === value && !loading && <span className="admin-inventory-tab-count" aria-label={`${pagination.total} ${pagination.total === 1 ? 'resultado' : 'resultados'}`}>{pagination.total}</span>}</button>)}
         </nav>
@@ -319,7 +322,7 @@ export default function AdminPanel() {
             onPermanentDelete={handleDelete}
             onEmptyTrash={() => setEmptyTrashModalOpen(true)}
             saving={saving}
-            loading={loading}
+            loading={isNavigating}
             showSearch
             searchValue={adminSearch}
             onSearch={handleSearch}
@@ -338,6 +341,7 @@ export default function AdminPanel() {
           onEdit={handleEdit}
           onDelete={handleDelete}
           saving={saving}
+          loading={isNavigating}
           showSearch
           searchValue={adminSearch}
           onSearch={handleSearch}

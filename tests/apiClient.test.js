@@ -186,6 +186,26 @@ describe('src/lib/apiClient.js', () => {
       expect(logoutSpy).toHaveBeenCalled();
     });
 
+    it.each(['new-token', 'same-token'])('mantiene una sesión nueva con %s tras un 401 tardío', async (token) => {
+      const logout = vi.spyOn(adminAuth, 'logoutAdmin').mockImplementation(() => {});
+      const session = vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'same-token', loggedAt: 'first-login' });
+      let respond;
+      global.fetch = vi.fn(() => new Promise(resolve => { respond = resolve; }));
+      const pending = api.get('/api/config', { scope: 'admin' });
+      session.mockReturnValue({ token, loggedAt: 'second-login' });
+      respond(new Response('{"error":"Sesión vencida"}', { status: 401 }));
+      await expect(pending).rejects.toMatchObject({ status: 401 });
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('mantiene la sesión si la petición pública no envió el token', async () => {
+      const logout = vi.spyOn(adminAuth, 'logoutAdmin').mockImplementation(() => {});
+      vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'active-session' });
+      global.fetch = vi.fn().mockResolvedValue(new Response('{"error":"Unauthorized"}', { status: 401 }));
+      await expect(api.get('/api/autos')).rejects.toMatchObject({ status: 401 });
+      expect(logout).not.toHaveBeenCalled();
+    });
+
     it('handles 502/504 non-JSON HTML responses gracefully throwing structured ApiError', async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: false,

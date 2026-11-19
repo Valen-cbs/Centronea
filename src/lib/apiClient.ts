@@ -17,7 +17,8 @@ const inFlightRequests = new Map<string, { promise: Promise<unknown> | null }>()
 
 async function request(endpoint: string, options: RequestOptions = {}): Promise<unknown> {
   const method = (options.method || 'GET').toUpperCase();
-  const token = getAdminSession()?.token;
+  const adminSession = getAdminSession();
+  const token = adminSession?.token;
 
   // Determinar si la petición requiere autenticación administrativa:
   // Métodos mutantes o endpoints explícitos de administración.
@@ -56,12 +57,16 @@ async function request(endpoint: string, options: RequestOptions = {}): Promise<
         headers,
       });
 
+      if (response.status === 401 && attachToken) {
+        const current = getAdminSession();
+        if (current && current.token === token && current.loggedAt === adminSession?.loggedAt) {
+          logoutAdmin();
+        }
+      }
+
       const data: unknown = await response.json().catch(() => { throw new ApiError('Respuesta inválida del servidor.', response.status >= 400 ? response.status : 502); });
 
       if (!response.ok) {
-        if (response.status === 401 && token) {
-          logoutAdmin();
-        }
         const error = typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
         const message = typeof error.error === 'string' && error.error;
         throw new ApiError(message || `Error ${response.status}: ${response.statusText}`, response.status,

@@ -5,6 +5,7 @@ vi.mock('../../src/lib/apiClient.js', () => ({api:deps.api}));
 vi.mock('../../src/lib/storage.js', () => ({uploadCarImages:deps.upload,removeCarImages:deps.remove}));
 import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarSold, permanentlyDeleteCar, assignCarOwner, saveCarPhoto } from '../../src/services/carService.js';
 import { readCatalogSnapshot, saveCatalogSnapshot } from '../../src/lib/catalogCache.js';
+const accepted = { ok: true, version: null };
 const input = {values:{marca:'Ford',modelo:'Ranger',anio:2023,kilometros:100,precio:100,estado:'Usado'},newFiles:[{}]};
 beforeEach(() => { for(const fn of Object.values(deps.api)) fn.mockReset(); deps.upload.mockReset().mockResolvedValue(['https://photos.example/autos/a.webp']);deps.remove.mockReset().mockResolvedValue(); });
 it('guarda las ediciones y sus versiones anteriores sin mover la portada', async () => {
@@ -12,6 +13,7 @@ it('guarda las ediciones y sus versiones anteriores sin mover la portada', async
   const original = new File(['original'], 'original.jpg');
   const savedAt = '2026-11-15T12:00:00.000Z';
   deps.upload.mockResolvedValue(['https://photos.example/autos/current.webp', 'https://photos.example/autos/original.webp']);
+  deps.api.post.mockResolvedValue({ ...accepted, id: 'one' });
   await saveCar({ values: input.values, existingPhotos: [
     { url: 'blob:current', pendingFile: current, history: [{ file: original, savedAt }] },
     { url: 'https://photos.example/autos/second.webp', history: [] },
@@ -25,6 +27,7 @@ it('guarda las ediciones y sus versiones anteriores sin mover la portada', async
 
 it('restaura una URL guardada sin volver a subir ni recomprimir su versión anterior', async () => {
   deps.upload.mockResolvedValue([]);
+  deps.api.put.mockResolvedValue(accepted);
   await saveCar({ id: 'one', values: input.values, existingPhotos: [{ url: 'https://photos.example/autos/original.webp', history: [] }] });
   expect(deps.upload).toHaveBeenCalledWith([], 'one');
   expect(deps.api.put.mock.calls[0][1]).toMatchObject({ fotos: ['https://photos.example/autos/original.webp'], fotos_historial: {} });
@@ -39,6 +42,20 @@ it('preserves uploaded photos if a network interruption leaves the commit uncert
   await expect(saveCar(input)).rejects.toThrow('network');
   expect(deps.remove).not.toHaveBeenCalled();
 });
+
+it('conserva las fotos y no publica una confirmación si el servidor responde con un recibo inválido', async () => {
+  deps.api.post.mockResolvedValue({ ok: true, version: 123 });
+  const listener = vi.fn();
+  window.addEventListener('centronea:admin-inventory-changed', listener);
+  try {
+    await expect(saveCar(input)).rejects.toThrow('No se pudo confirmar la operación');
+    expect(deps.api.post).toHaveBeenCalledOnce();
+    expect(deps.remove).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('centronea:admin-inventory-changed', listener);
+  }
+});
 it.each([
   ['create', undefined],
   ['update', undefined],
@@ -46,7 +63,7 @@ it.each([
   ['update', {}],
 ])('returns a confirmed %s when browser crypto is %j', async (action, browserCrypto) => {
   vi.stubGlobal('crypto', browserCrypto);
-  const response = { ok: true, id: 'one' };
+  const response = { ...accepted, id: 'one' };
   const method = action === 'update' ? 'put' : 'post';
   deps.api[method].mockResolvedValue(response);
   const listener = vi.fn();
@@ -63,14 +80,14 @@ it.each([
   }
 });
 it('delegates deletion to the server without a second R2 deletion', async () => {
-  deps.api.delete.mockResolvedValue({ok:true});
+  deps.api.delete.mockResolvedValue({ ...accepted, cleanupPending: false });
   await deleteCar({id:'one',fotos:['https://photos.example/autos/a.webp']});
   expect(deps.remove).not.toHaveBeenCalled();
 });
 it('saves a crop with one partial mutation and compensates uploads only after a confirmed rejection', async () => {
   const input = { id: 'one', index: 1, originalUrl: 'https://photos.example/original.webp', file: {} };
   const fotos = ['https://photos.example/cover.webp', 'https://photos.example/autos/a.webp'];
-  deps.api.post.mockResolvedValueOnce({ ok: true, fotos });
+  deps.api.post.mockResolvedValueOnce({ ...accepted, fotos });
   await expect(saveCarPhoto(input)).resolves.toEqual(fotos);
   expect(deps.api.post).toHaveBeenCalledExactlyOnceWith('/api/autos/one?action=update-photo', {
     index: 1, originalUrl: input.originalUrl, url: fotos[1],
@@ -103,21 +120,21 @@ it('assigns an owner with a partial write and clears the catalog only after conf
   expect(deps.remove).not.toHaveBeenCalled();
 });
 it('delegates restore to the server and clears cache', async () => {
-  deps.api.post.mockResolvedValue({ok:true,id:'one'});
+  deps.api.post.mockResolvedValue({ ...accepted, id: 'one', sold_at: null });
   const res = await restoreCar({id:'one'});
   expect(deps.api.post).toHaveBeenCalledWith('/api/autos/one?action=restore');
-  expect(res).toEqual({ok:true,id:'one'});
+  expect(res).toEqual({ ...accepted, id: 'one', sold_at: null });
 });
 it('delegates empty trash to the server and clears cache', async () => {
-  deps.api.post.mockResolvedValue({ok:true,count:5});
+  deps.api.post.mockResolvedValue({ ...accepted, count: 5 });
   const res = await emptyTrashCars();
   expect(deps.api.post).toHaveBeenCalledWith('/api/autos?action=empty-trash');
-  expect(res).toEqual({ok:true,count:5});
+  expect(res).toEqual({ ...accepted, count: 5 });
 });
 it.each([[markCarSold, 'sell'], [unmarkCarSold, 'unsell'], [permanentlyDeleteCar, 'permanent-delete']])('invalidates the local catalog after an archive transition', async (operation, action) => {
   saveCatalogSnapshot([{ id: 'one' }], 1);
   expect(readCatalogSnapshot()?.total).toBe(1);
-  deps.api.post.mockResolvedValue({ ok: true });
+  deps.api.post.mockResolvedValue({ ...accepted, id: 'one', sold_at: null, cleanupPending: false });
   await operation({ id: 'one' });
   expect(deps.api.post).toHaveBeenCalledWith(`/api/autos/one?action=${action}`);
   expect(readCatalogSnapshot()).toBeNull();
@@ -125,7 +142,7 @@ it.each([[markCarSold, 'sell'], [unmarkCarSold, 'unsell'], [permanentlyDeleteCar
 });
 
 it('does not expose background photo cleanup as a failed permanent deletion', async () => {
-  deps.api.post.mockResolvedValue({ ok: true, cleanupPending: true });
+  deps.api.post.mockResolvedValue({ ...accepted, id: 'one', cleanupPending: true });
   const result = await permanentlyDeleteCar({ id: 'one' });
   expect(result).toMatchObject({ ok: true, cleanupPending: false });
 });
@@ -150,7 +167,7 @@ it.each([
     const pending = operation();
     expect(listener).not.toHaveBeenCalled();
     expect(readCatalogSnapshot()?.total).toBe(1);
-    confirm({ ok: true, id: 'one' });
+    confirm({ ...accepted, id: 'one', cleanupPending: false, sold_at: null, count: 1 });
     await pending;
     expect(listener).toHaveBeenCalledOnce();
     expect(listener.mock.results[0].value).toBeNull();

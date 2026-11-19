@@ -79,6 +79,7 @@ Antes de desplegar o dar por finalizada cualquier modificación, se ejecutan las
 
 ```sh
 npm test                      # Suite Vitest; verificar el total vigente
+npm run test:browser           # Catálogo, edición, recorte y permiso de micrófono en Chromium
 npm run check:types           # Verificación de tipos estáticos con TypeScript
 npm run lint                  # Control de estilo y calidad con ESLint (--max-warnings=0)
 npm run check:performance     # Validación de presupuesto de bundle JavaScript (máximo 150 KiB gzip)
@@ -106,6 +107,8 @@ npm run check:production-env  # Auditoría de consistencia de variables de entor
 ### Validación de persistencia y presupuesto
 
 `npm run test:database` usa exclusivamente `TEST_DATABASE_URL`, crea un esquema temporal con datos controlados y lo elimina al terminar. Ejecuta SQL real de reservas OCR, confirmaciones, búsquedas y compensaciones de fotos. No usa `DATABASE_URL`. CI lo ejecuta en PostgreSQL 16 aislado en cada PR.
+
+Para correr `npm run test:browser` localmente, descargá Chromium con `npx playwright install --only-shell chromium`. Playwright arranca el frontend compilado en loopback y simula las respuestas HTTP, las imágenes y el permiso de micrófono. GitHub Actions ejecuta los recorridos en cada PR. [Configuración](playwright.config.ts) · [Recorridos](tests/browser/reliability.pw.ts)
 
 El presupuesto inicial exige como máximo **150 KiB gzip (153.600 bytes)** en el alcance de `check:performance`; se mide por archivo. Incluye el router necesario para bloquear navegación con borradores pendientes. El control también impide cargar anticipadamente galería, chat completo y dependencias pesadas. Este tamaño no acredita LCP ni FPS.
 

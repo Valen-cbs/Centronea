@@ -84,6 +84,21 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export async function removeOrQueueUnusedImages(urls: string[]) {
+  try {
+    await removeUnusedImages(urls);
+  } catch (error) {
+    if (error instanceof HttpError && error.status >= 400 && error.status < 500) throw error;
+    try {
+      const jobId = await cleanupRepository.enqueueMediaCleanup(urls, describeError(error));
+      if (jobId == null) throw new Error('No se confirmó el trabajo de limpieza.');
+    } catch (queueError) {
+      console.error('[media cleanup] No se pudo encolar la compensación:', describeError(queueError));
+      throw error;
+    }
+  }
+}
+
 async function cleanupPhotos({ cleanup_job_id: jobId, cleanup_urls: urls = [] }: {
   cleanup_job_id: CleanupJobId | null; cleanup_urls?: string[];
 }) {

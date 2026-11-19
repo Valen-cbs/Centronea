@@ -11,7 +11,7 @@ const unusedVariables = {
 };
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'backups/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'backups/**', 'test-results/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended.map(config => ({ ...config, files: typeScriptFiles })),
   {

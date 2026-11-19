@@ -23,7 +23,9 @@
     "src/**/*",
     "api/**/*",
     "shared/**/*",
-    "scripts/**/*.mts"
+    "scripts/**/*.mts",
+    "playwright.config.ts",
+    "tests/browser/**/*.pw.ts"
   ],
   "exclude": [
     "dist",

@@ -5,9 +5,10 @@ import type {
   ReplacePhotoBody,
   ReplacePhotoReceipt,
 } from '../../shared/vehicleCommands.js';
+import { assignOwnerReceiptSchema, replacePhotoReceiptSchema } from '../../shared/vehicleCommands.js';
 import { api } from '../lib/apiClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
-import { applyVehicleMutationEffects, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
+import { applyVehicleMutationEffects, parseVehicleWriteReceipt, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 
 type PhotoEdit = Pick<ReplacePhotoBody, 'index' | 'originalUrl'> & { id: VehicleId; file: File };
 
@@ -20,8 +21,8 @@ export async function assignCarOwner(
     propietario,
     propietario_entidad: propietario === 'Otra entidad' ? propietarioEntidad.trim() : null,
   };
-  const result = await api.post<AssignOwnerReceipt>(`/api/autos/${id}?action=assign-owner`, body);
-  applyVehicleMutationEffects(result?.version, 'update', id);
+  const result = parseVehicleWriteReceipt(assignOwnerReceiptSchema, await api.post(`/api/autos/${id}?action=assign-owner`, body));
+  applyVehicleMutationEffects(result.version, 'update', id);
   return result;
 }
 
@@ -30,7 +31,7 @@ export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit):
   const body: ReplacePhotoBody = { index, originalUrl, url: uploaded[0] };
   let result: ReplacePhotoReceipt;
   try {
-    result = await api.post<ReplacePhotoReceipt>(`/api/autos/${id}?action=update-photo`, body);
+    result = parseVehicleWriteReceipt(replacePhotoReceiptSchema, await api.post(`/api/autos/${id}?action=update-photo`, body));
   } catch (error) {
     // Un error de red puede llegar después del commit. Compensar un rechazo 4xx.
     if (wasVehicleWriteRejected(error)) {
@@ -39,6 +40,6 @@ export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit):
     throw error;
   }
 
-  applyVehicleMutationEffects(result?.version, 'update', id);
+  applyVehicleMutationEffects(result.version, 'update', id);
   return result.fotos;
 }

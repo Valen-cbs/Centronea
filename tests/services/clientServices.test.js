@@ -30,10 +30,17 @@ it('cancels a pending read when the caller aborts', async () => {
 });
 it('cleans every successful upload when another file in the batch fails', async () => {
   vi.stubGlobal('FileReader', class { readAsDataURL() { this.result = 'data:image/webp;base64,UklGRg=='; queueMicrotask(() => this.onload()); } });
-  api.post.mockResolvedValueOnce({ url: 'https://photos.example/autos/1.webp' })
-    .mockRejectedValueOnce(new Error('upload failed')).mockResolvedValueOnce({ url: 'https://photos.example/autos/3.webp' });
+  api.post.mockResolvedValueOnce({ ok: true, url: 'https://photos.example/autos/1.webp' })
+    .mockRejectedValueOnce(new Error('upload failed')).mockResolvedValueOnce({ ok: true, url: 'https://photos.example/autos/3.webp' });
   await expect(uploadCarImages([{}, {}, {}])).rejects.toThrow('upload failed');
   expect(api.delete).toHaveBeenCalledWith('/api/upload', { urls: ['https://photos.example/autos/1.webp', 'https://photos.example/autos/3.webp'] });
+});
+
+it('falla si el servidor confirma la subida con una URL inválida', async () => {
+  vi.stubGlobal('FileReader', class { readAsDataURL() { this.result = 'data:image/webp;base64,UklGRg=='; queueMicrotask(() => this.onload()); } });
+  api.post.mockResolvedValue({ ok: true, url: 'blob:local' });
+  await expect(uploadCarImages([{}])).rejects.toThrow('No se pudo confirmar la subida');
+  expect(api.delete).not.toHaveBeenCalled();
 });
 
 it('encodes full and thumbnail sizes from one decoded image in a single upload request', async () => {
@@ -52,7 +59,7 @@ it('encodes full and thumbnail sizes from one decoded image in a single upload r
   vi.stubGlobal('FileReader', class {
     readAsDataURL() { this.result = 'data:image/jpeg;base64,original'; queueMicrotask(() => this.onload()); }
   });
-  api.post.mockResolvedValue({ url: 'https://photos.example/autos/new-full.jpg' });
+  api.post.mockResolvedValue({ ok: true, url: 'https://photos.example/autos/new-full.jpg' });
   await expect(uploadCarImages([{}])).resolves.toEqual(['https://photos.example/autos/new-full.jpg']);
   expect(canvases.map(({ width, height }) => [width, height])).toEqual([[1600, 1200], [640, 480]]);
   expect(api.post).toHaveBeenCalledExactlyOnceWith('/api/upload', {
@@ -77,7 +84,7 @@ it('keeps the compressed original if thumbnail encoding is unavailable', async (
   vi.stubGlobal('FileReader', class {
     readAsDataURL() { this.result = 'data:image/jpeg;base64,original'; queueMicrotask(() => this.onload()); }
   });
-  api.post.mockResolvedValue({ url: 'https://photos.example/autos/original.jpg' });
+  api.post.mockResolvedValue({ ok: true, url: 'https://photos.example/autos/original.jpg' });
   await uploadCarImages([{}]);
   expect(api.post).toHaveBeenCalledExactlyOnceWith('/api/upload', {
     dataUrl: 'data:image/jpeg;base64,compressed', autoId: null,
@@ -100,7 +107,7 @@ it('uses asynchronous encoding and never copies the original high-resolution fil
   vi.stubGlobal('FileReader', class { readAsDataURL(blob) {
     reads.push(blob); this.result = 'data:image/jpeg;base64,ZW5jb2RlZA=='; queueMicrotask(() => this.onload());
   } });
-  api.post.mockResolvedValue({ url: 'https://photos.example/upload.jpg' });
+  api.post.mockResolvedValue({ ok: true, url: 'https://photos.example/upload.jpg' });
   await uploadCarImages([original]);
   expect(encodings).toEqual(['image/jpeg', 'image/jpeg']);
   expect(reads).toHaveLength(2);

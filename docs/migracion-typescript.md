@@ -62,7 +62,6 @@ Los ejemplos son contratos de diseño. Las marcas se construyen al validar el va
 | Decisión | Comportamiento observado | Criterio para evaluarla |
 | --- | --- | --- |
 | Cancelación de transcripción | El navegador puede cancelar su fetch o vencer a los 8 s. La ruta actual no propaga el cierre al proveedor. Un timeout interno del cliente se convierte en texto vacío. | Caracterizar la experiencia actual. Si se decide cambiarla, probar timeout, silencio, cancelación y el presupuesto del proveedor. |
-| Compensación de una subida rechazada | La outbox cubre limpiezas de inventario y el fallo de una subida parcial del par. El DELETE que compensa un rechazo de edición comprueba referencias y puede fallar sin encolar el reintento. | Mantener el diagnóstico separado. Diseñar persistencia del reintento para compensaciones recibidas si se aprueba. Con confirmación de escritura incierta, conservar la URL. |
 | Cachés compartidas por contrato | Las cachés actuales tienen ámbitos, TTL, generaciones y costos distintos. | Reutilizar reloj, comparación y deduplicación si sus pruebas coinciden. Mantener políticas por caso. |
 | CentroAI LIVE | La interfaz y sus orquestadores se retiraron. Se mantienen el dictado de búsqueda/chat/admin, la transcripción y la ruta TTS. | La trazabilidad parte de los casos UC-11, UC-12, UC-13 y UC-17. |
 
@@ -70,7 +69,7 @@ Los ejemplos son contratos de diseño. Las marcas se construyen al validar el va
 
 ### Primer tramo en `migration/typescript`
 
-El puerto entre la SPA y el Web Worker ya usa tipos compartidos para la solicitud y la respuesta de compresión. La política de dimensiones, peso objetivo y calidad se aplica tanto en el worker como en Canvas. La cola del worker conserva un archivo en proceso por vez y la subida mantiene los lotes de tres. [Realización SI-01](uml/svg/si-01-subir-fotos.svg) · [Protocolo TypeScript](../src/lib/imageCompressionProtocol.ts) · [Pruebas del worker](../tests/services/imageCompressionWorker.test.js)
+El puerto entre la SPA y el Web Worker usa tipos compartidos para la solicitud y la respuesta de compresión. La política de dimensiones, peso objetivo y calidad se aplica tanto en el worker como en Canvas. El worker procesa un archivo por vez. La cola de subida libera cada uno de los tres turnos al confirmar su foto. Recibe las funciones de preparación, transporte y compensación, y publica el avance independientemente de la interfaz. [Realización SI-01](uml/svg/si-01-subir-fotos.svg) · [Cola de subida](../src/services/photoUploadQueue.ts) · [Protocolo TypeScript](../src/lib/imageCompressionProtocol.ts)
 
 El primer tramo agregó verificaciones estrictas de navegador y worker a `npm run check:types`. Las guardas de arquitectura incluyen TS y TSX. El tramo de API agregó la configuración estricta de Node y la integración de ESLint para TypeScript.
 
@@ -145,6 +144,6 @@ La caja negra compara respuestas HTTP y recorridos de la interfaz. La caja blanc
 | UC-11 a UC-13, UC-17 | Consumir el primer fragmento del chat o audio, solicitar dictado, confirmar borrador y cancelar. | Proveedores simulados para verificar plazos, fallback previo al primer fragmento, backpressure, silencio y cierre del iterador. |
 | UC-14, UC-16, UC-18 | Respuestas de mantenimiento, sitemap y Open Graph con un caso disponible y uno retirado. | Ejecutar SQL con `TEST_DATABASE_URL`, reservar trabajos concurrentes, persistir avance, descartar resultado reemplazado y proteger fotos aún referenciadas. |
 
-Durante la implementación se agregan pruebas de navegador y SQL donde falte evidencia. Para SI-01 se comprueba el worker real y el fallback Canvas, además de un fallo de almacenamiento con compensación. Las pruebas habituales usan proveedores simulados y el presupuesto de portada se mantiene en 150 KiB gzip.
+Playwright prueba en Chromium la consulta canónica, los filtros locales y el snapshot durante la revalidación. También comprueba el login, los estados de subida y guardado antes de la confirmación, el conflicto de recorte con el editor abierto y el dictado detenido mientras el permiso está pendiente. En SI-01 se verifica que una foto demorada deje avanzar las demás, que el orden se conserve y que un rechazo compense las subidas confirmadas. La limpieza por rechazo confirmado se encola si falla el borrado inmediato y el reintento vuelve a comprobar las referencias. Las pruebas usan proveedores simulados y el presupuesto de portada se mantiene en 150 KiB gzip. [Recorridos de navegador](../tests/browser/reliability.pw.ts) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-12](uml/svg/uc-12-dictado.svg)
 
 Antes de integrar un tramo, correr los cinco controles de [AGENTS.md](../AGENTS.md) y los casos correspondientes. La verificación de producción requiere un entorno con credenciales válidas y no equivale a publicar el cambio. El rollback de cada entrega de tipado vuelve a una versión anterior del código que conserva el mismo contrato persistido.

@@ -1,9 +1,9 @@
 import type { FormEvent } from 'react';
 import type { AutoCatalogItem } from '../../types/domain.js';
-import type { SaveCarInput } from '../../services/carService.js';
+import type { SaveCarInput, VehicleSaveProgress } from '../../services/carService.js';
 import type { CarFormValues } from '../../lib/carFormState.js';
 import type { EditableVehiclePhoto, UploadPhotoFile } from '../../types/vehiclePhotos.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import ImageManager from './ImageManager.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
@@ -13,6 +13,8 @@ import { createCarFormValues, changeCarField, clearCarFieldError } from '../../l
 import { useCarPhotosState } from '../../hooks/useCarPhotosState.js';
 import { normalizeCarPhotos } from '../../lib/carNormalizer.js';
 import './admin-tools.css';
+
+const FormImageManager = memo(ImageManager);
 
 export default function AutoForm({
   currentAuto,
@@ -43,9 +45,12 @@ export default function AutoForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState<VehicleSaveProgress | null>(null);
   const submissionRef = useRef(false);
   const isBusy = Boolean(saving || submitting);
-  const guardEdit = <Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => { if (!saving && !submissionRef.current) action(...args); };
+  const guardEdit = useCallback(<Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => {
+    if (!saving && !submissionRef.current) action(...args);
+  }, [saving]);
 
   const {
     existingPhotos,
@@ -61,6 +66,14 @@ export default function AutoForm({
     handleEditPhoto,
     handleRestorePhoto,
   } = useCarPhotosState(currentAuto?.fotos, currentAuto?.fotos_historial);
+  const photoActions = useMemo(() => ({
+    onRemoveNewFile: guardEdit(handleRemoveNewFile),
+    onReorderNewFiles: guardEdit(handleReorderNewFiles),
+    onRemoveExistingPhoto: guardEdit(handleRemoveExistingPhoto),
+    onReorderExistingPhotos: guardEdit(handleReorderExistingPhotos),
+    onEditPhoto: guardEdit(handleEditPhoto),
+    onRestorePhoto: guardEdit(handleRestorePhoto),
+  }), [guardEdit, handleRemoveNewFile, handleReorderNewFiles, handleRemoveExistingPhoto, handleReorderExistingPhotos, handleEditPhoto, handleRestorePhoto]);
 
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
@@ -99,7 +112,7 @@ export default function AutoForm({
     }
   };
 
-  const onFilesSelected = (files: ArrayLike<UploadPhotoFile>) => {
+  const onFilesSelected = useCallback((files: ArrayLike<UploadPhotoFile>) => {
     if (saving || submissionRef.current) return;
     handleFilesSelected(files);
     if (fieldErrors.fotos) {
@@ -109,7 +122,7 @@ export default function AutoForm({
         return next;
       });
     }
-  };
+  }, [saving, handleFilesSelected, fieldErrors.fotos]);
 
   const resetForm = () => {
     setValues(createCarFormValues());
@@ -151,6 +164,7 @@ export default function AutoForm({
         existingPhotos,
         removedPhotos,
         newFiles,
+        onProgress: setProgress,
       });
 
       if (!currentAuto) {
@@ -161,6 +175,7 @@ export default function AutoForm({
     } finally {
       submissionRef.current = false;
       setSubmitting(false);
+      setProgress(null);
     }
   };
 
@@ -188,6 +203,13 @@ export default function AutoForm({
       )}
 
       <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+        {submitting && <p role="status" className="text-sm font-medium text-slate-700 dark:text-dm-200">
+          {progress?.phase === 'preparing-photos'
+            ? `Optimizando fotos (${progress.completed}/${progress.total})`
+            : progress?.phase === 'uploading-photos'
+              ? `Subiendo fotos (${progress.completed}/${progress.total})`
+              : 'Guardando vehículo…'}
+        </p>}
         <fieldset disabled={isBusy} className="min-w-0 space-y-4 sm:space-y-5" aria-label="Ficha del vehículo">
         <div className="admin-form-section-heading">
           <h3 className="admin-form-section-label">Ficha del vehículo</h3>
@@ -231,16 +253,11 @@ export default function AutoForm({
           <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-dm-200">
             Fotos del vehículo <span className="text-rose-500">*</span>
           </label>
-          <ImageManager
+          <FormImageManager
             newFiles={newFiles}
             onFilesSelected={onFilesSelected}
-            onRemoveNewFile={guardEdit(handleRemoveNewFile)}
-            onReorderNewFiles={guardEdit(handleReorderNewFiles)}
+            {...photoActions}
             existingPhotos={existingPhotos}
-            onRemoveExistingPhoto={guardEdit(handleRemoveExistingPhoto)}
-            onReorderExistingPhotos={guardEdit(handleReorderExistingPhotos)}
-            onEditPhoto={guardEdit(handleEditPhoto)}
-            onRestorePhoto={guardEdit(handleRestorePhoto)}
             disabled={isBusy}
           />
           {fieldErrors.fotos && (

@@ -18,14 +18,17 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
   const titleId = useId();
   const imageRef = useRef<HTMLImageElement>(null);
   const dragRef = useRef<{ x: number; y: number; crop: PhotoCrop; handle: string; bounds: DOMRect } | null>(null);
+  const applyingRef = useRef(false);
+  const preparedCropRef = useRef<{ src: string; crop: PhotoCrop; file: File } | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [crop, setCrop] = useState(FULL_CROP);
   const [aspect, setAspect] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [applyStatus, setApplyStatus] = useState('');
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [adjusting, setAdjusting] = useState(false);
   const src = photo.preview || photo.url || '';
+  const busy = Boolean(applyStatus);
   useDialogFocus({ isOpen: true, dialogRef: editorRef, onClose, canClose: !busy, initialFocusRef: cancelRef });
 
   useEffect(() => {
@@ -74,15 +77,27 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
     setCrop(previous => moveCrop(previous, direction[0] * step, direction[1] * step, handle, normalizedRatio));
   };
   const apply = async () => {
-    if (busy || !image || !hasChanges) return;
-    setBusy(true);
+    if (applyingRef.current || !image || !hasChanges) return;
+    applyingRef.current = true;
+    setApplyStatus('Preparando recorte…');
     setError('');
     try {
-      const editable = await loadEditableImage(src);
-      const file = await renderPhotoEdit(editable, crop, dimensions);
-      await onApply(file);
+      let prepared = preparedCropRef.current;
+      if (!prepared || prepared.src !== src || prepared.crop !== crop) {
+        const editable = /^(blob:|data:)/.test(src) ? image : await loadEditableImage(src);
+        const file = await renderPhotoEdit(editable, crop, dimensions);
+        prepared = { src, crop, file };
+        preparedCropRef.current = prepared;
+      }
+      setApplyStatus('Aplicando recorte…');
+      await onApply(prepared.file);
       onClose();
-    } catch { setError('No se pudo recortar la imagen. Volvé a intentarlo.'); setBusy(false); }
+    } catch (error) {
+      setError((error instanceof Error && error.message) || 'No se pudo recortar la imagen. Volvé a intentarlo.');
+    } finally {
+      applyingRef.current = false;
+      setApplyStatus('');
+    }
   };
 
   const endDrag = () => { dragRef.current = null; setAdjusting(false); };
@@ -99,7 +114,7 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
           </div>
           <div className="photo-editor-actions">
             <button ref={cancelRef} type="button" className="photo-editor-cancel" disabled={busy} onClick={onClose}>Cancelar</button>
-            <button type="button" className="photo-editor-apply" disabled={!hasChanges || busy} onClick={apply}>{busy ? <Loader2 size={16} className="animate-spin" aria-label="Aplicando" /> : 'Aplicar'}</button>
+            <button type="button" className="photo-editor-apply" aria-label="Aplicar" disabled={!hasChanges || busy} onClick={apply}>{busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : 'Aplicar'}</button>
           </div>
         </header>
           <div ref={stageRef} className="photo-editor-stage" aria-busy={!image && !error}>
@@ -118,9 +133,10 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
                   onKeyDown={event => keyboardCrop(event, handle)} />)}
               </div>
             </div> : !error && <Loader2 className="animate-spin" size={24} aria-label="Cargando imagen" />}
-          {error && <p role="alert" className="photo-editor-error">{error}</p>}
           </div>
         <div className="photo-editor-toolbar">
+          {error && <p role="alert" className="photo-editor-error">{error}</p>}
+          {applyStatus && <p role="status" className="text-xs text-center">{applyStatus}</p>}
           <fieldset disabled={!image || busy} className="photo-editor-ratios">
             <legend className="sr-only">Proporción</legend>
             {[['', 'Libre'], ['1.3333333333333333', '4:3'], ['1.7777777777777777', '16:9'], ['1', '1:1'], ['0.75', '3:4']].map(([value, label]) =>

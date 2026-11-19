@@ -153,7 +153,10 @@ it('discards prepared archive data after a confirmed sale and shows the new dest
     data: [{ ...car, sold_at: sold ? '2026-11-18' : null }], total: 1,
     version: sold ? '200' : '100', exchangeRate: 1200,
   }));
-  vi.spyOn(api, 'post').mockImplementation(async () => { sold = true; return { ok: true, version: '200' }; });
+  vi.spyOn(api, 'post').mockImplementation(async () => {
+    sold = true;
+    return { ok: true, id: car.id, sold_at: '2026-11-18', version: '200' };
+  });
   await prefetchAdminInventory();
   const { result, rerender } = renderHook(({ section }) => useAdminAutos(sections[section]), {
     initialProps: { section: 'published' },

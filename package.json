@@ -17,6 +17,7 @@
     "audit:security": "node scripts/audit-security-readonly.mts",
     "test:integration": "node scripts/verify-api-readonly.mts && node scripts/verify-integrations.mts",
     "test:database": "vitest run --config vitest.database.config.js",
+    "test:browser": "playwright test",
     "check:dependencies": "node scripts/check-dependencies.mts"
   },
   "dependencies": {
@@ -43,6 +44,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

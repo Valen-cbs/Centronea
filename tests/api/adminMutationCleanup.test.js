@@ -1,14 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ update: vi.fn(), remove: vi.fn(), empty: vi.fn(), purge: vi.fn(), revision: vi.fn(), referenced: vi.fn(), pending: vi.fn(), complete: vi.fn(), failed: vi.fn(), storage: vi.fn(), flyer: vi.fn(), waitUntil: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), remove: vi.fn(), empty: vi.fn(), purge: vi.fn(), revision: vi.fn(), referenced: vi.fn(), pending: vi.fn(), complete: vi.fn(), failed: vi.fn(), enqueue: vi.fn(), storage: vi.fn(), flyer: vi.fn(), waitUntil: vi.fn() }));
 vi.mock('../../api/_repositories/autosRepository.js', () => ({ updateAuto: mocks.update, permanentlyDeleteAuto: mocks.remove, emptyTrash: mocks.empty, purgeExpiredTrash: mocks.purge, getReferencedPhotos: mocks.referenced }));
 vi.mock('../../api/_repositories/configRepository.js', () => ({ getCatalogRevision: mocks.revision }));
 vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: vi.fn() }));
 vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ scanCarForFinancing: mocks.flyer }));
 vi.mock('../../api/_lib/dataCache.js', () => ({ invalidateData: vi.fn(), rememberData: vi.fn() }));
-vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({ getPendingMediaCleanupJobs: mocks.pending, markMediaCleanupComplete: mocks.complete, markMediaCleanupFailed: mocks.failed }));
+vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({ getPendingMediaCleanupJobs: mocks.pending, markMediaCleanupComplete: mocks.complete, markMediaCleanupFailed: mocks.failed, enqueueMediaCleanup: mocks.enqueue }));
 vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: mocks.storage }));
 vi.mock('@vercel/functions', () => ({ waitUntil: mocks.waitUntil }));
-import { updateAuto, permanentlyDeleteAuto, emptyTrash, purgeExpiredTrash, retryPendingMediaCleanup } from '../../api/_services/autoService.js';
+import { updateAuto, permanentlyDeleteAuto, emptyTrash, purgeExpiredTrash, retryPendingMediaCleanup, removeOrQueueUnusedImages } from '../../api/_services/autoService.js';
+import { HttpError } from '../../api/_lib/httpError.js';
 
 const urls = ['https://photos.example/autos/old.webp'];
 beforeEach(() => {
@@ -23,7 +24,25 @@ beforeEach(() => {
   mocks.pending.mockResolvedValue([{ id: 8, urls }]);
   mocks.complete.mockResolvedValue();
   mocks.failed.mockResolvedValue();
+  mocks.enqueue.mockReset().mockResolvedValue(8);
   mocks.revision.mockResolvedValue('31');
+});
+
+it('persiste la compensación tras una falla de R2 y vuelve a comprobar referencias al reintentar', async () => {
+  mocks.storage.mockRejectedValueOnce(new Error('R2 no disponible'));
+  await expect(removeOrQueueUnusedImages(urls)).resolves.toBeUndefined();
+  expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith(urls, 'R2 no disponible');
+
+  mocks.referenced.mockResolvedValue(urls);
+  await expect(retryPendingMediaCleanup()).resolves.toEqual({ processed: 1, completed: 1, pending: 0 });
+  expect(mocks.storage).toHaveBeenLastCalledWith([]);
+  expect(mocks.complete).toHaveBeenCalledExactlyOnceWith(8);
+});
+
+it('rechaza una URL inválida sin encolar un reintento permanente', async () => {
+  mocks.storage.mockRejectedValueOnce(new HttpError(400, 'Ruta inválida'));
+  await expect(removeOrQueueUnusedImages(urls)).rejects.toMatchObject({ status: 400 });
+  expect(mocks.enqueue).not.toHaveBeenCalled();
 });
 
 it.each(['update', 'permanent-delete', 'empty-trash'])('confirms %s without waiting for R2 and keeps cleanup alive with waitUntil', async action => {

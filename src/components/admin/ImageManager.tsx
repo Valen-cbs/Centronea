@@ -1,5 +1,6 @@
 import type { DragEndEvent, DragStartEvent, UniqueIdentifier } from '@dnd-kit/core';
 import type { EditableVehiclePhoto, UploadPhotoFile } from '../../types/vehiclePhotos.js';
+import { usePhotoSelection, type GalleryPhoto } from '../../hooks/usePhotoSelection.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -26,7 +27,6 @@ import PhotoEditor from './PhotoEditor.jsx';
 import CarLightbox from '../CarLightbox.jsx';
 
 type PhotoSelection = { id: string; isNew: boolean };
-type GalleryPhoto = { id: string; url: string } & ({ isNew: true; photo: UploadPhotoFile } | { isNew: false; photo: EditableVehiclePhoto });
 interface ImageManagerProps {
   newFiles?: UploadPhotoFile[];
   onFilesSelected: (files: UploadPhotoFile[]) => void;
@@ -49,7 +49,6 @@ function formatFileSize(size?: number) {
 }
 
 const getFileId = (file?: UploadPhotoFile | null) => file?.id || file?.preview || file?.name || String(Math.random());
-const photoKey = (id: string, isNew: boolean) => `${isNew ? 'new' : 'existing'}:${id}`;
 
 const dropAnimationConfig = {
   duration: 220,
@@ -290,9 +289,6 @@ export default function ImageManager({
   const [activeNewId, setActiveNewId] = useState<UniqueIdentifier | null>(null);
   const [selected, setSelected] = useState<PhotoSelection | null>(null);
   const [editing, setEditing] = useState(false);
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [marked, setMarked] = useState(() => new Set<string>());
-  const [pendingRemoval, setPendingRemoval] = useState<GalleryPhoto[] | null>(null);
   const gallery = useMemo(() => [
     ...existingPhotos.map(photo => ({ id: photo.id, isNew: false as const, url: photo.url, photo })),
     ...newFiles.map(file => ({ id: getFileId(file), isNew: true as const, url: file.preview, photo: file })),
@@ -300,41 +296,17 @@ export default function ImageManager({
   const galleryUrls = useMemo(() => gallery.map(item => item.url), [gallery]);
   const selectedIndex = selected ? gallery.findIndex(item => item.id === selected.id && item.isNew === selected.isNew) : -1;
   const selectedPhoto = gallery[selectedIndex];
-  const markedPhotos = gallery.filter(item => marked.has(photoKey(item.id, item.isNew)));
-  const resetSelection = useCallback(() => {
-    setSelectionMode(false);
-    setMarked(new Set());
+  const restoreSelectionFocus = useCallback(() => {
     requestAnimationFrame(() => {
       const target = managerRef.current?.querySelector<HTMLElement>('[data-photo-selection]') ||
         managerRef.current?.querySelector<HTMLElement>('label[for="car-photos-upload-input"]');
       target?.focus({ preventScroll: true });
     });
   }, []);
-  const toggleSelection = (id: string, isNew: boolean) => {
-    if (disabled) return;
-    setSelectionMode(true);
-    setMarked(previous => {
-      const next = new Set(previous);
-      const key = photoKey(id, isNew);
-      if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
-    });
-  };
-  const requestRemoval = (id: string, isNew: boolean) => {
-    if (disabled) return;
-    const target = gallery.find(item => item.id === id && item.isNew === isNew);
-    if (target) setPendingRemoval([target]);
-  };
-  const confirmRemoval = () => {
-    if (disabled || !pendingRemoval) return;
-    const keys = new Set(pendingRemoval.map(item => photoKey(item.id, item.isNew)));
-    for (const item of gallery.filter(photo => keys.has(photoKey(photo.id, photo.isNew)))) {
-      if (item.isNew) onRemoveNewFile(item.photo.preview || item.photo);
-      else onRemoveExistingPhoto(item.photo);
-    }
-    setPendingRemoval(null);
-    resetSelection();
-  };
+  const {
+    selectionMode, markedPhotos, pendingRemoval, isMarked, resetSelection, toggleSelection, toggleAll, startSelection,
+    requestRemoval, requestMarkedRemoval, confirmRemoval, dismissRemoval,
+  } = usePhotoSelection({ gallery, disabled, onRemoveNewFile, onRemoveExistingPhoto, onReset: restoreSelectionFocus });
   const openPreview = (id: string, isNew: boolean) => {
     if (disabled) return;
     setSelected({ id, isNew });
@@ -471,14 +443,14 @@ export default function ImageManager({
         </span>
         <div className="flex shrink-0 items-center gap-1">
           {selectionMode ? <>
-            <button type="button" disabled={disabled} onClick={() => setMarked(markedPhotos.length === gallery.length ? new Set() : new Set(gallery.map(item => photoKey(item.id, item.isNew))))}
+            <button type="button" disabled={disabled} onClick={toggleAll}
               className="min-h-10 rounded-lg px-2 text-xs font-medium text-slate-600 touch-manipulation hover:bg-slate-50 dark:text-dm-300 dark:hover:bg-dm-800"
               aria-label={markedPhotos.length === gallery.length ? 'Deseleccionar todas las fotos' : 'Seleccionar todas las fotos'}>Todas</button>
             <button type="button" data-photo-selection onClick={resetSelection} className="min-h-10 rounded-lg px-2 text-xs font-medium text-slate-600 touch-manipulation hover:bg-slate-50 dark:text-dm-300 dark:hover:bg-dm-800">Cancelar</button>
-            <button type="button" disabled={disabled || !markedPhotos.length} onClick={() => setPendingRemoval(markedPhotos)}
+            <button type="button" disabled={disabled || !markedPhotos.length} onClick={requestMarkedRemoval}
               aria-label="Eliminar fotos seleccionadas" title="Eliminar fotos seleccionadas"
               className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-600 touch-manipulation hover:bg-rose-50 disabled:opacity-35 dark:text-rose-400 dark:hover:bg-rose-500/10"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
-          </> : <button type="button" disabled={disabled} data-photo-selection onClick={() => setSelectionMode(true)}
+          </> : <button type="button" disabled={disabled} data-photo-selection onClick={startSelection}
             className="min-h-10 rounded-lg px-3 text-xs font-semibold text-slate-600 touch-manipulation hover:bg-slate-50 dark:text-dm-300 dark:hover:bg-dm-800">Seleccionar</button>}
         </div>
       </div>}
@@ -526,7 +498,7 @@ export default function ImageManager({
                       onPreview={() => openPreview(id, true)}
                       disabled={disabled}
                       selectionMode={selectionMode}
-                      isSelected={marked.has(photoKey(id, true))}
+                      isSelected={isMarked(id, true)}
                       onToggleSelection={() => toggleSelection(id, true)}
                     />
                   );
@@ -593,7 +565,7 @@ export default function ImageManager({
                       onPreview={() => openPreview(photo.id, false)}
                       disabled={disabled}
                       selectionMode={selectionMode}
-                      isSelected={marked.has(photoKey(photo.id, false))}
+                      isSelected={isMarked(photo.id, false)}
                       onToggleSelection={() => toggleSelection(photo.id, false)}
                     />
                   );
@@ -619,7 +591,7 @@ export default function ImageManager({
         </div>
       )}
       {pendingRemoval && <RemovePhotosModal photos={pendingRemoval} disabled={disabled}
-        onClose={() => setPendingRemoval(null)} onConfirm={confirmRemoval} />}
+        onClose={dismissRemoval} onConfirm={confirmRemoval} />}
       {selectedPhoto && !disabled && <>
         {editing ? <PhotoEditor key={`${selectedPhoto.isNew}:${selectedPhoto.id}`} photo={selectedPhoto.photo}
           onApply={file => onEditPhoto?.(selectedPhoto.id, file, selectedPhoto.isNew)}

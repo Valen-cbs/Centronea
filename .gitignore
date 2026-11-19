@@ -5,3 +5,4 @@ dist
 !.env.example
 vite-dev*.log
 backups/*.json
+test-results/

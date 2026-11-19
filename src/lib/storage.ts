@@ -1,5 +1,7 @@
 import { api } from './apiClient.js';
+import { photoUploadReceiptSchema } from '../../shared/vehicleCommands.js';
 import { compressImageInWorker } from './imageCompressionWorker.js';
+import { createPhotoUploadQueue, type PhotoUploadProgress } from '../services/photoUploadQueue.js';
 import type { VehicleId } from '../types/catalog.js';
 import {
   getScaledDimensions,
@@ -144,25 +146,19 @@ function isBlobUrl(url: unknown) {
   return typeof url === 'string' && /^blob:/i.test(url.trim());
 }
 
-export async function uploadCarImages(files: PreviewableBlob[] = [], autoId: VehicleId | null = null): Promise<string[]> {
-  const urls: string[] = [];
-  for (let index = 0; index < files.length; index += 3) {
-    const results = await Promise.allSettled(files.slice(index, index + 3).map(async file => {
-      const images = await compressImageVariants(file);
-      return (await api.post<{ url: string }>('/api/upload', { ...images, autoId })).url;
-    }));
-    for (const result of results) if (result.status === 'fulfilled') urls.push(result.value);
-    const failure = results.find(result => result.status === 'rejected');
-    if (failure) {
-      const error: unknown = failure.reason;
-      try { await removeCarImages(urls); } catch {
-        if (error instanceof Error) error.message += ' Quedaron fotos pendientes de limpieza.';
-      }
-      throw error;
-    }
-  }
-  return urls;
-}
+const uploadPhotos = createPhotoUploadQueue({
+  prepare: compressImageVariants,
+  async send(images, autoId: VehicleId | null) {
+    const result = photoUploadReceiptSchema.safeParse(await api.post('/api/upload', { ...images, autoId }));
+    if (!result.success) throw new Error('No se pudo confirmar la subida de la imagen.');
+    return result.data.url;
+  },
+  compensate: removeCarImages,
+});
+
+export const uploadCarImages = (files: PreviewableBlob[] = [], autoId: VehicleId | null = null,
+  onProgress?: (progress: PhotoUploadProgress) => void,
+) => uploadPhotos(files, autoId, onProgress);
 
 export async function removeCarImages(urls: unknown[] = []) {
   if (!Array.isArray(urls) || !urls.length) return;

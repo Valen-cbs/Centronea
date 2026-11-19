@@ -43,6 +43,27 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
     expect(result.current.scrollRef.current).toBeNull();
   });
 
+  it('detener mientras el permiso está pendiente descarta la captura y el reconocimiento tardíos', async () => {
+    let grantPermission;
+    const recorder = {
+      start: vi.fn(() => new Promise(resolve => { grantPermission = resolve; })),
+      cancel: vi.fn(), isRecording: () => false, releaseHardware: vi.fn(),
+    };
+    const onStop = vi.fn();
+    const onTranscript = vi.fn();
+    const { result } = renderHook(() => useVoiceInput({ recorder, transcriptionService: mockTranscriptionService, onStop, onTranscript }));
+    let starting;
+    await act(async () => { starting = result.current.startListening('texto original'); });
+    await act(async () => { await result.current.stopListening(true); });
+    await act(async () => { grantPermission(null); await starting; });
+    expect(recorder.cancel).toHaveBeenCalledOnce();
+    expect(result.current.isListening).toBe(false);
+    expect(result.current.hasLiveTranscription).toBe(false);
+    expect(mockSpeechStrategy.startListening).not.toHaveBeenCalled();
+    expect(onTranscript).not.toHaveBeenCalled();
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
   it('libera recursos al desmontar sin notificar una cancelación voluntaria al padre', () => {
     const onCancel = vi.fn();
     const onStop = vi.fn();

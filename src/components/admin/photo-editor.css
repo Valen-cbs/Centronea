@@ -28,7 +28,7 @@
 .photo-editor-handle-ne::after { right: 0; top: 0; border-left: 0; border-bottom: 0; }
 .photo-editor-handle-sw::after { left: 0; bottom: 0; border-right: 0; border-top: 0; }
 .photo-editor-handle-se::after { right: 0; bottom: 0; border-left: 0; border-top: 0; }
-.photo-editor-toolbar { display: flex; justify-content: center; min-width: 0; padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.photo-editor-toolbar { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .photo-editor-ratios { display: flex; width: min(100%, 320px); min-width: 0; gap: 4px; }
 .photo-editor-ratios > button { flex: 1; min-width: 38px; min-height: 40px; border-radius: 8px; color: #a1a1aa; font-size: 12px; font-weight: 500; transition: background-color 120ms, color 120ms; }
 .photo-editor-ratios > button:hover { color: #fff; background: #ffffff08; }
