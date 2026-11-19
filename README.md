@@ -27,17 +27,17 @@ La aplicación combina un frontend en **React 19** y **Vite** con funciones serv
 ```text
 Centronea/
 ├── api/                       # 11 Serverless Functions en Vercel Node.js 22 (límite Hobby: 12)
-│   ├── autos.js               # Catálogo público, búsqueda multi-token y paginación
-│   ├── autos/[id].js          # Ficha individual de vehículo y fotos
-│   ├── chat.js                # Orquestación de streaming para CentroAI
-│   ├── config.js              # Cotización USD/ARS y configuración de carrusel
-│   ├── login.js               # Autenticación administrativa con JWT
-│   ├── parse-car.js           # Extracción inteligente de fichas con IA
-│   ├── tts.js                 # Síntesis de voz neural argentina
-│   ├── transcribe.js          # Transcripción de audio a texto
-│   ├── upload.js              # Validación y gestión de fotos en R2
-│   ├── sitemap.js             # Generación dinámica de sitemap XML
-│   ├── og-preview.js          # Metadatos OpenGraph dinámicos para redes y WhatsApp
+│   ├── autos.ts               # Catálogo público, búsqueda multi-token y paginación
+│   ├── autos/[id].ts          # Ficha individual de vehículo y fotos
+│   ├── chat.ts                # Orquestación de streaming para CentroAI
+│   ├── config.ts              # Cotización USD/ARS y configuración de carrusel
+│   ├── login.ts               # Autenticación administrativa con JWT
+│   ├── parse-car.ts           # Extracción inteligente de fichas con IA
+│   ├── tts.ts                 # Síntesis de voz neural argentina
+│   ├── transcribe.ts          # Transcripción de audio a texto
+│   ├── upload.ts              # Validación y gestión de fotos en R2
+│   ├── sitemap.ts             # Generación dinámica de sitemap XML
+│   ├── og-preview.ts          # Metadatos OpenGraph dinámicos para redes y WhatsApp
 │   ├── _lib/                  # Utilidades compartidas, middleware, db y rateLimiter
 │   ├── _repositories/         # Acceso desacoplado a Neon PostgreSQL
 │   ├── _schemas/              # Validaciones defensivas de esquemas con Zod

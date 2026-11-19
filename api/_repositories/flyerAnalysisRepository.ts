@@ -1,8 +1,23 @@
 import { getSql } from '../_lib/db.ts';
 
+export interface FlyerReservation {
+  id: string | number;
+  auto_id: string;
+  attempts: number;
+  candidate_urls?: string[] | null;
+  checked_urls?: string[] | null;
+  fotos?: string[] | null;
+  financiacion_detalle?: string | null;
+  financiacion_foto_url?: string | null;
+}
+
+type ReservationKey = Pick<FlyerReservation, 'id' | 'attempts'>;
+
 /** Reserva atómica; processed_at también identifica el inicio de una reserva. */
-export async function claimFlyerJobs(limit = 1, { autoId = null, fotos = null } = {}) {
-  return getSql()`
+export async function claimFlyerJobs(limit = 1, { autoId = null, fotos = null }: {
+  autoId?: string | null; fotos?: string[] | null;
+} = {}): Promise<FlyerReservation[]> {
+  const rows = await getSql()`
     WITH superseded AS (
       UPDATE flyer_analysis_jobs old_job
       SET status = 'completed', processed_at = now(), last_error = 'Trabajo reemplazado por una edición posterior.'
@@ -45,10 +60,13 @@ export async function claimFlyerJobs(limit = 1, { autoId = null, fotos = null } 
       a.financiacion_detalle, a.financiacion_foto_url
     FROM claimed c JOIN autos a ON a.id = c.auto_id
   `;
+  return rows as FlyerReservation[];
 }
 
 /** Confirma únicamente la reserva propia y las fotos que efectivamente se analizaron. */
-export async function completeFlyerAnalysis(autoId, fotos, summary, job, photoUrl = null) {
+export async function completeFlyerAnalysis(
+  autoId: string, fotos: string[], summary: string | null, job: ReservationKey, photoUrl: string | null = null,
+) {
   const rows = await getSql()`
     WITH locked_job AS (
       SELECT id FROM flyer_analysis_jobs
@@ -79,7 +97,7 @@ export async function completeFlyerAnalysis(autoId, fotos, summary, job, photoUr
 }
 
 /** Las negativas se guardan en el trabajo, sin invalidar el catálogo público. */
-export async function recordNonFinancingPhoto(job, url) {
+export async function recordNonFinancingPhoto(job: ReservationKey, url: string) {
   const rows = await getSql()`
     UPDATE flyer_analysis_jobs SET checked_urls = array_append(checked_urls, ${url})
     WHERE id = ${job.id} AND attempts = ${job.attempts} AND status = 'processing'
@@ -91,7 +109,7 @@ export async function recordNonFinancingPhoto(job, url) {
   return rows.length > 0;
 }
 
-export async function failFlyerJob(job, error, { continueScan = false } = {}) {
+export async function failFlyerJob(job: ReservationKey, error: string, { continueScan = false } = {}) {
   await getSql()`
     UPDATE flyer_analysis_jobs
     SET status = ${continueScan ? 'pending' : 'failed'},

@@ -1,6 +1,6 @@
 import { config } from 'dotenv';
 import { neon } from '@neondatabase/serverless';
-import { scanCarForFinancing } from '../api/_services/flyerAnalysisService.js';
+import { scanCarForFinancing } from '../api/_services/flyerAnalysisService.ts';
 
 config({ quiet: true });
 

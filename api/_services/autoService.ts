@@ -1,15 +1,17 @@
-import * as repository from '../_repositories/autosRepository.js';
+import * as repository from '../_repositories/autosRepository.ts';
+import type { CatalogQuery, CreateVehicle, UpdateVehicle } from '../_repositories/autosRepository.ts';
 import { getCatalogRevision } from '../_repositories/configRepository.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { invalidateData, rememberData } from '../_lib/dataCache.ts';
 import * as cleanupRepository from '../_repositories/mediaCleanupRepository.ts';
+import type { CleanupJobId } from '../_repositories/mediaCleanupRepository.ts';
 import { waitUntil } from '@vercel/functions';
-import { scanCarForFinancing } from './flyerAnalysisService.js';
+import { scanCarForFinancing } from './flyerAnalysisService.ts';
 import { toPublicAuto } from '../../shared/publicAuto.js';
+import type { AssignOwnerCommand, AssignOwnerReceipt, ReplacePhotoCommand, ReplacePhotoReceipt } from '../../shared/vehicleCommands.ts';
 export { toPublicAuto } from '../../shared/publicAuto.js';
 
-/** @param {Partial<import('../_schemas/autoSchemas.ts').AutoQuery> & {sortBy: string}} query */
-export async function getCatalog(query, isAdmin = false) {
+export async function getCatalog(query: CatalogQuery & { sortBy: string }, isAdmin = false) {
   const needsRate = query.sortBy.startsWith('price_') || query.minPrice !== undefined || query.maxPrice !== undefined;
   // Datos, orden, cotización y revisión pertenecen al mismo snapshot SQL y se
   // conservan juntos durante el TTL local. No estamparles configuración nueva.
@@ -25,19 +27,14 @@ export async function getCatalog(query, isAdmin = false) {
   return isAdmin ? catalog : { ...catalog, data: catalog.data.map(toPublicAuto) };
 }
 
-export async function getAutoDetail(id, isAdmin = false) {
+export async function getAutoDetail(id: string, isAdmin = false) {
   if (isAdmin) return repository.getAutoById(id, true);
   return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id));
 }
 
 export const getUnassignedAutos = () => repository.getUnassignedAutos();
 
-/**
- * @param {string} id
- * @param {import('../../shared/vehicleCommands.js').ReplacePhotoCommand} data
- * @returns {Promise<import('../../shared/vehicleCommands.js').ReplacePhotoReceipt>}
- */
-export async function updateAutoPhoto(id, data) {
+export async function updateAutoPhoto(id: string, data: ReplacePhotoCommand): Promise<ReplacePhotoReceipt> {
   const updated = await repository.updateAutoPhoto(id, data);
   if (!updated) {
     if (!await repository.getAutoById(id, true)) throw new HttpError(404, 'Vehículo no encontrado');
@@ -49,12 +46,7 @@ export async function updateAutoPhoto(id, data) {
   return { ok: true, fotos: updated.fotos, version };
 }
 
-/**
- * @param {string} id
- * @param {import('../../shared/vehicleCommands.js').AssignOwnerCommand} data
- * @returns {Promise<import('../../shared/vehicleCommands.js').AssignOwnerReceipt>}
- */
-export async function assignAutoOwner(id, data) {
+export async function assignAutoOwner(id: string, data: AssignOwnerCommand): Promise<AssignOwnerReceipt> {
   const updated = await repository.assignAutoOwner(id, data);
   if (!updated) {
     if (!await repository.getAutoById(id, true)) throw new HttpError(404, 'Vehículo no encontrado');
@@ -65,12 +57,12 @@ export async function assignAutoOwner(id, data) {
   return { ok: true, ...updated, version };
 }
 
-export async function getAutoPhotos(id, isAdmin = false) {
+export async function getAutoPhotos(id: string, isAdmin = false) {
   const snapshot = await getAutoPhotoSnapshot(id, isAdmin);
   return snapshot?.fotos ?? null;
 }
 
-export async function getAutoPhotoSnapshot(id, isAdmin = false) {
+export async function getAutoPhotoSnapshot(id: string, isAdmin = false) {
   if (isAdmin) return repository.getAutoPhotoSnapshot(id, true);
   return rememberData('vehicles', { type: 'photos', id }, () => repository.getAutoPhotoSnapshot(id));
 }
@@ -79,31 +71,38 @@ export async function getSitemapCars() {
   return rememberData('vehicles', { type: 'sitemap' }, () => repository.getSitemapCars(), { ttlSeconds: 120 });
 }
 
-export async function removeUnusedImages(urls) {
+export async function removeUnusedImages(urls: string[]) {
   const referenced = new Set(await repository.getReferencedPhotos(urls));
   const { deleteImagesFromR2 } = await import('./storageService.ts');
   await deleteImagesFromR2(urls.filter(url => !referenced.has(url)));
 }
 
-async function cleanupPhotos({ cleanup_job_id: jobId, cleanup_urls: urls = [] }) {
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function cleanupPhotos({ cleanup_job_id: jobId, cleanup_urls: urls = [] }: {
+  cleanup_job_id: CleanupJobId | null; cleanup_urls?: string[];
+}) {
   if (!jobId || !urls.length) return false;
   try {
     await removeUnusedImages(urls);
     await cleanupRepository.markMediaCleanupComplete(jobId);
     return false;
   } catch (error) {
-    try { await cleanupRepository.markMediaCleanupFailed(jobId, error.message); }
-    catch (queueError) { console.error('[media cleanup] No se pudo registrar el reintento:', queueError.message); }
-    console.error('[media cleanup] Reintento durable pendiente:', { jobId, message: error.message });
+    const message = describeError(error);
+    try { await cleanupRepository.markMediaCleanupFailed(jobId, message); }
+    catch (queueError) { console.error('[media cleanup] No se pudo registrar el reintento:', describeError(queueError)); }
+    console.error('[media cleanup] Reintento durable pendiente:', { jobId, message });
     return true;
   }
 }
 
 // El cambio de inventario ya se confirmó en SQL y las fotos tienen un trabajo
 // durable en outbox. R2 no debe retrasar la respuesta administrativa.
-function scheduleMediaCleanup(task) {
-  const handled = task.catch(error => {
-    console.error('[media cleanup] Reintento durable pendiente:', error.message);
+function scheduleMediaCleanup(task: Promise<unknown>) {
+  const handled = task.catch((error: unknown) => {
+    console.error('[media cleanup] Reintento durable pendiente:', describeError(error));
   });
   try { waitUntil(handled); } catch { /* El servidor local deja completar la promesa. */ }
 }
@@ -124,12 +123,12 @@ async function readCommittedCatalogVersion() {
   } catch (error) {
     // La escritura y su incremento ya se confirmaron juntos. Un fallo de esta
     // lectura auxiliar no debe convertir un alta exitosa en un reintento doble.
-    console.error('[catalog] Mutación confirmada; no se pudo leer su revisión:', error?.message);
+    console.error('[catalog] Mutación confirmada; no se pudo leer su revisión:', describeError(error));
     return null;
   }
 }
 
-function dispatchBackgroundFlyerScan(autoId, fotos) {
+function dispatchBackgroundFlyerScan(autoId: string, fotos: string[]) {
   if (!autoId || !Array.isArray(fotos) || fotos.length === 0) return;
   const task = scanCarForFinancing(autoId, fotos).catch(err => {
     console.error('[Flyer Scan Background Error]:', err?.message);
@@ -139,14 +138,14 @@ function dispatchBackgroundFlyerScan(autoId, fotos) {
   } catch { /* El servidor local deja completar la promesa. */ }
 }
 
-export async function createAuto(data) {
+export async function createAuto(data: CreateVehicle) {
   const id = await repository.createAuto(data);
   invalidateData('vehicles');
   const version = await readCommittedCatalogVersion();
   dispatchBackgroundFlyerScan(id, data.fotos);
   return { ok: true, id, version };
 }
-export async function updateAuto(id, data) {
+export async function updateAuto(id: string, data: UpdateVehicle) {
   const updated = await repository.updateAuto(id, data);
   if (!updated) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
@@ -160,17 +159,15 @@ export async function updateAuto(id, data) {
   }
   return { ok: true, cleanupPending: false, version };
 }
-export async function deleteAuto(id) {
+export async function deleteAuto(id: string) {
   const deleted = await repository.deleteAuto(id);
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
   const version = await readCommittedCatalogVersion();
-  const response = { ok: true, cleanupPending: false, version };
-  if (deleted.soft_deleted) response.softDeleted = true;
-  return response;
+  return { ok: true, cleanupPending: false, version, ...(deleted.soft_deleted ? { softDeleted: true } : {}) };
 }
 
-export async function restoreAuto(id) {
+export async function restoreAuto(id: string) {
   const restored = await repository.restoreAuto(id);
   if (!restored) throw new HttpError(404, 'Vehículo no encontrado en la papelera');
   invalidateData('vehicles');
@@ -178,7 +175,7 @@ export async function restoreAuto(id) {
   return { ok: true, id: restored.id, sold_at: restored.sold_at || null, version };
 }
 
-async function finishArchivedMutation(id, result) {
+async function finishArchivedMutation<Result extends { id: string }>(id: string, result: Result | null) {
   if (!result) {
     const existing = await repository.getAutoById(id, true);
     if (!existing) throw new HttpError(404, 'Vehículo no encontrado');
@@ -189,15 +186,15 @@ async function finishArchivedMutation(id, result) {
   return { ok: true, ...result, version };
 }
 
-export async function markAutoSold(id) {
+export async function markAutoSold(id: string) {
   return finishArchivedMutation(id, await repository.markAutoSold(id));
 }
 
-export async function unmarkAutoSold(id) {
+export async function unmarkAutoSold(id: string) {
   return finishArchivedMutation(id, await repository.unmarkAutoSold(id));
 }
 
-export async function permanentlyDeleteAuto(id) {
+export async function permanentlyDeleteAuto(id: string) {
   const result = await finishArchivedMutation(id, await repository.permanentlyDeleteAuto(id));
   scheduleMediaCleanup(retryPendingMediaCleanup());
   return { ...result, cleanupPending: false };

@@ -3,7 +3,7 @@ import { withAbort } from '../_lib/abort.ts';
 import { rememberData } from '../_lib/dataCache.ts';
 import { streamText } from 'ai';
 import { buildAgentSystemPrompt, sanitizePromptText } from '../_lib/agentPrompt.ts';
-import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.js';
+import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.ts';
 import { getConfigValue } from '../_repositories/configRepository.ts';
 import { saveChatLog } from '../_repositories/chatLogsRepository.ts';
 import type { ChatAuditRecord } from '../_repositories/chatLogsRepository.ts';

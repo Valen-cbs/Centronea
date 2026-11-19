@@ -5,10 +5,10 @@ function req(url, body) {const stream=Readable.from(body ? [Buffer.from(body)] :
 function res() {return {headers:{},setHeader(key,val){this.headers[key]=val;},end(data){this.body=data;}};}
 it('routes the sitemap alias and dynamic vehicle paths', async () => {
   const handler=vi.fn();const load=vi.fn().mockResolvedValue({default:handler});const middleware=createDevApiMiddleware(load);
-  await middleware(req('/sitemap.xml'),res(),vi.fn());expect(load).toHaveBeenLastCalledWith('./api/sitemap.js');
+  await middleware(req('/sitemap.xml'),res(),vi.fn());expect(load).toHaveBeenLastCalledWith('./api/sitemap.ts');
   const request=req('/api/autos/one/fotos');await middleware(request,res(),vi.fn());expect(request.query.id).toBe('one');
   expect(request.query.fotosOnly).toBe('1');
-  expect(load).toHaveBeenLastCalledWith('./api/autos/[id].js');
+  expect(load).toHaveBeenLastCalledWith('./api/autos/[id].ts');
 });
 it('rejects malformed JSON and unknown API paths instead of serving SPA HTML', async () => {
   const load=vi.fn();const middleware=createDevApiMiddleware(load);

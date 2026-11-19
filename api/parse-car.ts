@@ -1,6 +1,6 @@
-import { createRouter, apiHandler } from './_lib/apiHandler.js';
+import { createRouter, apiHandler } from './_lib/apiHandler.ts';
 import { parseRequestSchema } from './_schemas/carParsingSchemas.ts';
-import { parseCarInstruction } from './_services/carParsingService.js';
+import { parseCarInstruction } from './_services/carParsingService.ts';
 
 export const config = { maxDuration: 30 };
 export default createRouter({

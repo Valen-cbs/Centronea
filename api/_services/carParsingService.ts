@@ -1,11 +1,18 @@
 import { generateText, Output } from 'ai';
 import { getCandidateModels } from './aiModelRegistry.ts';
 import { parsedCarSchema } from '../_schemas/carParsingSchemas.ts';
+import type { parseRequestSchema } from '../_schemas/carParsingSchemas.ts';
+import type { z } from 'zod';
 import { HttpError } from '../_lib/httpError.ts';
 import { getExchangeRate } from './configService.ts';
 import { requestedCarFields } from '../../shared/carDraftPolicy.js';
 
-export function hasDescriptionIntent(text, proposedFields = {}) {
+type DraftState = z.output<typeof parseRequestSchema>['currentState'];
+type DraftRequest = Omit<z.input<typeof parseRequestSchema>, 'rate'> & { rate?: number | null };
+
+export type SanitizedDraft = { respuestaAsistente: string } & Record<string, string | number | null | undefined>;
+
+export function hasDescriptionIntent(text: unknown, proposedFields: Record<string, unknown> = {}) {
   if (!text || typeof text !== 'string') return false;
   const lower = text.toLowerCase().trim();
 
@@ -57,7 +64,7 @@ export function hasDescriptionIntent(text, proposedFields = {}) {
   return false;
 }
 
-export function hasPriceIntent(text) {
+export function hasPriceIntent(text: unknown) {
   if (!text || typeof text !== 'string') return false;
   const lower = text.toLowerCase().trim();
 
@@ -76,10 +83,9 @@ export function hasPriceIntent(text) {
   return false;
 }
 
-/**
- * @param {{ text: string, currentState?: Record<string, any>, effectiveRate?: number }} params
- */
-export function buildCarParsingPrompt({ text, currentState = {}, effectiveRate = 1500 }) {
+export function buildCarParsingPrompt({ text, currentState = {}, effectiveRate = 1500 }: {
+  text: string; currentState?: DraftState; effectiveRate?: number;
+}) {
   const currentDesc = typeof currentState?.descripcion === 'string' ? currentState.descripcion : '';
   const hasExistingDesc = currentDesc.trim().length > 0;
   const requested = requestedCarFields(text);
@@ -224,7 +230,7 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (sin markdow
 `.trim();
 }
 
-function stripHtml(str) {
+function stripHtml(str: string): string {
   if (typeof str !== 'string') return str;
   return str
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
@@ -233,7 +239,7 @@ function stripHtml(str) {
     .trim();
 }
 
-export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', currentState = {}) {
+export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number, text = '', currentState: DraftState = {}): SanitizedDraft {
   const extractedData = parsedCarSchema.parse(rawJson);
 
   // Sanitización defensiva contra scripts y HTML en todos los campos de texto
@@ -295,18 +301,19 @@ export function sanitizeParsedCarResult(rawJson, effectiveRate, text = '', curre
   const editInstruction = text.replace(/\bno\s+(?:(?:me|le|lo|la)\s+)?\p{L}+/giu, '');
   const explicitEdit = /(?:cambi|modific|correg|mejor|reescrib|rehac|reemplaz|actualiz|agreg|suma|sumá|incorpor)/i.test(editInstruction);
   const hasDraft = Object.values(currentState).some(value => value != null && value !== '');
+  const draft: SanitizedDraft = { ...extractedData };
   if (requested.size > 0 && ((currentState?.marca && currentState?.modelo) || (explicitEdit && hasDraft))) {
-    for (const field of Object.keys(extractedData)) {
+    for (const field of Object.keys(draft)) {
       if (field !== 'respuestaAsistente' && !requested.has(field)) {
-        extractedData[field] = field === 'descripcion' ? null : currentState[field] ?? null;
+        draft[field] = field === 'descripcion' ? null : currentState[field] ?? null;
       }
     }
   }
 
-  return extractedData;
+  return draft;
 }
 
-export async function parseCarInstruction({ text, currentState = {}, rate = null }, signal = AbortSignal.timeout(25000)) {
+export async function parseCarInstruction({ text, currentState = {}, rate = null }: DraftRequest, signal = AbortSignal.timeout(25000)) {
   const candidates = getCandidateModels({ purpose: 'parse' });
   if (candidates.length === 0) {
     throw new HttpError(503, 'Servicio de IA no configurado.');
@@ -319,8 +326,8 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
 
   const systemPrompt = buildCarParsingPrompt({ text, currentState, effectiveRate });
 
-  let extractedData = null;
-  let lastError = null;
+  let extractedData: SanitizedDraft | null = null;
+  let lastError: unknown = null;
 
   for (const candidate of candidates) {
     signal.throwIfAborted();
@@ -340,24 +347,24 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
       if (response.finishReason === 'length') throw new Error('Respuesta JSON truncada por el límite de tokens.');
       const jsonMatch = response.text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        const rawJson = JSON.parse(jsonMatch[0]);
-        extractedData = sanitizeParsedCarResult(rawJson, effectiveRate, text, currentState);
-        const changedFields = Object.keys(extractedData).filter(field => field !== 'respuestaAsistente'
-          && extractedData[field] != null && extractedData[field] !== ''
-          && String(extractedData[field]) !== String(currentState[field] ?? ''));
-        const proposedFields = Object.keys(rawJson).filter(field => field !== 'respuestaAsistente'
-          && rawJson[field] != null && rawJson[field] !== ''
-          && String(rawJson[field]) !== String(currentState[field] ?? ''));
+        const rawJson: unknown = JSON.parse(jsonMatch[0]);
+        const draft = sanitizeParsedCarResult(rawJson, effectiveRate, text, currentState);
+        const changedFields = Object.entries(draft).filter(([field, value]) => field !== 'respuestaAsistente'
+          && value != null && value !== '' && String(value) !== String(currentState[field] ?? '')).map(([field]) => field);
+        const proposedFields = Object.entries(rawJson as Record<string, unknown>).filter(([field, value]) => field !== 'respuestaAsistente'
+          && value != null && value !== '' && String(value) !== String(currentState[field] ?? '')).map(([field]) => field);
         console.info('[Car Draft Metrics]', { proposedChanges: proposedFields.length,
           appliedChanges: changedFields.length, blockedChanges: proposedFields.filter(field => !changedFields.includes(field)).length,
           model: candidate.name, durationMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
+        extractedData = draft;
         break;
       }
       throw new Error('El modelo no devolvió una ficha JSON válida.');
     } catch (err) {
       signal.throwIfAborted();
       lastError = err;
-      console.warn(`[Parse Car Fallback] Modelo ${candidate.name} falló (${err?.message}), probando siguiente...`);
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`[Parse Car Fallback] Modelo ${candidate.name} falló (${message}), probando siguiente...`);
     }
   }
 

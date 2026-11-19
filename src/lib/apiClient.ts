@@ -12,6 +12,10 @@ interface RequestOptions extends RequestInit {
   admin?: boolean;
 }
 
+// Los consumidores JS todavía sin contrato conservan la respuesta dinámica.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type LegacyJsonReply = any;
+
 const inFlightRequests = new Map<string, { promise: Promise<unknown> | null }>();
 
 async function request(endpoint: string, options: RequestOptions = {}): Promise<unknown> {
@@ -90,7 +94,7 @@ export const api = {
   },
   // Los consumidores migrados eligen el DTO o validan unknown. El valor por
   // defecto mantiene compatibles las llamadas JS todavía sin contrato.
-  get<Result = any>(path: string, queryParams: object = {}, options: RequestOptions = {}): Promise<Result> {
+  get<Result = LegacyJsonReply>(path: string, queryParams: object = {}, options: RequestOptions = {}): Promise<Result> {
     const searchParams = new URLSearchParams();
     Object.entries(queryParams).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== '') {
@@ -104,7 +108,7 @@ export const api = {
     return request(url, { method: 'GET', ...options }) as Promise<Result>;
   },
 
-  post<Result = any>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
+  post<Result = LegacyJsonReply>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
     return request(path, {
       method: 'POST',
       body: JSON.stringify(body),
@@ -112,7 +116,7 @@ export const api = {
     }) as Promise<Result>;
   },
 
-  put<Result = any>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
+  put<Result = LegacyJsonReply>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
     return request(path, {
       method: 'PUT',
       body: JSON.stringify(body),
@@ -120,7 +124,7 @@ export const api = {
     }) as Promise<Result>;
   },
 
-  delete<Result = any>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
+  delete<Result = LegacyJsonReply>(path: string, body?: unknown, options: RequestOptions = {}): Promise<Result> {
     return request(path, {
       method: 'DELETE',
       ...(body ? { body: JSON.stringify(body) } : {}),

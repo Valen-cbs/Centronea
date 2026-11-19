@@ -1,7 +1,8 @@
 import { carIdSchema } from '../shared/carSchemas.js';
-import { getAutoDetail } from './_services/autoService.js';
+import { getAutoDetail } from './_services/autoService.ts';
+import type { ApiRequest, ApiResponse } from './_lib/apiHandler.ts';
 
-function escapeHtml(str) {
+function escapeHtml(str: unknown): string {
   if (!str) return '';
   return String(str)
     .replace(/&/g, '&amp;')
@@ -11,20 +12,21 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
-export default async function handler(req, res) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', ['GET']);
     return res.status(405).end('Method Not Allowed');
   }
 
-  const { id } = req.query || {};
   const baseUrl = 'https://centronea.com';
 
   res.setHeader('Cache-Control', 'no-store');
-  if (!carIdSchema.safeParse(id).success) {
+  const result = carIdSchema.safeParse(req.query?.id);
+  if (!result.success) {
     return res.redirect(302, baseUrl);
   }
 
+  const id = result.data;
   try {
     const auto = await getAutoDetail(id);
 

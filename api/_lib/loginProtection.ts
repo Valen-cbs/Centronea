@@ -1,10 +1,16 @@
 import { createHmac } from 'node:crypto';
 import { HttpError } from './httpError.ts';
-import { getClientIp } from './rateLimiter.js';
+import { getClientIp } from './rateLimiter.ts';
+import type { ServerResponse } from 'node:http';
 
 const WINDOW_MS = 15 * 60 * 1000;
 const LIMIT = 5;
-const memory = new Map();
+interface LoginCounter {
+  count: number;
+  until: number;
+}
+
+const memory = new Map<string, LoginCounter>();
 
 // Reserva atómica: cuenta fallos e intentos en curso, evitando ráfagas concurrentes.
 // El quinto intento inicia 15 minutos completos; los rechazos no extienden el bloqueo.
@@ -20,7 +26,7 @@ if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[
 return 1
 `;
 
-async function command(url, token, script, key) {
+async function command(url: string, token: string, script: string, key: string): Promise<unknown> {
   try {
     if (new URL(url).protocol !== 'https:') throw new Error('HTTPS required');
     const response = await fetch(url, {
@@ -31,8 +37,9 @@ async function command(url, token, script, key) {
       redirect: 'error',
     });
     if (!response.ok) throw new Error('Redis unavailable');
-    const body = await response.json();
-    if (body.error || body.result == null) throw new Error('Invalid Redis response');
+    const body: unknown = await response.json();
+    if (typeof body !== 'object' || body === null || ('error' in body && body.error) ||
+        !('result' in body) || body.result == null) throw new Error('Invalid Redis response');
     return body.result;
   } catch {
     // No degradar silenciosamente a contadores aislados si el servicio configurado falla.
@@ -40,7 +47,9 @@ async function command(url, token, script, key) {
   }
 }
 
-export async function reserveLoginAttempt(req, res) {
+export async function reserveLoginAttempt(
+  req: Parameters<typeof getClientIp>[0], res: Pick<ServerResponse, 'setHeader'>,
+): Promise<() => Promise<void>> {
   const url = process.env.LOGIN_REDIS_REST_URL;
   const token = process.env.LOGIN_REDIS_REST_TOKEN;
   if (Boolean(url) !== Boolean(token)) {
@@ -50,15 +59,17 @@ export async function reserveLoginAttempt(req, res) {
   const secret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
   if (!secret) throw new HttpError(500, 'Configuración de servidor incompleta.');
   const key = `centronea:login:v1:${createHmac('sha256', secret).update(getClientIp(req)).digest('hex')}`;
-  let allowed;
-  let ttl;
-  let record;
+  let allowed: 0 | 1;
+  let ttl: number;
+  let record: LoginCounter | undefined;
   if (url && token) {
     const result = await command(url, token, RESERVE, key);
-    if (!Array.isArray(result) || ![0, 1].includes(result[0]) || !Number.isFinite(result[1]) || result[1] <= 0) {
+    if (!Array.isArray(result) || (result[0] !== 0 && result[0] !== 1) ||
+        typeof result[1] !== 'number' || !Number.isFinite(result[1]) || result[1] <= 0) {
       throw new HttpError(503, 'El acceso administrativo no está disponible temporalmente.');
     }
-    [allowed, ttl] = result;
+    allowed = result[0];
+    ttl = result[1];
   } else {
     const now = Date.now();
     for (const [entry, value] of memory) if (value.until <= now) memory.delete(entry);
@@ -82,6 +93,6 @@ export async function reserveLoginAttempt(req, res) {
   // Un éxito libera únicamente su propia reserva, sin borrar fallos de otras peticiones.
   return async () => {
     if (url && token) await command(url, token, RELEASE, key);
-    else if (memory.get(key) === record) record.count = Math.max(0, record.count - 1);
+    else if (record && memory.get(key) === record) record.count = Math.max(0, record.count - 1);
   };
 }

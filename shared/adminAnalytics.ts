@@ -19,7 +19,7 @@ export interface AdminAnalytics {
   fetchedAt: string;
 }
 
-interface AnalyticsBreakdown {
+export interface AnalyticsBreakdown {
   name: string;
   visitors: number;
   pageviews: number;

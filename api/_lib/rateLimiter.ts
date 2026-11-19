@@ -1,22 +1,26 @@
 import { HttpError } from './httpError.ts';
-import { checkSharedLimit } from './sharedRateLimit.js';
+import { checkSharedLimit } from './sharedRateLimit.ts';
+import type { RateLimitResult } from './sharedRateLimit.ts';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const LIMITS = { chat: 10, login: 5, transcribe: 15, tts: 120, parseCar: 15, catalogRead: 120 };
-const memory = new Map();
+export type RateLimitScope = keyof typeof LIMITS;
+type IpSource = Pick<IncomingMessage, 'headers' | 'socket'>;
+const memory = new Map<string, { until: number; count: number }>();
 const WINDOW_MS = 60000;
 const MAX_MEMORY_KEYS = 10000;
 const CLEANUP_INTERVAL_MS = 1000;
 let nextCleanupAt = 0;
 
 // Barrido periódico por petición, sin timers ni consultas a Neon.
-function pruneExpired(now) {
+function pruneExpired(now: number) {
   for (const [key, record] of memory) if (record.until <= now) memory.delete(key);
   nextCleanupAt = now + CLEANUP_INTERVAL_MS;
 }
 
-export async function checkLimit(scope, ip = 'anonymous') {
+export async function checkLimit(scope: RateLimitScope, ip = 'anonymous'): Promise<RateLimitResult> {
   const limit = LIMITS[scope];
-  if (!limit) throw new Error('Unknown rate limit scope');
+  if (!Object.hasOwn(LIMITS, scope)) throw new Error('Unknown rate limit scope');
   // El login ya reserva sus intentos globalmente en loginProtection.
   if (scope !== 'login') {
     const shared = await checkSharedLimit(scope, ip, limit, WINDOW_MS);
@@ -29,7 +33,7 @@ export async function checkLimit(scope, ip = 'anonymous') {
     throw new HttpError(503, 'El servicio está temporalmente ocupado.');
   }
   const previous = memory.get(key);
-  const record = previous?.until > now ? previous : { count: 0, until: now + WINDOW_MS };
+  const record = previous && previous.until > now ? previous : { count: 0, until: now + WINDOW_MS };
   record.count += 1;
   memory.set(key, record);
   return {
@@ -47,21 +51,20 @@ export async function checkLimit(scope, ip = 'anonymous') {
  * La selección de la última dirección es sólo el fallback para otros proxies.
  * Fuera de Vercel, confiar en estas cabeceras requiere un proxy confiable.
  * https://vercel.com/docs/headers/request-headers
- * @param {import('http').IncomingMessage} req
- * @returns {string}
  */
-export function getClientIp(req) {
+export function getClientIp(req: IpSource): string {
   const realIp = req.headers?.['x-real-ip'];
   if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
   const forwarded = req.headers?.['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
     const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
-    if (parts.length) return parts.pop();
+    const address = parts.at(-1);
+    if (address) return address;
   }
   return req.socket?.remoteAddress || 'anonymous';
 }
 
-export async function enforceRateLimit(req, res, scope) {
+export async function enforceRateLimit(req: IpSource, res: Pick<ServerResponse, 'setHeader'>, scope: RateLimitScope) {
   const result = await checkLimit(scope, getClientIp(req));
   if (!result.success) {
     res.setHeader('Retry-After', String(result.reset));
@@ -69,5 +72,5 @@ export async function enforceRateLimit(req, res, scope) {
   }
 }
 
-export const checkRateLimit = (ip) => checkLimit('chat', ip);
-export const checkLoginRateLimit = (ip) => checkLimit('login', ip);
+export const checkRateLimit = (ip?: string) => checkLimit('chat', ip);
+export const checkLoginRateLimit = (ip?: string) => checkLimit('login', ip);

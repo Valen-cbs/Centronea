@@ -1,19 +1,22 @@
 import { SignJWT, importPKCS8 } from 'jose';
 import { rememberData } from '../_lib/dataCache.ts';
-import { getAnalyticsVehicleNames } from '../_repositories/autosRepository.js';
+import { getAnalyticsVehicleNames } from '../_repositories/autosRepository.ts';
+import type {
+  AdminAnalytics, AdminAnalyticsDay, AnalyticsBreakdown, AnalyticsReport, ReportingPeriod,
+} from '../../shared/adminAnalytics.ts';
 
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
 
-async function fetchJson(url, options = {}) {
+async function fetchJson<Result>(url: string, options: RequestInit = {}): Promise<Result> {
   const response = await fetch(url, { ...options, signal: AbortSignal.timeout(10_000) });
   if (!response.ok) {
     const error = Object.assign(new Error('Analytics provider unavailable'), { status: response.status });
     throw error;
   }
-  return response.json();
+  return await response.json() as Result;
 }
 
-function metric(value) {
+function metric(value: unknown): number {
   const parsed = Number(value);
   if (value === undefined || value === null || !Number.isFinite(parsed) || parsed < 0) {
     throw new Error('Invalid analytics metric');
@@ -21,7 +24,7 @@ function metric(value) {
   return parsed;
 }
 
-function reportingPeriod() {
+function reportingPeriod(): ReportingPeriod {
   const end = new Date();
   end.setUTCHours(0, 0, 0, 0);
   const start = new Date(end);
@@ -30,7 +33,12 @@ function reportingPeriod() {
   return { start: start.toISOString().slice(0, 10), end: yesterday.toISOString().slice(0, 10) };
 }
 
-async function googleReport(period) {
+interface GoogleReportRow {
+  metricValues: { value: unknown }[];
+  dimensionValues: { value: string }[];
+}
+
+async function googleReport(period: ReportingPeriod): Promise<AnalyticsReport> {
   const property = process.env.GA4_PROPERTY_ID;
   const email = process.env.GA4_CLIENT_EMAIL;
   const privateKey = process.env.GA4_PRIVATE_KEY;
@@ -42,14 +50,14 @@ async function googleReport(period) {
     .setProtectedHeader({ alg: 'RS256' }).setIssuer(email)
     .setAudience('https://oauth2.googleapis.com/token')
     .setIssuedAt().setExpirationTime('1h').sign(key);
-  const token = await fetchJson('https://oauth2.googleapis.com/token', {
+  const token = await fetchJson<{ access_token?: string }>('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
   });
   if (!token.access_token) throw new Error('Missing Google access token');
   const metrics = [{ name: 'totalUsers' }, { name: 'screenPageViews' }];
-  const report = await fetchJson(`https://analyticsdata.googleapis.com/v1beta/properties/${property}:batchRunReports`, {
+  const report = await fetchJson<{ reports?: { rows?: GoogleReportRow[] }[] }>(`https://analyticsdata.googleapis.com/v1beta/properties/${property}:batchRunReports`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token.access_token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ reports: [
@@ -67,35 +75,43 @@ async function googleReport(period) {
   };
 }
 
-async function vercelReport(period) {
+function metricRow(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object') throw new Error('Invalid analytics row');
+  return value as Record<string, unknown>;
+}
+
+async function vercelReport(period: ReportingPeriod): Promise<AnalyticsReport> {
   const token = process.env.VERCEL_ANALYTICS_TOKEN;
   const project = process.env.VERCEL_ANALYTICS_PROJECT_ID;
   if (!token || !project) return { status: 'not_configured' };
   const params = new URLSearchParams({ projectId: project, since: `${period.start}T00:00:00.000Z`, until: `${period.end}T23:59:59.999Z` });
   if (process.env.VERCEL_ANALYTICS_TEAM_ID) params.set('teamId', process.env.VERCEL_ANALYTICS_TEAM_ID);
-  const query = async by => {
+  const query = async (by: 'environment' | 'day') => {
     const search = new URLSearchParams(params);
     search.set('by', by);
-    return fetchJson(`https://api.vercel.com/v1/query/web-analytics/visits/aggregate?${search}`, { headers: { Authorization: `Bearer ${token}` } });
+    return fetchJson<{ data?: unknown }>(`https://api.vercel.com/v1/query/web-analytics/visits/aggregate?${search}`, { headers: { Authorization: `Bearer ${token}` } });
   };
   // Vercel exige al menos una dimensión en by. El entorno de producción devuelve
   // una única fila, que permite obtener el total sin sumar visitantes entre días.
   const [totals, daily] = await Promise.all([query('environment'), query('day')]);
-  const total = Array.isArray(totals.data) ? totals.data[0] : totals.data;
   if (!Array.isArray(daily.data) || !Array.isArray(totals.data) || totals.data.length > 1) throw new Error('Invalid Vercel report');
-  const empty = Array.isArray(totals.data) && totals.data.length === 0;
+  const total = totals.data.length ? metricRow(totals.data[0]) : null;
   return {
-    status: 'connected', visitors: empty ? 0 : metric(total?.visitors), pageviews: empty ? 0 : metric(total?.pageviews),
-    daily: daily.data.map(row => ({ date: row.timestamp.slice(0, 10), visitors: metric(row.visitors), pageviews: metric(row.pageviews) })),
+    status: 'connected', visitors: total ? metric(total.visitors) : 0, pageviews: total ? metric(total.pageviews) : 0,
+    daily: daily.data.map(value => {
+      const row = metricRow(value);
+      if (typeof row.timestamp !== 'string') throw new Error('Invalid analytics timestamp');
+      return { date: row.timestamp.slice(0, 10), visitors: metric(row.visitors), pageviews: metric(row.pageviews) };
+    }),
   };
 }
 
-function analyticsDayParams(day, end = day) {
+function analyticsDayParams(day: string, end: string, projectId: string) {
   // En dimensiones distintas de "day", Vercel interpreta una fecha simple
   // como una ventana de una hora. Enviar el día completo en UTC mantiene los
   // desgloses alineados con la serie diaria y evita mostrar cifras parciales.
   const params = new URLSearchParams({
-    projectId: process.env.VERCEL_ANALYTICS_PROJECT_ID,
+    projectId,
     since: `${day}T00:00:00.000Z`,
     until: `${end}T23:59:59.999Z`,
   });
@@ -103,33 +119,36 @@ function analyticsDayParams(day, end = day) {
   return params;
 }
 
-async function vercelDayQuery(day, endpoint, by, end = day) {
-  const params = analyticsDayParams(day, end);
+async function vercelDayQuery(day: string, end: string, by: 'requestPath' | 'country', project: string, token: string) {
+  const params = analyticsDayParams(day, end, project);
   params.set('by', by);
   // Include the dealership's full route breakdown instead of Vercel's default top ten.
   if (by === 'requestPath') params.set('limit', '100');
-  return fetchJson(`https://api.vercel.com/v1/query/web-analytics/${endpoint}?${params}`, {
-    headers: { Authorization: `Bearer ${process.env.VERCEL_ANALYTICS_TOKEN}` },
+  return fetchJson<{ data?: unknown }>(`https://api.vercel.com/v1/query/web-analytics/visits/aggregate?${params}`, {
+    headers: { Authorization: `Bearer ${token}` },
   });
 }
 
-function analyticsBreakdown(data, key, limit = 10) {
+function analyticsBreakdown(data: unknown, key: 'requestPath' | 'country', limit = 10): AnalyticsBreakdown[] {
   if (!Array.isArray(data)) throw new Error('Invalid Vercel breakdown');
-  return data.map(row => ({
-    name: String(row[key] || 'Desconocido').slice(0, 100),
-    visitors: metric(row.visitors),
-    pageviews: metric(row.pageviews),
-  })).sort((a, b) => b.pageviews - a.pageviews).slice(0, limit);
+  return data.map(value => {
+    const row = metricRow(value);
+    return {
+      name: String(row[key] || 'Desconocido').slice(0, 100),
+      visitors: metric(row.visitors),
+      pageviews: metric(row.pageviews),
+    };
+  }).sort((a, b) => b.pageviews - a.pageviews).slice(0, limit);
 }
 
-function vehicleIdFromRoute(route) {
+function vehicleIdFromRoute(route: string): string | undefined {
   return /^\/auto\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/)?(?:[?#].*)?$/i.exec(route)?.[1].toLowerCase();
 }
 
-async function labelVehicleRoutes(routes) {
+async function labelVehicleRoutes(routes: AnalyticsBreakdown[]): Promise<AnalyticsBreakdown[]> {
   const ids = [...new Set(routes.map(row => vehicleIdFromRoute(row.name)).filter(Boolean))];
   if (!ids.length) return routes;
-  let vehicles;
+  let vehicles: Awaited<ReturnType<typeof getAnalyticsVehicleNames>>;
   try {
     vehicles = await rememberData('vehicles', { type: 'analytics-names' },
       () => getAnalyticsVehicleNames(undefined), { ttlSeconds: 120 });
@@ -144,12 +163,14 @@ async function labelVehicleRoutes(routes) {
     return [String(car.id).toLowerCase(), name ? [name, car.anio].filter(Boolean).join(' · ') : ''];
   }));
   return routes.map(row => {
-    const label = labels.get(vehicleIdFromRoute(row.name));
+    const id = vehicleIdFromRoute(row.name);
+    const label = id ? labels.get(id) : undefined;
     return label ? { ...row, vehicleLabel: label } : row;
   });
 }
 
-export async function getAdminAnalyticsDay(day, end = day) {
+export async function getAdminAnalyticsDay(day: unknown, end: unknown = day): Promise<AdminAnalyticsDay> {
+  if (typeof day !== 'string' || typeof end !== 'string') return { status: 'invalid_date' };
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? new Date(`${day}T00:00:00Z`) : null;
   const period = reportingPeriod();
   const endDate = /^\d{4}-\d{2}-\d{2}$/.test(end || '') ? new Date(`${end}T00:00:00Z`) : null;
@@ -157,12 +178,14 @@ export async function getAdminAnalyticsDay(day, end = day) {
   if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day || day < period.start || day > period.end) {
     return { status: 'invalid_date' };
   }
-  if (!process.env.VERCEL_ANALYTICS_TOKEN || !process.env.VERCEL_ANALYTICS_PROJECT_ID) return { status: 'not_configured' };
+  const project = process.env.VERCEL_ANALYTICS_PROJECT_ID;
+  const token = process.env.VERCEL_ANALYTICS_TOKEN;
+  if (!token || !project) return { status: 'not_configured' };
 
-  return rememberData('admin-analytics-day', { day, end, routeLimit: 100 }, async () => {
+  return rememberData<AdminAnalyticsDay>('admin-analytics-day', { day, end, routeLimit: 100 }, async () => {
     const [routes, countries] = await Promise.all([
-      vercelDayQuery(day, 'visits/aggregate', 'requestPath', end),
-      vercelDayQuery(day, 'visits/aggregate', 'country', end),
+      vercelDayQuery(day, end, 'requestPath', project, token),
+      vercelDayQuery(day, end, 'country', project, token),
     ]);
     return {
       status: 'connected', day,
@@ -172,12 +195,13 @@ export async function getAdminAnalyticsDay(day, end = day) {
   }, { ttlSeconds: 120 });
 }
 
-export async function getAdminAnalytics() {
+export async function getAdminAnalytics(): Promise<AdminAnalytics> {
   const period = reportingPeriod();
-  const load = (provider, producer) => rememberData('admin-analytics', { provider, ...period }, async () => {
-    try { return await producer(period); }
-    catch { return { status: 'unavailable' }; }
-  }, { ttlSeconds: 120 });
+  const load = (provider: 'google' | 'vercel', producer: (period: ReportingPeriod) => Promise<AnalyticsReport>) =>
+    rememberData<AnalyticsReport>('admin-analytics', { provider, ...period }, async () => {
+      try { return await producer(period); }
+      catch { return { status: 'unavailable' }; }
+    }, { ttlSeconds: 120 });
   const [google, vercel] = await Promise.all([load('google', googleReport), load('vercel', vercelReport)]);
   return { period, google, vercel, fetchedAt: new Date().toISOString() };
 }

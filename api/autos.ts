@@ -1,12 +1,12 @@
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.js';
 import { waitUntil } from '@vercel/functions';
-import { createRouter, apiHandler } from './_lib/apiHandler.js';
-import { getCatalog, getUnassignedAutos, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.js';
-import { processPendingFlyerJobs } from './_services/flyerAnalysisService.js';
+import { createRouter, apiHandler } from './_lib/apiHandler.ts';
+import { getCatalog, getUnassignedAutos, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.ts';
+import { processPendingFlyerJobs } from './_services/flyerAnalysisService.ts';
 import { verifyToken } from './_lib/auth.ts';
 import { HttpError } from './_lib/httpError.ts';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.ts';
-import { enforceRateLimit } from './_lib/rateLimiter.js';
+import { enforceRateLimit } from './_lib/rateLimiter.ts';
 
 export const config = { maxDuration: 300 };
 
@@ -38,9 +38,9 @@ export default createRouter({
     }
 
     const rawQuery = req.query || {};
-    req.query = autoQuerySchema.parse(req.query || {});
-    const canonicalCatalog = Object.keys(rawQuery).every(key => !(key in req.query));
-    const isAdmin = req.query.inventory === 'all' || req.query.photos === 'all' || req.query.trash === 'only' || req.query.sold === 'only';
+    const query = autoQuerySchema.parse(rawQuery);
+    const canonicalCatalog = Object.keys(rawQuery).every(key => !(key in query));
+    const isAdmin = query.inventory === 'all' || query.photos === 'all' || query.trash === 'only' || query.sold === 'only';
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -48,9 +48,9 @@ export default createRouter({
     if (!isAdmin && !canonicalCatalog) await enforceRateLimit(req, res, 'catalogRead');
     // El stock completo cabe holgadamente en una respuesta. Una URL compartida
     // por todos los visitantes evita consultas por cada filtro y cada página.
-    const result = await getCatalog(canonicalCatalog ? { ...req.query, pageSize: 100 } : req.query, isAdmin);
+    const result = await getCatalog(canonicalCatalog ? { ...query, pageSize: 100 } : query, isAdmin);
     if (!isAdmin) {
-      const q = req.query;
+      const q = query;
       const isDefault = !q.query && !q.tipo_vehiculo && (!q.estado || q.estado === 'Todos') &&
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
         (!q.pageSize || q.pageSize === DEFAULT_PAGE_SIZE) && q.minPrice == null && q.maxPrice == null &&

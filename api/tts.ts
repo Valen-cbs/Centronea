@@ -1,6 +1,6 @@
 import { createResponseStream } from './_lib/responseStream.ts';
-import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
-import { enforceRateLimit } from './_lib/rateLimiter.js';
+import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.ts';
+import { enforceRateLimit } from './_lib/rateLimiter.ts';
 import { ttsSchema } from './_schemas/mediaSchemas.ts';
 import { cleanTextForSpeech } from '../shared/speechCleaner.js';
 import { synthesizeSpeech } from './_services/speechService.ts';
@@ -39,7 +39,7 @@ const handleTTS = apiHandler(async (req, res) => {
   } catch (error) {
     if (connection.disconnected) return;
     if (res.headersSent) {
-      res.destroy(error);
+      res.destroy(error instanceof Error ? error : new Error(String(error)));
       return;
     }
     res.setHeader('Cache-Control', 'private, no-store');

@@ -1,8 +1,8 @@
-import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.js';
-import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto } from '../_services/autoService.js';
+import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.ts';
+import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto } from '../_services/autoService.ts';
 import { autoUpdateSchema, autoIdQuerySchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.ts';
 import { verifyToken } from '../_lib/auth.ts';
-import { enforceRateLimit } from '../_lib/rateLimiter.js';
+import { enforceRateLimit } from '../_lib/rateLimiter.ts';
 
 export const config = { maxDuration: 300 };
 
@@ -66,7 +66,7 @@ export default createRouter({
       return res.json(await restoreAuto(id));
     }
     const operations = { sell: markAutoSold, unsell: unmarkAutoSold, 'permanent-delete': permanentlyDeleteAuto };
-    if (Object.hasOwn(operations, action)) {
+    if (action === 'sell' || action === 'unsell' || action === 'permanent-delete') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.json(await operations[action](id));
     }

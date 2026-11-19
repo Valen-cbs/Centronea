@@ -30,20 +30,20 @@ Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio
 ## 2. Restricciones Críticas de Infraestructura y Guardrails Inviolables
 
 ### 2.1. Límite de 12 Funciones Serverless en Vercel Hobby
-- **Límite Estricto**: El plan Vercel Hobby permite un máximo de **12 Serverless Functions** (`api/*.js`).
+- **Límite Estricto**: El plan Vercel Hobby permite un máximo de **12 Serverless Functions** (entradas en `api/`).
 - **Estado Actual**: El proyecto cuenta con **11 funciones activas** consolidadas en `api/`:
-  1. `api/autos.js`: Catálogo público, búsqueda multi-token, paginación y cron de mantenimiento.
-  2. `api/autos/[id].js`: Detalle de vehículo, galería y mutaciones de estado (`sell`, `unsell`, `restore`, `permanent-delete`).
-  3. `api/chat.js`: Orquestación de streaming para CentroAI (chat web).
-  4. `api/config.js`: Cotización USD/ARS, carrusel y directivas comerciales del agente.
-  5. `api/login.js`: Autenticación administrativa segura con JWT HS256.
-  6. `api/og-preview.js`: Metadatos dinámicos OpenGraph para WhatsApp y redes sociales.
-  7. `api/parse-car.js`: Extracción asistida de fichas técnicas con IA para administración.
-  8. `api/sitemap.js`: Generación dinámica de sitemap XML canónico.
-  9. `api/transcribe.js`: Transcripción de audio a texto para búsqueda por voz y dictado.
-  10. `api/tts.js`: Síntesis de voz neural argentina con streaming y fallback.
-  11. `api/upload.js`: Carga, validación binaria y eliminación de imágenes en Cloudflare R2.
-- **Regla Inviolable**: **PROHIBIDO** crear archivos `.js` nuevos en `api/` para micro-rutas (ej: `api/autos/count.js`, `api/cron/warmup.js`). Toda nueva funcionalidad debe consolidarse mediante parámetros de acción en las rutas existentes (ej: `POST /api/autos?action=empty-trash`).
+  1. `api/autos.ts`: Catálogo público, búsqueda multi-token, paginación y cron de mantenimiento.
+  2. `api/autos/[id].ts`: Detalle de vehículo, galería y mutaciones de estado (`sell`, `unsell`, `restore`, `permanent-delete`).
+  3. `api/chat.ts`: Orquestación de streaming para CentroAI (chat web).
+  4. `api/config.ts`: Cotización USD/ARS, carrusel y directivas comerciales del agente.
+  5. `api/login.ts`: Autenticación administrativa segura con JWT HS256.
+  6. `api/og-preview.ts`: Metadatos dinámicos OpenGraph para WhatsApp y redes sociales.
+  7. `api/parse-car.ts`: Extracción asistida de fichas técnicas con IA para administración.
+  8. `api/sitemap.ts`: Generación dinámica de sitemap XML canónico.
+  9. `api/transcribe.ts`: Transcripción de audio a texto para búsqueda por voz y dictado.
+  10. `api/tts.ts`: Síntesis de voz neural argentina con streaming y fallback.
+  11. `api/upload.ts`: Carga, validación binaria y eliminación de imágenes en Cloudflare R2.
+- **Regla Inviolable**: **PROHIBIDO** crear entradas nuevas en `api/` para micro-rutas (ej: `api/autos/count.js`, `api/cron/warmup.js`). Toda nueva funcionalidad debe consolidarse mediante parámetros de acción en las rutas existentes (ej: `POST /api/autos?action=empty-trash`).
 - **Protección Automatizada**: La suite de pruebas en `tests/architecturalInvariants.test.js` audita el directorio `api/` y falla de inmediato si el conteo supera 12.
 
 ### 2.2. Neon Serverless PostgreSQL: Cuota y Prevención de Cold Starts
@@ -128,7 +128,7 @@ flowchart TD
 - El evento de ventana `centronea:catalog-version-changed` y los cambios de storage propagan las revisiones. El servicio descarta entradas afectadas cuando observa una revisión nueva.
 - Las mutaciones confirmadas de inventario invalidan cachés locales mediante `carService.js`. La cotización invalida las consultas correspondientes y conserva galerías. [Secuencia del catálogo](uml/svg/uc-01-catalogo.svg) · [Secuencia de configuración](uml/svg/uc-09-configuracion.svg)
 
-### 4.2. Nivel 2 — Edge CDN con SWR (`vercel.json` y `api/autos.js`)
+### 4.2. Nivel 2 — Edge CDN con SWR (`vercel.json` y `api/autos.ts`)
 - Nodo de Edge en San Pablo, Brasil (`gru1`), con latencia mínima hacia Argentina.
 - Políticas de cabecera RFC 9111:
   - **Catálogo por defecto (`GET /api/autos`)**: `public, max-age=0, s-maxage=120, stale-while-revalidate=86400`. Entrega en ~20 ms y revalida de forma asíncrona contra la base de datos tras 2 minutos.
@@ -252,7 +252,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 - En la ficha del vehículo (`/auto/:id`), `src/lib/activeCarContext.ts` resuelve síncronamente la entidad del vehículo desde el estado de navegación de React Router o el snapshot de `catalogCache.ts`, sin provocar llamadas de red.
 - **Saludo Personalizado**: *"¡Hola! Soy CentroAI 🚗🤖 ¿En qué te puedo orientar sobre este Toyota Corolla 2022?"*.
 - **Sugerencias Rápidas Dinámicas**: Botones de consulta frecuente contextualizados al auto en pantalla.
-- **Inyección en Servidor**: Al enviar una consulta, `api/chat.js` recibe `currentCarId`, localiza el vehículo en memoria e inyecta la etiqueta `<user_current_context>` en el System Prompt, permitiendo a la IA responder con total precisión a preguntas como *"¿Cuánto vale este auto?"* o *"¿Qué detalles tiene?"*.
+- **Inyección en Servidor**: Al enviar una consulta, `api/chat.ts` recibe `currentCarId`, localiza el vehículo en memoria e inyecta la etiqueta `<user_current_context>` en el System Prompt, permitiendo a la IA responder con total precisión a preguntas como *"¿Cuánto vale este auto?"* o *"¿Qué detalles tiene?"*.
 
 ### 8.3. Modos de Audio y Voz
 1. **Búsqueda por Voz en Portada (`src/components/SearchBar.jsx` y `src/hooks/useVoiceInput.js`)**:
@@ -270,7 +270,7 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 - **Extracción de Intenciones para WhatsApp (`src/lib/chatContextExtractor.js`)**: Analiza la conversación y sintetiza la intención comercial en un mensaje de WhatsApp ultraconciso (entre 90 y 130 caracteres) para Miguel Cabás:
   - *"Hola Miguel, te consulto por el Corolla 2022 y entregar mi Gol 2018 en permuta."*
 
-### 8.5. Analizador de Flyers Publicitarios de Financiación (`api/_services/flyerAnalysisService.js`)
+### 8.5. Analizador de Flyers Publicitarios de Financiación (`api/_services/flyerAnalysisService.ts`)
 - Escanea las candidatas desde la última hacia la primera y reutiliza los negativos confirmados. [Secuencia OCR](uml/svg/uc-14-ocr.svg)
 - Detecta mediante OCR multimodal con Google Gemini si la imagen es una placa gráfica oficial con condiciones de financiación.
 - Extrae entrega mínima, cuotas fijas/variables y gastos de transferencia, guardándolos en la columna `financiacion_detalle` de la base de datos.

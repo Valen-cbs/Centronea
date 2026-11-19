@@ -1,6 +1,7 @@
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.js';
+import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.ts';
+import type { FlyerReservation } from '../_repositories/flyerAnalysisRepository.ts';
 import { invalidateData } from '../_lib/dataCache.ts';
 import { fetchImageBuffer } from '../_lib/flyerImage.ts';
 
@@ -52,19 +53,19 @@ export function getVisionCandidateModels() {
     process.env.GEMINI_VISION_MODEL,
     process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite',
     'gemini-flash-lite-latest',
-  ].filter(Boolean);
+  ].filter((name): name is string => Boolean(name));
 
   return [...new Set(models)];
 }
 
-/**
- * Analiza un buffer de imagen para detectar si es un flyer de financiación.
- *
- * @param {Buffer} buffer - Buffer binario de la imagen
- * @param {string} mimeType - Tipo MIME (image/jpeg, image/png, image/webp)
- * @returns {Promise<{ isFlyer: boolean, summary?: string, raw?: any, error?: string }>}
- */
-export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg', { signal = undefined } = {}) {
+type FlyerAnalysis =
+  | { isFlyer: true; summary: string; raw: object }
+  | { isFlyer: false; error?: string };
+
+/** Analiza una imagen para detectar una placa de financiación. */
+export async function analyzeImageForFlyer(
+  buffer: Buffer, mimeType = 'image/jpeg', { signal }: { signal?: AbortSignal } = {},
+): Promise<FlyerAnalysis> {
   const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
   if (!apiKey) {
     console.warn('[FlyerAnalysis] Falta GOOGLE_GENERATIVE_AI_API_KEY para visión.');
@@ -73,7 +74,7 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg', { si
 
   const google = createGoogleGenerativeAI({ apiKey });
   const candidates = getVisionCandidateModels();
-  let lastError = null;
+  let lastError = '';
 
   for (const modelName of candidates) {
     signal?.throwIfAborted();
@@ -102,7 +103,7 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg', { si
         throw new Error('El análisis no devolvió un JSON válido.');
       }
 
-      let parsed;
+      let parsed: unknown;
       try {
         parsed = JSON.parse(jsonMatch[0]);
       } catch {
@@ -114,7 +115,11 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg', { si
         }
       }
 
-      if (parsed?.es_flyer === true && typeof parsed.resumen_markdown === 'string' && parsed.resumen_markdown.trim()) {
+      if (!parsed || typeof parsed !== 'object' || !('es_flyer' in parsed)) {
+        throw new Error('El análisis devolvió un resultado incompleto.');
+      }
+      if (parsed.es_flyer === true && 'resumen_markdown' in parsed &&
+          typeof parsed.resumen_markdown === 'string' && parsed.resumen_markdown.trim()) {
         return {
           isFlyer: true,
           summary: parsed.resumen_markdown.trim(),
@@ -122,21 +127,21 @@ export async function analyzeImageForFlyer(buffer, mimeType = 'image/jpeg', { si
         };
       }
 
-      if (parsed?.es_flyer === false) return { isFlyer: false };
+      if (parsed.es_flyer === false) return { isFlyer: false };
       throw new Error('El análisis devolvió un resultado incompleto.');
     } catch (err) {
       signal?.throwIfAborted();
-      lastError = err;
-      console.warn(`[FlyerAnalysis] Modelo ${modelName} falló: ${err?.message}, probando siguiente...`);
+      lastError = err instanceof Error ? err.message : String(err);
+      console.warn(`[FlyerAnalysis] Modelo ${modelName} falló: ${lastError}, probando siguiente...`);
     }
   }
 
-  console.error('[FlyerAnalysis] No se pudo analizar la imagen con los modelos disponibles:', lastError?.message);
-  return { isFlyer: false, error: lastError?.message || 'No se pudo analizar la imagen.' };
+  console.error('[FlyerAnalysis] No se pudo analizar la imagen con los modelos disponibles:', lastError);
+  return { isFlyer: false, error: lastError || 'No se pudo analizar la imagen.' };
 }
 
 /** Recorre las candidatas desde el final y reutiliza negativas ya comprobadas. */
-async function analyzeCarPhotos(fotos, job, signal, progress) {
+async function analyzeCarPhotos(fotos: string[], job: FlyerReservation, signal: AbortSignal, progress: { checked: number }) {
   const checked = new Set(job.checked_urls || []);
   const candidates = new Set(job.candidate_urls || fotos);
   for (const photoUrl of [...new Set(fotos)].reverse()) {
@@ -144,10 +149,10 @@ async function analyzeCarPhotos(fotos, job, signal, progress) {
     signal.throwIfAborted();
     const { buffer, mimeType } = await fetchImageBuffer(photoUrl, signal);
     const analysis = await analyzeImageForFlyer(buffer, mimeType, { signal });
-    if (analysis.error) throw new Error(analysis.error);
-    if (analysis.isFlyer && analysis.summary) {
+    if (analysis.isFlyer === true) {
       return { summary: analysis.summary, photoUrl };
     }
+    if (analysis.error) throw new Error(analysis.error);
     // Una respuesta negativa válida se reutiliza también tras un timeout.
     if (await recordNonFinancingPhoto(job, photoUrl) === false) {
       throw new Error('El análisis fue reemplazado por otra edición.');
@@ -155,15 +160,18 @@ async function analyzeCarPhotos(fotos, job, signal, progress) {
     checked.add(photoUrl);
     progress.checked++;
   }
-  const sourceKept = job.financiacion_detalle && job.financiacion_foto_url && fotos.includes(job.financiacion_foto_url);
-  return sourceKept
-    ? { summary: job.financiacion_detalle, photoUrl: job.financiacion_foto_url }
+  const { financiacion_detalle: summary, financiacion_foto_url: photoUrl } = job;
+  return summary && photoUrl && fotos.includes(photoUrl)
+    ? { summary, photoUrl }
     : { summary: null, photoUrl: null };
 }
 
-export async function scanCarForFinancing(autoId, fotos = [], claimedJob = null, { signal = AbortSignal.timeout(FLYER_SCAN_BUDGET_MS) } = {}) {
+export async function scanCarForFinancing(
+  autoId: string, fotos: string[] = [], claimedJob: FlyerReservation | null = null,
+  { signal = AbortSignal.timeout(FLYER_SCAN_BUDGET_MS) }: { signal?: AbortSignal } = {},
+) {
   if (!autoId || !Array.isArray(fotos)) return null;
-  let job = claimedJob;
+  let job: FlyerReservation | null | undefined = claimedJob;
   const progress = { checked: 0 };
   try {
     // Una señal vencida no debe reservar trabajo nuevo. Si ya se reservó,
@@ -185,9 +193,10 @@ export async function scanCarForFinancing(autoId, fotos = [], claimedJob = null,
       try {
         // Continuar un barrido largo con progreso no consume los intentos de
         // errores del proveedor ni vuelve a analizar las mismas imágenes.
-        await failFlyerJob(job, error.message, { continueScan: signal.aborted && progress.checked > 0 });
+        const message = error instanceof Error ? error.message : String(error);
+        await failFlyerJob(job, message, { continueScan: signal.aborted && progress.checked > 0 });
       } catch (queueError) {
-        console.error('[FlyerJobs] No se pudo registrar el reintento:', queueError.message);
+        console.error('[FlyerJobs] No se pudo registrar el reintento:', queueError instanceof Error ? queueError.message : queueError);
       }
     }
     throw error;
@@ -208,7 +217,7 @@ export async function processPendingFlyerJobs(limit = 10, { budgetMs = FLYER_SCA
       await scanCarForFinancing(job.auto_id, job.fotos || [], job, { signal });
       completed++;
     } catch (err) {
-      console.error(`[FlyerJobs] Error procesando job ${job.id}:`, err?.message);
+      console.error(`[FlyerJobs] Error procesando job ${job.id}:`, err instanceof Error ? err.message : err);
     }
   }
   return { processed, completed };

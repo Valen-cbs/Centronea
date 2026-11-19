@@ -1,7 +1,7 @@
-import { removeUnusedImages } from './_services/autoService.js';
+import { removeUnusedImages } from './_services/autoService.ts';
 import { randomUUID } from 'node:crypto';
 import { base64Schema } from './_schemas/mediaSchemas.ts';
-import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
+import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.ts';
 import { uploadImage, uploadImagePair, readImageForEditing } from './_services/storageService.ts';
 import { uploadSchema, uploadDeleteSchema, uploadReadSchema } from './_schemas/uploadSchemas.ts';
 
@@ -13,11 +13,14 @@ export const config = {
   },
 };
 
-function decodeImage(dataUrl) {
+function decodeImage(dataUrl: string) {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
   if (!match) throw new HttpError(400, 'Formato de imagen inválido.');
   const mimeType = match[1].toLowerCase();
   const buffer = Buffer.from(base64Schema.parse(match[2]), 'base64');
+  if (mimeType !== 'image/jpeg' && mimeType !== 'image/png' && mimeType !== 'image/webp') {
+    throw new HttpError(400, 'El contenido no corresponde al formato de imagen.');
+  }
   const signatures = {
     'image/jpeg': buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
     'image/png': buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),

@@ -1,5 +1,5 @@
 import { transcribeSchema } from './_schemas/mediaSchemas.ts';
-import { createRouter, apiHandler } from './_lib/apiHandler.js';
+import { createRouter, apiHandler } from './_lib/apiHandler.ts';
 import { transcribeAudio } from './_services/transcriptionService.ts';
 
 export const config = {

@@ -1,4 +1,4 @@
-import { getCarSummariesByIds } from '../_repositories/autosRepository.js';
+import { getCarSummariesByIds } from '../_repositories/autosRepository.ts';
 import { carIdSchema } from '../../shared/carSchemas.js';
 import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.ts';
 import { HttpError } from '../_lib/httpError.ts';

@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
 import { SignJWT } from 'jose';
-import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.js';
-import { enforceRateLimit } from './_lib/rateLimiter.js';
-import { reserveLoginAttempt } from './_lib/loginProtection.js';
+import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.ts';
+import { enforceRateLimit } from './_lib/rateLimiter.ts';
+import { reserveLoginAttempt } from './_lib/loginProtection.ts';
 import { loginSchema } from './_schemas/authSchemas.ts';
 import { ADMIN_TOKEN_ISSUER, ADMIN_TOKEN_AUDIENCE } from './_lib/auth.ts';
 
-export function timingSafeEqualStrings(a, b) {
+export function timingSafeEqualStrings(a: unknown, b: unknown): boolean {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const hashA = crypto.createHash('sha256').update(a).digest();
   const hashB = crypto.createHash('sha256').update(b).digest();
@@ -17,9 +17,7 @@ export default createRouter({
   POST: apiHandler(async (req, res) => {
     const releaseAttempt = await reserveLoginAttempt(req, res);
     await enforceRateLimit(req, res, 'login');
-    req.body = loginSchema.parse(req.body || {});
-
-    const { username, password } = req.body;
+    const { username, password } = loginSchema.parse(req.body || {});
 
     const validUser = process.env.ADMIN_USERNAME;
     const validPass = process.env.ADMIN_PASSWORD;

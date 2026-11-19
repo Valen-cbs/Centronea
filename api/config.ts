@@ -1,10 +1,10 @@
 import { getPublicConfig, getAllAdminConfig, updateConfigValue } from './_services/configService.ts';
 import { verifyToken } from './_lib/auth.ts';
 import { HttpError } from './_lib/httpError.ts';
-import { createRouter, apiHandler } from './_lib/apiHandler.js';
+import { createRouter, apiHandler } from './_lib/apiHandler.ts';
 import { configUpdateSchema } from './_schemas/configSchemas.ts';
-import { getAdminInventorySummary } from './_repositories/autosRepository.js';
-import { getAdminAnalytics, getAdminAnalyticsDay } from './_services/adminAnalyticsService.js';
+import { getAdminInventorySummary } from './_repositories/autosRepository.ts';
+import { getAdminAnalytics, getAdminAnalyticsDay } from './_services/adminAnalyticsService.ts';
 
 export default createRouter({
   // GET: devolver configuración pública

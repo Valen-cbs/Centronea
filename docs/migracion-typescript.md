@@ -72,7 +72,7 @@ Los ejemplos son contratos de diseño. Las marcas se construyen al validar el va
 
 El puerto entre la SPA y el Web Worker ya usa tipos compartidos para la solicitud y la respuesta de compresión. La política de dimensiones, peso objetivo y calidad se aplica tanto en el worker como en Canvas. La cola del worker conserva un archivo en proceso por vez y la subida mantiene los lotes de tres. [Realización SI-01](uml/svg/si-01-subir-fotos.svg) · [Protocolo TypeScript](../src/lib/imageCompressionProtocol.ts) · [Pruebas del worker](../tests/services/imageCompressionWorker.test.js)
 
-El primer tramo agregó verificaciones estrictas de navegador y worker a `npm run check:types`. Las guardas de arquitectura incluyen TS y TSX. La configuración estricta de Node se agregó en el tramo del servidor. La integración de ESLint para TypeScript sigue pendiente.
+El primer tramo agregó verificaciones estrictas de navegador y worker a `npm run check:types`. Las guardas de arquitectura incluyen TS y TSX. El tramo de API agregó la configuración estricta de Node y la integración de ESLint para TypeScript.
 
 ### Segundo tramo en `migration/typescript`
 
@@ -89,6 +89,14 @@ El cálculo de avance cuenta los archivos originales `.js`, `.jsx` y `.mjs` de `
 La API tiene un chequeo estricto para Node con sintaxis que se puede borrar al ejecutar. Los once puntos de entrada siguen resolviendo sus módulos internos. Los esquemas Zod tipan el cuerpo procesado. El cliente Neon, la caché por instancia, la configuración, la salida de streaming y la auditoría tienen contratos TypeScript. [Configuración del compilador](../tsconfig.node.json) · [Caché de servidor](../api/_lib/dataCache.ts) · [TypeScript en Node.js](https://nodejs.org/api/typescript.html)
 
 CentroAI conserva la selección de candidatos por caso de uso. La transcripción distingue el silencio confirmado por Whisper de un proveedor que falló, que permite pasar a Gemini. R2 conserva la publicación de las variantes y el reintento durable de compensaciones. [UC-11](uml/svg/uc-11-chat.svg) · [UC-12](uml/svg/uc-12-dictado.svg) · [SI-01](uml/svg/si-01-subir-fotos.svg)
+
+### Entradas de la API en TypeScript
+
+Las once funciones se cargan desde archivos `.ts`. El middleware de Vite resuelve los mismos aliases y el router declara el tipo de solicitud y respuesta. Las opciones del handler infieren el cuerpo y la consulta a partir de los esquemas Zod. Los límites de solicitudes tienen ámbitos tipados y validan las respuestas que llegan desde Redis. [Router](../api/_lib/apiHandler.ts) · [Middleware local](../api/_lib/devMiddleware.ts) · [Funciones TypeScript en Vercel](https://vercel.com/docs/functions/runtimes/node-js#using-typescript-with-the-nodejs-runtime)
+
+La rama usa TypeScript 6.0.3 porque el compilador de funciones de Vercel y typescript-eslint consumen su API de JavaScript. Node local carga los imports explícitos `.ts`. El compilador reescribe esas extensiones a `.js` en los artefactos publicados. [Compatibilidad de TypeScript 6 y 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0) · [Versiones de typescript-eslint](https://typescript-eslint.io/users/dependency-versions/)
+
+El árbol `api/` está completamente en TypeScript. Los repositorios tipan las proyecciones SQL, y los servicios de inventario, analíticas, análisis de imágenes y borradores tipan los resultados que reciben de sus dependencias. Se conservan las consultas, los prompts y las políticas de caché de cada recorrido.
 
 | Entrega | Qué se modifica en la fase de código | Criterio de aceptación | Casos |
 | --- | --- | --- | --- |

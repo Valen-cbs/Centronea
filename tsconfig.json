@@ -4,6 +4,7 @@
     "checkJs": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
     "strict": false,
     "skipLibCheck": true,
     "moduleResolution": "Bundler",

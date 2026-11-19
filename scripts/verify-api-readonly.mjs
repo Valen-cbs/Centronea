@@ -2,7 +2,7 @@
 import { config } from 'dotenv';
 import assert from 'node:assert/strict';
 import { getSql } from '../api/_lib/db.ts';
-import { getCatalog } from '../api/_services/autoService.js';
+import { getCatalog } from '../api/_services/autoService.ts';
 import { getPublicConfig } from '../api/_services/configService.ts';
 import { autoQuerySchema } from '../api/_schemas/autoSchemas.ts';
 config({ quiet: true });

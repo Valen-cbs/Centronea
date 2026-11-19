@@ -1,9 +1,13 @@
 import { getSql } from '../_lib/db.ts';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { extractSearchCriteria } from '../../shared/catalogSearch.js';
+import type { z } from 'zod';
+import type { AutoQuery, autoCreateSchema, autoUpdateSchema } from '../_schemas/autoSchemas.ts';
+import type { AssignOwnerCommand, OwnerAssignmentRow, PhotoReplacementRow, ReplacePhotoCommand } from '../../shared/vehicleCommands.ts';
+import type { CleanupJobId } from './mediaCleanupRepository.ts';
 export { parseSearchTokens } from '../../shared/catalogSearch.js';
 
-const ORDER_BY = {
+const ORDER_BY: Record<AutoQuery['sortBy'], string> & Partial<Record<string, string>> = {
   // Los registros históricos pueden no tener updated_at. En ese caso, su
   // fecha de carga representa la última actividad conocida y los mantiene
   // correctamente ordenados en ambas direcciones.
@@ -17,8 +21,53 @@ const ORDER_BY = {
   year_desc: 'anio DESC NULLS LAST, id DESC',
 };
 
-/** @typedef {{ id: string, cleanup_job_id: string | null, cleanup_urls: string[],
- * added_urls: string[], photos_changed: boolean, needs_flyer_scan: boolean }} InventoryUpdateRow */
+export type CreateVehicle = z.output<typeof autoCreateSchema>;
+export type UpdateVehicle = z.output<typeof autoUpdateSchema>;
+export type CatalogQuery = Partial<Omit<AutoQuery, 'sortBy' | 'tipo_vehiculo' | 'minPrice' | 'maxPrice'>> & {
+  sortBy?: string;
+  tipo_vehiculo?: string | null;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+};
+
+interface CatalogRows {
+  data: Record<string, unknown>[];
+  total: number;
+  version?: string;
+  exchangeRate?: number | string | null;
+}
+
+interface VehicleIdentity {
+  id: string;
+  marca: string;
+  modelo: string;
+  anio: number;
+}
+
+interface VehicleStatus {
+  id: string;
+  sold_at: Date | string | null;
+}
+
+interface VehicleDetail extends VehicleIdentity, VehicleStatus {
+  fotos: string[] | null;
+  kilometros: number | string | null;
+  precio: number | string | null;
+  precio_ars: number | string | null;
+  estado: string | null;
+  deleted_at: Date | string | null;
+  revision: string;
+  version: string;
+}
+
+interface InventoryUpdateRow {
+  id: string;
+  cleanup_job_id: CleanupJobId | null;
+  cleanup_urls: string[];
+  added_urls: string[];
+  photos_changed: boolean;
+  needs_flyer_scan: boolean;
+}
 
 // Resumen administrativo de todos los registros conservados, sin paginación ni fotos.
 export async function getAdminInventorySummary() {
@@ -53,12 +102,9 @@ export async function getUnassignedAutos() {
   `;
 }
 
-/**
- * @param {string} id
- * @param {import('../../shared/vehicleCommands.js').ReplacePhotoCommand} command
- * @returns {Promise<import('../../shared/vehicleCommands.js').PhotoReplacementRow | null>}
- */
-export async function updateAutoPhoto(id, { index, originalUrl, url }) {
+export async function updateAutoPhoto(
+  id: string, { index, originalUrl, url }: ReplacePhotoCommand,
+): Promise<PhotoReplacementRow | null> {
   const rows = await getSql()`
     UPDATE autos SET fotos[${index + 1}] = ${url},
       fotos_historial = (CASE WHEN cardinality(array_positions(fotos, ${originalUrl})) > 1
@@ -69,33 +115,30 @@ export async function updateAutoPhoto(id, { index, originalUrl, url }) {
     WHERE id = ${id} AND fotos[${index + 1}] = ${originalUrl}
     RETURNING id, fotos
   `;
-  return /** @type {import('../../shared/vehicleCommands.js').PhotoReplacementRow | null} */ (rows[0] || null);
+  return (rows[0] as PhotoReplacementRow | undefined) ?? null;
 }
 
-/**
- * @param {string} id
- * @param {import('../../shared/vehicleCommands.js').AssignOwnerCommand} command
- * @returns {Promise<import('../../shared/vehicleCommands.js').OwnerAssignmentRow | null>}
- */
-export async function assignAutoOwner(id, { propietario, propietario_entidad }) {
+export async function assignAutoOwner(
+  id: string, { propietario, propietario_entidad }: AssignOwnerCommand,
+): Promise<OwnerAssignmentRow | null> {
   const rows = await getSql()`
     UPDATE autos SET propietario = ${propietario}, propietario_entidad = ${propietario_entidad}, updated_at = CURRENT_TIMESTAMP
     WHERE id = ${id} AND propietario IS NULL
     RETURNING id, propietario, propietario_entidad
   `;
-  return /** @type {import('../../shared/vehicleCommands.js').OwnerAssignmentRow | null} */ (rows[0] || null);
+  return (rows[0] as OwnerAssignmentRow | undefined) ?? null;
 }
 
 // Only identity fields: include sold and trashed records for historical analytics.
-export async function getAnalyticsVehicleNames(ids) {
-  if (ids === undefined) return getSql()`SELECT id, marca, modelo, anio FROM autos`;
+export async function getAnalyticsVehicleNames(ids?: string[]): Promise<VehicleIdentity[]> {
+  if (ids === undefined) return (await getSql()`SELECT id, marca, modelo, anio FROM autos`) as VehicleIdentity[];
   if (!ids.length) return [];
-  return getSql()`SELECT id, marca, modelo, anio FROM autos WHERE id = ANY(${ids}::uuid[])`;
+  return (await getSql()`SELECT id, marca, modelo, anio FROM autos WHERE id = ANY(${ids}::uuid[])`) as VehicleIdentity[];
 }
 
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_vehiculo = null, sortBy = 'price_desc', page = 1,
-  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude', inventory = undefined }, isAdmin = false) {
+  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude', inventory = undefined }: CatalogQuery, isAdmin = false): Promise<CatalogRows> {
   const sql = getSql();
   const { patterns, isAuto, isManual } = extractSearchCriteria(query);
   const noPatterns = patterns.length === 0;
@@ -194,12 +237,10 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
       (SELECT version FROM catalog_state) AS version,
       (SELECT exchange_rate FROM catalog_state) AS "exchangeRate"
   `;
-  return /** @type {{ data: Record<string, unknown>[], total: number, version?: string, exchangeRate?: number | string | null }} */ (
-    rows[0] || { data: [], total: 0 }
-  );
+  return (rows[0] as CatalogRows | undefined) ?? { data: [], total: 0 };
 }
 
-export async function getAutoById(id, includeArchived = false) {
+export async function getAutoById(id: string, includeArchived = false): Promise<VehicleDetail | null> {
   const sql = getSql();
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
@@ -209,10 +250,10 @@ export async function getAutoById(id, includeArchived = false) {
       COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
     FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
   `;
-  return rows[0] || null;
+  return (rows[0] as VehicleDetail | undefined) ?? null;
 }
 
-export async function createAuto({ marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, fotos_historial = {}, financiacion_detalle = null, propietario = null, propietario_entidad = null }) {
+export async function createAuto({ marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, fotos_historial = {}, financiacion_detalle = null, propietario = null, propietario_entidad = null }: CreateVehicle): Promise<string> {
   const rows = await getSql()`
     INSERT INTO autos (marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad, updated_at)
     VALUES (${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${JSON.stringify(fotos_historial)}::jsonb, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP)
@@ -221,7 +262,7 @@ export async function createAuto({ marca, modelo, color = null, combustible = nu
   return rows[0].id;
 }
 
-export async function updateAuto(id, { marca, modelo, color = null, combustible = null, transmision = null, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = null, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad }) {
+export async function updateAuto(id: string, { marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad }: UpdateVehicle): Promise<InventoryUpdateRow | null> {
   const rows = await getSql()`
     WITH previous AS (
       SELECT fotos, fotos_historial, financiacion_foto_url,
@@ -231,7 +272,7 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
     ), updated AS (
       UPDATE autos SET marca = ${marca}, modelo = ${modelo}, color = ${color || null}, combustible = ${combustible || null},
         transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
-        precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado}, tipo_vehiculo = COALESCE(${tipo_vehiculo}, autos.tipo_vehiculo),
+        precio = ${precio}, precio_ars = ${precio_ars}, descripcion = ${descripcion}, estado = ${estado}, tipo_vehiculo = COALESCE(${tipo_vehiculo ?? null}, autos.tipo_vehiculo),
         fotos = ${fotos},
         fotos_historial = COALESCE((SELECT jsonb_object_agg(key, value)
           FROM jsonb_each(COALESCE(${fotos_historial === undefined ? null : JSON.stringify(fotos_historial)}::jsonb, autos.fotos_historial))
@@ -271,10 +312,10 @@ export async function updateAuto(id, { marca, modelo, color = null, combustible 
       (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
     FROM updated CROSS JOIN removed CROSS JOIN removed_photos CROSS JOIN added
   `;
-  return /** @type {InventoryUpdateRow | null} */ (rows[0] || null);
+  return (rows[0] as InventoryUpdateRow | undefined) ?? null;
 }
 
-export async function deleteAuto(id) {
+export async function deleteAuto(id: string): Promise<{ id: string; soft_deleted: boolean } | null> {
   // La eliminación física ocurre únicamente en emptyTrash/purgeExpiredTrash.
   const rows = await getSql()`
     UPDATE autos SET deleted_at = NOW(), updated_at = NOW()
@@ -290,17 +331,17 @@ export async function deleteAuto(id) {
   return soft[0] ? { id: soft[0].id, soft_deleted: true } : null;
 }
 
-export async function restoreAuto(id) {
+export async function restoreAuto(id: string): Promise<VehicleStatus | null> {
   const rows = await getSql()`
     UPDATE autos
     SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP
     WHERE id = ${id} AND deleted_at IS NOT NULL
     RETURNING id, sold_at
   `;
-  return rows[0] || null;
+  return (rows[0] as VehicleStatus | undefined) ?? null;
 }
 
-export async function markAutoSold(id) {
+export async function markAutoSold(id: string): Promise<VehicleStatus | null> {
   const rows = await getSql()`
     UPDATE autos
     SET updated_at = CASE WHEN sold_at IS NULL THEN NOW() ELSE updated_at END,
@@ -308,10 +349,10 @@ export async function markAutoSold(id) {
     WHERE id = ${id} AND deleted_at IS NULL
     RETURNING id, sold_at
   `;
-  return rows[0] || null;
+  return (rows[0] as VehicleStatus | undefined) ?? null;
 }
 
-export async function unmarkAutoSold(id) {
+export async function unmarkAutoSold(id: string): Promise<VehicleStatus | null> {
   const rows = await getSql()`
     UPDATE autos
     SET updated_at = CASE WHEN sold_at IS NOT NULL THEN NOW() ELSE updated_at END,
@@ -319,17 +360,17 @@ export async function unmarkAutoSold(id) {
     WHERE id = ${id} AND deleted_at IS NULL
     RETURNING id, sold_at
   `;
-  return rows[0] || null;
+  return (rows[0] as VehicleStatus | undefined) ?? null;
 }
 
-export async function permanentlyDeleteAuto(id) {
+export async function permanentlyDeleteAuto(id: string): Promise<{ id: string } | null> {
   const rows = await getSql()`
     DELETE FROM autos WHERE id = ${id} AND deleted_at IS NOT NULL RETURNING id
   `;
-  return rows[0] || null;
+  return (rows[0] as { id: string } | undefined) ?? null;
 }
 
-export async function emptyTrash() {
+export async function emptyTrash(): Promise<{ count: number }> {
   const sql = getSql();
   const rows = await sql`
     WITH deleted AS (
@@ -338,10 +379,10 @@ export async function emptyTrash() {
     SELECT count(*)::int AS count
     FROM deleted
   `;
-  return rows[0] || { count: 0 };
+  return (rows[0] as { count: number } | undefined) ?? { count: 0 };
 }
 
-export async function purgeExpiredTrash(retentionDays = 30) {
+export async function purgeExpiredTrash(retentionDays = 30): Promise<number> {
   const sql = getSql();
   const rows = await sql`
     WITH deleted AS (
@@ -358,7 +399,9 @@ export async function purgeExpiredTrash(retentionDays = 30) {
 
 // Fotos y revisión viajan juntas: una respuesta antigua de CDN nunca debe
 // etiquetarse con la revisión que otro endpoint acaba de publicar.
-export async function getAutoPhotoSnapshot(id, includeArchived = false) {
+export async function getAutoPhotoSnapshot(id: string, includeArchived = false): Promise<{
+  fotos: string[]; revision: string; version: string;
+} | null> {
   const sql = getSql();
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
@@ -367,30 +410,36 @@ export async function getAutoPhotoSnapshot(id, includeArchived = false) {
       COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
     FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
   `;
-  return rows[0] || null;
+  return (rows[0] as { fotos: string[]; revision: string; version: string } | undefined) ?? null;
 }
 
-export async function getReferencedPhotos(urls) {
+export async function getReferencedPhotos(urls: string[]): Promise<string[]> {
   const rows = await getSql()`SELECT DISTINCT url FROM autos,
     unnest(auto_photo_urls(fotos, fotos_historial)) url WHERE url = ANY(${urls}::text[])`;
   return rows.map(row => row.url);
 }
 
-/** @typedef {{id: string, precio: number | string | null, precio_ars: number | string | null, foto_principal: string | null}} AgentStockRow */
+interface AgentStockRow {
+  id: string;
+  precio: number | string | null;
+  precio_ars: number | string | null;
+  foto_principal: string | null;
+}
 
-export async function getAllAvailableCarsForAgent() {
+export async function getAllAvailableCarsForAgent(): Promise<AgentStockRow[]> {
   const rows = await getSql()`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, financiacion_detalle, fotos[1] AS foto_principal
     FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY updated_at DESC, id DESC LIMIT 200
   `;
-  return /** @type {AgentStockRow[]} */ (rows);
+  return rows as AgentStockRow[];
 }
 
-export async function getSitemapCars() {
-  return getSql()`SELECT id, updated_at FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY id DESC LIMIT 500`;
+export async function getSitemapCars(): Promise<{ id: string; updated_at: Date | string | null }[]> {
+  const rows = await getSql()`SELECT id, updated_at FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY id DESC LIMIT 500`;
+  return rows as { id: string; updated_at: Date | string | null }[];
 }
 
-export async function getCarSummariesByIds(ids) {
+export async function getCarSummariesByIds(ids: string[]) {
   if (!ids.length) return [];
   return getSql()`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,

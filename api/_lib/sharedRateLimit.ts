@@ -1,6 +1,13 @@
 import { createHmac } from 'node:crypto';
 import { HttpError } from './httpError.ts';
 
+export interface RateLimitResult {
+  success: boolean;
+  limit: number;
+  remaining: number;
+  reset: number;
+}
+
 // Reserva y TTL en una operación atómica, sin recorrer colecciones ni reintentar INCR.
 const RESERVE = `
 local count = tonumber(redis.call('GET', KEYS[1]) or '0')
@@ -13,7 +20,7 @@ end
 return {1, tonumber(ARGV[1]) - count, redis.call('PTTL', KEYS[1])}
 `;
 
-export async function checkSharedLimit(scope, ip, limit, windowMs) {
+export async function checkSharedLimit(scope: string, ip: string, limit: number, windowMs: number): Promise<RateLimitResult | null> {
   const explicit = process.env.RATE_LIMIT_REDIS_REST_URL || process.env.RATE_LIMIT_REDIS_REST_TOKEN;
   const url = explicit ? process.env.RATE_LIMIT_REDIS_REST_URL : process.env.LOGIN_REDIS_REST_URL;
   const token = explicit ? process.env.RATE_LIMIT_REDIS_REST_TOKEN : process.env.LOGIN_REDIS_REST_TOKEN;
@@ -28,12 +35,16 @@ export async function checkSharedLimit(scope, ip, limit, windowMs) {
       body: JSON.stringify(['EVAL', RESERVE, 1, key, limit, windowMs]),
     });
     if (!response.ok) throw new Error('Unavailable');
-    const body = await response.json();
-    const result = body.result;
-    if (body.error || !Array.isArray(result) || result.length !== 3 ||
-        ![0, 1].includes(result[0]) || !Number.isInteger(result[1]) || result[1] < 0 ||
-        result[1] > limit || !Number.isFinite(result[2]) || result[2] <= 0) throw new Error('Invalid response');
-    return { success: result[0] === 1, limit, remaining: result[1], reset: Math.max(1, Math.ceil(result[2] / 1000)) };
+    const body: unknown = await response.json();
+    if (typeof body !== 'object' || body === null || ('error' in body && body.error) ||
+        !('result' in body) || !Array.isArray(body.result) || body.result.length !== 3) {
+      throw new Error('Invalid response');
+    }
+    const [allowed, remaining, ttl]: unknown[] = body.result;
+    if ((allowed !== 0 && allowed !== 1) ||
+        typeof remaining !== 'number' || !Number.isInteger(remaining) || remaining < 0 || remaining > limit ||
+        typeof ttl !== 'number' || !Number.isFinite(ttl) || ttl <= 0) throw new Error('Invalid response');
+    return { success: allowed === 1, limit, remaining, reset: Math.max(1, Math.ceil(ttl / 1000)) };
   } catch {
     // Una caída del limitador configurado no habilita consumo ilimitado de proveedores.
     throw new HttpError(503, 'El servicio está temporalmente ocupado. Reintentá en unos instantes.');
