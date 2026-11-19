@@ -26,11 +26,23 @@ export type AssignOwnerCommand = z.output<typeof autoOwnerAssignmentSchema>;
 export type PhotoReplacementRow = { id: string; fotos: string[] };
 export type OwnerAssignmentRow = AssignOwnerCommand & { id: string };
 
-export type MutationReceipt = { ok: true; version: string | null };
-export type VehicleSaveReceipt = MutationReceipt & { id?: string; cleanupPending?: boolean };
-export type VehicleDeleteReceipt = MutationReceipt & { cleanupPending: boolean; softDeleted?: true };
-export type VehicleSectionReceipt = MutationReceipt & { id: string; sold_at: string | null };
-export type PermanentDeleteReceipt = MutationReceipt & { id: string; cleanupPending: boolean };
-export type EmptyTrashReceipt = MutationReceipt & { count: number };
-export type ReplacePhotoReceipt = MutationReceipt & Pick<PhotoReplacementRow, 'fotos'>;
-export type AssignOwnerReceipt = MutationReceipt & OwnerAssignmentRow;
+const mutationReceiptSchema = z.object({ ok: z.literal(true), version: z.string().nullable() });
+export const vehicleSaveReceiptSchema = mutationReceiptSchema.extend({ id: z.string().min(1).optional(), cleanupPending: z.boolean().optional() });
+export const vehicleDeleteReceiptSchema = mutationReceiptSchema.extend({ cleanupPending: z.boolean(), softDeleted: z.literal(true).optional() });
+export const vehicleSectionReceiptSchema = mutationReceiptSchema.extend({ id: z.string().min(1), sold_at: z.string().nullable() });
+export const permanentDeleteReceiptSchema = mutationReceiptSchema.extend({ id: z.string().min(1), cleanupPending: z.boolean() });
+export const emptyTrashReceiptSchema = mutationReceiptSchema.extend({ count: z.number().int().nonnegative() });
+export const replacePhotoReceiptSchema = mutationReceiptSchema.extend({ fotos: z.array(photoUrlSchema) });
+export const assignOwnerReceiptSchema = mutationReceiptSchema.extend({
+  id: z.string().min(1), propietario: z.enum(CAR_OWNERS), propietario_entidad: z.string().nullable(),
+});
+export const photoUploadReceiptSchema = z.object({ ok: z.literal(true), url: photoUrlSchema });
+
+export type MutationReceipt = z.output<typeof mutationReceiptSchema>;
+export type VehicleSaveReceipt = z.output<typeof vehicleSaveReceiptSchema>;
+export type VehicleDeleteReceipt = z.output<typeof vehicleDeleteReceiptSchema>;
+export type VehicleSectionReceipt = z.output<typeof vehicleSectionReceiptSchema>;
+export type PermanentDeleteReceipt = z.output<typeof permanentDeleteReceiptSchema>;
+export type EmptyTrashReceipt = z.output<typeof emptyTrashReceiptSchema>;
+export type ReplacePhotoReceipt = z.output<typeof replacePhotoReceiptSchema>;
+export type AssignOwnerReceipt = z.output<typeof assignOwnerReceiptSchema>;

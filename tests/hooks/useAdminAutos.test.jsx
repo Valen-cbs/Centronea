@@ -17,6 +17,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 it('removes a confirmed sale and releases saving before the follow-up read; ignores an older read', async () => {
+  mocks.post.mockResolvedValueOnce({ ok: true, id: car.id, sold_at: '2026-11-18', version: '2' });
   const { result } = renderHook(() => useAdminAutos());
   await waitFor(() => expect(result.current.autos).toHaveLength(1));
   const older = deferred();
@@ -44,6 +45,7 @@ it('keeps a vehicle and avoids refetching when the mutation fails', async () => 
 });
 
 it('clears the entire trash total immediately, including records on other pages', async () => {
+  mocks.post.mockResolvedValueOnce({ ok: true, count: 25, version: '2' });
   mocks.fetch.mockResolvedValueOnce({ data: [car], total: 25 });
   const { result } = renderHook(() => useAdminAutos({ trash: 'only', pageSize: 12 }));
   await waitFor(() => expect(result.current.pagination.total).toBe(25));

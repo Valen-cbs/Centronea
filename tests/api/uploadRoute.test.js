@@ -8,7 +8,7 @@ const { storageMock, autoServiceMock } = vi.hoisted(() => ({
     readImageForEditing: vi.fn(),
   },
   autoServiceMock: {
-    removeUnusedImages: vi.fn(),
+    removeOrQueueUnusedImages: vi.fn(),
   },
 }));
 
@@ -19,7 +19,7 @@ vi.mock('../../api/_services/storageService.js', () => ({
 }));
 
 vi.mock('../../api/_services/autoService.js', () => ({
-  removeUnusedImages: autoServiceMock.removeUnusedImages,
+  removeOrQueueUnusedImages: autoServiceMock.removeOrQueueUnusedImages,
 }));
 
 import uploadHandler from '../../api/upload.js';
@@ -100,7 +100,7 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
       await uploadHandler(req, res);
 
       expect(res.statusCode).toBe(401);
-      expect(autoServiceMock.removeUnusedImages).not.toHaveBeenCalled();
+      expect(autoServiceMock.removeOrQueueUnusedImages).not.toHaveBeenCalled();
     });
   });
 
@@ -275,11 +275,11 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
         urls: ['https://photos.example/autos/uploads/foto-00000000-0000-4000-8000-000000000001-thumb.webp'],
       } }, res);
       expect(res.statusCode).toBe(400);
-      expect(autoServiceMock.removeUnusedImages).not.toHaveBeenCalled();
+      expect(autoServiceMock.removeOrQueueUnusedImages).not.toHaveBeenCalled();
     });
 
-    it('elimina imágenes delegando en removeUnusedImages con autorización', async () => {
-      autoServiceMock.removeUnusedImages.mockResolvedValue({ ok: true });
+    it('elimina imágenes delegando en removeOrQueueUnusedImages con autorización', async () => {
+      autoServiceMock.removeOrQueueUnusedImages.mockResolvedValue({ ok: true });
 
       const urlsToDelete = ['https://r2.centronea.com/autos/1.webp', 'https://r2.centronea.com/autos/2.webp'];
       const req = {
@@ -293,7 +293,7 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
 
       expect(res.statusCode).toBe(200);
       expect(res.body).toEqual({ ok: true });
-      expect(autoServiceMock.removeUnusedImages).toHaveBeenCalledWith(urlsToDelete);
+      expect(autoServiceMock.removeOrQueueUnusedImages).toHaveBeenCalledWith(urlsToDelete);
     });
   });
 });

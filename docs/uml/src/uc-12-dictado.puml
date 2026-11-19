@@ -18,6 +18,18 @@ UI -> H : startListening(texto actual)
 H -> Mic : start()
 opt hace falta un stream activo
   Mic -> Media : getUserMedia({audio: true})
+  break usuario detiene el dictado antes del permiso
+    U -> UI : detener dictado
+    UI -> H : stopListening(autoSend)
+    H -> H : invalidar la sesión pendiente
+    H -> Mic : cancel()
+    H -> UI : onStop()
+    opt el permiso se concede después
+      Media --> Mic : stream tardío
+      Mic -> Media : detener las pistas
+      Mic --> H : captura cancelada
+    end
+  end
   Media --> Mic : stream o error de permiso
 end
 opt stream disponible

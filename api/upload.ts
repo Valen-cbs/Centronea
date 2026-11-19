@@ -1,4 +1,4 @@
-import { removeUnusedImages } from './_services/autoService.ts';
+import { removeOrQueueUnusedImages } from './_services/autoService.ts';
 import { randomUUID } from 'node:crypto';
 import { base64Schema } from './_schemas/mediaSchemas.ts';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.ts';
@@ -56,7 +56,7 @@ export default createRouter({
   // DELETE: Eliminar imágenes de Cloudflare R2 (Protegido y validado)
   DELETE: apiHandler({ auth: true, body: uploadDeleteSchema }, async (req, res) => {
     const { urls } = req.body;
-    await removeUnusedImages(urls);
+    await removeOrQueueUnusedImages(urls);
     return res.status(200).json({ ok: true });
   }),
 });
