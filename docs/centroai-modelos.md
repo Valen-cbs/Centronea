@@ -1,6 +1,8 @@
 # Modelos y consumo de CentroAI
 
-En **Admin → CentroAI → Modelos y consumo**, actualizá la lista de Google y Groq, seleccioná el modelo de cada perfil y definí el orden de los respaldos por función. La pantalla muestra cuándo se consultó cada proveedor. **Probar y activar** valida las combinaciones nuevas de modelo y capacidad con una entrada sintética. Se comprueba la revisión de la política al guardar. Si otra sesión ya activó otra versión, volvé a cargar y repetí los cambios. **Restaurar versión anterior** intercambia las dos últimas políticas.
+En **Admin → CentroAI → Modelos y consumo**, cada tarea muestra su modelo principal y la cantidad de respaldos. Abrí una tarea para cambiar el orden. En **Editar perfiles de modelos** podés cambiar el modelo que comparten varias tareas. La lista filtra las opciones según las capacidades que necesitan esas tareas.
+
+**Probar y activar** verifica las combinaciones nuevas con entradas sintéticas. Si la prueba falla, la pantalla identifica el modelo y la tarea, y mantiene el borrador para reintentar. Si otra sesión publicó cambios mientras editabas, podés descartar el borrador y cargar la versión activa. **Restaurar versión anterior** intercambia las dos últimas configuraciones.
 
 El sonido que reproduce las respuestas conserva su servicio de síntesis. La política distingue el dictado remoto del navegador, la respuesta de chat por voz, el dictado administrativo y el borrador que interpreta ese audio. Los clientes previos siguen usando la ruta escrita o el dictado público cuando omiten el modo. El dictado administrativo requiere el JWT. La promoción de un modelo requiere una prueba técnica. Casos reales de español rioplatense, cifras, moneda y campos que deben conservarse sirven para comparar precisión antes de migrar una ruta importante.
 

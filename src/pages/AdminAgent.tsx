@@ -26,7 +26,11 @@ export default function AdminAgent() {
   };
   const handleSaveAndExit = async () => {
     if (isDirty && !await save()) return;
-    if (modelsDirty && !await models.current?.save()) return;
+    if (modelsDirty && !await models.current?.save()) {
+      navigation.cancel();
+      setShowModels(true);
+      return;
+    }
     navigation.proceed();
   };
 
@@ -81,7 +85,7 @@ export default function AdminAgent() {
       {/* Modal de confirmación para cambios sin guardar */}
       <UnsavedChangesModal
         isOpen={navigation.isOpen}
-        isSaving={saving}
+        isSaving={saving || modelsSaving}
         onClose={navigation.cancel}
         onDiscard={navigation.discard}
         onSaveAndExit={handleSaveAndExit}

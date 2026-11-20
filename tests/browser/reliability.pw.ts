@@ -104,6 +104,7 @@ test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil
   await mockFleet(page, String(baseURL));
   await page.setViewportSize({ width: 320, height: 760 });
   let saved: PolicyRevision = { revision: 0, policy: defaultAiPolicy, canRestore: false };
+  let rejectNextSave = true;
   await page.route('**/api/config*', async route => {
     const request = route.request();
     const view = new URL(request.url()).searchParams.get('view');
@@ -114,6 +115,10 @@ test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil
       if (body.action === 'save-ai-policy') {
         expect(body.policy.profiles.powerful.id).toBe('gemini-3.8-flash');
         expect(body.policy.routes.parse[0]).toBe('powerful');
+        if (rejectNextSave) {
+          rejectNextSave = false;
+          return route.fulfill({ status: 429, json: { error: 'El proveedor limitó las solicitudes. Reintentá.' } });
+        }
         saved = { revision: 1, policy: body.policy, canRestore: true };
       } else if (body.action === 'restore-ai-policy') {
         saved = { revision: 2, policy: defaultAiPolicy, canRestore: true };
@@ -130,11 +135,16 @@ test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil
   await login(page);
   await page.goto('/admin/asesor');
   await page.getByRole('button', { name: 'Modelos y consumo' }).click();
+  await page.getByText('Editar perfiles de modelos', { exact: true }).click();
   await page.getByRole('button', { name: 'Actualizar modelos' }).click();
   const profile = page.getByRole('combobox', { name: 'Potente', exact: true });
   await profile.selectOption('google:gemini-3.8-flash');
+  await page.getByText('Edición escrita de autos', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Edición escrita de autos · Principal' }).selectOption('powerful');
   await expect(page.getByText(/Funciones afectadas/)).toBeVisible();
+  await page.getByRole('button', { name: 'Probar y activar' }).click();
+  await expect(page.getByRole('alert')).toContainText('El proveedor limitó las solicitudes.');
+  await expect(profile).toHaveValue('google:gemini-3.8-flash');
   await page.getByRole('button', { name: 'Probar y activar' }).click();
   await expect(page.getByText('Configuración de modelos activada.')).toBeVisible();
   await page.getByRole('button', { name: 'Restaurar versión anterior' }).click();

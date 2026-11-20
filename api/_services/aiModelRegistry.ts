@@ -3,7 +3,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { generateText, Output, streamText } from 'ai';
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
-import { aiCapability, modelKey, modelRefSchema } from '../../shared/aiPolicy.ts';
+import { aiCapability, aiWorkflowNames, modelKey, modelRefSchema } from '../../shared/aiPolicy.ts';
 import type { AiCapability, AiModelOption, AiPolicy, AiWorkflow, ModelListing, ModelRef } from '../../shared/aiPolicy.ts';
 import { getRuntimeAiPolicy, modelsFor } from './aiRuntimePolicy.ts';
 import { invalidateData, rememberData } from '../_lib/dataCache.ts';
@@ -134,43 +134,60 @@ export async function listProviderModels(provider: ProviderId, refresh = false):
   return { provider, checkedAt: null, models: [], unavailable: true };
 }
 
-export async function probeModel(ref: ModelRef, workflow: AiWorkflow) {
+export async function probeModel(ref: ModelRef, workflow: AiWorkflow, budget?: AbortSignal) {
   const key = getProviderKey(ref.provider);
   if (!key) throw new HttpError(400, 'El proveedor no tiene una clave configurada.');
-  const signal = AbortSignal.timeout(8000);
+  const timeout = AbortSignal.timeout(10_000);
+  const signal = budget ? AbortSignal.any([budget, timeout]) : timeout;
   const attempt = beginAiAttempt(workflow, modelKey(ref), 1);
   const capability = aiCapability[workflow];
   try {
+    signal.throwIfAborted();
     if (capability === 'audio') {
       const audioBuffer = Buffer.alloc(16044);
       audioBuffer.write('RIFF'); audioBuffer.writeUInt32LE(audioBuffer.length - 8, 4); audioBuffer.write('WAVEfmt ', 8);
       audioBuffer.writeUInt32LE(16, 16); audioBuffer.writeUInt16LE(1, 20); audioBuffer.writeUInt16LE(1, 22);
       audioBuffer.writeUInt32LE(8000, 24); audioBuffer.writeUInt32LE(16000, 28); audioBuffer.writeUInt16LE(2, 32);
       audioBuffer.writeUInt16LE(16, 34); audioBuffer.write('data', 36); audioBuffer.writeUInt32LE(16000, 40);
-      const result = await transcribeWithModel(ref, key, { audioBuffer, mimeType: 'audio/wav', signal });
+      const result = await transcribeWithModel(ref, key, {
+        audioBuffer, mimeType: 'audio/wav', signal,
+        prompt: 'Transcribí el audio o respondé SILENCE si no hay voz.',
+      });
       attempt.usage(result.usage); attempt.finish('ok', undefined, result.seconds);
       return;
     }
     const { model, providerOptions } = adapters[ref.provider].language(ref, key, workflow);
     if (capability === 'stream') {
-      const result = streamText({ model, providerOptions, prompt: 'Respondé solamente OK.', maxOutputTokens: 400, maxRetries: 0, abortSignal: signal });
+      let streamError: unknown;
+      const result = streamText({ model, providerOptions, prompt: 'Respondé solamente OK.', maxOutputTokens: 600, maxRetries: 0,
+        abortSignal: signal, onError: ({ error }) => { streamError = error; } });
       let text = '';
       for await (const part of result.textStream) { if (part.trim()) attempt.first(); text += part; }
-      attempt.usage(await result.totalUsage);
+      if (streamError) throw streamError;
       if (!text.trim()) throw new Error('El modelo no emitió texto.');
+      attempt.usage(await result.totalUsage);
     } else {
       const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/90AAAAASUVORK5CYII=', 'base64');
       const result = await generateText({ model, providerOptions, messages: [{ role: 'user', content: [
         { type: 'text', text: 'Devolvé un objeto JSON con la clave ok y el valor booleano true.' },
         ...(capability === 'image' ? [{ type: 'file' as const, data: image, mediaType: 'image/png' }] : []),
-      ] }], output: Output.json(), maxOutputTokens: 400, abortSignal: signal, maxRetries: 0 });
+      ] }], output: Output.json(), maxOutputTokens: 1200, abortSignal: signal, maxRetries: 0 });
       attempt.usage(result.usage);
       const value = result.output;
-      if (!value || typeof value !== 'object' || !('ok' in value) || value.ok !== true) throw new Error('JSON de prueba inválido.');
+      if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'ok')) {
+        throw new Error('JSON de prueba inválido.');
+      }
     }
     attempt.finish('ok');
   } catch (error) {
     attempt.finish(signal.aborted ? 'timeout' : 'error', error);
-    throw new HttpError(422, `La prueba de ${ref.id} no completó la operación de ${capability}. Revisá la cuota y probá de nuevo.`);
+    const status = error && typeof error === 'object' && 'statusCode' in error ? error.statusCode : undefined;
+    const target = `${ref.id} · ${aiWorkflowNames[workflow]}`;
+    if (budget?.aborted) throw new HttpError(504, `Se agotó el tiempo de verificación en ${target}. Guardá menos cambios por vez.`);
+    if (timeout.aborted) throw new HttpError(504, `${target} no respondió a tiempo. Reintentá o elegí otro modelo.`);
+    if (status === 429) throw new HttpError(429, `El proveedor limitó las solicitudes de ${target}. Esperá un momento y reintentá.`);
+    if (status === 401 || status === 403) throw new HttpError(422, `La clave del proveedor no tiene acceso a ${target}.`);
+    if (typeof status === 'number' && status >= 500) throw new HttpError(503, `El proveedor de ${target} no está respondiendo. Reintentá más tarde.`);
+    throw new HttpError(422, `${target} no superó la prueba de compatibilidad. Elegí otro modelo para esa tarea.`);
   }
 }
