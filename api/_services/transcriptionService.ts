@@ -1,6 +1,6 @@
 import { HttpError } from '../_lib/httpError.ts';
 import { getProviderKey, transcribeWithModel } from './aiModelRegistry.ts';
-import { getRuntimeAiPolicy, modelsFor } from './aiPolicyService.ts';
+import { getRuntimeAiPolicy, modelsFor } from './aiRuntimePolicy.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
 
 interface TranscriptionRequest {

@@ -2,7 +2,7 @@ import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { getSql } from '../_lib/db.ts';
 import { claimCatalogReport, getCatalogReport, storeCatalogReport } from '../_repositories/aiOperationsRepository.ts';
-import { getRuntimeAiPolicy } from './aiPolicyService.ts';
+import { getRuntimeAiPolicy } from './aiRuntimePolicy.ts';
 import { getCandidateModels } from './aiModelRegistry.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
 import type { CatalogAdvice, CatalogReport } from '../../shared/aiPolicy.ts';

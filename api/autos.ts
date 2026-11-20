@@ -9,6 +9,8 @@ import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.ts';
 import { carIdSchema } from '../shared/carSchemas.ts';
 import { enforceRateLimit } from './_lib/rateLimiter.ts';
 import { pruneChatLogs } from './_repositories/chatLogsRepository.ts';
+import { pruneAiUsage } from './_repositories/aiOperationsRepository.ts';
+import { runWeeklyCatalogReview } from './_services/aiCatalogService.ts';
 
 export const config = { maxDuration: 300 };
 
@@ -38,8 +40,8 @@ export default createRouter({
         console.error('[maintenance] Falló la retención del registro de chat:', error instanceof Error ? error.message : 'Error desconocido');
       });
       const aiMaintenance = process.env.VITEST ? Promise.resolve() : Promise.all([
-        import('./_repositories/aiOperationsRepository.ts').then(data => data.pruneAiUsage()),
-        import('./_services/aiCatalogService.ts').then(service => service.runWeeklyCatalogReview()),
+        pruneAiUsage(),
+        runWeeklyCatalogReview(),
       ]).catch(() => { console.warn('[maintenance] No se completó el mantenimiento de IA.'); });
       try { waitUntil(Promise.all([flyers, chatRetention, aiMaintenance])); } catch { /* El servidor local deja completar la promesa. */ }
       console.info('[maintenance] Papelera depurada:', { retentionDays: 30, purged: purge.purged });

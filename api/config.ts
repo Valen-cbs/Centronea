@@ -6,6 +6,10 @@ import { configUpdateSchema } from './_schemas/configSchemas.ts';
 import { getAdminInventorySummary } from './_repositories/autosRepository.ts';
 import { getAdminAnalytics, getAdminAnalyticsDay } from './_services/adminAnalyticsService.ts';
 import { aiAdminAction } from './_schemas/aiAdminSchemas.ts';
+import { getPolicyRevision, listAiUsage, getCatalogReport } from './_repositories/aiOperationsRepository.ts';
+import { listProviderModels } from './_services/aiModelRegistry.ts';
+import { runCatalogReview } from './_services/aiCatalogService.ts';
+import { saveAiPolicy, restoreAiPolicy } from './_services/aiPolicyService.ts';
 
 export const config = { maxDuration: 60 };
 
@@ -21,14 +25,12 @@ export default createRouter({
       if (req.query?.view === 'analytics') return res.status(200).json(await getAdminAnalytics());
       if (req.query?.view === 'analytics-day') return res.status(200).json(await getAdminAnalyticsDay(req.query?.date, req.query?.end));
       if (req.query?.view === 'ai-models') {
-        const { listProviderModels } = await import('./_services/aiModelRegistry.ts');
-        return res.json(await Promise.all(['google', 'groq'].map(provider => listProviderModels(provider as 'google' | 'groq', req.query?.refresh === '1'))));
+        const refresh = req.query.refresh === '1';
+        return res.json(await Promise.all([listProviderModels('google', refresh), listProviderModels('groq', refresh)]));
       }
-      if (req.query?.view === 'ai-policy' || req.query?.view === 'ai-usage' || req.query?.view === 'ai-report') {
-        const data = await import('./_repositories/aiOperationsRepository.ts');
-        return res.json(await (req.query.view === 'ai-policy' ? data.getPolicyRevision()
-          : req.query.view === 'ai-usage' ? data.listAiUsage() : data.getCatalogReport()));
-      }
+      if (req.query?.view === 'ai-policy') return res.json(await getPolicyRevision());
+      if (req.query?.view === 'ai-usage') return res.json(await listAiUsage());
+      if (req.query?.view === 'ai-report') return res.json(await getCatalogReport());
     }
     const config = await (isAdmin ? getAllAdminConfig() : getPublicConfig());
     if (!isAdmin) {
@@ -41,10 +43,8 @@ export default createRouter({
     res.setHeader('Cache-Control', 'private, no-store');
     const body = req.body;
     if (body.action === 'run-catalog-review') {
-      const { runCatalogReview } = await import('./_services/aiCatalogService.ts');
       return res.json(await runCatalogReview());
     }
-    const { saveAiPolicy, restoreAiPolicy } = await import('./_services/aiPolicyService.ts');
     return res.json(await (body.action === 'save-ai-policy' ? saveAiPolicy(body.revision, body.policy) : restoreAiPolicy(body.revision)));
   }),
 

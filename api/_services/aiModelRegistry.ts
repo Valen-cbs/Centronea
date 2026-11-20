@@ -1,11 +1,11 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
-import { generateText, Output } from 'ai';
-import type { LanguageModel, streamText } from 'ai';
+import { generateText, Output, streamText } from 'ai';
+import type { LanguageModel } from 'ai';
 import { z } from 'zod';
 import { aiCapability, modelKey, modelRefSchema } from '../../shared/aiPolicy.ts';
 import type { AiCapability, AiModelOption, AiPolicy, AiWorkflow, ModelListing, ModelRef } from '../../shared/aiPolicy.ts';
-import { getRuntimeAiPolicy, modelsFor } from './aiPolicyService.ts';
+import { getRuntimeAiPolicy, modelsFor } from './aiRuntimePolicy.ts';
 import { invalidateData, rememberData } from '../_lib/dataCache.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
@@ -153,8 +153,7 @@ export async function probeModel(ref: ModelRef, workflow: AiWorkflow) {
     }
     const { model, providerOptions } = adapters[ref.provider].language(ref, key, workflow);
     if (capability === 'stream') {
-      const { streamText: stream } = await import('ai');
-      const result = stream({ model, providerOptions, prompt: 'Respondé solamente OK.', maxOutputTokens: 400, maxRetries: 0, abortSignal: signal });
+      const result = streamText({ model, providerOptions, prompt: 'Respondé solamente OK.', maxOutputTokens: 400, maxRetries: 0, abortSignal: signal });
       let text = '';
       for await (const part of result.textStream) { if (part.trim()) attempt.first(); text += part; }
       attempt.usage(await result.totalUsage);
