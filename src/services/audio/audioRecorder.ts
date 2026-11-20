@@ -160,9 +160,11 @@ export class AudioRecorder implements AudioCapture {
       const chunks = this.chunks;
       const mimeType = this.mimeType || 'audio/webm';
       let finished = false;
+      const watchdog: { id?: ReturnType<typeof setTimeout> } = {};
       const finish = (discard = false) => {
         if (finished) return;
         finished = true;
+        if (watchdog.id) clearTimeout(watchdog.id);
         recorder.onstop = null;
         recorder.ondataavailable = null;
         if (this.mediaRecorder === recorder) this.releaseHardware();
@@ -171,6 +173,13 @@ export class AudioRecorder implements AudioCapture {
       };
       this.finishStop = finish;
       recorder.onstop = () => finish();
+
+      // Red de seguridad: si el navegador nunca emite onstop, la promesa se
+      // resolvía jamás y la interfaz quedaba en "Transcribiendo audio…".
+      watchdog.id = setTimeout(() => {
+        try { recorder.stop(); } catch { /* Ya detenido. */ }
+        finish();
+      }, 1500);
 
       try {
         recorder.stop();

@@ -31,7 +31,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
 /**
  * Estrategia de Transcripción Remota con IA (Gemini Flash vía API Serverless).
  */
-export type TranscriptionOptions = { signal?: AbortSignal; prompt?: string; context?: 'admin' };
+export type TranscriptionOptions = { signal?: AbortSignal; context?: 'admin' };
 type RemoteOptions = { endpoint?: string; provider?: string };
 type SpeechOptions = { lang?: string };
 type SpeechMetadata = { isFinal: boolean; finalTranscript: string; interimTranscript: string };
@@ -82,7 +82,9 @@ class RemoteAITranscriptionStrategy {
     const controller = new AbortController();
     const abort = () => controller.abort(options.signal?.reason);
     options.signal?.addEventListener('abort', abort, { once: true });
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    // El backend admite hasta 12s (política de IA + proveedor). Con 8s el
+    // arranque en frío abortaba dictados válidos y se mostraba "no se detectó voz".
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     try {
       const response = await fetch(this.endpoint, {
@@ -94,7 +96,6 @@ class RemoteAITranscriptionStrategy {
         body: JSON.stringify({
           audio: base64Audio,
           mimeType: audioBlob.type || 'audio/webm',
-          prompt: options.prompt,
           provider: this.provider,
           ...(options.context && { context: options.context }),
         }),
@@ -111,7 +112,7 @@ class RemoteAITranscriptionStrategy {
       if (options.signal?.aborted) throw err;
       if (readAudioError(err).name === 'AbortError') {
         console.warn('[RemoteAITranscriptionStrategy] Timeout de transcripción alcanzado.');
-        return '';
+        throw new Error('La transcripción tardó demasiado. Intentá de nuevo.');
       }
       throw err;
     } finally {
@@ -150,30 +151,49 @@ function collapseAdjacentWords(text: string) {
  * Colapsa secuencias de frases repetidas inmediatamente contiguas.
  * Ej: "¿Qué me recomendás? ¿Qué me recomendás?" -> "¿Qué me recomendás?"
  */
+const normalizeWord = (word: string) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
+const MAX_REPEATED_PHRASE = 12;
+
 function collapseAdjacentPhrases(text: string) {
   if (!text) return '';
   const words = text.split(/\s+/);
   if (words.length < 4) return text;
 
-  for (let len = Math.floor(words.length / 2); len >= 2; len--) {
-    for (let start = 0; start <= words.length - 2 * len; start++) {
-      const phrase1 = words.slice(start, start + len).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
-      const phrase2 = words.slice(start + len, start + 2 * len).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
-      if (phrase1 && phrase1 === phrase2) {
-        words.splice(start + len, len);
-        return collapseAdjacentPhrases(words.join(' '));
-      }
+  // Ventana acotada (≤12 palabras) y un presupuesto de trabajo: la versión
+  // anterior comparaba todas las longitudes y se llamaba recursivamente en
+  // cada resultado parcial del navegador, congelando el hilo en dictados largos.
+  let work = 0;
+  for (let i = 0; i < words.length - 1 && work < 2000;) {
+    const maxLen = Math.min(MAX_REPEATED_PHRASE, Math.floor((words.length - i) / 2));
+    work += maxLen;
+    let matched = 0;
+    for (let len = maxLen; len >= 2; len--) {
+      const left = words.slice(i, i + len).map(normalizeWord).join(' ');
+      const right = words.slice(i + len, i + 2 * len).map(normalizeWord).join(' ');
+      if (left && left === right) { matched = len; break; }
     }
+    if (matched) {
+      words.splice(i + matched, matched);
+      continue;
+    }
+    i += 1;
   }
   return words.join(' ');
 }
 
+let sanitizeCacheInput = '';
+let sanitizeCacheOutput = '';
+
 /**
  * Sanea texto de voz eliminando repeticiones inmediatas a nivel de frase y palabra.
+ * Memoiza el último resultado: los eventos intermedios repiten el mismo texto final.
  */
 function sanitizeSpeechText(text: string) {
   if (!text) return '';
-  return collapseAdjacentWords(collapseAdjacentPhrases(text.trim()));
+  if (text === sanitizeCacheInput) return sanitizeCacheOutput;
+  sanitizeCacheOutput = collapseAdjacentWords(collapseAdjacentPhrases(text.trim()));
+  sanitizeCacheInput = text;
+  return sanitizeCacheOutput;
 }
 
 /**
@@ -205,11 +225,13 @@ function mergeSpeechParts(existing: string, incoming: string) {
   // 4. Solapamiento de palabras en la frontera (sufijo de str1 coincide con prefijo de str2)
   const words1 = str1.split(/\s+/);
   const words2 = str2.split(/\s+/);
-  const maxOverlap = Math.min(words1.length, words2.length);
+  // El solapamiento real ocurre en el borde: limitar la ventana evita O(n²)
+  // en cada resultado parcial.
+  const maxOverlap = Math.min(MAX_REPEATED_PHRASE, words1.length, words2.length);
 
   for (let k = maxOverlap; k >= 1; k--) {
-    const tail = words1.slice(-k).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
-    const head = words2.slice(0, k).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()).join(' ');
+    const tail = words1.slice(-k).map(normalizeWord).join(' ');
+    const head = words2.slice(0, k).map(normalizeWord).join(' ');
     if (tail && tail === head) {
       const nonOverlapping = words2.slice(k).join(' ');
       return nonOverlapping ? `${str1} ${nonOverlapping}` : str1;
@@ -228,12 +250,15 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
   recognition: BrowserSpeechRecognition | null;
   isListeningActive: boolean;
   accumulatedTranscript: string;
+  consecutiveErrors: number;
+  restartTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: SpeechOptions = {}) {
     this.lang = options.lang || 'es-AR';
     this.recognition = null;
     this.isListeningActive = false;
     this.accumulatedTranscript = '';
+    this.consecutiveErrors = 0;
   }
 
   static isSupported() {
@@ -258,6 +283,7 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
     this.stopListening();
     this.isListeningActive = true;
     this.accumulatedTranscript = '';
+    this.consecutiveErrors = 0;
 
     return this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd });
   }
@@ -289,6 +315,7 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
       recognition.onspeechend = () => onSpeechEnd?.();
 
       recognition.onresult = (event) => {
+        this.consecutiveErrors = 0;
         let interimTranscript = '';
         let combinedFinal = '';
 
@@ -332,34 +359,57 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
         if (event?.error === 'no-speech') {
           return;
         }
+        // Brave y algunos navegadores embebidos no tienen servicio de voz:
+        // reiniciar indefinidamente sólo consume CPU y batería. Desistimos
+        // tras varios errores seguidos y dejamos que la IA transcriba el audio.
+        if (event?.error === 'network' || event?.error === 'service-not-allowed') {
+          this.consecutiveErrors += 1;
+          if (this.consecutiveErrors >= 3) this.isListeningActive = false;
+        }
         onError?.(event);
       };
 
       recognition.onend = () => {
         onSpeechEnd?.();
-        // Si sigue activo el puntero a esta misma instancia, guardar sesión y reiniciar para mantener escucha continua
-        if (this.isListeningActive && this.recognition === recognition) {
-          if (sessionFinal) {
-            this.accumulatedTranscript = sanitizeSpeechText(
-              mergeSpeechParts(this.accumulatedTranscript, sessionFinal)
-            );
-            sessionFinal = '';
-          }
-          try {
-            this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd });
-          } catch (_) {}
+        // Si sigue activo el puntero a esta misma instancia, guardar sesión y reiniciar
+        // para mantener escucha continua.
+        if (!this.isListeningActive || this.recognition !== recognition) return;
+        if (sessionFinal) {
+          this.accumulatedTranscript = sanitizeSpeechText(
+            mergeSpeechParts(this.accumulatedTranscript, sessionFinal)
+          );
+          sessionFinal = '';
         }
+        // Reiniciar en el mismo tick provoca InvalidStateError en Chrome y deja
+        // la sesión "viva" pero sin resultados (por eso no se escribía en vivo).
+        if (this.restartTimer) return;
+        this.restartTimer = setTimeout(() => {
+          this.restartTimer = null;
+          if (!this.isListeningActive || this.recognition !== recognition) return;
+          this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd });
+        }, this.consecutiveErrors > 0 ? 800 : 250);
       };
 
       recognition.start();
       return recognition;
     } catch (err) {
+      // Sin un reinicio válido, no dejar la sesión "activa" en un callejón sin
+      // salida: la IA igual transcribe el audio grabado al detener.
+      this.isListeningActive = false;
       onError?.(err);
       return null;
     }
   }
 
+  private clearRestartTimer() {
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+  }
+
   stopListening() {
+    this.clearRestartTimer();
     this.isListeningActive = false;
     this.accumulatedTranscript = '';
     if (this.recognition) {
@@ -380,6 +430,7 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
   }
 
   abortListening() {
+    this.clearRestartTimer();
     this.isListeningActive = false;
     this.accumulatedTranscript = '';
     if (this.recognition) {

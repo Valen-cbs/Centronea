@@ -236,7 +236,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     expect(mockStopListening).toHaveBeenCalledWith(true);
   });
 
-  it('procesa el borrador con IA al hacer click en Cargar con texto transcripto y llama a onApplyDraft', async () => {
+  it('al cargar mientras escucha detiene la captura y procesa la transcripción final de la IA', async () => {
     mockVoiceState.isListening = true;
     mockRequestCarDraft.mockResolvedValueOnce({
       changes: { marca: 'Ford', modelo: 'Ranger', anio: 2023 },
@@ -251,6 +251,15 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
 
     const loadBtn = screen.getByRole('button', { name: /cargar/i });
     fireEvent.click(loadBtn);
+
+    // No se envía el texto parcial: primero se cierra la grabación para que la IA transcriba.
+    expect(mockStopListening).toHaveBeenCalledWith(true);
+    expect(mockRequestCarDraft).not.toHaveBeenCalled();
+
+    // La transcripción final llega con autoSend = true.
+    await act(async () => {
+      await AdminVoiceAssistant._lastVoiceOptions.onTranscript('Ford Ranger 2023', true);
+    });
 
     expect(mockRequestCarDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -269,7 +278,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     });
   });
 
-  it('maneja errores de la IA mostrando "Error al procesar" sin romper la interfaz ni bloquear', async () => {
+  it('muestra el motivo cuando la IA falla, sin romper la interfaz ni bloquear', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockVoiceState.isListening = true;
     mockRequestCarDraft.mockRejectedValueOnce(new Error('API Timeout'));
@@ -283,9 +292,14 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
 
     const loadBtn = screen.getByRole('button', { name: /cargar/i });
     fireEvent.click(loadBtn);
+    expect(mockStopListening).toHaveBeenCalledWith(true);
+
+    await act(async () => {
+      await AdminVoiceAssistant._lastVoiceOptions.onTranscript('Toyota Hilux 2022', true);
+    });
 
     await waitFor(() => {
-      expect(screen.getByText(/Error al procesar/i)).toBeDefined();
+      expect(screen.getByText(/API Timeout/i)).toBeDefined();
     });
     expect(onApplyDraft).not.toHaveBeenCalled();
   });

@@ -101,7 +101,7 @@ describe('WebSpeechTranscriptionStrategy - Acumulación continua de voz en tiemp
     });
   });
 
-  it('preserva la transcripción acumulada entre ciclos onend de Chrome sin perder texto previo', () => {
+  it('preserva la transcripción acumulada entre ciclos onend de Chrome sin perder texto previo', async () => {
     const strategy = new WebSpeechTranscriptionStrategy();
     const onTranscript = vi.fn();
 
@@ -117,6 +117,7 @@ describe('WebSpeechTranscriptionStrategy - Acumulación continua de voz en tiemp
 
     // Simular que el navegador dispara onend por un micro-silencio
     firstInstance.onend();
+    await new Promise(resolve => setTimeout(resolve, 300));
 
     // Se debió crear e iniciar la segunda instancia
     expect(createdInstances.length).toBe(2);

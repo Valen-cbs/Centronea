@@ -87,6 +87,7 @@ export function useVoiceInput({
   const liveTextRef = useRef('');
   const shouldAutoSendRef = useRef(false);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startTimeRef = useRef(0);
   const openingCaptureRef = useRef(false);
   const sessionGenerationRef = useRef(0);
@@ -105,16 +106,24 @@ export function useVoiceInput({
     }
   }, []);
 
+  const clearMaxDurationTimer = useCallback(() => {
+    if (maxDurationTimerRef.current) {
+      clearTimeout(maxDurationTimerRef.current);
+      maxDurationTimerRef.current = null;
+    }
+  }, []);
+
   const releaseSession = useCallback(() => {
     sessionGenerationRef.current += 1;
     openingCaptureRef.current = false;
     transcriptionControllerRef.current?.abort();
     clearSilenceTimer();
+    clearMaxDurationTimer();
     stopMeter();
     webSpeechRef.current?.abortListening();
     webSpeechRef.current = null;
     recorderRef.current.cancel();
-  }, [clearSilenceTimer, stopMeter]);
+  }, [clearSilenceTimer, clearMaxDurationTimer, stopMeter]);
 
   /**
    * Detiene la escucha y procesa la transcripción con la estrategia configurada.
@@ -137,6 +146,7 @@ export function useVoiceInput({
     }
 
     clearSilenceTimer();
+    clearMaxDurationTimer();
     stopMeter();
     setIsSpeaking(false);
     setHasLiveTranscription(false);
@@ -152,9 +162,12 @@ export function useVoiceInput({
     const liveText = liveTextRef.current.trim();
     const base = baseTextRef.current.trim();
     const recorder = recorderRef.current;
+    // En la carga de autos la IA transcribe el audio completo: es más precisa que
+    // el dictado del navegador (que en Brave/Chrome falla o corta la frase).
+    const preferAiAudio = transcriptionContext === 'admin';
 
     // 2. Si el reconocimiento en vivo capturó texto, usamos de inmediato ese texto
-    if (liveText) {
+    if (liveText && !preferAiAudio) {
       if (recorder.isRecording()) {
         recorder.stop().catch(() => {});
       } else {
@@ -187,6 +200,16 @@ export function useVoiceInput({
 
     // 4. Detección de click accidental o silencio sin voz
     if (duration < 400 || !audioBlob || audioBlob.size < 800) {
+      // Sin audio utilizable, el dictado en vivo sigue siendo una salida válida.
+      if (preferAiAudio && liveText) {
+        const combined = base ? `${base} ${liveText}` : liveText;
+        liveTextRef.current = '';
+        baseTextRef.current = '';
+        setIsListening(false);
+        onTranscriptRef.current?.(combined, willAutoSend);
+        onStopRef.current?.();
+        return;
+      }
       liveTextRef.current = '';
       baseTextRef.current = '';
       setIsProcessing(false);
@@ -211,8 +234,11 @@ export function useVoiceInput({
         transcribedText.toUpperCase() === 'NO_SPEECH' ||
         transcribedText === '.';
 
-      if (!isSilence) {
-        const combined = base ? `${base} ${transcribedText}` : transcribedText;
+      // Si la IA no devolvió texto pero el navegador sí había dictado algo, no perderlo.
+      const finalText = isSilence ? (preferAiAudio ? liveText : '') : transcribedText;
+
+      if (finalText) {
+        const combined = base ? `${base} ${finalText}` : finalText;
         onTranscriptRef.current?.(combined, willAutoSend);
         scrollToActiveEnd();
       } else {
@@ -230,7 +256,7 @@ export function useVoiceInput({
         onStopRef.current?.();
       }
     }
-  }, [transcriptionService, transcriptionContext, clearSilenceTimer, stopMeter, scrollToActiveEnd, releaseSession]);
+  }, [transcriptionService, transcriptionContext, clearSilenceTimer, clearMaxDurationTimer, stopMeter, scrollToActiveEnd, releaseSession]);
 
   /**
    * Cancela inmediatamente la escucha/grabación descartando el audio
@@ -282,7 +308,15 @@ export function useVoiceInput({
     startTimeRef.current = Date.now();
     baseTextRef.current = currentInputText ? currentInputText.trim() : '';
 
+    setHasLiveTranscription(false);
     setIsListening(true);
+
+    // Tope de seguridad: un dictado abierto para siempre genera audios
+    // gigantes (413 en el servidor) y deja el micrófono encendido.
+    clearMaxDurationTimer();
+    maxDurationTimerRef.current = setTimeout(() => {
+      if (isCurrent()) stopListening(false);
+    }, 120000);
 
 
     // 1. Iniciar hardware de grabación de forma sincrónica con el gesto del usuario (User Activation)
@@ -314,7 +348,7 @@ export function useVoiceInput({
         if (speechStrategy) {
           webSpeechRef.current = speechStrategy;
 
-          speechStrategy.startListening({
+          const recognition = speechStrategy.startListening({
             onSpeechStart: () => { if (isCurrent()) setIsSpeaking(true); },
             onSpeechEnd: () => { if (isCurrent()) setIsSpeaking(false); },
             onTranscript: (speechPart) => {
@@ -323,6 +357,7 @@ export function useVoiceInput({
               if (!cleanPart) return;
 
               liveTextRef.current = cleanPart;
+              setHasLiveTranscription(true);
               const base = baseTextRef.current;
               const combined = base ? `${base} ${cleanPart}` : cleanPart;
               onTranscriptRef.current?.(combined, false);
@@ -338,19 +373,18 @@ export function useVoiceInput({
               if (!isCurrent()) return;
               const errType = typeof speechError === 'object' && speechError !== null && 'error' in speechError ? speechError.error : undefined;
               console.warn('[useVoiceInput] Web Speech info:', errType || speechError);
-              if (errType === 'not-allowed') {
-                setErrorMessage('El micrófono está bloqueado en tu navegador.');
-                stopMeter();
-                recorder.cancel();
+              // Si el servicio de dictado del navegador no está disponible, la
+              // grabación sigue intacta: al detener, la IA transcribe el audio.
+              // Nunca cancelar el micrófono por un error de Web Speech.
+              if (errType === 'not-allowed' || errType === 'service-not-allowed' || errType === 'network') {
                 webSpeechRef.current?.abortListening();
                 webSpeechRef.current = null;
-                setIsListening(false);
+                setHasLiveTranscription(false);
                 setIsSpeaking(false);
               }
             },
           });
-          webSpeechActive = true;
-          setHasLiveTranscription(true);
+          webSpeechActive = recognition !== null;
         }
       } catch (speechErr) {
         console.warn('[useVoiceInput] WebSpeech no disponible para previsualización:', speechErr);
@@ -378,7 +412,7 @@ export function useVoiceInput({
       setIsListening(false);
       return;
     }
-  }, [isListening, isSupported, scrollToActiveEnd, stopListening, transcriptionService, startMeter, stopMeter, clearSilenceTimer]);
+  }, [isListening, isSupported, scrollToActiveEnd, stopListening, transcriptionService, startMeter, clearSilenceTimer, clearMaxDurationTimer]);
 
   // El mismo finalizador cancela permisos, hardware y peticiones al desmontar.
   useEffect(() => () => releaseSession(), [releaseSession]);

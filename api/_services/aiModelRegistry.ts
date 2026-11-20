@@ -93,13 +93,16 @@ const groq: AiProviderAdapter = {
     return { name: modelKey(ref), model: createOpenAI({ baseURL: groqBase, apiKey: key }).chat(ref.id),
       ...(/^openai\/gpt-oss-/.test(ref.id) ? { providerOptions: { openai: { reasoningEffort: 'low' } } } : {}) };
   },
-  async transcribe(ref, key, { audioBuffer, mimeType, signal }) {
+  async transcribe(ref, key, { audioBuffer, mimeType, prompt, signal }) {
     const form = new FormData();
     const extension = /mp4|m4a/.test(mimeType) ? 'mp4' : /mpeg|mp3/.test(mimeType) ? 'mp3'
       : /wav/.test(mimeType) ? 'wav' : /ogg/.test(mimeType) ? 'ogg' : 'webm';
     form.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${extension}`);
     form.append('model', ref.id);
     form.append('language', 'es');
+    // Whisper usa el prompt como vocabulario de apoyo: nombres de marcas,
+    // modelos y monedas se reconocen muchísimo mejor.
+    if (prompt) form.append('prompt', prompt.slice(0, 600));
     form.append('response_format', 'verbose_json');
     const response = await fetch(`${groqBase}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal });
     if (!response.ok) throw Object.assign(new Error('No se pudo transcribir el audio.'), { statusCode: response.status });

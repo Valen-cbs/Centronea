@@ -253,6 +253,27 @@ describe('useVoiceInput Hook (Centralized Voice Control & Auto-Scroll)', () => {
     expect(result.current.errorMessage).toContain('bloqueado');
   });
 
+  it('un error not-allowed del dictado del navegador no cancela el micrófono ni bloquea la IA', async () => {
+    let callbacks;
+    mockSpeechStrategy.startListening.mockImplementation(value => { callbacks = value; });
+    const recorder = {
+      start: vi.fn().mockResolvedValue(null), cancel: vi.fn(),
+      isRecording: () => true, releaseHardware: vi.fn(),
+      stop: vi.fn().mockResolvedValue(new Blob([new Uint8Array(1200)])),
+    };
+    const { result } = renderHook(() =>
+      useVoiceInput({ recorder, transcriptionService: mockTranscriptionService, onTranscript: vi.fn() })
+    );
+
+    await act(async () => { await result.current.startListening(); });
+    act(() => callbacks.onError({ error: 'not-allowed' }));
+
+    expect(recorder.cancel).not.toHaveBeenCalled();
+    expect(result.current.isListening).toBe(true);
+    expect(result.current.errorMessage).toBe('');
+    expect(result.current.hasLiveTranscription).toBe(false);
+  });
+
   it('muestra mensaje de reintento si la transcripción de IA detecta solo silencio', async () => {
     const fakeAudioBlob = new Blob([new Uint8Array(1024)], { type: 'audio/webm' });
     const mockRecorder = {

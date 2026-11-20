@@ -32,6 +32,20 @@ it('releases permission granted after cancellation without reviving the recorder
   expect(recorder.isRecording()).toBe(false);
 });
 
+it('settles stop with the captured audio even if the browser never emits onstop', async () => {
+  vi.useFakeTimers();
+  const instances = browser(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));
+  const recorder = new AudioRecorder();
+  await recorder.start();
+  instances[0].ondataavailable({ data: new Blob(['audio capturado']) });
+  const pending = recorder.stop();
+  await vi.advanceTimersByTimeAsync(1600);
+  const blob = await pending;
+  expect(blob.size).toBeGreaterThan(0);
+  expect(recorder.isRecording()).toBe(false);
+  vi.useRealTimers();
+});
+
 it('settles a pending stop when cancelled and does not stop hardware from the next session', async () => {
   const tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];
   const getUserMedia = vi.fn().mockResolvedValueOnce({ getTracks: () => [tracks[0]] })

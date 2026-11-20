@@ -118,6 +118,9 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     }
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    // Tope duro: la interfaz nunca debe quedar en "Completando ficha…" para siempre.
+    let timedOut = false;
+    const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 45000);
 
     setIsDrafting(true);
     setFeedbackStatus(null);
@@ -142,18 +145,25 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         showFeedback('No se detectaron datos');
       }
     } catch (err) {
+      if (timedOut) {
+        showFeedback('La IA tardó demasiado. Reintentá.');
+        return;
+      }
       if (controller.signal.aborted || (err instanceof Error && (err.name === 'AbortError' || err.message.includes('aborted')))) {
         // Cancelado voluntariamente por el usuario al presionar el botón de Detener
         return;
       }
       console.error('[AdminVoiceAssistant Error]:', err);
-      showFeedback('Error al procesar');
+      const message = err instanceof Error && err.message ? err.message : '';
+      showFeedback(message && message.length <= 70 ? message : 'No pudimos procesar los datos. Reintentá.');
     } finally {
-      if (!controller.signal.aborted) {
+      clearTimeout(timeoutId);
+      // Se limpia salvo que otra consulta más nueva ya haya tomado el control.
+      if (abortControllerRef.current === controller || timedOut) {
+        if (abortControllerRef.current === controller) abortControllerRef.current = null;
         setIsDrafting(false);
         setTranscript('');
         transcriptRef.current = '';
-        abortControllerRef.current = null;
         setIsEditing(false);
       }
     }
@@ -180,15 +190,16 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
    * Finaliza la escucha y envía la transcripción acumulada a Gemini.
    */
   const handleSend = () => {
-    const current = (transcriptRef.current || transcript).trim();
-    if (current) {
-      stopListening(false);
-      processVoice(current);
+    // Mientras graba, cerramos la captura y dejamos que la IA transcriba el
+    // audio completo. Enviar el texto parcial del navegador perdía datos.
+    if (isListening) {
+      stopListening(true);
       return;
     }
 
-    if (isListening) {
-      stopListening(true);
+    const current = (transcriptRef.current || transcript).trim();
+    if (current) {
+      processVoice(current);
       return;
     }
 

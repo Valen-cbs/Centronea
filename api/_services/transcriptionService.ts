@@ -15,6 +15,9 @@ interface TranscriptionProvider {
   transcribe(request: TranscriptionRequest): Promise<string>;
 }
 
+const ADMIN_VEHICLE_DICTATION_PROMPT =
+  'Dictado de un vehículo en español rioplatense (Argentina). Marcas: Toyota, Volkswagen, Ford, Chevrolet, Fiat, Peugeot, Renault, Nissan, Honda, Jeep, Ram, Citroën, Hyundai, Kia, Chery, BAIC, DFSK, Mercedes-Benz, BMW, Audi. Monedas: dólares, pesos, USD, ARS, mil, millones, cuotas. Transcribí literalmente, conservando marcas, modelos, años, versión, kilometraje y precios tal como se dictan. Devolvé sólo el texto.';
+
 // Conserva el identificador del cliente anterior; los proveedores reales se eligen por política.
 export class GeminiTranscriptionProvider implements TranscriptionProvider {
   readonly id = 'gemini';
@@ -42,7 +45,9 @@ export class GeminiTranscriptionProvider implements TranscriptionProvider {
         attempt.finish(signal.aborted ? 'timeout' : 'error', error);
       }
     }
-    throw new HttpError(503, 'Servicio de transcripción ocupado. Por favor reintentá.');
+    // No describir como "ocupado" una falla real de proveedor: el usuario
+    // necesita saber que el audio no pudo transcribirse y puede reintentar.
+    throw new HttpError(503, 'No pudimos transcribir el audio. Reintentá en unos segundos.');
   }
 }
 
@@ -69,5 +74,11 @@ export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', pr
   audioBuffer?: Buffer<ArrayBuffer> | null; mimeType?: string; prompt?: string; providerId?: string; context?: 'chat' | 'admin';
 }): Promise<string> {
   if (!audioBuffer?.length) return '';
-  return transcriptionRegistry.get(providerId).transcribe({ audioBuffer, mimeType, prompt, ...(context && { context }) });
+  const effectivePrompt = context === 'admin' ? ADMIN_VEHICLE_DICTATION_PROMPT : prompt;
+  return transcriptionRegistry.get(providerId).transcribe({
+    audioBuffer,
+    mimeType,
+    ...(effectivePrompt && { prompt: effectivePrompt }),
+    ...(context && { context }),
+  });
 }
