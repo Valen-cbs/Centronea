@@ -8,6 +8,7 @@ vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: st
 import autos from '../../api/autos.js';
 import detail from '../../api/autos/[id].js';
 import config from '../../api/config.js';
+import transcribe from '../../api/transcribe.js';
 import { apiHandler } from '../../api/_lib/apiHandler.js';
 import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 import { getAllAvailableCarsForAgent, getSitemapCars, getCarSummariesByIds } from '../../api/_repositories/autosRepository.js';
@@ -41,6 +42,18 @@ afterEach(async () => {
 });
 
 describe('HTTP contracts through services and repository', () => {
+  it('keeps AI configuration private and prevents public audio from using the admin workflow', async () => {
+    for (const view of ['ai-models', 'ai-policy', 'ai-usage', 'ai-report']) {
+      expect((await call(config, { query: { scope: 'admin', view } })).statusCode).toBe(401);
+    }
+    expect((await call(config, { method: 'POST', body: { action: 'run-catalog-review' } })).statusCode).toBe(401);
+    expect((await call(transcribe, { method: 'POST', body: { audio: 'AAAA', context: 'admin' } })).statusCode).toBe(401);
+    expect(sql).not.toHaveBeenCalled();
+    sql.mockResolvedValueOnce([]);
+    const result = await call(config, { query: { scope: 'admin', view: 'ai-policy' }, auth: true });
+    expect(result.headers['Cache-Control']).toBe('private, no-store');
+    expect(result.body).toMatchObject({ revision: 0, canRestore: false });
+  });
   it('saves a crop atomically without rewriting the car and preserves its previous version', async () => {
     const body = { index: 1, originalUrl: car.fotos[0], url: 'https://photos.example/autos/cropped.webp' };
     const query = { id, action: 'update-photo' };

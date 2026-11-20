@@ -20,12 +20,6 @@ const required = [
 
 const optionalRecommended = [
   'GROQ_API_KEY',
-  'GEMINI_CHAT_MODEL',
-  'GEMINI_FALLBACK_MODEL',
-  'GEMINI_PARSE_MODEL',
-  'GEMINI_PARSE_FALLBACK_MODEL',
-  'GEMINI_CHAT_THINKING_LEVEL',
-  'GEMINI_PARSE_THINKING_LEVEL',
 ];
 
 const missing = required.filter(name => !process.env[name]);
@@ -59,14 +53,6 @@ try {
 } catch {
   console.error('❌ DATABASE_URL debe exigir TLS y R2_PUBLIC_URL debe ser HTTPS sin credenciales, query ni fragmento.');
   process.exit(1);
-}
-
-for (const name of ['GEMINI_CHAT_THINKING_LEVEL', 'GEMINI_PARSE_THINKING_LEVEL']) {
-  const level = process.env[name];
-  if (level && !['minimal', 'low', 'medium', 'high'].includes(level)) {
-    console.error(`❌ ${name} debe ser minimal, low, medium o high.`);
-    process.exit(1);
-  }
 }
 
 const missingRecommended = optionalRecommended.filter(name => !process.env[name]);

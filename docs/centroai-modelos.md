@@ -1,0 +1,33 @@
+# Modelos y consumo de CentroAI
+
+En **Admin → CentroAI → Modelos y consumo**, actualizá la lista de Google y Groq, seleccioná el modelo de cada perfil y definí el orden de los respaldos por función. La pantalla muestra cuándo se consultó cada proveedor. **Probar y activar** valida las combinaciones nuevas de modelo y capacidad con una entrada sintética. Se comprueba la revisión de la política al guardar. Si otra sesión ya activó otra versión, volvé a cargar y repetí los cambios. **Restaurar versión anterior** intercambia las dos últimas políticas.
+
+El sonido que reproduce las respuestas conserva su servicio de síntesis. La política distingue el dictado remoto del navegador, la respuesta de chat por voz, el dictado administrativo y el borrador que interpreta ese audio. Los clientes previos siguen usando la ruta escrita o el dictado público cuando omiten el modo. El dictado administrativo requiere el JWT. La promoción de un modelo requiere una prueba técnica. Casos reales de español rioplatense, cifras, moneda y campos que deben conservarse sirven para comparar precisión antes de migrar una ruta importante.
+
+## Diseño y despliegue
+
+`AiProviderAdapter` adapta el listado, la creación de un modelo para AI SDK y la transcripción. `AiPolicy` representa los perfiles y la cadena ordenada por `AiWorkflow`. `modelsFor` elimina modelos repetidos por proveedor e ID. Las rutas consultan la política mediante `getRuntimeAiPolicy`, que conserva la última lectura y usa caché de 20 segundos por instancia. Durante una falla de Neon se usa la última política conocida o la configuración inicial. El descubrimiento en vivo sucede desde el admin y al validar un cambio. La lista de proveedores se conserva en memoria por dos minutos y las fallas se aíslan por proveedor.
+
+Aplicar `014_ai_provider_policy.sql` en Neon antes de desplegar. El estado inicial conserva Gemini 3.5 Flash-Lite, Gemini 3.6 Flash, las prioridades anteriores de Groq y el respaldo heredado de OCR. El perfil Potente puede cambiarse a `gemini-3.8-flash` desde el admin. Para cambios futuros, preferir modelos con ID estable. El indicador «alias» identifica los nombres `-latest`.
+
+El cron diario existente intenta una revisión de catálogo los lunes a las 07:00 ART cuando la opción está activa. **Analizar catálogo** permite ejecutarla a demanda. Se reserva y guarda a lo sumo un informe por día; se devuelve el informe anterior si otro análisis sigue en curso. El código detecta fichas sin descripción, con pocas fotos o antiguas. La IA puede proponer próximos pasos sobre esas observaciones, con un máximo de dos intentos. El informe es privado y las sugerencias requieren intervención del administrador. Si los modelos no responden se muestran las reglas calculadas en base de datos.
+
+## Medición
+
+`ai_usage_events` guarda un evento por intento con función, modelo configurado, estado, código HTTP cuando existe, duración, primer fragmento, tokens y duración de audio si el proveedor los informa. Los intentos de validación también usan cuota y se registran. La vista `ai_usage_daily` agrega por fecha argentina, función, proveedor, modelo, estado y código. Los valores sin medición quedan en `NULL`. El admin lee hasta 500 grupos recientes de los últimos 30 días. El mantenimiento diario elimina eventos de más de 90 días por tandas. Se registran métricas y se omite el contenido de conversaciones, audios, imágenes y prompts. La facturación oficial se consulta en los paneles de Google AI Studio y Groq.
+
+## Variables de Vercel
+
+| Variable | Decisión |
+| --- | --- |
+| `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY` | Conservar como secretos. Son credenciales del proveedor. |
+| Variables de modelos y profundidad de Gemini/Groq | Retirar después de desplegar la nueva política. El código y `.env.example` ya prescinden de ellas. |
+| `DATABASE_URL_UNPOOLED` | La aplicación, las verificaciones y el script de migraciones de este repositorio no la usan. Confirmar usos externos antes de quitar sus entradas de Production, Development y Preview. Si Neon las administra, revisar la integración y comprobar que `DATABASE_URL` siga conectada. |
+| `DATABASE_URL` | Se usa en runtime y migraciones. Las entradas por rama de Preview apuntan potencialmente a bases distintas. Retirar una entrada de Preview sólo si se dejó de usar ese entorno. |
+| `CRON_SECRET` | Conservar en Production. Autentica el mantenimiento diario. |
+| `VERCEL_ANALYTICS_TOKEN`, `VERCEL_ANALYTICS_PROJECT_ID` | Conservar. El panel administrativo los usa para consultar estadísticas. |
+
+## UML
+
+- [Clases y dependencias](uml/svg/clases-centroai.svg)
+- [Activar política de modelos](uml/svg/uc-19-politica-ia.svg)

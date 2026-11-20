@@ -124,7 +124,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     }, 50);
   }, []);
 
-  const streamAssistantResponse = useCallback(async (historyMessages: ChatMessage[]) => {
+  const streamAssistantResponse = useCallback(async (historyMessages: ChatMessage[], inputMode?: 'voice') => {
     // Si había una petición previa en vuelo, cancelarla
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -157,6 +157,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
         sessionId: 'web-session',
         currentCarId: activeCarRef.current?.id || undefined,
         signal: controller.signal,
+        ...(inputMode && { inputMode }),
       });
 
       let streamedText = '';
@@ -226,7 +227,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     }
   }, [setShowScrollBottom, isAutoScrollActiveRef]);
 
-  const handleSendMessage = useCallback(async (textToSend = '') => {
+  const handleSendMessage = useCallback(async (textToSend = '', inputMode?: 'voice') => {
     const isDirectText = typeof textToSend === 'string' && textToSend.trim() !== '';
     const text = (isDirectText ? textToSend : input || '').trim();
     if (!text || isLoading) return;
@@ -236,7 +237,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     setShowScrollBottom(false);
 
     const userMsg: ChatMessage = { id: `user-${Date.now()}`, role: 'user', content: text };
-    await streamAssistantResponse([...messages, userMsg]);
+    await streamAssistantResponse([...messages, userMsg], inputMode);
   }, [input, isLoading, messages, setShowScrollBottom, streamAssistantResponse, isAutoScrollActiveRef]);
 
   const regenerateLastResponse = useCallback(async () => {

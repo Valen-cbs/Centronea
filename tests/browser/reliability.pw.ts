@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { defaultAiPolicy } from '../../shared/aiPolicy';
+import type { PolicyRevision } from '../../shared/aiPolicy';
 
 const fixturePhoto = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/90AAAAASUVORK5CYII=', 'base64');
 const adminToken = 'isolated-browser-session';
@@ -97,6 +99,48 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL('/admin');
 }
+
+test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  await page.setViewportSize({ width: 320, height: 760 });
+  let saved: PolicyRevision = { revision: 0, policy: defaultAiPolicy, canRestore: false };
+  await page.route('**/api/config*', async route => {
+    const request = route.request();
+    const view = new URL(request.url()).searchParams.get('view');
+    if (request.method() === 'POST') {
+      expect(request.headers().authorization).toBe(`Bearer ${adminToken}`);
+      const body = request.postDataJSON();
+      expect(body.revision).toBe(saved.revision);
+      if (body.action === 'save-ai-policy') {
+        expect(body.policy.profiles.powerful.id).toBe('gemini-3.8-flash');
+        expect(body.policy.routes.parse[0]).toBe('powerful');
+        saved = { revision: 1, policy: body.policy, canRestore: true };
+      } else if (body.action === 'restore-ai-policy') {
+        saved = { revision: 2, policy: defaultAiPolicy, canRestore: true };
+      }
+      return route.fulfill({ json: saved });
+    }
+    if (view === 'ai-policy') return route.fulfill({ json: saved });
+    if (view === 'ai-report') return route.fulfill({ body: 'null', contentType: 'application/json' });
+    if (view === 'ai-models') return route.fulfill({ json: [{ provider: 'google', checkedAt: '2026-11-19T12:00:00Z',
+      unavailable: false, models: [{ provider: 'google', id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash',
+        capabilities: ['audio', 'stream', 'json', 'image'] }] }] });
+    return route.fallback();
+  });
+  await login(page);
+  await page.goto('/admin/asesor');
+  await page.getByRole('button', { name: 'Modelos y consumo' }).click();
+  await page.getByRole('button', { name: 'Actualizar modelos' }).click();
+  const profile = page.getByRole('combobox', { name: 'Potente', exact: true });
+  await profile.selectOption('google:gemini-3.8-flash');
+  await page.getByRole('combobox', { name: 'Edición escrita de autos · Principal' }).selectOption('powerful');
+  await expect(page.getByText(/Funciones afectadas/)).toBeVisible();
+  await page.getByRole('button', { name: 'Probar y activar' }).click();
+  await expect(page.getByText('Configuración de modelos activada.')).toBeVisible();
+  await page.getByRole('button', { name: 'Restaurar versión anterior' }).click();
+  await expect(profile).toHaveValue('google:gemini-3.6-flash');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
 
 test('usa una consulta canónica y muestra el catálogo guardado durante la revalidación', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));

@@ -291,6 +291,10 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 - Cada interacción deja un evento asíncrono en `chat_logs` con el modelo, la señal de integridad y el tamaño de la entrada y la salida. Los textos no se guardan en eventos nuevos.
 - Función `auditResponseIntegrity`: Evalúa si la respuesta prometió garantías inexistentes, inventó autos fuera de stock o fijó tasas de interés no autorizadas, activando la bandera `flag_riesgo: true` para su revisión en el panel de administración.
 
+### 8.7. Perfiles de modelos, consumo y revisión del inventario
+
+La política activa de CentroAI se administra desde Neon. Las rutas resuelven modelos por caso de uso mediante adaptadores para Gemini y Groq. Los perfiles editables conviven con una vista SQL de consumo y una revisión privada del catálogo. [Arquitectura y manual operativo](centroai-modelos.md)
+
 ---
 
 ## 9. Gestión Administrativa y Bimonetaria

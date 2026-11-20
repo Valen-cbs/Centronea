@@ -15,4 +15,5 @@ export const chatRequestSchema = z.object({
     .refine(messages => messages.at(-1)?.role === 'user', 'El último mensaje debe ser del usuario.'),
   sessionId: z.string().max(100).optional(),
   currentCarId: z.string().max(100).optional(),
+  inputMode: z.enum(['text', 'voice']).optional(),
 });

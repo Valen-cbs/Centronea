@@ -86,6 +86,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
 
   const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);
   const preVoiceInputRef = useRef('');
+  const dictatedText = useRef('');
 
   const {
     isListening,
@@ -100,9 +101,10 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
     onTranscript: (spokenText, autoSend = false) => {
       const clean = (spokenText || '').trim();
       if (!clean) return;
+      dictatedText.current = autoSend ? '' : clean;
       setInput(clean);
       if (autoSend) {
-        handleSendMessage(clean);
+        handleSendMessage(clean, 'voice');
       }
     },
     onCancel: (originalText) => {
@@ -341,7 +343,9 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
                     stopListening(true);
                     return;
                   }
-                  handleSendMessage();
+                  const mode = dictatedText.current && input.trim() === dictatedText.current ? 'voice' : undefined;
+                  dictatedText.current = '';
+                  if (mode) handleSendMessage(undefined, mode); else handleSendMessage();
                 }}
                 onCancelResponse={cancelResponse}
                 onCancelVoice={handleCancelVoice}

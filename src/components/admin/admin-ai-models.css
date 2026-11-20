@@ -1,0 +1,14 @@
+.admin-ai-models { display: grid; gap: 1rem; min-width: 0; }
+.admin-ai-models section { display: grid; gap: .65rem; min-width: 0; border: 1px solid rgb(113 113 122 / .28); border-radius: 1rem; padding: clamp(.7rem, 3vw, 1.2rem); }
+.admin-ai-models h2 { font-size: 1.15rem; font-weight: 650; }
+.admin-ai-models small { display: block; }
+.admin-ai-models button { min-height: 2.5rem; justify-self: start; }
+.admin-ai-model-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .55rem; min-width: 0; padding-block: .35rem; }
+.admin-ai-model-grid label { display: grid; gap: .25rem; min-width: 0; }
+.admin-ai-model-grid legend { font-weight: 650; }
+.admin-ai-model-grid select { min-width: 0; width: 100%; min-height: 2.5rem; border: 1px solid rgb(113 113 122 / .4); border-radius: .5rem; background: Canvas; color: CanvasText; padding-inline: .5rem; }
+.admin-ai-check, .admin-ai-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; min-height: 2.5rem; }
+.admin-ai-models a { text-decoration: underline; }
+.admin-ai-table { overflow-x: auto; }
+.admin-ai-table th, .admin-ai-table td { text-align: left; padding: .5rem; border-bottom: 1px solid rgb(113 113 122 / .25); }
+.admin-ai-table th { min-width: 5rem; }

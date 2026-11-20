@@ -1,4 +1,6 @@
 import type { MouseEvent } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
+import type { AdminAiModelEditor } from '../components/admin/AdminAiModels.jsx';
 import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
 import { useBusinessGuideEditor } from '../hooks/useBusinessGuideEditor.js';
 import {
@@ -8,26 +10,41 @@ import {
 import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
 import AdminWorkspace from '../components/admin/AdminWorkspace.jsx';
 
-
+const AdminAiModels = lazy(() => import('../components/admin/AdminAiModels.jsx'));
 
 export default function AdminAgent() {
+  const [showModels, setShowModels] = useState(false);
+  const [modelsVisited, setModelsVisited] = useState(false);
+  const [modelsDirty, setModelsDirty] = useState(false);
+  const [modelsSaving, setModelsSaving] = useState(false);
+  const models = useRef<AdminAiModelEditor>(null);
   const { guideText, setGuideText, isDirty, loading, loadError, saving, reload, save } = useBusinessGuideEditor();
-  const navigation = useUnsavedNavigation({ isDirty, isSaving: saving });
+  const navigation = useUnsavedNavigation({ isDirty: isDirty || modelsDirty, isSaving: saving || modelsSaving });
   const handleSave = (event: MouseEvent<HTMLButtonElement>) => {
     event?.preventDefault();
     return save();
   };
   const handleSaveAndExit = async () => {
-    if (await save()) navigation.proceed();
+    if (isDirty && !await save()) return;
+    if (modelsDirty && !await models.current?.save()) return;
+    navigation.proceed();
   };
 
   return (
-    <AdminWorkspace title="CentroAI" mobileTitle="CentroAI" description="Guía de atención y directivas comerciales." activeTool="agent" onNavigate={navigation.requestNavigation} onBack={() => navigation.requestNavigation('/admin')} onRequestAction={navigation.requestAction} onDiscardChanges={navigation.allowNextUnload} isDirty={isDirty} saving={saving} actions={
+    <AdminWorkspace title="CentroAI" mobileTitle="CentroAI" description="Guía comercial, modelos y consumo de IA." activeTool="agent" onNavigate={navigation.requestNavigation} onBack={() => navigation.requestNavigation('/admin')} onRequestAction={navigation.requestAction} onDiscardChanges={navigation.allowNextUnload} isDirty={isDirty || modelsDirty} saving={saving || modelsSaving} actions={!showModels && (
       <button type="button" onClick={handleSave} disabled={saving || loading || Boolean(loadError) || !guideText.trim()} className="btn-secondary admin-tool-action admin-tool-primary gap-2">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>
-      </button>
+      </button>)
     }>
+      <div className="flex flex-wrap gap-2 mb-3" aria-label="Secciones de CentroAI">
+        <button type="button" aria-pressed={!showModels} className="btn-secondary min-h-10 touch-manipulation" onClick={() => setShowModels(false)}>Guía comercial</button>
+        <button type="button" aria-pressed={showModels} className="btn-secondary min-h-10 touch-manipulation" onClick={() => { setModelsVisited(true); setShowModels(true); }}>Modelos y consumo</button>
+      </div>
+      {modelsVisited && <div hidden={!showModels}><Suspense fallback={<p role="status">Cargando modelos…</p>}>
+        <AdminAiModels ref={models} onDirtyChange={setModelsDirty} onBusyChange={setModelsSaving} onNavigate={navigation.requestNavigation} />
+      </Suspense></div>}
+      {!showModels && (
       <section className="admin-tool-panel admin-agent-panel admin-editor flex flex-col min-w-0">
         {/* Editor de Texto Integrado a Pantalla Completa (Sin caja anidada) */}
         <div className="flex-1 min-h-0 w-full flex flex-col relative">
@@ -59,6 +76,7 @@ export default function AdminAgent() {
           </p>
         </div>
       </section>
+      )}
 
       {/* Modal de confirmación para cambios sin guardar */}
       <UnsavedChangesModal

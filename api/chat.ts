@@ -9,7 +9,7 @@ import { processChatStream, logChatInteraction, ChatServiceError } from './_serv
 export const config = { maxDuration: 60 };
 export default createRouter({
   POST: apiHandler({ body: chatRequestSchema, rateLimit: 'chat' }, async (req, res) => {
-    const { messages, sessionId, currentCarId } = req.body;
+    const { messages, sessionId, currentCarId, inputMode } = req.body;
     const connection = createResponseStream(res, 45000);
     const { signal } = connection;
     let iterator: AsyncIterator<string> | undefined;
@@ -17,6 +17,7 @@ export default createRouter({
       const result = await processChatStream(messages, {
         sessionId,
         currentCarId,
+        inputMode,
         signal,
       });
       iterator = result.iterator;

@@ -1,5 +1,6 @@
 import { generateText } from 'ai';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { getCandidateModels } from './aiModelRegistry.ts';
+import { beginAiAttempt } from './aiUsageService.ts';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.ts';
 import type { FlyerReservation } from '../_repositories/flyerAnalysisRepository.ts';
 import { invalidateData } from '../_lib/dataCache.ts';
@@ -45,19 +46,6 @@ Generá un resumen claro y conciso con viñetas (sin tablas Markdown), por ejemp
 • Precio de lista: $ 54.000.000
 `.trim();
 
-/**
- * Obtiene los modelos candidatos de Google Gemini para visión y análisis OCR.
- */
-export function getVisionCandidateModels() {
-  const models = [
-    process.env.GEMINI_VISION_MODEL,
-    process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite',
-    'gemini-flash-lite-latest',
-  ].filter((name): name is string => Boolean(name));
-
-  return [...new Set(models)];
-}
-
 type FlyerAnalysis =
   | { isFlyer: true; summary: string; raw: object }
   | { isFlyer: false; error?: string };
@@ -66,21 +54,23 @@ type FlyerAnalysis =
 export async function analyzeImageForFlyer(
   buffer: Buffer, mimeType = 'image/jpeg', { signal }: { signal?: AbortSignal } = {},
 ): Promise<FlyerAnalysis> {
-  const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const candidates = await getCandidateModels({ purpose: 'vision' });
+  if (!candidates.length) {
     console.warn('[FlyerAnalysis] Falta GOOGLE_GENERATIVE_AI_API_KEY para visión.');
     return { isFlyer: false, error: 'API key no configurada' };
   }
 
-  const google = createGoogleGenerativeAI({ apiKey });
-  const candidates = getVisionCandidateModels();
   let lastError = '';
 
-  for (const modelName of candidates) {
+  for (const [index, candidate] of candidates.entries()) {
     signal?.throwIfAborted();
+    const attempt = beginAiAttempt('vision', candidate.name, index + 1);
+    const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000);
+    let answered = false;
     try {
       const response = await generateText({
-        model: google(modelName),
+        model: candidate.model,
+        providerOptions: candidate.providerOptions,
         system: FLYER_SYSTEM_PROMPT,
         messages: [
           {
@@ -93,8 +83,11 @@ export async function analyzeImageForFlyer(
         ],
         temperature: 0.1,
         maxOutputTokens: 850,
-        abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
+        maxRetries: 0,
+        abortSignal: deadline,
       });
+      answered = true;
+      attempt.usage(response.usage);
 
       if (response.finishReason === 'length') throw new Error('Respuesta de análisis truncada.');
       const text = response.text || '';
@@ -120,6 +113,7 @@ export async function analyzeImageForFlyer(
       }
       if (parsed.es_flyer === true && 'resumen_markdown' in parsed &&
           typeof parsed.resumen_markdown === 'string' && parsed.resumen_markdown.trim()) {
+        attempt.finish('ok');
         return {
           isFlyer: true,
           summary: parsed.resumen_markdown.trim(),
@@ -127,12 +121,13 @@ export async function analyzeImageForFlyer(
         };
       }
 
-      if (parsed.es_flyer === false) return { isFlyer: false };
+      if (parsed.es_flyer === false) { attempt.finish('ok'); return { isFlyer: false }; }
       throw new Error('El análisis devolvió un resultado incompleto.');
     } catch (err) {
+      attempt.finish(signal?.aborted ? 'aborted' : deadline.aborted ? 'timeout' : answered ? 'invalid' : 'error', err);
       signal?.throwIfAborted();
       lastError = err instanceof Error ? err.message : String(err);
-      console.warn(`[FlyerAnalysis] Modelo ${modelName} falló: ${lastError}, probando siguiente...`);
+      console.warn(`[FlyerAnalysis] Modelo ${candidate.name} falló: ${lastError}, probando siguiente...`);
     }
   }
 

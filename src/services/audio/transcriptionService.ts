@@ -1,4 +1,5 @@
 import { readAudioError } from './audioError.js';
+import { getAdminSession } from '../../lib/adminAuth.js';
 
 /**
  * TranscriptionService - Servicio de Transcripción de Audio (SOLID: SRP, OCP, DIP / GRASP: Polimorfismo).
@@ -30,7 +31,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
 /**
  * Estrategia de Transcripción Remota con IA (Gemini Flash vía API Serverless).
  */
-export type TranscriptionOptions = { signal?: AbortSignal; prompt?: string };
+export type TranscriptionOptions = { signal?: AbortSignal; prompt?: string; context?: 'admin' };
 type RemoteOptions = { endpoint?: string; provider?: string };
 type SpeechOptions = { lang?: string };
 type SpeechMetadata = { isFinal: boolean; finalTranscript: string; interimTranscript: string };
@@ -86,13 +87,16 @@ class RemoteAITranscriptionStrategy {
     try {
       const response = await fetch(this.endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(options.context === 'admin' && {
+          Authorization: `Bearer ${getAdminSession()?.token ?? ''}`,
+        }) },
         signal: controller.signal,
         body: JSON.stringify({
           audio: base64Audio,
           mimeType: audioBlob.type || 'audio/webm',
           prompt: options.prompt,
           provider: this.provider,
+          ...(options.context && { context: options.context }),
         }),
       });
 

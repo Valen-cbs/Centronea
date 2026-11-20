@@ -69,6 +69,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     cancelListening,
   } = useVoiceInput({
     monitorAudio: true,
+    transcriptionContext: 'admin',
     scrollRef: tickerContainerRef,
     onTranscript: (spokenText, autoSend = false) => {
       const clean = (spokenText || '').trim();
@@ -104,7 +105,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
    * Procesa la voz con Gemini.
    * Asigna un AbortController para permitir la detención real de la petición HTTP.
    */
-  const processVoice = async (textToProcess?: string) => {
+  const processVoice = async (textToProcess?: string, inputMode: 'text' | 'voice' = 'voice') => {
     if (disabled) return;
     const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
     if (!cleanText) {
@@ -127,6 +128,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
           text: cleanText,
           currentState,
           rate: usdToArsRate,
+          ...(inputMode === 'voice' && { inputMode }),
         },
         { signal: controller.signal }
       );
@@ -287,7 +289,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
                 const text = manualText.trim();
                 setIsManualTyping(false);
                 setManualText('');
-                processVoice(text);
+                processVoice(text, 'text');
               }
             } else if (e.key === 'Escape') {
               setIsManualTyping(false);
@@ -304,7 +306,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
               const text = manualText.trim();
               setIsManualTyping(false);
               setManualText('');
-              processVoice(text);
+              processVoice(text, 'text');
             }
           }}
           className="admin-voice-manual-submit inline-flex items-center gap-1 rounded-lg bg-accent-500 hover:bg-accent-600 text-white px-2 py-1 text-xs font-semibold shadow-xs cursor-pointer transition active:scale-95 shrink-0"

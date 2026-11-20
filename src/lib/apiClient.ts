@@ -142,6 +142,7 @@ interface ChatRequest {
   sessionId?: string;
   currentCarId?: VehicleId;
   signal?: AbortSignal;
+  inputMode?: 'voice';
 }
 
 /** Cliente HTTP de chat y voz. */
@@ -149,11 +150,12 @@ export const chatApi = {
   /**
    * Envía mensajes a /api/chat y devuelve el stream HTTP Response
    */
-  async streamChat({ messages, sessionId = 'web-session', currentCarId, signal }: ChatRequest): Promise<Response> {
+  async streamChat({ messages, sessionId = 'web-session', currentCarId, signal, inputMode }: ChatRequest): Promise<Response> {
     const payload = {
       messages: messages.filter(m => m.content?.trim()).slice(-10),
       sessionId,
       ...(currentCarId ? { currentCarId } : {}),
+      ...(inputMode && { inputMode }),
     };
 
     const response = await fetch('/api/chat', {

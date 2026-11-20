@@ -11,6 +11,8 @@ import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancing
 import { assignAutoOwner, createAutoOnce, getAutoById, getPaginatedCatalog, getReferencedPhotos, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { enqueueMediaCleanup, getPendingMediaCleanupJobs } from '../../api/_repositories/mediaCleanupRepository.js';
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
+import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
+import { defaultAiPolicy } from '../../shared/aiPolicy.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error('TEST_DATABASE_URL es obligatoria para test:database. Usá una base de pruebas.');
@@ -45,7 +47,7 @@ beforeAll(async () => {
     CREATE TABLE configuracion (clave text PRIMARY KEY, valor text, actualizado_en timestamptz);
   `);
   // Ejecutar las migraciones reales de outbox y su trigger, dentro del esquema aislado.
-  for (const file of ['001_media_cleanup_jobs.sql', '002_chat_logs.sql', '003_recycle_bin_soft_delete.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql', '012_photo_edit_history.sql', '013_delay_catalog_photo_cleanup.sql']) {
+  for (const file of ['001_media_cleanup_jobs.sql', '002_chat_logs.sql', '003_recycle_bin_soft_delete.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql', '012_photo_edit_history.sql', '013_delay_catalog_photo_cleanup.sql', '014_ai_provider_policy.sql']) {
     await pool.query(await readFile(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
   }
 });
@@ -57,7 +59,35 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE autos, flyer_analysis_jobs, media_cleanup_jobs, configuracion, chat_logs RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE autos, flyer_analysis_jobs, media_cleanup_jobs, configuracion, chat_logs, ai_model_policy, ai_usage_events, ai_catalog_reports RESTART IDENTITY CASCADE');
+});
+
+it('publica y restaura políticas en Neon sin pisar una edición concurrente', async () => {
+  expect((await getPolicyRevision()).revision).toBe(0);
+  const edited = { ...defaultAiPolicy, weeklyCatalog: true };
+  const versions = await Promise.all([publishPolicy(0, edited), publishPolicy(0, edited)]);
+  expect(versions.filter(Boolean)).toHaveLength(1);
+  expect((await getPolicyRevision()).policy.weeklyCatalog).toBe(true);
+  expect(await restorePolicy(0)).toBeNull();
+  expect(await restorePolicy(1)).toMatchObject({ revision: 2, policy: { weeklyCatalog: false } });
+});
+
+it('distingue consumo desconocido, fallos y respaldos en la vista SQL', async () => {
+  const base = { workflow: 'chat', provider: 'google', id: 'gemini', ms: 50 };
+  await insertAiAttempt({ ...base, outcome: 'error', attempt: 1, status: 429 });
+  await insertAiAttempt({ ...base, outcome: 'ok', attempt: 2, input: 30, output: 10, firstMs: 15 });
+  const rows = await listAiUsage();
+  expect(rows.find(row => row.outcome === 'error')).toMatchObject({ status_code: 429, measured: 0, input_tokens: null });
+  expect(rows.find(row => row.outcome === 'ok')).toMatchObject({ fallbacks: 1, input_tokens: 30, avg_first_ms: 15 });
+});
+
+it('permite una revisión de catálogo diaria y reutiliza el resultado guardado', async () => {
+  const claims = (await Promise.all([claimCatalogReport(), claimCatalogReport()])).filter(Boolean);
+  expect(claims).toHaveLength(1);
+  const report = { createdAt: new Date().toISOString(), items: [], source: 'rules' };
+  await storeCatalogReport(claims[0], report);
+  expect(await getCatalogReport()).toEqual(report);
+  expect(await claimCatalogReport()).toBeUndefined();
 });
 
 async function createCar(photos = ['old-photo']) {

@@ -1,0 +1,34 @@
+@startuml
+title Selección de modelos de CentroAI
+interface AiProviderAdapter {
+  +list(key): ModelOption[]
+  +language(ref, key, workflow): ModelCandidate
+  +transcribe(ref, key, input): AudioResult
+}
+class "Adaptador Google" as Google
+class "Adaptador Groq" as Groq
+class AiModelRegistry <<módulo>>
+class AiPolicyService <<módulo>>
+class AiOperationsRepository <<módulo>>
+class AiPolicy {
+  profiles
+  routes
+  weeklyCatalog: boolean
+}
+class ModelRef {
+  provider
+  id: string
+}
+class "Chat / Borrador / OCR / Dictado / Catálogo" as Uses
+class AiUsageService <<módulo>>
+Google ..|> AiProviderAdapter
+Groq ..|> AiProviderAdapter
+AiModelRegistry --> AiProviderAdapter
+AiModelRegistry ..> AiPolicyService : getRuntimeAiPolicy
+AiPolicyService --> AiOperationsRepository
+AiPolicyService ..> AiPolicy
+AiPolicy "1" o--> "6" ModelRef : perfiles
+Uses ..> AiModelRegistry
+Uses ..> AiUsageService
+AiUsageService ..> AiOperationsRepository
+@enduml

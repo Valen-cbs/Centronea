@@ -10,6 +10,7 @@ export const transcribeSchema = z.object({
   audio: base64Schema,
   mimeType: z.string().regex(/^audio\/(webm|mp4|mpeg|mp3|wav|ogg)(;codecs=[\w-]+)?$/).default('audio/webm'),
   provider: z.literal('gemini').optional(),
+  context: z.enum(['chat', 'admin']).optional(),
 });
 export const ttsSchema = z.object({
   text: z.string().trim().min(1, 'El texto a sintetizar es requerido.').max(5000),

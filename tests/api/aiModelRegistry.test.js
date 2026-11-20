@@ -1,100 +1,56 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { getCandidateModels } from '../../api/_services/aiModelRegistry.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { getCandidateModels, listProviderModels } from '../../api/_services/aiModelRegistry.js';
+import { aiPolicySchema, defaultAiPolicy } from '../../shared/aiPolicy.js';
 
-describe('aiModelRegistry - Model Availability & Configuration Contract', () => {
-  const originalEnv = { ...process.env };
+beforeEach(() => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'test-google-key');
+  vi.stubEnv('GROQ_API_KEY', 'test-groq-key');
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-  beforeEach(() => {
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'test_google_key';
-    process.env.GROQ_API_KEY = 'test_groq_key';
-    for (const key of ['GEMINI_CHAT_MODEL', 'GEMINI_FALLBACK_MODEL', 'GROQ_CHAT_MODEL', 'GROQ_PARSE_MODEL', 'GEMINI_CHAT_THINKING_LEVEL', 'GEMINI_PARSE_THINKING_LEVEL']) delete process.env[key];
-    delete process.env.GEMINI_PARSE_MODEL;
-    delete process.env.GEMINI_PARSE_FALLBACK_MODEL;
-  });
+it('retains the initial candidate order and ignores older model environment settings', async () => {
+  vi.stubEnv('GEMINI_CHAT_MODEL', 'old-variable');
+  expect((await getCandidateModels()).map(model => model.name)).toEqual([
+    'groq:openai/gpt-oss-120b', 'google:gemini-3.5-flash-lite', 'google:gemini-3.6-flash',
+  ]);
+  expect((await getCandidateModels({ purpose: 'parse' })).map(model => model.name)).toEqual([
+    'google:gemini-3.5-flash-lite', 'google:gemini-3.6-flash', 'groq:qwen/qwen3.8-27b', 'groq:openai/gpt-oss-120b',
+  ]);
+});
 
-  afterEach(() => {
-    process.env = { ...originalEnv };
-  });
+it('selects the assigned profile independently per use case and deduplicates models', async () => {
+  const policy = structuredClone(defaultAiPolicy);
+  policy.profiles.powerful = { provider: 'google', id: 'gemini-3.8-flash' };
+  policy.profiles.visionBackup = policy.profiles.powerful;
+  policy.routes.voiceParse = ['powerful', 'visionBackup'];
+  const selected = await getCandidateModels({ purpose: 'voiceParse', policy });
+  expect(selected.map(model => model.name)).toEqual(['google:gemini-3.8-flash']);
+  expect(selected[0].providerOptions.google.thinkingConfig.thinkingLevel).toBe('low');
+  expect((await getCandidateModels({ purpose: 'parse', policy }))[0].name).toBe('google:gemini-3.5-flash-lite');
+});
 
-  it('returns active candidate models for parsing purpose in priority order (Gemini first, Groq fallback)', () => {
-    const candidates = getCandidateModels({ purpose: 'parse' });
-    expect(candidates.length).toBeGreaterThan(0);
+it('returns only configured providers and rejects incomplete or duplicate assignments', async () => {
+  vi.stubEnv('GROQ_API_KEY', '');
+  expect((await getCandidateModels()).every(model => model.name.startsWith('google:'))).toBe(true);
+  const broken = structuredClone(defaultAiPolicy);
+  delete broken.routes.vision;
+  expect(aiPolicySchema.safeParse(broken).success).toBe(false);
+  broken.routes.vision = ['medium', 'medium'];
+  expect(aiPolicySchema.safeParse(broken).success).toBe(false);
+});
 
-    const names = candidates.map((c) => c.name);
-    // Google Gemini prioritario en parseo de vehículos
-    expect(names[0]).toBe('google:gemini-3.5-flash-lite');
-    expect(names[1]).toBe('google:gemini-3.6-flash');
-    // Groq fallback habilitado para parse al final
-    expect(names[2]).toBe('groq:qwen/qwen3.8-27b');
-    expect(names[3]).toBe('groq:openai/gpt-oss-120b');
-  });
-
-  it('GUARANTEES no hallucinated or deprecated models exist in candidates list', () => {
-    const candidates = getCandidateModels({ purpose: 'parse' });
-    const names = candidates.map((c) => c.name);
-
-    // Modelos que fallaron empíricamente en este plan de API no deben volver a agregarse:
-    expect(names).not.toContain('google:gemini-2.5-flash');
-    expect(names).not.toContain('google:gemini-2.5-flash-lite');
-    expect(names).not.toContain('google:gemini-2.0-flash');
-    expect(names).not.toContain('groq:llama-3.3-70b-versatile');
-    expect(names).not.toContain('groq:llama-3.1-8b-instant');
-  });
-
-  it('prioritizes Groq for regular chat purpose with Gemini as fallback, excluding parse models', () => {
-    const chatCandidates = getCandidateModels({ purpose: 'chat' });
-    const names = chatCandidates.map((c) => c.name);
-
-    // Groq prioritario en chat general (ultra-rápido LPU)
-    expect(names[0]).toBe('groq:openai/gpt-oss-120b');
-    // Gemini como fallback de respaldo
-    expect(names[1]).toBe('google:gemini-3.5-flash-lite');
-    expect(names[2]).toBe('google:gemini-3.6-flash');
-    // qwen3.8-27b es solo para parse estructurado, no debe estar en chat general
-    expect(names).not.toContain('groq:qwen/qwen3.8-27b');
-  });
-
-  it('handles missing API keys gracefully without throwing exceptions', () => {
-    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-    delete process.env.GEMINI_API_KEY;
-    delete process.env.GROQ_API_KEY;
-
-    const candidates = getCandidateModels();
-    expect(candidates).toEqual([]);
-  });
-
-  it('allows parse-specific Gemini models without changing chat model defaults', () => {
-    process.env.GEMINI_PARSE_MODEL = 'gemini-parse-primary';
-    process.env.GEMINI_PARSE_FALLBACK_MODEL = 'gemini-parse-fallback';
-
-    const parseNames = getCandidateModels({ purpose: 'parse' }).map(candidate => candidate.name);
-    const chatNames = getCandidateModels({ purpose: 'chat' }).map(candidate => candidate.name);
-
-    expect(parseNames.slice(0, 2)).toEqual([
-      'google:gemini-parse-primary',
-      'google:gemini-parse-fallback',
-    ]);
-    expect(chatNames.slice(0, 2)).toEqual([
-      'groq:openai/gpt-oss-120b',
-      'google:gemini-3.5-flash-lite',
-    ]);
-  });
-
-  it('deduplica modelos repetidos y limpia espacios en la configuración', () => {
-    process.env.GEMINI_PARSE_MODEL = ' gemini-3.5-flash-lite ';
-    process.env.GEMINI_PARSE_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
-    process.env.GROQ_PARSE_MODEL = 'openai/gpt-oss-120b';
-    const candidates = getCandidateModels({ purpose: 'parse' });
-    expect(candidates.map(c => c.name)).toEqual(['google:gemini-3.5-flash-lite', 'groq:openai/gpt-oss-120b']);
-  });
-
-  it('configura razonamiento mínimo compatible y permite ajustarlo por entorno', () => {
-    const defaults = getCandidateModels({ purpose: 'parse' });
-    expect(defaults[0].providerOptions.google.thinkingConfig.thinkingLevel).toBe('minimal');
-    process.env.GEMINI_PARSE_MODEL = 'gemini-3.8-flash';
-    process.env.GEMINI_PARSE_THINKING_LEVEL = 'minimal';
-    expect(getCandidateModels({ purpose: 'parse' })[0].providerOptions.google.thinkingConfig.thinkingLevel).toBe('low');
-    process.env.GEMINI_PARSE_THINKING_LEVEL = 'medium';
-    expect(getCandidateModels({ purpose: 'parse' })[0].providerOptions.google.thinkingConfig.thinkingLevel).toBe('medium');
-  });
+it('paginates Gemini discovery and exposes only known capabilities with no key in the URL', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ models: [
+    { name: 'models/gemini-3.5-transcribe', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash-tts', supportedGenerationMethods: ['generateContent'] },
+  ], nextPageToken: 'next' }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ models: [
+    { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+  ] }) });
+  vi.stubGlobal('fetch', fetch);
+  const catalog = await listProviderModels('google', true);
+  expect(catalog.models.map(({ id, capabilities }) => [id, capabilities])).toEqual([
+    ['gemini-3.5-transcribe', ['audio']], ['gemini-3.8-flash', ['stream', 'json', 'image', 'audio']],
+  ]);
+  expect(fetch.mock.calls[1][0].searchParams.get('pageToken')).toBe('next');
+  expect(fetch.mock.calls[0][0].searchParams.has('key')).toBe(false);
 });

@@ -206,8 +206,6 @@ describe('Architectural Invariants & Project Directives (Guardrails)', () => {
         'R2_SECRET_ACCESS_KEY',
         'R2_PUBLIC_URL',
         'GOOGLE_GENERATIVE_AI_API_KEY',
-        'GEMINI_CHAT_MODEL',
-        'GEMINI_FALLBACK_MODEL',
         'GROQ_API_KEY',
       ];
 

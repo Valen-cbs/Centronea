@@ -1,5 +1,6 @@
 import { generateText, Output } from 'ai';
 import { getCandidateModels } from './aiModelRegistry.ts';
+import { beginAiAttempt } from './aiUsageService.ts';
 import { parsedCarSchema } from '../_schemas/carParsingSchemas.ts';
 import type { parseRequestSchema } from '../_schemas/carParsingSchemas.ts';
 import type { z } from 'zod';
@@ -313,8 +314,9 @@ export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number,
   return draft;
 }
 
-export async function parseCarInstruction({ text, currentState = {}, rate = null }: DraftRequest, signal = AbortSignal.timeout(25000)) {
-  const candidates = getCandidateModels({ purpose: 'parse' });
+export async function parseCarInstruction({ text, currentState = {}, rate = null, inputMode }: DraftRequest, signal = AbortSignal.timeout(25000)) {
+  const workflow = inputMode === 'voice' ? 'voiceParse' : 'parse';
+  const candidates = await getCandidateModels({ purpose: workflow });
   if (candidates.length === 0) {
     throw new HttpError(503, 'Servicio de IA no configurado.');
   }
@@ -329,20 +331,25 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
   let extractedData: SanitizedDraft | null = null;
   let lastError: unknown = null;
 
-  for (const candidate of candidates) {
+  for (const [index, candidate] of candidates.entries()) {
     signal.throwIfAborted();
     const startedAt = Date.now();
+    const candidateSignal = AbortSignal.any([signal, AbortSignal.timeout(6500)]);
+    const attempt = beginAiAttempt(workflow, candidate.name, index + 1);
+    let answered = false;
     try {
       const response = await generateText({
         model: candidate.model,
         prompt: systemPrompt,
         output: Output.json(),
         maxOutputTokens: 1200,
-        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6500)]),
+        abortSignal: candidateSignal,
         temperature: 0.1,
         maxRetries: 0,
         providerOptions: candidate.providerOptions,
       });
+      answered = true;
+      attempt.usage(response.usage);
 
       if (response.finishReason === 'length') throw new Error('Respuesta JSON truncada por el límite de tokens.');
       const jsonMatch = response.text.match(/\{[\s\S]*\}/);
@@ -357,10 +364,12 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
           appliedChanges: changedFields.length, blockedChanges: proposedFields.filter(field => !changedFields.includes(field)).length,
           model: candidate.name, durationMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
         extractedData = draft;
+        attempt.finish('ok');
         break;
       }
       throw new Error('El modelo no devolvió una ficha JSON válida.');
     } catch (err) {
+      attempt.finish(signal.aborted ? 'aborted' : candidateSignal.aborted ? 'timeout' : answered ? 'invalid' : 'error', err);
       signal.throwIfAborted();
       lastError = err;
       const message = err instanceof Error ? err.message : String(err);

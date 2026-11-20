@@ -1,0 +1,51 @@
+@startuml
+title UC-19 Activar una configuración de modelos
+autonumber
+actor Administrador as A
+boundary AdminAiModels as UI
+boundary "api/config" as API
+control AiPolicyService as S
+control AiModelRegistry as R
+database "ai_model_policy / Neon" as DB
+A -> UI : abrir Modelos y consumo
+UI -> API : GET scope=admin&view=ai-policy con JWT
+API -> DB : getPolicyRevision()
+DB --> API : política y revisión o valores iniciales
+API --> UI : configuración actual
+A -> UI : Actualizar modelos
+UI -> API : GET scope=admin&view=ai-models&refresh=1
+API -> R : listProviderModels(google), listProviderModels(groq)
+R --> API : opciones por capacidad y estado por proveedor
+API --> UI : catálogos privados
+A -> UI : reconfigurar perfiles o asignaciones
+A -> UI : Probar y activar
+UI -> API : POST save-ai-policy con JWT, política y revisión
+API -> API : validar JWT, tasa y esquema Zod
+API -> S : saveAiPolicy(revisión, política)
+S -> DB : getPolicyRevision()
+DB --> S : revisión activa
+alt revisión desactualizada
+  S --> API : 409
+  API --> UI : volver a cargar
+else revisión vigente
+  S -> R : comprobar catálogo y probar nuevas capacidades
+  alt prueba falla
+    R --> S : error de listado o prueba
+    S --> API : 400 o 422
+    API --> UI : conservar cambios y mostrar error
+  else pruebas exitosas
+    R --> S : resultados validados
+    S -> DB : publishPolicy(revisión, política)
+    alt actualización concurrente
+      DB --> S : ninguna fila modificada
+      S --> API : 409
+      API --> UI : volver a cargar
+    else confirmada
+      DB --> S : nueva revisión y política
+      S -> S : actualizar última política e invalidar caché local
+      S --> API : política confirmada
+      API --> UI : mostrar configuración activada
+    end
+  end
+end
+@enduml

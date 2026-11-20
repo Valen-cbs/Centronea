@@ -32,6 +32,7 @@ export function useVoiceInput({
   transcriptionService = defaultTranscriptionService,
   scrollRef: externalScrollRef,
   monitorAudio = false,
+  transcriptionContext,
 }: {
   onTranscript?: (text: string, autoSend?: boolean) => void;
   onStop?: () => void;
@@ -40,6 +41,7 @@ export function useVoiceInput({
   transcriptionService?: TranscriptionService;
   scrollRef?: RefObject<HTMLElement | null>;
   monitorAudio?: boolean;
+  transcriptionContext?: 'admin';
 } = {}) {
   const { audioLevel, startMeter, stopMeter } = useVoiceMeter(monitorAudio);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -199,7 +201,9 @@ export function useVoiceInput({
     if (!isCurrent()) return;
     setIsProcessing(true);
     try {
-      const transcribedText = (await transcriptionService.transcribe(audioBlob, { signal: controller?.signal }))?.trim();
+      const transcribedText = (await transcriptionService.transcribe(audioBlob, { signal: controller?.signal,
+        ...(transcriptionContext && { context: transcriptionContext }),
+      }))?.trim();
       if (!isCurrent()) return;
 
       const isSilence = !transcribedText || 
@@ -226,7 +230,7 @@ export function useVoiceInput({
         onStopRef.current?.();
       }
     }
-  }, [transcriptionService, clearSilenceTimer, stopMeter, scrollToActiveEnd, releaseSession]);
+  }, [transcriptionService, transcriptionContext, clearSilenceTimer, stopMeter, scrollToActiveEnd, releaseSession]);
 
   /**
    * Cancela inmediatamente la escucha/grabación descartando el audio

@@ -9,6 +9,7 @@ import { saveChatLog } from '../_repositories/chatLogsRepository.ts';
 import type { ChatAuditRecord } from '../_repositories/chatLogsRepository.ts';
 import type { ChatCommand } from '../_schemas/chatSchemas.ts';
 import { getCandidateModels } from './aiModelRegistry.ts';
+import { beginAiAttempt } from './aiUsageService.ts';
 
 export class ChatServiceError extends Error {
   readonly status: number;
@@ -43,15 +44,18 @@ export function sanitizeUserMessage(content: string) {
 }
 
 type ChatContext = Awaited<ReturnType<typeof getAgentContext>>;
-type ChatOptions = Pick<ChatCommand, 'sessionId' | 'currentCarId'> & { signal?: AbortSignal };
+type ChatOptions = Pick<ChatCommand, 'sessionId' | 'currentCarId' | 'inputMode'> & { signal?: AbortSignal };
 
 export async function processChatStream(messages: ChatCommand['messages'], options: ChatOptions = {}) {
   const startedAt = Date.now();
   let availableCars: ChatContext['availableCars'];
   let businessGuide: ChatContext['businessGuide'];
+  const workflow = options.inputMode === 'voice' ? 'voiceChat' : 'chat';
+  let candidates: Awaited<ReturnType<typeof getCandidateModels>>;
 
   try {
-    const context = await getAgentContext();
+    const [context, routed] = await Promise.all([getAgentContext(), getCandidateModels({ purpose: workflow })]);
+    candidates = routed;
     availableCars = context.availableCars;
     businessGuide = context.businessGuide;
   } catch (dbError) {
@@ -80,8 +84,6 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
     };
   });
 
-  const candidates = getCandidateModels();
-
   if (candidates.length === 0) {
     throw new ChatServiceError(503, 'El asesor virtual no está disponible temporalmente (falta configurar GOOGLE_GENERATIVE_AI_API_KEY o GROQ_API_KEY). Podés escribirnos por WhatsApp.', true);
   }
@@ -91,12 +93,14 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
   let firstChunk = '';
 
   const requestSignal = options.signal || AbortSignal.timeout(45000);
-  for (const candidate of candidates) {
+  for (const [index, candidate] of candidates.entries()) {
     requestSignal.throwIfAborted();
     const candidateController = new AbortController();
     const candidateSignal = AbortSignal.any([requestSignal, candidateController.signal]);
     const firstTokenTimer = setTimeout(() => candidateController.abort(), 4500);
     let iter: AsyncIterator<string> | undefined;
+    let providerError: unknown;
+    const attempt = beginAiAttempt(workflow, candidate.name, index + 1);
     try {
       const streamResult = streamText({
         model: candidate.model,
@@ -107,6 +111,8 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
         maxOutputTokens: 600,
         maxRetries: 0, // No esperar reintentos largos; saltar inmediatamente al siguiente candidato
         providerOptions: candidate.providerOptions,
+        onFinish: ({ totalUsage }) => attempt.usage(totalUsage),
+        onError: ({ error }) => { providerError = error; },
       });
 
       iter = streamResult.textStream[Symbol.asyncIterator]();
@@ -115,6 +121,7 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
 
       // Si el stream terminó sin emitir texto (error 429, 503 o cuota agotada), pasar al siguiente modelo
       if (first.done || !first.value) {
+        attempt.finish(providerError ? 'error' : 'invalid', providerError);
         console.warn(`[Chat Fallback] Modelo ${candidate.name} no devolvió tokens, probando siguiente...`);
         candidateController.abort();
         await iter.return?.();
@@ -122,12 +129,27 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
       }
 
       firstChunk = first.value;
-      iterator = iter;
+      attempt.first();
+      const source = iter;
+      iterator = {
+        async next() {
+          try {
+            const result = await source.next();
+            if (result.done) attempt.finish(providerError ? 'error' : 'ok', providerError);
+            return result;
+          } catch (error) { attempt.finish(requestSignal.aborted ? 'aborted' : 'error', error); throw error; }
+        },
+        async return() {
+          attempt.finish('aborted');
+          return source.return ? source.return() : { done: true, value: undefined };
+        },
+      };
       successfulModelName = candidate.name;
       console.info('[CentroAI Latency]', { model: candidate.name, contextMs,
         firstTextMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
       break;
     } catch (candidateError) {
+      attempt.finish(requestSignal.aborted ? 'aborted' : candidateSignal.aborted ? 'timeout' : 'error', providerError ?? candidateError);
       candidateController.abort();
       try { await iter?.return?.(); } catch {}
       requestSignal.throwIfAborted();

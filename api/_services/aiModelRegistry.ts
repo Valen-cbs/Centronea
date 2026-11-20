@@ -1,70 +1,177 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
+import { generateText, Output } from 'ai';
 import type { LanguageModel, streamText } from 'ai';
+import { z } from 'zod';
+import { aiCapability, modelKey, modelRefSchema } from '../../shared/aiPolicy.ts';
+import type { AiCapability, AiModelOption, AiPolicy, AiWorkflow, ModelListing, ModelRef } from '../../shared/aiPolicy.ts';
+import { getRuntimeAiPolicy, modelsFor } from './aiPolicyService.ts';
+import { invalidateData, rememberData } from '../_lib/dataCache.ts';
+import { HttpError } from '../_lib/httpError.ts';
+import { beginAiAttempt } from './aiUsageService.ts';
 
-interface ModelCandidate {
-  name: string;
-  model: LanguageModel;
-  providerOptions?: Parameters<typeof streamText>[0]['providerOptions'];
+type ProviderId = ModelRef['provider'];
+type ProviderOptions = Parameters<typeof streamText>[0]['providerOptions'];
+export interface ModelCandidate { name: string; model: LanguageModel; providerOptions?: ProviderOptions }
+export interface AudioInput { audioBuffer: Buffer<ArrayBuffer>; mimeType: string; prompt?: string; signal: AbortSignal }
+export interface AudioResult { text: string; usage?: Awaited<ReturnType<typeof generateText>>['usage']; seconds?: number }
+interface AiProviderAdapter {
+  list(key: string): Promise<AiModelOption[]>;
+  language(ref: ModelRef, key: string, workflow: AiWorkflow): ModelCandidate;
+  transcribe(ref: ModelRef, key: string, input: AudioInput): Promise<AudioResult>;
 }
 
-/**
- * Retorna la lista de modelos de IA candidatos en orden de prioridad y estabilidad según el contexto:
- * - Chat cliente (texto / audio): Groq tiene prioridad por respuesta ultra-rápida (LPU).
- * - Modo Parse: Flash-Lite primero para extraer fichas sin esperar a un modelo de razonamiento pesado.
- * Si el proveedor prioritario no responde o agota cuota, actúa automáticamente el otro como fallback de respaldo.
- */
-export function getCandidateModels({ purpose = 'chat' }: { purpose?: 'chat' | 'parse' } = {}): ModelCandidate[] {
-  const googleCandidates: ModelCandidate[] = [];
-  const groqCandidates: ModelCandidate[] = [];
+export const getProviderKey = (provider: ProviderId) => provider === 'google'
+  ? process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY : process.env.GROQ_API_KEY;
 
-  // 1. Google Gemini (Líder en fluidez conversacional, 1M TPM y calidez en español)
-  const googleApiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY;
-  const configuredModel = (key: string, fallback: string) => process.env[key]?.trim() || fallback;
-  const geminiChatModel = configuredModel('GEMINI_CHAT_MODEL', 'gemini-3.5-flash-lite');
-  const geminiFallbackModel = configuredModel('GEMINI_FALLBACK_MODEL', 'gemini-3.6-flash');
-  const geminiParseModel = configuredModel('GEMINI_PARSE_MODEL', 'gemini-3.5-flash-lite');
-  const geminiParseFallbackModel = configuredModel('GEMINI_PARSE_FALLBACK_MODEL', 'gemini-3.6-flash');
-  if (googleApiKey) {
-    const google = createGoogleGenerativeAI({ apiKey: googleApiKey });
-    const modelIds = purpose === 'parse'
-      ? [geminiParseModel, geminiParseFallbackModel]
-      : [geminiChatModel, geminiFallbackModel];
-    for (const modelId of new Set(modelIds)) {
-      const thinkingLevel = process.env[purpose === 'parse' ? 'GEMINI_PARSE_THINKING_LEVEL' : 'GEMINI_CHAT_THINKING_LEVEL'];
-      // Gemini 3.8 y Pro no admiten "minimal"; respetar también modelos personalizados de otras familias.
-      const defaultLevel = /gemini-3\.(?:5-flash-lite|6-flash)/.test(modelId) ? 'minimal' : 'low';
-      const level = thinkingLevel && ['minimal', 'low', 'medium', 'high'].includes(thinkingLevel) ? thinkingLevel : defaultLevel;
-      const compatibleLevel = level === 'minimal' && !/flash-lite|gemini-3\.6-flash|gemini-3-flash/.test(modelId) ? 'low' : level;
-      googleCandidates.push({ name: `google:${modelId}`, model: google(modelId),
-        ...(/^gemini-[34]/.test(modelId) ? { providerOptions: { google: { thinkingConfig: { thinkingLevel: compatibleLevel } } } } : {}),
-      });
+function option(provider: ProviderId, id: unknown, label: unknown, capabilities: AiCapability[]): AiModelOption[] {
+  const result = modelRefSchema.safeParse({ provider, id });
+  return result.success && capabilities.length ? [{ ...result.data, label: typeof label === 'string' ? label : result.data.id, capabilities }] : [];
+}
+
+const googleList = z.object({ models: z.array(z.object({ name: z.string(), displayName: z.string().optional(),
+  supportedGenerationMethods: z.array(z.string()).optional() })), nextPageToken: z.string().optional() });
+const groqList = z.object({ data: z.array(z.object({ id: z.string(), active: z.boolean().optional() })) });
+const groqTranscription = z.object({ text: z.string(), duration: z.number().nonnegative().optional() });
+
+async function fetchProvider(url: URL | string, headers: Record<string, string>) {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw Object.assign(new Error('No se pudo consultar el proveedor.'), { statusCode: response.status });
+  return response.json();
+}
+
+function googleCapabilities(id: string, methods?: unknown): AiCapability[] {
+  if (!Array.isArray(methods) || !methods.includes('generateContent')) return [];
+  if (/^gemini-.*transcribe/.test(id)) return ['audio'];
+  return /^gemini-(?:[234](?:[.-])|flash(?:-lite)?-latest)/.test(id) && !/tts|live|image|robotics|deep-research|computer-use/.test(id)
+    ? ['stream', 'json', 'image', 'audio'] : [];
+}
+
+const google: AiProviderAdapter = {
+  async list(key) {
+    const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
+    url.searchParams.set('pageSize', '100');
+    const options: AiModelOption[] = [];
+    for (let page = 0; page < 5; page++) {
+      const result = googleList.parse(await fetchProvider(new URL(url), { 'x-goog-api-key': key }));
+      for (const row of result.models) {
+        if (typeof row?.name !== 'string') continue;
+        const id = row.name.replace(/^models\//, '');
+        options.push(...option('google', id, row.displayName, googleCapabilities(id, row.supportedGenerationMethods)));
+      }
+      if (typeof result.nextPageToken !== 'string' || !result.nextPageToken) return options;
+      url.searchParams.set('pageToken', result.nextPageToken);
     }
-  }
+    return options;
+  },
+  language(ref, key, workflow) {
+    const model = createGoogleGenerativeAI({ apiKey: key })(ref.id);
+    const thinkingLevel = /^(gemini-3\.5-flash-lite|gemini-3\.6-flash)$/.test(ref.id) ? 'minimal' : 'low';
+    const providerOptions = /^(gemini-[34])/.test(ref.id) && ['chat', 'voiceChat', 'parse', 'voiceParse', 'catalog'].includes(workflow)
+      ? { google: { thinkingConfig: { thinkingLevel } } } : undefined;
+    return { name: modelKey(ref), model, providerOptions };
+  },
+  async transcribe(ref, key, { audioBuffer, mimeType, prompt, signal }) {
+    const result = await generateText({ model: this.language(ref, key, 'chatDictation').model,
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: prompt || 'Transcribí literalmente el audio en español. Devolvé sólo las palabras. Si no hay voz inteligible, respondé SILENCE.' },
+        { type: 'file', data: audioBuffer, mediaType: mimeType },
+      ] }], maxRetries: 0, maxOutputTokens: 1000, abortSignal: signal });
+    return { text: result.text, usage: result.usage };
+  },
+};
 
-  // 2. Groq (Ultra-rápido por hardware LPU)
-  const groqApiKey = process.env.GROQ_API_KEY;
-  const groqParseModel = configuredModel('GROQ_PARSE_MODEL', 'qwen/qwen3.8-27b');
-  const groqChatModel = configuredModel('GROQ_CHAT_MODEL', 'openai/gpt-oss-120b');
-  if (groqApiKey) {
-    const groq = createOpenAI({
-      baseURL: 'https://api.groq.com/openai/v1',
-      apiKey: groqApiKey,
-    });
-    if (purpose === 'parse') {
-      groqCandidates.push({ name: `groq:${groqParseModel}`, model: groq.chat(groqParseModel) });
+const groqBase = 'https://api.groq.com/openai/v1';
+const groq: AiProviderAdapter = {
+  async list(key) {
+    const result = groqList.parse(await fetchProvider(`${groqBase}/models`, { Authorization: `Bearer ${key}` }));
+    return result.data.flatMap(row => row.id && row.active !== false
+      ? option('groq', row.id, row.id, /^whisper-/.test(row.id) ? ['audio']
+        : /guard|orpheus|embed|vision|tts/.test(row.id) ? [] : ['stream', 'json']) : []);
+  },
+  language(ref, key) {
+    return { name: modelKey(ref), model: createOpenAI({ baseURL: groqBase, apiKey: key }).chat(ref.id),
+      ...(/^openai\/gpt-oss-/.test(ref.id) ? { providerOptions: { openai: { reasoningEffort: 'low' } } } : {}) };
+  },
+  async transcribe(ref, key, { audioBuffer, mimeType, signal }) {
+    const form = new FormData();
+    const extension = /mp4|m4a/.test(mimeType) ? 'mp4' : /mpeg|mp3/.test(mimeType) ? 'mp3'
+      : /wav/.test(mimeType) ? 'wav' : /ogg/.test(mimeType) ? 'ogg' : 'webm';
+    form.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${extension}`);
+    form.append('model', ref.id);
+    form.append('language', 'es');
+    form.append('response_format', 'verbose_json');
+    const response = await fetch(`${groqBase}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal });
+    if (!response.ok) throw Object.assign(new Error('No se pudo transcribir el audio.'), { statusCode: response.status });
+    const data = groqTranscription.parse(await response.json());
+    return { text: data.text, seconds: data.duration };
+  },
+};
+
+const adapters: Record<ProviderId, AiProviderAdapter> = { google, groq };
+
+export async function getCandidateModels({ purpose = 'chat', policy }: { purpose?: AiWorkflow; policy?: AiPolicy } = {}): Promise<ModelCandidate[]> {
+  return modelsFor(purpose, policy ?? await getRuntimeAiPolicy()).flatMap(ref => {
+    const key = getProviderKey(ref.provider);
+    return key ? [adapters[ref.provider].language(ref, key, purpose)] : [];
+  });
+}
+
+export function transcribeWithModel(ref: ModelRef, key: string, input: AudioInput) {
+  return adapters[ref.provider].transcribe(ref, key, input);
+}
+
+export async function listProviderModels(provider: ProviderId, refresh = false): Promise<ModelListing> {
+  const key = getProviderKey(provider);
+  const namespace = `ai-model-directory:${provider}`;
+  if (refresh) invalidateData(namespace);
+  if (key) {
+    try {
+      return await rememberData(namespace, {}, async () => ({ provider, checkedAt: new Date().toISOString(),
+        models: await adapters[provider].list(key), unavailable: false }), { ttlSeconds: 120 });
+    } catch { /* Cada proveedor puede fallar de forma independiente. */ }
+  }
+  return { provider, checkedAt: null, models: [], unavailable: true };
+}
+
+export async function probeModel(ref: ModelRef, workflow: AiWorkflow) {
+  const key = getProviderKey(ref.provider);
+  if (!key) throw new HttpError(400, 'El proveedor no tiene una clave configurada.');
+  const signal = AbortSignal.timeout(8000);
+  const attempt = beginAiAttempt(workflow, modelKey(ref), 1);
+  const capability = aiCapability[workflow];
+  try {
+    if (capability === 'audio') {
+      const audioBuffer = Buffer.alloc(16044);
+      audioBuffer.write('RIFF'); audioBuffer.writeUInt32LE(audioBuffer.length - 8, 4); audioBuffer.write('WAVEfmt ', 8);
+      audioBuffer.writeUInt32LE(16, 16); audioBuffer.writeUInt16LE(1, 20); audioBuffer.writeUInt16LE(1, 22);
+      audioBuffer.writeUInt32LE(8000, 24); audioBuffer.writeUInt32LE(16000, 28); audioBuffer.writeUInt16LE(2, 32);
+      audioBuffer.writeUInt16LE(16, 34); audioBuffer.write('data', 36); audioBuffer.writeUInt32LE(16000, 40);
+      const result = await transcribeWithModel(ref, key, { audioBuffer, mimeType: 'audio/wav', signal });
+      attempt.usage(result.usage); attempt.finish('ok', undefined, result.seconds);
+      return;
     }
-    groqCandidates.push({ name: `groq:${groqChatModel}`, model: groq.chat(groqChatModel),
-      ...(/^openai\/gpt-oss-/.test(groqChatModel) ? { providerOptions: { openai: { reasoningEffort: 'low' } } } : {}),
-    });
+    const { model, providerOptions } = adapters[ref.provider].language(ref, key, workflow);
+    if (capability === 'stream') {
+      const { streamText: stream } = await import('ai');
+      const result = stream({ model, providerOptions, prompt: 'Respondé solamente OK.', maxOutputTokens: 400, maxRetries: 0, abortSignal: signal });
+      let text = '';
+      for await (const part of result.textStream) { if (part.trim()) attempt.first(); text += part; }
+      attempt.usage(await result.totalUsage);
+      if (!text.trim()) throw new Error('El modelo no emitió texto.');
+    } else {
+      const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/90AAAAASUVORK5CYII=', 'base64');
+      const result = await generateText({ model, providerOptions, messages: [{ role: 'user', content: [
+        { type: 'text', text: 'Devolvé un objeto JSON con la clave ok y el valor booleano true.' },
+        ...(capability === 'image' ? [{ type: 'file' as const, data: image, mediaType: 'image/png' }] : []),
+      ] }], output: Output.json(), maxOutputTokens: 400, abortSignal: signal, maxRetries: 0 });
+      attempt.usage(result.usage);
+      const value = result.output;
+      if (!value || typeof value !== 'object' || !('ok' in value) || value.ok !== true) throw new Error('JSON de prueba inválido.');
+    }
+    attempt.finish('ok');
+  } catch (error) {
+    attempt.finish(signal.aborted ? 'timeout' : 'error', error);
+    throw new HttpError(422, `La prueba de ${ref.id} no completó la operación de ${capability}. Revisá la cuota y probá de nuevo.`);
   }
-
-  // Priorización contextual:
-  // - Chat cliente (texto o notas de audio en chat estándar): Groq primero, Gemini de respaldo.
-  // - Carga de vehículos (Parse): Gemini primero, Groq de respaldo.
-  if (purpose === 'chat') {
-    return [...new Map([...groqCandidates, ...googleCandidates].map(candidate => [candidate.name, candidate])).values()];
-  }
-
-  return [...new Map([...googleCandidates, ...groqCandidates].map(candidate => [candidate.name, candidate])).values()];
 }
