@@ -10,9 +10,8 @@ type DraftChanges = Awaited<ReturnType<typeof requestCarDraft>>['changes'];
 
 /**
  * AdminVoiceAssistant - Botón Inteligente de Carga de Vehículos por Voz.
- * Permite transcripción y feedback en tiempo real mientras el admin habla,
- * cancelación real de la consulta a la IA (AbortController, patrón CentroAI),
- * y carga directa de datos en la ficha sin desplegables ni notificaciones invasivas.
+ * Graba el dictado, muestra el texto final para revisar y aplica los cambios
+ * de la ficha cuando el administrador lo confirma.
  */
 export default function AdminVoiceAssistant({ currentState, onApplyDraft, className = '', label = 'Cargar con voz', disabled = false }: {
   currentState: DraftInput['currentState']; onApplyDraft: (changes: DraftChanges) => void;
@@ -23,19 +22,11 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const [isDrafting, setIsDrafting] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
   const [assistantAnswer, setAssistantAnswer] = useState('');
-  const transcriptRef = useRef('');
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const transcriptArea = useRef<HTMLDivElement>(null);
-  const followTranscript = useRef(true);
   const [isEditing, setIsEditing] = useState(false);
   const [isManualTyping, setIsManualTyping] = useState(false);
   const [manualText, setManualText] = useState('');
-
-  useEffect(() => {
-    const element = transcriptArea.current;
-    if (element && followTranscript.current && !isEditing) element.scrollTop = element.scrollHeight;
-  }, [transcript, isEditing]);
 
   const showFeedback = (message: string) => {
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
@@ -61,9 +52,9 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const {
     isListening,
     isPreparing,
+    isRecordingReady,
     isSpeaking = false,
     audioLevel = 0,
-    hasLiveTranscription = false,
     isProcessing: isVoiceProcessing,
     isSupported: isVoiceSupported,
     errorMessage: voiceError,
@@ -72,17 +63,10 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     cancelListening,
   } = useVoiceInput({
     monitorAudio: true,
+    transcriptionMode: 'recording',
     transcriptionContext: 'admin',
     vocabulary: [currentState?.marca, currentState?.modelo].filter(Boolean).join(' ').trim().slice(0, 120),
-    onTranscript: (spokenText, autoSend = false, alternate) => {
-      const clean = (spokenText || '').trim();
-      if (!clean) return;
-      setTranscript(clean);
-      transcriptRef.current = clean;
-      if (autoSend) {
-        processVoice(clean, 'voice', alternate);
-      }
-    },
+    onFinalTranscript: setTranscript,
   });
 
   useEffect(() => {
@@ -93,7 +77,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setIsDrafting(false);
     setAssistantAnswer('');
     setTranscript('');
-    transcriptRef.current = '';
     setIsEditing(false);
     setIsManualTyping(false);
   }, [disabled, cancelListening]);
@@ -105,9 +88,9 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   }, [voiceError]);
 
   /** Interpreta la transcripción para completar los campos de la ficha. */
-  const processVoice = async (textToProcess?: string, inputMode: 'text' | 'voice' = 'voice', alternateText?: string) => {
+  const processVoice = async (textToProcess: string, inputMode: 'text' | 'voice' = 'voice') => {
     if (disabled) return;
-    const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
+    const cleanText = textToProcess.trim();
     if (!cleanText) {
       showFeedback('No se detectó voz');
       return;
@@ -134,7 +117,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
           currentState,
           rate: usdToArsRate,
           ...(inputMode === 'voice' && { inputMode }),
-          ...(alternateText && { alternateText: alternateText.slice(0, 4000) }),
         },
         { signal: controller.signal }
       );
@@ -171,7 +153,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         setIsDrafting(false);
         if (completed) {
           setTranscript('');
-          transcriptRef.current = '';
         }
         setIsEditing(false);
       }
@@ -179,6 +160,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   };
 
   const isBusy = isDrafting || isVoiceProcessing;
+  const canFinishRecording = isListening || isRecordingReady;
 
   /**
    * Cancela de forma real la consulta a la IA a nivel de red y resetea el estado.
@@ -191,22 +173,18 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     cancelListening();
     setIsDrafting(false);
     setTranscript('');
-    transcriptRef.current = '';
     setIsEditing(false);
   };
 
   /** Finaliza el dictado o aplica el texto que el administrador ya revisó. */
   const handleSend = () => {
-    // Mientras graba, cerramos la captura y dejamos que la IA transcriba el
-    // audio completo. Enviar el texto parcial del navegador perdía datos.
-    if (isListening) {
-      stopListening(true);
+    if (canFinishRecording) {
+      stopListening();
       return;
     }
 
-    const current = (transcriptRef.current || transcript).trim();
-    if (current) {
-      processVoice(current);
+    if (transcript.trim()) {
+      processVoice(transcript);
       return;
     }
 
@@ -219,7 +197,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const handleCancel = () => {
     cancelListening();
     setTranscript('');
-    transcriptRef.current = '';
     setFeedbackStatus(null);
     setIsEditing(false);
   };
@@ -233,11 +210,9 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     }
 
     setTranscript('');
-    transcriptRef.current = '';
     setFeedbackStatus(null);
     setAssistantAnswer('');
     setIsEditing(false);
-    followTranscript.current = true;
     startListening('');
   };
 
@@ -245,7 +220,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     return <button type="button" disabled className={`btn-secondary ${className}`}><Mic className="h-4 w-4" />{label}</button>;
   }
 
-  if (isListening || isBusy || (transcript && !isManualTyping)) {
+  if (canFinishRecording || isBusy || ((transcript || isEditing) && !isManualTyping)) {
     return <section className={`admin-voice-session ${className}`} aria-label="Dictado del vehículo">
       <header className="admin-voice-session-header">
         <div className="admin-voice-status" role="status">
@@ -254,27 +229,27 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
           </span>
           <div><strong>{isBusy ? isVoiceProcessing ? 'Transcribiendo audio…' : 'Completando ficha…'
             : isPreparing ? 'Activando micrófono…'
-            : isListening ? isSpeaking ? 'Te estoy escuchando' : 'Micrófono activo' : 'Dictado listo'}</strong>
-            <small>{isBusy || isPreparing ? '' : isListening ? hasLiveTranscription ? 'Transcripción en vivo' : 'Esperando las primeras palabras…' : 'Podés revisar el texto antes de cargar'}</small></div>
+            : isRecordingReady ? 'Límite de 2 minutos alcanzado'
+            : isListening ? 'Grabando audio' : 'Dictado listo'}</strong>
+            <small>{isBusy || isPreparing ? '' : isRecordingReady ? 'Podés transcribir este tramo o descartarlo.'
+              : isListening ? 'Hablá con naturalidad. Vas a ver el texto al finalizar.' : 'Revisá el texto antes de aplicarlo a la ficha.'}</small></div>
         </div>
-        <div className="admin-voice-level" aria-label={isSpeaking ? 'Voz detectada' : 'Esperando voz'}>
+        {isListening && <div className="admin-voice-level" aria-label={isSpeaking ? 'Voz detectada' : 'Esperando voz'}>
           {[.45, .75, 1, .6, .9, .5, .8].map((weight, index) => <span key={index} style={{ transform: `scaleY(${.12 + Math.min(1, audioLevel || (isSpeaking ? .35 : 0)) * weight})` }} />)}
-        </div>
+        </div>}
       </header>
-      {(isListening || transcript) && <div ref={transcriptArea} className="admin-voice-transcript" aria-label="Transcripción en vivo" aria-live="off"
-        onScroll={event => {
-          const area = event.currentTarget;
-          followTranscript.current = area.scrollHeight - area.clientHeight - area.scrollTop < 24;
-        }}>
-        {isEditing && !isBusy ? <textarea aria-label="Editar transcripción" value={transcript} onChange={event => { setTranscript(event.target.value); transcriptRef.current = event.target.value; }} className="admin-voice-transcript-editor" autoFocus /> : transcript ? <p>{transcript}</p> : <p className="admin-voice-placeholder">Hablá con naturalidad. Tu dictado aparecerá acá.</p>}
+      {(transcript || isEditing) && <div className="admin-voice-transcript" aria-label="Transcripción del dictado">
+        {isEditing && !isBusy ? <textarea aria-label="Editar transcripción" value={transcript} onChange={event => setTranscript(event.target.value)} className="admin-voice-transcript-editor" autoFocus /> : <p>{transcript}</p>}
       </div>}
       {!isListening && (voiceError || feedbackStatus) && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{voiceError || feedbackStatus}</p>}
       {isBusy ? <footer className="admin-voice-session-actions">
         <button type="button" onClick={handleAbortQuery} className="touch-manipulation" aria-label="Detener consulta a la IA"><Square size={14} /><span>Detener</span></button>
       </footer> : <footer className="admin-voice-session-actions">
         <button type="button" onClick={handleCancel} className="admin-voice-cancel touch-manipulation" aria-label="Cancelar dictado"><X size={15} /><span>Cancelar</span></button>
-        <button type="button" onClick={() => { if (!isEditing && isListening) stopListening(false); setIsEditing(value => !value); }} className="admin-voice-edit touch-manipulation" disabled={!transcript} aria-label={isEditing ? 'Confirmar texto' : 'Editar texto'}><Edit2 size={15} /><span>{isEditing ? 'Listo' : 'Editar'}</span></button>
-        <button type="button" onClick={handleSend} disabled={isPreparing} className="admin-voice-apply touch-manipulation" aria-label="Cargar"><ArrowRight size={15} /><span>Cargar</span></button>
+        {!canFinishRecording && <button type="button" onClick={() => setIsEditing(value => !value)} className="admin-voice-edit touch-manipulation" aria-label={isEditing ? 'Confirmar texto' : 'Editar texto'}><Edit2 size={15} /><span>{isEditing ? 'Listo' : 'Editar'}</span></button>}
+        <button type="button" onClick={handleSend} disabled={isPreparing || (!canFinishRecording && !transcript.trim())} className="admin-voice-apply touch-manipulation">
+          <ArrowRight size={15} /><span>{isRecordingReady ? 'Transcribir grabación' : isListening ? 'Finalizar dictado' : 'Aplicar a la ficha'}</span>
+        </button>
       </footer>}
     </section>;
   }

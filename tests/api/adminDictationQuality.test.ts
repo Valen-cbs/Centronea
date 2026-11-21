@@ -10,8 +10,9 @@ vi.mock('../../api/_services/aiUsageService.ts', () => ({
 }));
 
 import { transcribeAudio } from '../../api/_services/transcriptionService.ts';
-import { buildCarParsingPrompt } from '../../api/_services/carParsingService.ts';
-import { parsedCarSchema } from '../../api/_schemas/carParsingSchemas.ts';
+import { parsedCarSchema, parseRequestSchema } from '../../api/_schemas/carParsingSchemas.ts';
+import transcribe from '../../api/transcribe.ts';
+import { createApiResponse, invokeApiRoute } from '../helpers/http.ts';
 
 afterEach(() => recognize.mockReset());
 
@@ -25,16 +26,22 @@ it('consulta un respaldo cuando el audio final se reconoció con baja confianza'
   expect(recognize.mock.calls[0][2].prompt).toContain('Ford Ranger XLT');
 });
 
-it('entrega la vista previa usando un solo proveedor', async () => {
-  recognize.mockResolvedValueOnce({ text: 'Ford Ranger XLT', uncertain: true });
-  await expect(transcribeAudio({ audioBuffer: Buffer.alloc(3000), context: 'admin', preview: true })).resolves.toBe('Ford Ranger XLT');
-  expect(recognize).toHaveBeenCalledTimes(1);
+it('rechaza una vista previa de una pestaña anterior sin consumir el proveedor', async () => {
+  const response = await invokeApiRoute(transcribe, {
+    method: 'POST',
+    headers: {},
+    query: { preview: '1' },
+    body: { audio: 'AAAA' },
+  }, createApiResponse());
+  expect(response.statusCode).toBe(410);
+  expect(response.headers['Cache-Control']).toBe('no-store');
+  expect(recognize).not.toHaveBeenCalled();
 });
 
-it('usa el texto alternativo para la pronunciación y pide confirmar cifras ambiguas', () => {
-  const prompt = buildCarParsingPrompt({ text: 'Ford Ranger XLS, cuarenta mil kilómetros', alternateText: 'Ford Ranger XLT, catorce mil kilómetros' });
-  expect(prompt).toContain('Ford Ranger XLT, catorce mil kilómetros');
-  expect(prompt).toContain('pedí confirmación en respuestaAsistente');
+it('admite la solicitud de un cliente anterior y conserva solamente el texto confirmado', () => {
+  const text = 'Ford Ranger XLS, cuarenta mil kilómetros';
+  const request = parseRequestSchema.parse({ text, inputMode: 'voice', alternateText: 'Ford Ranger XLT, catorce mil kilómetros' });
+  expect(request).toEqual({ text, inputMode: 'voice', currentState: {} });
 });
 
 it('normaliza pick-up y conserva otros campos si el tipo sugerido es ambiguo', () => {

@@ -26,7 +26,7 @@ describe('api/_services/transcriptionService.js', () => {
 
     it('rejects registering an invalid provider without transcribe function', () => {
       expect(() => {
-        transcriptionRegistry.register('invalid', {});
+        Reflect.apply(transcriptionRegistry.register, transcriptionRegistry, ['invalid', {}]);
       }).toThrow(/debe implementar el método transcribe/);
     });
 
@@ -81,11 +81,11 @@ describe('api/_services/transcriptionService.js', () => {
       const originalGroqKey = process.env.GROQ_API_KEY;
       process.env.GROQ_API_KEY = 'mock-groq-key';
 
-      let capturedFormData = null;
+      const captured: { form?: FormData } = {};
       const originalFetch = globalThis.fetch;
       globalThis.fetch = vi.fn().mockImplementation(async (url, options) => {
         if (typeof url === 'string' && url.includes('groq.com')) {
-          capturedFormData = options.body;
+          captured.form = options.body;
           return {
             ok: true,
             json: async () => ({ text: 'Fiat Cronos 2023 1.3 Drive' }),
@@ -103,8 +103,8 @@ describe('api/_services/transcriptionService.js', () => {
         });
 
         expect(result).toBe('Fiat Cronos 2023 1.3 Drive');
-        const fileEntry = capturedFormData?.get('file');
-        expect(fileEntry?.name).toBe('audio.mp4');
+        const fileEntry = captured.form?.get('file');
+        expect(fileEntry instanceof File ? fileEntry.name : undefined).toBe('audio.mp4');
       } finally {
         if (originalGroqKey) {
           process.env.GROQ_API_KEY = originalGroqKey;
@@ -131,7 +131,7 @@ describe('api/_services/transcriptionService.js', () => {
       });
 
       try {
-        const provider = new GeminiTranscriptionProvider({ apiKey: '' });
+        const provider = new GeminiTranscriptionProvider();
         const buffer = Buffer.alloc(3000, 1);
         const result = await provider.transcribe({
           audioBuffer: buffer,
@@ -145,6 +145,32 @@ describe('api/_services/transcriptionService.js', () => {
           delete process.env.GROQ_API_KEY;
         }
         globalThis.fetch = originalFetch;
+      }
+    });
+
+    it('descarta una despedida inventada con silencio sin pedirle a otro modelo que complete el audio', async () => {
+      vi.stubEnv('GROQ_API_KEY', 'mock-groq-key');
+      vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'mock-google-key');
+      const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({
+        text: 'Gracias por ver el video.',
+        segments: [{ text: 'Gracias por ver el video.', no_speech_prob: .92, avg_logprob: -1.4 }],
+      }));
+      vi.stubGlobal('fetch', fetch);
+      try {
+        await expect(transcribeAudio({
+          audioBuffer: Buffer.alloc(3000, 1),
+          context: 'admin',
+          vocabulary: 'Ford Ranger',
+        })).resolves.toBe('');
+        expect(fetch).toHaveBeenCalledOnce();
+        const form = fetch.mock.lastCall?.[1]?.body;
+        expect(form).toBeInstanceOf(FormData);
+        if (!(form instanceof FormData)) throw new Error('Se esperaba un formulario de audio');
+        expect(form.get('language')).toBe('es');
+        expect(form.get('prompt')).toBe('Español de Argentina. Ficha de un vehículo. Ford Ranger');
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
       }
     });
 

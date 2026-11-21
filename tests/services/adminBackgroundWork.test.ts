@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryReadCache } from '../../src/lib/memoryReadCache.js';
 import { createAdminInventoryQueries } from '../../src/services/adminInventory.js';
 import { createAdminVehicleWork, vehicleWorkKey, VehicleSessionChanged } from '../../src/services/adminVehicleWork.js';
-import { startDictationPreview } from '../../src/services/audio/dictationPreview.js';
 import * as adminAuth from '../../src/lib/adminAuth.js';
 import { getCachedAdminData, setCachedAdminData } from '../../src/services/adminDataCache.js';
 import type { AdminReadCache } from '../../src/services/adminDataCache.js';
@@ -105,24 +104,6 @@ describe('escrituras en segundo plano', () => {
     expect(upload).not.toHaveBeenCalled();
     expect(work.get(key)).toBeUndefined();
   });
-});
-
-it('detiene la vista previa pendiente al cerrar el micrófono e ignora su respuesta tardía', async () => {
-  vi.useFakeTimers();
-  const pending = deferred<string>();
-  const transcribe = vi.fn(() => pending.promise);
-  const onText = vi.fn();
-  const audio = new Blob([new Uint8Array(3000)], { type: 'audio/webm' });
-  const preview = startDictationPreview({ readAudio: () => audio, service: { transcribe }, onText });
-  await vi.advanceTimersByTimeAsync(1399);
-  expect(transcribe).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(1);
-  expect(transcribe).toHaveBeenCalledExactlyOnceWith(audio, { context: 'admin', preview: true, signal: expect.any(AbortSignal) });
-  preview.stop();
-  pending.resolve('Texto tardío');
-  await vi.advanceTimersByTimeAsync(20000);
-  expect(onText).not.toHaveBeenCalled();
-  expect(transcribe).toHaveBeenCalledOnce();
 });
 
 it('normaliza el tipo de audio que envían Safari y Chrome', () => {

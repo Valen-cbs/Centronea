@@ -9,7 +9,6 @@ interface TranscriptionRequest {
   mimeType: string;
   prompt?: string;
   context?: 'chat' | 'admin';
-  preview?: boolean;
 }
 
 interface TranscriptionProvider {
@@ -17,38 +16,36 @@ interface TranscriptionProvider {
   transcribe(request: TranscriptionRequest): Promise<string>;
 }
 
-const ADMIN_VEHICLE_DICTATION_PROMPT =
-  'Ficha de vehículo en Argentina. Toyota Corolla, Hilux, Ford Ranger, Volkswagen Amarok, Chevrolet Tracker, Fiat Cronos, Peugeot, Renault, Nissan, Honda, Jeep, Citroën, Hyundai, Kia, Chery, BAIC, DFSK, Mercedes-Benz, BMW, Audi. Versión, año, kilometraje, kilómetros, mil dólares, millones de pesos, transmisión, cuotas.';
+const ADMIN_VEHICLE_DICTATION_PROMPT = 'Español de Argentina. Ficha de un vehículo.';
 
 // Conserva el identificador del cliente anterior; los proveedores reales se eligen por política.
 export class GeminiTranscriptionProvider implements TranscriptionProvider {
   readonly id = 'gemini';
 
-  async transcribe({ audioBuffer, mimeType, prompt, context, preview = false }: TranscriptionRequest): Promise<string> {
+  async transcribe({ audioBuffer, mimeType, prompt, context }: TranscriptionRequest): Promise<string> {
     if (audioBuffer.length < 2000) return '';
     const workflow = context === 'admin' ? 'adminDictation' : 'chatDictation';
-    const policy = await getRuntimeAiPolicy({ allowStale: preview });
-    const total = AbortSignal.timeout(preview ? 5_000 : 16_000);
+    const verbatim = context === 'admin';
+    const policy = await getRuntimeAiPolicy();
+    const total = AbortSignal.timeout(16_000);
     let index = 0;
-    let noSpeech = false;
     let uncertainText = '';
     for (const model of modelsFor(workflow, policy)) {
       const key = getProviderKey(model.provider);
-      if (total.aborted || (preview && index > 0)) break;
+      if (total.aborted) break;
       if (!key) continue;
       const signal = AbortSignal.any([total, AbortSignal.timeout(model.provider === 'groq' ? 5000 : 6000)]);
       const attempt = beginAiAttempt(workflow, `${model.provider}:${model.id}`, ++index);
       try {
-        const result = await transcribeWithModel(model, key, { audioBuffer, mimeType, prompt, signal });
+        const result = await transcribeWithModel(model, key, { audioBuffer, mimeType, prompt, signal, verbatim });
         attempt.usage(result.usage);
         attempt.finish('ok', undefined, result.seconds);
         const text = result.text.trim().replace(/^["']|["']$/g, '').trim();
-        if (isEmptyTranscript(text) || (model.provider === 'groq' && /^(?:gracias|subt[ií]tulos)[.!]*$/i.test(text))) {
-          if (preview || context !== 'admin') return '';
-          noSpeech = true;
-          continue;
+        if (isEmptyTranscript(text) || /^\[inaudible\][.\s]*$/i.test(text) ||
+            (model.provider === 'groq' && /^(?:gracias|subt[ií]tulos)[.!]*$/i.test(text))) {
+          return uncertainText;
         }
-        if (!preview && context === 'admin' && result.uncertain) {
+        if (verbatim && result.uncertain) {
           uncertainText ||= text;
           continue;
         }
@@ -59,7 +56,7 @@ export class GeminiTranscriptionProvider implements TranscriptionProvider {
     }
     // No describir como "ocupado" una falla real de proveedor: el usuario
     // necesita saber que el audio no pudo transcribirse y puede reintentar.
-    if (uncertainText || noSpeech) return uncertainText;
+    if (uncertainText) return uncertainText;
     throw new HttpError(503, 'No pudimos transcribir el audio. Reintentá en unos segundos.');
   }
 }
@@ -83,19 +80,19 @@ class TranscriptionProviderRegistry {
 
 export const transcriptionRegistry = new TranscriptionProviderRegistry();
 
-export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', prompt, providerId, context, preview, vocabulary }: {
+export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', prompt, providerId, context, vocabulary }: {
   audioBuffer?: Buffer<ArrayBuffer> | null; mimeType?: string; prompt?: string; providerId?: string; context?: 'chat' | 'admin';
-  preview?: boolean;
   vocabulary?: string;
 }): Promise<string> {
   if (!audioBuffer?.length) return '';
   const hint = vocabulary?.replace(/[^\p{L}\p{N} .-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-  const effectivePrompt = context === 'admin' ? [hint, ADMIN_VEHICLE_DICTATION_PROMPT].filter(Boolean).join('. ') : prompt;
+  const effectivePrompt = context === 'admin'
+    ? [ADMIN_VEHICLE_DICTATION_PROMPT, hint].filter(Boolean).join(' ')
+    : prompt;
   return transcriptionRegistry.get(providerId).transcribe({
     audioBuffer,
     mimeType,
     ...(effectivePrompt && { prompt: effectivePrompt }),
     ...(context && { context }),
-    ...(preview && { preview }),
   });
 }

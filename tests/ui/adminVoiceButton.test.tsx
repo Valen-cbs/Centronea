@@ -4,13 +4,16 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import type { useVoiceInput } from '../../src/hooks/useVoiceInput.js';
+import type { requestCarDraft } from '../../src/services/carDraftService.js';
 
-const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceState, mockRequestCarDraft, mockConfig } = vi.hoisted(() => ({
-  mockConfig: { usdToArsRate: 1200 },
+const { mockStartListening, mockStopListening, mockCancelListening, mockVoiceState, mockRequestCarDraft, mockConfig, mockUseVoiceInput } = vi.hoisted(() => ({
+  mockConfig: { usdToArsRate: 1200 as number | null },
   mockStartListening: vi.fn(),
   mockStopListening: vi.fn(),
   mockCancelListening: vi.fn(),
-  mockRequestCarDraft: vi.fn(),
+  mockRequestCarDraft: vi.fn<typeof requestCarDraft>(),
+  mockUseVoiceInput: vi.fn<(options: NonNullable<Parameters<typeof useVoiceInput>[0]>) => void>(),
   mockVoiceState: {
     isListening: false,
     isProcessing: false,
@@ -26,13 +29,13 @@ vi.mock('../../src/contexts/ConfigContext.jsx', () => ({
 
 // Mock del servicio de borrador de autos
 vi.mock('../../src/services/carDraftService.js', () => ({
-  requestCarDraft: (...args) => mockRequestCarDraft(...args),
+  requestCarDraft: mockRequestCarDraft,
 }));
 
 // Mock del hook useVoiceInput para simular interacción directa
 vi.mock('../../src/hooks/useVoiceInput.js', () => ({
-  useVoiceInput: (options) => {
-    AdminVoiceAssistant._lastVoiceOptions = options;
+  useVoiceInput: (options: NonNullable<Parameters<typeof useVoiceInput>[0]>) => {
+    mockUseVoiceInput(options);
     return {
       ...mockVoiceState,
       startListening: mockStartListening,
@@ -43,6 +46,12 @@ vi.mock('../../src/hooks/useVoiceInput.js', () => ({
 }));
 
 import AdminVoiceAssistant from '../../src/components/admin/AdminVoiceAssistant.jsx';
+
+function deliverTranscript(text: string) {
+  const callback = mockUseVoiceInput.mock.lastCall?.[0].onFinalTranscript;
+  if (!callback) throw new Error('Falta el callback de transcripción final');
+  act(() => { callback(text); });
+}
 
 describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
   beforeEach(() => {
@@ -79,7 +88,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
 
   it('does not invent an exchange rate before the central config is available', async () => {
     mockConfig.usdToArsRate = null;
-    mockRequestCarDraft.mockResolvedValueOnce({ changes: {} });
+    mockRequestCarDraft.mockResolvedValueOnce({ changes: {}, assistantMessage: '' });
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /escribir orden para la ia/i }));
     fireEvent.change(screen.getByPlaceholderText(/escribí los cambios/i), { target: { value: 'Convertí el precio a dólares' } });
@@ -97,31 +106,27 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     expect(mockStartListening).toHaveBeenCalledWith('');
   });
 
-  it('cuando está escuchando (isListening=true), muestra feedback en tiempo real y botones para cargar o cancelar', () => {
+  it('durante la grabación muestra feedback de micrófono y permite finalizar o cancelar', () => {
     mockVoiceState.isListening = true;
     const onApplyDraft = vi.fn();
 
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
-    // El botón inteligente muestra texto de escucha activa
-    const activeBtn = screen.getByRole('button', { name: 'Cargar' });
-    expect(screen.getByText('Micrófono activo')).toBeDefined();
+    const activeBtn = screen.getByRole('button', { name: 'Finalizar dictado' });
+    expect(screen.getByText('Grabando audio')).toBeDefined();
     expect(activeBtn).toBeDefined();
 
-    // Muestra la barra con sugerencia inicial o transcripción en tiempo real
     expect(screen.getByText(/hablá con naturalidad/i)).toBeDefined();
-
-    // Contiene el botón directo para cargar datos
-    const loadBtn = screen.getByRole('button', { name: /cargar/i });
-    expect(loadBtn).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Aplicar a la ficha' })).toBeNull();
+    expect(mockUseVoiceInput.mock.lastCall?.[0]).toMatchObject({ transcriptionMode: 'recording' });
 
     // Contiene el botón para cancelar dictado
     const cancelBtn = screen.getByRole('button', { name: 'Cancelar dictado' });
     expect(cancelBtn).toBeDefined();
 
-    // Al pulsar el botón de escucha, detiene la grabación para enviar
     fireEvent.click(activeBtn);
-    expect(mockStopListening).toHaveBeenCalled();
+    expect(mockStopListening).toHaveBeenCalledWith();
+    expect(mockRequestCarDraft).not.toHaveBeenCalled();
 
     // Al pulsar cancelar dictado, cancela la escucha
     fireEvent.click(cancelBtn);
@@ -146,26 +151,16 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
     expect(mockCancelListening).toHaveBeenCalled();
   });
 
-  it('actualiza el ticker en tiempo real al recibir transcripción manteniendo renglón único sin auto-scroll vertical', () => {
-    mockVoiceState.isListening = true;
+  it('muestra el texto final sin mover la página', () => {
     const onApplyDraft = vi.fn();
 
     const { container } = render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
-    // Simular transcripción progresiva en tiempo real
     const spokenText = 'Toyota Corolla año 2022 automático 35000 km 25000 dólares';
-    act(() => {
-      AdminVoiceAssistant._lastVoiceOptions.onTranscript(spokenText);
-    });
+    deliverTranscript(spokenText);
 
-    // Debe mostrar la transcripción actualizada
-    expect(screen.getByText(/Toyota Corolla año 2022/i)).toBeDefined();
-
-    // El contenedor debe ser un ticker de una sola línea (whitespace-nowrap y overflow-hidden)
-    const ticker = container.querySelector('.admin-voice-transcript');
-    expect(ticker).not.toBeNull();
-
-    // Comprobar que window.scrollY sigue inalterado en 0
+    expect(screen.getByText(spokenText)).toBeDefined();
+    expect(container.querySelector('.admin-voice-transcript')).not.toBeNull();
     expect(window.scrollY).toBe(0);
   });
 
@@ -194,6 +189,7 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
   it('permite alternar al modo de escritura manual y enviar instrucciones de texto a la IA', async () => {
     mockRequestCarDraft.mockResolvedValueOnce({
       changes: { precio: 22000 },
+      assistantMessage: '',
     });
     const onApplyDraft = vi.fn();
 
@@ -224,42 +220,19 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
   });
 
 
-  it('al pulsar Cargar con transcripción vacía mientras escucha, solicita detener escucha para procesar audio nativo', () => {
-    mockVoiceState.isListening = true;
-    const onApplyDraft = vi.fn();
-
-    render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
-
-    const loadBtn = screen.getByRole('button', { name: /cargar/i });
-    fireEvent.click(loadBtn);
-
-    expect(mockStopListening).toHaveBeenCalledWith(true);
-  });
-
-  it('al cargar mientras escucha detiene la captura y procesa la transcripción final de la IA', async () => {
-    mockVoiceState.isListening = true;
+  it('espera la confirmación antes de enviar el texto final a la ficha', async () => {
     mockRequestCarDraft.mockResolvedValueOnce({
       changes: { marca: 'Ford', modelo: 'Ranger', anio: 2023 },
+      assistantMessage: '',
     });
     const onApplyDraft = vi.fn();
 
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
-    act(() => {
-      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Ford Ranger 2023');
-    });
-
-    const loadBtn = screen.getByRole('button', { name: /cargar/i });
-    fireEvent.click(loadBtn);
-
-    // No se envía el texto parcial: primero se cierra la grabación para que la IA transcriba.
-    expect(mockStopListening).toHaveBeenCalledWith(true);
+    deliverTranscript('Ford Ranger 2023');
     expect(mockRequestCarDraft).not.toHaveBeenCalled();
-
-    // La transcripción final llega con autoSend = true.
-    await act(async () => {
-      await AdminVoiceAssistant._lastVoiceOptions.onTranscript('Ford Ranger 2023', true);
-    });
+    expect(onApplyDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a la ficha' }));
 
     expect(mockRequestCarDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -279,78 +252,46 @@ describe('AdminVoiceAssistant - Botón Inteligente de Carga por Voz', () => {
   });
 
   it('muestra el motivo cuando la IA falla, sin romper la interfaz ni bloquear', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockVoiceState.isListening = true;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockRequestCarDraft.mockRejectedValueOnce(new Error('API Timeout'));
     const onApplyDraft = vi.fn();
 
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
-    act(() => {
-      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Toyota Hilux 2022');
-    });
-
-    const loadBtn = screen.getByRole('button', { name: /cargar/i });
-    fireEvent.click(loadBtn);
-    expect(mockStopListening).toHaveBeenCalledWith(true);
-
-    await act(async () => {
-      await AdminVoiceAssistant._lastVoiceOptions.onTranscript('Toyota Hilux 2022', true);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText(/API Timeout/i)).toBeDefined();
-    });
-    expect(onApplyDraft).not.toHaveBeenCalled();
-  });
-
-  it('activa la máscara de degradado en el ticker cuando el texto desborda el ancho del contenedor', () => {
-    mockVoiceState.isListening = true;
-    const onApplyDraft = vi.fn();
-
-    const { container } = render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
-
-    const ticker = container.querySelector('.admin-voice-transcript');
-    expect(ticker).not.toBeNull();
-
-    // Simular que el ancho del contenido (scrollWidth) supera el ancho visible (clientWidth)
-    Object.defineProperty(ticker, 'scrollWidth', { value: 500, configurable: true });
-    Object.defineProperty(ticker, 'clientWidth', { value: 200, configurable: true });
-
-    act(() => {
-      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Una frase muy larga con muchos detalles técnicos del auto');
-    });
-
-    expect(ticker.textContent).toContain('Una frase muy larga');
-    expect(window.scrollY).toBe(0);
+    try {
+      deliverTranscript('Toyota Hilux 2022');
+      fireEvent.click(screen.getByRole('button', { name: 'Aplicar a la ficha' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('API Timeout');
+      expect(screen.getByText('Toyota Hilux 2022')).toBeDefined();
+      expect(onApplyDraft).not.toHaveBeenCalled();
+    } finally { log.mockRestore(); }
   });
 
   it('permite al usuario activar el modo edición, modificar el texto dictado y enviar la corrección a la IA', async () => {
-    mockVoiceState.isListening = true;
     mockRequestCarDraft.mockResolvedValueOnce({
       changes: { marca: 'Toyota', modelo: 'Yaris', anio: 2023 },
+      assistantMessage: '',
     });
     const onApplyDraft = vi.fn();
 
     render(<AdminVoiceAssistant currentState={{}} onApplyDraft={onApplyDraft} />);
 
-    act(() => {
-      AdminVoiceAssistant._lastVoiceOptions.onTranscript('Toyota Yaris 2022');
-    });
+    deliverTranscript('Toyota Yaris 2022');
 
     // Activar edición mediante el botón de editar texto
     const editBtn = screen.getByRole('button', { name: 'Editar texto' });
     fireEvent.click(editBtn);
 
     // Debe mostrarse el input con el texto dictado
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Editar transcripción' });
     expect(input.value).toBe('Toyota Yaris 2022');
 
-    // El usuario corrige el año a 2023 con el teclado
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.isConnected).toBe(true);
     fireEvent.change(input, { target: { value: 'Toyota Yaris 2023' } });
 
     // Cargar los datos corregidos
-    const loadBtn = screen.getByRole('button', { name: /cargar/i });
+    const loadBtn = screen.getByRole('button', { name: 'Aplicar a la ficha' });
     fireEvent.click(loadBtn);
 
     expect(mockRequestCarDraft).toHaveBeenCalledWith(

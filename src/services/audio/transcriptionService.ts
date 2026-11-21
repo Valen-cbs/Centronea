@@ -32,9 +32,9 @@ async function blobToBase64(blob: Blob): Promise<string> {
 /**
  * Estrategia de Transcripción Remota con IA (Gemini Flash vía API Serverless).
  */
-export type TranscriptionOptions = { signal?: AbortSignal; context?: 'admin'; preview?: boolean; vocabulary?: string };
+export type TranscriptionOptions = { signal?: AbortSignal; context?: 'admin'; vocabulary?: string };
 type RemoteOptions = { endpoint?: string; provider?: string };
-type SpeechOptions = { lang?: string; preserveWords?: boolean };
+type SpeechOptions = { lang?: string };
 type SpeechMetadata = { isFinal: boolean; finalTranscript: string; interimTranscript: string };
 interface SpeechCallbacks {
   onTranscript?: (text: string, metadata?: SpeechMetadata) => void;
@@ -52,7 +52,7 @@ export interface LiveTranscription {
 export interface TranscriptionService {
   transcribe(audio: Blob, options?: TranscriptionOptions): Promise<string>;
   supportsLive?(): boolean;
-  getWebSpeech?(options?: SpeechOptions): LiveTranscription | null;
+  getWebSpeech?(): LiveTranscription | null;
 }
 
 class RemoteAITranscriptionStrategy {
@@ -85,11 +85,10 @@ class RemoteAITranscriptionStrategy {
     const controller = new AbortController();
     const abort = () => controller.abort(options.signal?.reason);
     options.signal?.addEventListener('abort', abort, { once: true });
-    const timeoutId = setTimeout(() => controller.abort(), options.preview ? 10_000 : 25_000);
+    const timeoutId = setTimeout(() => controller.abort(), 25_000);
 
     try {
-      const endpoint = options.preview ? `${this.endpoint}?preview=1` : this.endpoint;
-      const response = await fetch(endpoint, {
+      const response = await fetch(this.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(options.context === 'admin' && {
           Authorization: `Bearer ${getAdminSession()?.token ?? ''}`,
@@ -249,8 +248,7 @@ function mergeSpeechParts(existing: string, incoming: string) {
  * Estrategia de Reconocimiento de Voz Nativo del Navegador (Web Speech API).
  */
 export class WebSpeechTranscriptionStrategy implements LiveTranscription {
-  readonly lang: string;
-  private readonly preserveWords: boolean;
+  readonly lang?: string;
   recognition: BrowserSpeechRecognition | null;
   isListeningActive: boolean;
   accumulatedTranscript: string;
@@ -258,8 +256,7 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
   restartTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: SpeechOptions = {}) {
-    this.lang = options.lang || 'es-AR';
-    this.preserveWords = options.preserveWords ?? false;
+    this.lang = options.lang;
     this.recognition = null;
     this.isListeningActive = false;
     this.accumulatedTranscript = '';
@@ -301,14 +298,12 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
       const recognition = new SpeechRecognition();
       this.recognition = recognition;
       const browserLang = (typeof navigator !== 'undefined' && navigator.language) || 'es-AR';
-      recognition.lang = this.preserveWords ? this.lang : browserLang.startsWith('es') ? browserLang : 'es-AR';
+      recognition.lang = this.lang ?? (browserLang.startsWith('es') ? browserLang : 'es-AR');
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
       let sessionFinal = '';
-      const merge = this.preserveWords ? (left: string, right: string) => [left, right].filter(Boolean).join(' ') : mergeSpeechParts;
-      const clean = this.preserveWords ? (text: string) => text.trim() : sanitizeSpeechText;
 
       recognition.onstart = () => {
         onStart?.();
@@ -332,22 +327,19 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
           if (!part) continue;
 
           if (res.isFinal) {
-            combinedFinal = merge(combinedFinal, part);
+            combinedFinal = mergeSpeechParts(combinedFinal, part);
           } else {
-            interimTranscript = merge(interimTranscript, part);
+            interimTranscript = mergeSpeechParts(interimTranscript, part);
           }
         }
 
         sessionFinal = combinedFinal;
 
-        const totalFinal = clean(merge(this.accumulatedTranscript, sessionFinal));
+        const totalFinal = sanitizeSpeechText(mergeSpeechParts(this.accumulatedTranscript, sessionFinal));
 
-        let fullSpeech = totalFinal;
-        if (interimTranscript) {
-          // Para resultados parciales ultra-rápidos (0-1ms), colapsar palabras duplicadas contiguas sin el bucle recursivo cuadrático
-          const spoken = merge(totalFinal, interimTranscript);
-          fullSpeech = this.preserveWords ? spoken : collapseAdjacentWords(spoken);
-        }
+        const fullSpeech = interimTranscript
+          ? collapseAdjacentWords(mergeSpeechParts(totalFinal, interimTranscript))
+          : totalFinal;
 
         if (fullSpeech) {
           onTranscript?.(fullSpeech, {
@@ -379,7 +371,7 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
         // para mantener escucha continua.
         if (!this.isListeningActive || this.recognition !== recognition) return;
         if (sessionFinal) {
-          this.accumulatedTranscript = clean(merge(this.accumulatedTranscript, sessionFinal));
+          this.accumulatedTranscript = sanitizeSpeechText(mergeSpeechParts(this.accumulatedTranscript, sessionFinal));
           sessionFinal = '';
         }
         // Reiniciar en el mismo tick provoca InvalidStateError en Chrome y deja
@@ -480,8 +472,8 @@ class HybridTranscriptionStrategy implements TranscriptionService {
   /**
    * Obtiene la estrategia WebSpeech subyacente
    */
-  getWebSpeech(options?: SpeechOptions) {
-    return this.supportsLive() ? new WebSpeechTranscriptionStrategy({ ...this.speechOptions, ...options }) : null;
+  getWebSpeech() {
+    return this.supportsLive() ? new WebSpeechTranscriptionStrategy(this.speechOptions) : null;
   }
 
   supportsLive() {

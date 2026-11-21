@@ -488,6 +488,7 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
         onresult?: (event: object) => void;
         timer?: number;
         start() {
+          starts++;
           this.timer = window.setTimeout(() => this.onresult?.({ results: [
             { 0: { transcript: text }, isFinal: false, length: 1 },
           ] }), 550);
@@ -498,58 +499,95 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
       Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: hasNative ? SpeechFixture : undefined });
       const original = MediaRecorder.prototype.start;
       let bytes = 0;
+      let chunks = 0;
+      let starts = 0;
+      let recorderStarts = 0;
+      let microphone: MediaStreamTrack | undefined;
       MediaRecorder.prototype.start = function (timeslice?: number) {
-        this.addEventListener('dataavailable', event => { bytes += event.data.size; });
+        recorderStarts++;
+        microphone = this.stream.getAudioTracks()[0];
+        this.addEventListener('dataavailable', event => { bytes += event.data.size; chunks++; });
         return original.call(this, timeslice);
       };
       Object.defineProperty(window, 'voiceFixtureBytes', { get: () => bytes });
+      Object.defineProperty(window, 'voiceFixtureRecognitionStarts', { get: () => starts });
+      Object.defineProperty(window, 'voiceFixtureCapture', { value: {
+        get chunks() { return chunks; },
+        get starts() { return recorderStarts; },
+        setMuted(muted: boolean) {
+          if (!microphone) throw new Error('El micrófono todavía no está activo');
+          microphone.enabled = !muted;
+        },
+      } });
     }, { native, text });
   }
 
   for (const native of [true, false]) {
     test(navigatorLabel(native), async ({ page, baseURL }) => {
       await mockFleet(page, String(baseURL));
-      await installSpeech(page, native);
-      const transcripts: string[] = [];
+      await installSpeech(page, native, 'This is the wrong language');
+      const spoken = 'Ford Ranger 2023. No, 2024. Veintiocho mil dólares.';
+      const confirmed = spoken.replace('Veintiocho', 'Veintinueve');
+      let transcriptions = 0;
+      let drafts = 0;
       await page.route('**/api/transcribe*', async route => {
+        transcriptions++;
         const req = route.request();
-        const preview = new URL(req.url()).searchParams.has('preview');
+        expect(new URL(req.url()).search).toBe('');
         expect(req.headers().authorization).toBe(`Bearer ${adminToken}`);
-        expect(req.postDataJSON()).toMatchObject({ mimeType: preview ? 'audio/wav' : 'audio/webm', context: 'admin', vocabulary: 'Ford Prueba 1' });
-        expect(req.postDataJSON().audio.length).toBeGreaterThan(2000);
-        if (preview) {
-          const audio = Buffer.from(req.postDataJSON().audio, 'base64');
-          expect(audio.toString('ascii', 0, 4)).toBe('RIFF');
-          expect(audio.readUInt32LE(40)).toBe(audio.length - 44);
-          expect(audio.some((byte, offset) => offset >= 44 && byte !== 0)).toBe(true);
-        }
-        transcripts.push(preview ? 'preview' : 'final');
-        if (preview && transcripts.length === 1) return route.fulfill({ json: { text: 'Gracias por ver el video. ' } });
-        return route.fulfill({ json: { text: preview ? 'Ford Ranger' : 'Ford Ranger 2023' } });
+        const payload = req.postDataJSON();
+        expect(payload).toMatchObject({ mimeType: 'audio/webm', context: 'admin' });
+        if (native) expect(payload.vocabulary).toBe('Ford Prueba 1');
+        else expect(payload).not.toHaveProperty('vocabulary');
+        expect(payload.audio.length).toBeGreaterThan(2000);
+        return route.fulfill({ json: { text: spoken } });
       });
       await page.route('**/api/parse-car', async route => {
-        expect(route.request().postDataJSON()).toMatchObject({ inputMode: 'voice', text: 'Ford Ranger 2023', alternateText: 'Ford Ranger' });
-        return route.fulfill({ json: { result: { marca: 'Ford', modelo: 'Ranger', anio: 2023, respuestaAsistente: 'Listo.' } } });
+        drafts++;
+        const payload = route.request().postDataJSON();
+        expect(payload).toMatchObject({ inputMode: 'voice', text: confirmed });
+        expect(payload).not.toHaveProperty('alternateText');
+        return route.fulfill({ json: { result: { marca: 'Ford', modelo: 'Ranger', anio: 2024, respuestaAsistente: 'Listo.' } } });
       });
       await login(page);
-      await page.goto(`/admin/editar/${vehicleId}`);
-      await page.getByRole('button', { name: 'Editar con voz' }).click();
+      if (native) await page.goto(`/admin/editar/${vehicleId}`);
+      else await page.getByRole('navigation', { name: 'Navegación móvil' }).getByRole('button', { name: 'Publicar vehículo', exact: true }).click();
+      await page.getByRole('button', { name: native ? 'Editar con voz' : 'Cargar con voz' }).click();
       const voice = page.getByRole('region', { name: 'Dictado del vehículo' });
-      if (!native) {
-        await expect.poll(() => transcripts.length).toBe(1);
-        await expect(voice.getByText(/Gracias por ver/)).toHaveCount(0);
-      }
-      await expect(voice.getByText('Ford Ranger', { exact: true })).toBeVisible({ timeout: 15_000 });
-      await expect(voice.getByText('Transcripción en vivo', { exact: true })).toBeVisible();
-      expect(transcripts).toEqual(native ? [] : ['preview', 'preview']);
       await page.waitForFunction(() => Number(Reflect.get(window, 'voiceFixtureBytes')) > 2000);
-      await voice.getByRole('button', { name: 'Cargar', exact: true }).click();
+      if (native) {
+        const chunksBeforePause = await page.evaluate(() => {
+          const capture = Reflect.get(window, 'voiceFixtureCapture');
+          capture.setMuted(true);
+          return Number(capture.chunks);
+        });
+        await page.waitForFunction(start => Number(Reflect.get(window, 'voiceFixtureCapture').chunks) >= start + 8, chunksBeforePause);
+        await expect(voice.getByRole('button', { name: 'Finalizar dictado' })).toBeVisible();
+        expect(transcriptions).toBe(0);
+        const chunksBeforeResuming = await page.evaluate(() => {
+          const capture = Reflect.get(window, 'voiceFixtureCapture');
+          capture.setMuted(false);
+          return Number(capture.chunks);
+        });
+        await page.waitForFunction(start => Number(Reflect.get(window, 'voiceFixtureCapture').chunks) > start, chunksBeforeResuming);
+      }
+      expect(await page.evaluate(() => Reflect.get(window, 'voiceFixtureCapture').starts)).toBe(1);
+      expect(await page.evaluate(() => Reflect.get(window, 'voiceFixtureRecognitionStarts'))).toBe(0);
+      await expect(voice.getByText('This is the wrong language')).toHaveCount(0);
+      expect(transcriptions).toBe(0);
+      await voice.getByRole('button', { name: 'Finalizar dictado' }).click();
+      await expect(voice.getByText(spoken, { exact: true })).toBeVisible();
+      expect(transcriptions).toBe(1);
+      expect(drafts).toBe(0);
+      await voice.getByRole('button', { name: 'Editar texto' }).click();
+      await voice.getByRole('textbox', { name: 'Editar transcripción' }).fill(confirmed);
+      await voice.getByRole('button', { name: 'Aplicar a la ficha' }).click();
       await expect(page.getByRole('textbox', { name: /Modelo y Versión/ })).toHaveValue('Ranger');
-      expect(transcripts).toEqual(native ? ['final'] : ['preview', 'preview', 'final']);
+      expect(drafts).toBe(1);
     });
   }
 
-  test('el dictado largo ocupa varios renglones en 320 px y queda visible mientras se revisa el audio', async ({ page, baseURL }) => {
+  test('el dictado largo aparece al terminar y se revisa en varios renglones a 320 px', async ({ page, baseURL }) => {
     await mockFleet(page, String(baseURL));
     await page.setViewportSize({ width: 320, height: 760 });
     const spoken = 'Ford Ranger XLT año dos mil veintitrés con cuarenta y cinco mil kilómetros caja automática y color gris. No, no es blanca. El precio es veintiocho mil quinientos dólares.';
@@ -557,7 +595,8 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
     let finish = () => {};
     const finishing = new Promise<void>(resolve => { finish = resolve; });
     await page.route('**/api/transcribe*', async route => {
-      if (!new URL(route.request().url()).searchParams.has('preview')) await finishing;
+      expect(new URL(route.request().url()).search).toBe('');
+      await finishing;
       return route.fulfill({ json: { text: spoken } });
     });
     await page.route('**/api/parse-car', route => route.fulfill({ json: { result: { respuestaAsistente: 'Listo.' } } }));
@@ -566,6 +605,14 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
     await page.getByRole('button', { name: 'Editar con voz' }).click();
     const voice = page.getByRole('region', { name: 'Dictado del vehículo' });
     const paragraph = voice.getByText(spoken, { exact: true });
+    await page.waitForFunction(() => Number(Reflect.get(window, 'voiceFixtureBytes')) > 2000);
+    try {
+      await voice.getByRole('button', { name: 'Finalizar dictado' }).click();
+      await expect(voice.getByText('Transcribiendo audio…')).toBeVisible();
+      await expect(paragraph).toHaveCount(0);
+    } finally {
+      finish();
+    }
     await expect(paragraph).toBeVisible();
     const layout = await paragraph.evaluate(element => {
       const range = document.createRange();
@@ -575,14 +622,7 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
     });
     expect(layout.lines).toBeGreaterThan(1);
     expect(layout).toMatchObject({ overflow: 0, left: 0 });
-    await page.waitForFunction(() => Number(Reflect.get(window, 'voiceFixtureBytes')) > 2000);
-    try {
-      await voice.getByRole('button', { name: 'Cargar', exact: true }).click();
-      await expect(voice.getByText('Transcribiendo audio…')).toBeVisible();
-      await expect(paragraph).toBeVisible();
-    } finally {
-      finish();
-    }
+    await voice.getByRole('button', { name: 'Aplicar a la ficha' }).click();
     await expect(page.getByText('Listo.', { exact: true })).toBeVisible();
   });
 
@@ -608,6 +648,6 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
 });
 
 function navigatorLabel(native: boolean) {
-  return native ? 'muestra palabras desde Web Speech mientras se dicta y aplica el texto final'
-    : 'muestra una vista previa por IA cuando Web Speech no está disponible y aplica el texto final';
+  return native ? 'edita con una sola transcripción aunque el navegador ofrezca Web Speech'
+    : 'carga con una sola transcripción si el navegador carece de Web Speech';
 }

@@ -6,6 +6,12 @@ En **Admin → CentroAI → Modelos y consumo**, cada tarea muestra su modelo pr
 
 El sonido que reproduce las respuestas conserva su servicio de síntesis. La política distingue el dictado remoto del navegador, la respuesta de chat por voz, el dictado administrativo y el borrador que interpreta ese audio. Los clientes previos siguen usando la ruta escrita o el dictado público cuando omiten el modo. El dictado administrativo requiere el JWT. La promoción de un modelo requiere una prueba técnica. Casos reales de español rioplatense, cifras, moneda y campos que deben conservarse sirven para comparar precisión antes de migrar una ruta importante.
 
+## Precisión del dictado de vehículos
+
+El administrador graba primero y revisa el texto antes de enviarlo a la ficha. Las pausas se conservan en el mismo audio. El navegador lo envía cuando el administrador finaliza el dictado o confirma el tramo guardado al alcanzar el límite de dos minutos. La política puede usar un respaldo ante un fallo o baja confianza. El perfil **Dictado** viene con Whisper Large V3 Turbo y puede usarse tanto en el chat como en el admin.
+
+Whisper Large V3 es el primer candidato para comparar con Turbo porque ambos usan el adaptador de Groq y la misma clave. Groq publica USD 0,111 por hora para V3 y USD 0,04 para Turbo. Cien audios de treinta segundos cuestan aproximadamente USD 0,093 y USD 0,033 respectivamente, por modelo e intento. El mínimo facturado es de diez segundos por solicitud. Las tasas de error publicadas son generales. Para elegir, comparar las mismas grabaciones de alta y edición y registrar especialmente errores en versión, año, kilometraje, negación, importe y moneda. [Precios y métricas de Groq](https://console.groq.com/docs/speech-to-text)
+
 ## Diseño y despliegue
 
 `AiProviderAdapter` adapta el listado, la creación de un modelo para AI SDK y la transcripción. `AiPolicy` representa los perfiles y la cadena ordenada por `AiWorkflow`. `modelsFor` elimina modelos repetidos por proveedor e ID. Las rutas consultan la política mediante `getRuntimeAiPolicy`, que conserva la última lectura y usa caché de 20 segundos por instancia. Durante una falla de Neon se usa la última política conocida o la configuración inicial. El descubrimiento en vivo sucede desde el admin y al validar un cambio. La lista de proveedores se conserva en memoria por dos minutos y las fallas se aíslan por proveedor.

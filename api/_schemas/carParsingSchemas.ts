@@ -6,7 +6,6 @@ export const parseRequestSchema = z.object({
   currentState: z.record(z.string(), z.union([z.string().max(10000), z.number(), z.null()])).optional().default({}),
   rate: z.number().positive().optional(),
   inputMode: z.enum(['text', 'voice']).optional(),
-  alternateText: z.string().trim().max(4000).optional(),
 });
 
 // Admitir números JSON y miles argentinos; nunca quitar signos o decimales.

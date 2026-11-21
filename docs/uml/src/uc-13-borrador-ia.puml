@@ -10,16 +10,14 @@ entity configService as R
 participant "Gemini o Groq" as AI
 U -> UI : indicar cambios por texto o dictado
 opt dictado
-  ref over U,UI : UC-12 Dictar texto
+  ref over U,UI : UC-12 Dictar y revisar el texto
+  U -> UI : Aplicar a la ficha
 end
-UI -> C : requestCarDraft(text,currentState,rate,inputMode,alternateText?)
+UI -> C : requestCarDraft(text,currentState,rate,inputMode)
 C -> A : POST texto, modo, estado actual y contexto opcional + JWT
 A -> A : autenticar, limitar y validar parseRequestSchema
 A -> S : parseCarInstruction(body)
 S -> S : getCandidateModels(purpose=voiceParse o parse)
-opt hay texto provisional distinto de la misma grabación
-  S -> S : usarlo como evidencia de pronunciación\ny pedir confirmar discrepancias numéricas
-end
 opt tasa recibida ausente o inválida
   S -> R : getExchangeRate()
   R --> S : cotización vigente o error

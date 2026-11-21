@@ -6,13 +6,12 @@ import type { SanitizedDraft } from '../../api/_services/carParsingService.ts';
 type DraftRequest = Omit<z.input<typeof parseRequestSchema>, 'rate'> & { rate?: number | null };
 
 /** Solicita una propuesta parcial; la vista decide cuándo incorporarla al formulario. */
-export async function requestCarDraft({ text, currentState, rate, inputMode, alternateText }: DraftRequest, options?: RequestInit) {
+export async function requestCarDraft({ text, currentState, rate, inputMode }: DraftRequest, options?: RequestInit) {
   const payload = {
     text: text.trim(),
     currentState,
     ...(rate && Number.isFinite(rate) && rate > 0 ? { rate } : {}),
     ...(inputMode && { inputMode }),
-    ...(inputMode === 'voice' && alternateText && { alternateText }),
   };
   const data = options
     ? await api.post<{ result: SanitizedDraft }>('/api/parse-car', payload, options)
