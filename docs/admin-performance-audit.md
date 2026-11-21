@@ -7,7 +7,7 @@ subidas, recorte, cambios de estado, configuración y confirmaciones.
 | --- | --- |
 | Inicio e inventario | Una instantánea privada alimenta el resumen, los listados y la cola de propietarios. Su vigencia es de cinco minutos. La última lectura queda en RAM hasta el fin de la sesión de doce horas y se muestra mientras se revalida al recuperar el foco o entrar a una vista. |
 | Publicados, vendidos, papelera | Filtros, orden y paginación en memoria; comparten la misma descarga. |
-| Configurar carrusel | Reutiliza el inventario desde el primer render. Se preparan sus archivos de código después del primer render del panel. Conserva los cuatro ciclos y la exclusión mutua. |
+| Configurar carrusel | Usa `useAdminInventoryRows`, igual que los listados. Muestra la última instantánea privada mientras comparte la revalidación con Inicio y Propietarios. Proyecta publicados y reacciona a los cambios de inventario. Los cuatro ciclos conservan su lógica de selección. |
 | Editar vehículo | Muestra una fila completa de la sesión. Si venció su vigencia, comparte la revalidación del inventario. El formulario se puede guardar con la revisión observada y SQL rechaza una edición concurrente. Una URL directa sin caché descarga el detalle. |
 | Alta de vehículo | El formulario se monta al abrirlo. Después de validar, muestra el progreso y permite volver al inicio. Si falla, el aviso permite recuperar el borrador y sus fotos en la misma pestaña. |
 | Guardar ficha | Optimiza y sube los archivos pendientes mientras el usuario navega. Muestra el resultado cuando llega el recibo de la API, que conserva las comprobaciones de revisión y la protección ante altas repetidas. |
@@ -19,7 +19,7 @@ subidas, recorte, cambios de estado, configuración y confirmaciones.
 | Asignar propietarios | Abre con el inventario disponible, por sección y precio descendente. Si ese conjunto está vencido, puede utilizarlo mientras se actualiza. SQL sólo asigna si la unidad sigue pendiente. |
 | Cotización y guía comercial | Reutiliza sus cachés existentes. Guardar requiere confirmación del servidor; no se anuncian éxitos anticipados. |
 | Actividad e informes | Reutiliza los datos administrativos vigentes. La carga del informe externo depende del proveedor del iframe. |
-| Voz e IA administrativas | Muestra texto de Web Speech a medida que llega. Sin resultados nativos recientes, usa vistas previas de la grabación con un tope de cuatro consultas. Un resultado final confirma el texto enviado al asistente de ficha. |
+| Voz e IA administrativas | Muestra texto de Web Speech a medida que llega. Si pasan tres segundos sin texto, el respaldo usa vistas previas WAV de la misma pista, completas aunque la grabación siga en curso. Se hacen hasta cuatro consultas por dictado. El transcriptor descarta despedidas espurias y segmentos de baja confianza sin voz. Un resultado final confirma el texto enviado al asistente de ficha. |
 
 ## Medición local
 

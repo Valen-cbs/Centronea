@@ -54,8 +54,8 @@ else instantánea parcial o contrato sin propietario
 end
 Detail --> Home : indicadores actualizados o error
 Home --> U : mostrar resultado o conservar el resumen e informar falla
-U -> UI : cambiar a vendidos, publicados o papelera
-UI -> Hook : ajustar filtros de sección
+U -> UI : abrir carrusel o cambiar a vendidos, publicados o papelera
+UI -> Hook : useAdminInventoryRows con filtros de la vista
 Hook -> C : getCachedAdminCatalog(filtros, {allowStale:true})
 C -> S : leer instantánea vigente o retenida
 C -> C : selectInventory + selectCatalog

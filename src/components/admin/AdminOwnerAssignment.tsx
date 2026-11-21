@@ -32,7 +32,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
-  const [owner, setOwner] = useState<CarOwner | ''>('');
+  const [selection, setSelection] = useState<{ carId: VehicleId; owner: CarOwner } | null>(null);
   const [entity, setEntity] = useState('');
   const [saved, setSaved] = useState(0);
   const [reload, setReload] = useState({ seq: 0, force: false });
@@ -46,6 +46,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   const toast = useToast();
   const car = cars[0];
   const carId = car?.id;
+  const owner = selection && selection.carId === carId ? selection.owner : '';
   const cover = Array.isArray(car?.fotos) && typeof car.fotos[0] === 'string' ? car.fotos[0] : undefined;
   const validOwner = isCarOwner(owner) && (owner !== 'Otra entidad' || Boolean(entity.trim()));
 
@@ -79,7 +80,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   }), [actions]);
 
   useEffect(() => {
-    setOwner('');
+    setSelection(null);
     setEntity('');
     if (carId != null) firstOwnerRef.current?.focus({ preventScroll: true });
   }, [carId]);
@@ -99,7 +100,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
       confirmedIds.current.add(String(car.id));
       setCars(previous => previous.filter(item => item.id !== car.id));
       setSaved(previous => previous + 1);
-      setOwner('');
+      setSelection(null);
       setEntity('');
       toast.success(cars.length === 1 ? 'Todos los vehículos tienen propietario' : 'Propietario asignado correctamente');
     } catch (error) {
@@ -133,7 +134,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
             <fieldset disabled={saving}>
               <legend>Propietario</legend>
               <div className="admin-owner-assignment-options">{CAR_OWNERS.map((label, index) => <label key={label} className={`touch-manipulation ${owner === label ? 'is-selected' : ''}`}>
-                <input ref={index === 0 ? firstOwnerRef : undefined} type="radio" name="assignment-owner" value={label} checked={owner === label} onChange={() => setOwner(label)} required />
+                <input ref={index === 0 ? firstOwnerRef : undefined} type="radio" name="assignment-owner" value={label} checked={owner === label} onChange={() => setSelection({ carId: car.id, owner: label })} required />
                 <span>{label}</span>
               </label>)}</div>
               {owner === 'Otra entidad' && <div className="admin-owner-assignment-entity"><label htmlFor="assignment-entity">¿Cómo se llama la entidad?</label><input ref={entityRef} id="assignment-entity" type="text" value={entity} onChange={event => setEntity(event.target.value)} maxLength={100} autoComplete="organization" required /></div>}

@@ -1,4 +1,5 @@
 import { readAudioError } from './audioError.js';
+import { captureDictationPreview } from './dictationPcm.js';
 
 /**
  * AudioRecorder - Servicio de Captura de Audio de Hardware (GRASP / SRP).
@@ -18,6 +19,9 @@ export interface AudioCapture {
 }
 
 export class AudioRecorder implements AudioCapture {
+  constructor(private readonly capturePreview = false) {}
+
+  private preview: ReturnType<typeof captureDictationPreview> = null;
   stream: MediaStream | null = null;
   mediaRecorder: MediaRecorder | null = null;
   chunks: Blob[] = [];
@@ -138,6 +142,9 @@ export class AudioRecorder implements AudioCapture {
       };
 
       this.mediaRecorder.start(250); // Recolectar chunks cada 250ms
+      if (this.capturePreview) {
+        try { this.preview = captureDictationPreview(this.stream); } catch { /* Mantener la captura en MediaRecorder. */ }
+      }
       return this.stream;
     } catch (recorderErr) {
       this.releaseHardware();
@@ -215,6 +222,8 @@ export class AudioRecorder implements AudioCapture {
    * @param {boolean} [force=false] Si es true, detiene las pistas incluso en streams compartidos.
    */
   releaseHardware(force = false) {
+    this.preview?.close();
+    this.preview = null;
     this.generation += 1;
     if (this.stream && (!this.isSharedStream || force)) {
       try {
@@ -241,8 +250,8 @@ export class AudioRecorder implements AudioCapture {
 
   /** Mantener la cabecera y los fragmentos del mismo archivo de audio. */
   readPreview() {
-    if (!this.isRecording() || !this.chunks.length) return null;
-    return new Blob(this.chunks, { type: this.getMimeType() });
+    if (!this.isRecording()) return null;
+    return this.preview?.read() ?? (this.chunks.length ? new Blob(this.chunks, { type: this.getMimeType() }) : null);
   }
 
   /**

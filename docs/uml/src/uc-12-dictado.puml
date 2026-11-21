@@ -38,7 +38,7 @@ opt stream disponible
 end
 Mic --> H : stream o error de captura
 opt sesión vigente con grabación de admin disponible
-  H -> Preview : programar primera verificación de vista previa en 4 s
+  H -> Preview : programar primera verificación de vista previa en 3 s
 end
 opt sesión vigente y reconocimiento compatible
   H -> T : getWebSpeech()
@@ -59,9 +59,9 @@ else sesión disponible
     end
   else respaldo de vista previa en admin
     opt grabación de admin disponible
-      loop tras 4 s sin texto nativo reciente; hasta 4 peticiones en serie
+      loop tras 3 s sin texto nativo reciente; hasta 4 peticiones en serie
         Preview -> Mic : readPreview()
-        Mic --> Preview : Blob acumulado con sus metadatos
+        Mic --> Preview : WAV completo de la misma pista o fragmentos del grabador
         opt audio nuevo entre 2000 bytes y 768 KiB
           Preview -> T : transcribe(blob, {context:admin,preview:true,signal})
           T -> C : codificar Blob a base64
@@ -70,7 +70,7 @@ else sesión disponible
           A -> S : transcribeAudio({audioBuffer,mimeType,context:admin,preview:true})
           S -> AI : usar primer modelo disponible, plazo de 5 s del proveedor
           AI --> S : texto, silencio o error
-          S --> A : resultado
+          S --> A : texto útil, vacío al filtrar despedida espuria, o error
           A --> C : {text} o error
           C --> T : texto o error
           T --> Preview : resultado de vista previa

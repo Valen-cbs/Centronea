@@ -5,7 +5,9 @@ export const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
 export const MAX_DICTATION_PREVIEW_BYTES = 768 * 1024;
 
 export function isEmptyTranscript(text: string) {
-  return /^(?:SILENCE|NO_SPEECH|\.)?$/i.test(text.trim());
+  const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return /^(?:silence|no speech|(?:muchas )?gracias por (?:ver|mirar)(?: (?:el |este )?video)?|subtitulos(?: realizados)? por .+)?$/.test(words);
 }
 
 export interface PhotoPayload {

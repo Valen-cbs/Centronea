@@ -87,7 +87,7 @@ export function useVoiceInput({
   useEffect(() => { onStopRef.current = onStop; }, [onStop]);
   useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
 
-  const [recorder] = useState<AudioCapture>(() => customRecorder || new AudioRecorder());
+  const [recorder] = useState<AudioCapture>(() => customRecorder || new AudioRecorder(transcriptionContext === 'admin'));
   const webSpeechRef = useRef<LiveTranscription | null>(null);
   const baseTextRef = useRef('');
   const liveTextRef = useRef('');
@@ -232,7 +232,10 @@ export function useVoiceInput({
       if (!isCurrent()) return;
 
       if (!isEmptyTranscript(transcribedText)) emitTranscript(transcribedText, true);
-      else if (preview) emitTranscript(preview, false);
+      else if (preview) {
+        emitTranscript(preview, false);
+        setErrorMessage('Revisá el texto parcial. El audio final no se pudo confirmar.');
+      }
       else setErrorMessage('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
     } catch (transcribeErr) {
       if (!isCurrent()) return;
@@ -361,7 +364,7 @@ export function useVoiceInput({
             onTranscript: (speechPart) => {
               if (!isCurrent()) return;
               const cleanPart = (speechPart || '').trim();
-              if (!cleanPart) return;
+              if (isEmptyTranscript(cleanPart)) return;
 
               liveTextRef.current = cleanPart;
               previewTextRef.current = cleanPart;

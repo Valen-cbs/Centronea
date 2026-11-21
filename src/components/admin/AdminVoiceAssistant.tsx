@@ -22,6 +22,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const [transcript, setTranscript] = useState('');
   const [isDrafting, setIsDrafting] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
+  const [assistantAnswer, setAssistantAnswer] = useState('');
   const transcriptRef = useRef('');
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -88,6 +89,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     abortControllerRef.current = null;
     cancelListening();
     setIsDrafting(false);
+    setAssistantAnswer('');
     setTranscript('');
     transcriptRef.current = '';
     setIsEditing(false);
@@ -121,9 +123,10 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
 
     setIsDrafting(true);
     setFeedbackStatus(null);
+    setAssistantAnswer('');
 
     try {
-      const { changes } = await requestCarDraft(
+      const { changes, assistantMessage } = await requestCarDraft(
         {
           text: cleanText,
           currentState,
@@ -139,6 +142,9 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         onApplyDraft(changes);
         completed = true;
         // Sin notificaciones post-carga: los datos se muestran cargados directamente en el formulario
+      } else if (assistantMessage) {
+        setAssistantAnswer(assistantMessage);
+        completed = true;
       } else {
         showFeedback('No se detectaron datos');
       }
@@ -226,6 +232,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setTranscript('');
     transcriptRef.current = '';
     setFeedbackStatus(null);
+    setAssistantAnswer('');
     setIsEditing(false);
     startListening('');
   };
@@ -356,7 +363,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
 
   // 5. Estado: Inactivo (Idle con micrófono principal y acceso alternativo a texto)
   return (
-    <div className={`inline-flex items-center gap-1.5 w-full sm:w-auto ${className}`}>
+    <div className={`inline-flex flex-wrap items-center gap-1.5 w-full sm:w-auto ${className}`}>
       <button
         type="button"
         onClick={handleClickStart}
@@ -375,6 +382,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
       >
         <Edit2 className="w-3.5 h-3.5" />
       </button>
+      {assistantAnswer && <p className="basis-full text-sm text-slate-700 dark:text-dm-200" role="status">{assistantAnswer}</p>}
     </div>
   );
 }

@@ -12,8 +12,8 @@ const readRetainedInventory = (filters: InventoryFilters) => getCachedAdminCatal
  * Principio GRASP: Controlador de vista protegida que combina la consulta completa
  * de fotos con las capacidades de mutación.
  */
-export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true } = {}) {
-  const { autos, loading, isNavigating, error: queryError, pagination, refetch: fetchRows, removeAutos } = useVehiclesQuery({
+export function useAdminInventoryRows(filters: InventoryFilters = {}, { enabled = true } = {}) {
+  const { refetch: fetchRows, removeAutos, ...query } = useVehiclesQuery({
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,
     readCachedSnapshot: getCachedAdminCatalog,
@@ -43,12 +43,16 @@ export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true }
     });
   }, [enabled, filters.trash, filters.sold, fetchRows, removeAutos]);
 
+  return { ...query, refetch };
+}
+
+export function useAdminAutos(filters: InventoryFilters = {}, options = {}) {
+  const { error: queryError, ...query } = useAdminInventoryRows(filters, options);
   const {
     saving,
     pendingAction,
     mutationError,
     createAuto,
-    updateAuto,
     deleteAuto,
     restoreAuto,
     emptyTrash,
@@ -60,17 +64,12 @@ export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true }
   const error = queryError || mutationError;
 
   return {
-    autos,
-    loading,
-    isNavigating,
+    ...query,
     saving,
     pendingAction,
     error,
     queryError,
-    pagination,
-    refetch,
     createAuto,
-    updateAuto,
     deleteAuto,
     restoreAuto,
     emptyTrash,

@@ -1,8 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
 import { SlidersHorizontal, Clock, Save, Loader2, Eye } from 'lucide-react';
-import { fetchAdminAutosRows, getCachedAdminCatalog } from '../services/catalogService.js';
-import { useVehiclesQuery } from '../hooks/useVehiclesQuery.js';
+import { useAdminInventoryRows } from '../hooks/useAdminAutos.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
 import {
   buildCarouselCycles,
@@ -17,12 +16,7 @@ import UnsavedChangesModal from '../components/admin/UnsavedChangesModal.jsx';
 import { useCarouselEditor } from '../hooks/useCarouselEditor.js';
 
 export default function AdminCarousel() {
-  const { autos, loading } = useVehiclesQuery({
-    filters: { pageSize: 100, sortBy: 'price_desc', photos: 'all' },
-    fetcher: fetchAdminAutosRows,
-    readCachedSnapshot: getCachedAdminCatalog,
-    defaultSortBy: 'price_desc',
-  });
+  const { autos, loading, error, refetch } = useAdminInventoryRows({ pageSize: 100, sortBy: 'price_desc' });
   const { carouselConfig, updateCarouselConfig, usdToArsRate } = useConfig();
   const { cyclesCars, loadedSelectionIds, testOverride, setTestOverride, isDirty, isSaving, toggleCar, save: handleSave } = useCarouselEditor({ carouselConfig, updateCarouselConfig, autos });
 
@@ -237,6 +231,10 @@ export default function AdminCarousel() {
       </fieldset>
 
       {/* Modal de confirmación para cambios sin guardar */}
+      {error && <div className="flex flex-wrap items-center gap-2" role="alert">
+        <p className="text-sm">{error}</p>
+        <button type="button" className="btn-secondary" onClick={() => void refetch()}>Reintentar consulta</button>
+      </div>}
       <UnsavedChangesModal
         isOpen={navigation.isOpen}
         isSaving={isSaving}

@@ -9,6 +9,7 @@ import { getRuntimeAiPolicy, modelsFor } from './aiRuntimePolicy.ts';
 import { invalidateData, rememberData } from '../_lib/dataCache.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
+import { isEmptyTranscript } from '../../shared/mediaTransport.ts';
 
 type ProviderId = ModelRef['provider'];
 type ProviderOptions = Parameters<typeof streamText>[0]['providerOptions'];
@@ -32,7 +33,9 @@ function option(provider: ProviderId, id: unknown, label: unknown, capabilities:
 const googleList = z.object({ models: z.array(z.object({ name: z.string(), displayName: z.string().optional(),
   supportedGenerationMethods: z.array(z.string()).optional() })), nextPageToken: z.string().optional() });
 const groqList = z.object({ data: z.array(z.object({ id: z.string(), active: z.boolean().optional() })) });
-const groqTranscription = z.object({ text: z.string(), duration: z.number().nonnegative().optional() });
+const groqTranscription = z.object({ text: z.string(), duration: z.number().nonnegative().optional(),
+  segments: z.array(z.object({ text: z.string(), no_speech_prob: z.number().optional(), avg_logprob: z.number().optional() })).optional(),
+});
 
 async function fetchProvider(url: URL | string, headers: Record<string, string>) {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
@@ -109,7 +112,11 @@ const groq: AiProviderAdapter = {
     const response = await fetch(`${groqBase}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal });
     if (!response.ok) throw Object.assign(new Error('No se pudo transcribir el audio.'), { statusCode: response.status });
     const data = groqTranscription.parse(await response.json());
-    return { text: data.text, seconds: data.duration };
+    const text = data.segments?.length ? data.segments
+      .filter(segment => !isEmptyTranscript(segment.text) &&
+        !((segment.no_speech_prob ?? 0) >= 0.6 && (segment.avg_logprob ?? 0) < -1))
+      .map(segment => segment.text.trim()).join(' ') : data.text;
+    return { text, seconds: data.duration };
   },
 };
 

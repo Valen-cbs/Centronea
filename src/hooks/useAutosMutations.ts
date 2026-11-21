@@ -39,5 +39,5 @@ export function useAutosMutations(onSuccess?: () => void | Promise<void>) {
   const markSold = useCallback((input: Parameters<typeof markCarSold>[0]) => mutate('sell', markCarSold, input), [mutate]);
   const unmarkSold = useCallback((input: Parameters<typeof unmarkCarSold>[0]) => mutate('unsell', unmarkCarSold, input), [mutate]);
   const permanentlyDelete = useCallback((input: Parameters<typeof permanentlyDeleteCar>[0]) => mutate('permanent-delete', permanentlyDeleteCar, input), [mutate]);
-  return { saving: pendingAction !== null, pendingAction, mutationError, createAuto: saveAuto, updateAuto: saveAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete };
+  return { saving: pendingAction !== null, pendingAction, mutationError, createAuto: saveAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete };
 }

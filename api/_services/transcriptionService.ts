@@ -30,6 +30,7 @@ export class GeminiTranscriptionProvider implements TranscriptionProvider {
     const policy = await getRuntimeAiPolicy();
     const total = AbortSignal.timeout(preview ? 5_000 : 16_000);
     let index = 0;
+    let noSpeech = false;
     for (const model of modelsFor(workflow, policy)) {
       const key = getProviderKey(model.provider);
       if (total.aborted || (preview && index > 0)) break;
@@ -41,8 +42,11 @@ export class GeminiTranscriptionProvider implements TranscriptionProvider {
         attempt.usage(result.usage);
         attempt.finish('ok', undefined, result.seconds);
         const text = result.text.trim().replace(/^["']|["']$/g, '').trim();
-        const isSilence = /^(?:gracias(?:\.|\s*por\s*ver)?|subt[ií]tulos(?:\s*realizados)?.*|\.)$/i.test(text);
-        if (isEmptyTranscript(text) || (model.provider === 'groq' && isSilence)) return '';
+        if (isEmptyTranscript(text) || (model.provider === 'groq' && /^(?:gracias|subt[ií]tulos)[.!]*$/i.test(text))) {
+          if (preview || context !== 'admin') return '';
+          noSpeech = true;
+          continue;
+        }
         return text;
       } catch (error) {
         attempt.finish(signal.aborted ? 'timeout' : 'error', error);
@@ -50,6 +54,7 @@ export class GeminiTranscriptionProvider implements TranscriptionProvider {
     }
     // No describir como "ocupado" una falla real de proveedor: el usuario
     // necesita saber que el audio no pudo transcribirse y puede reintentar.
+    if (noSpeech) return '';
     throw new HttpError(503, 'No pudimos transcribir el audio. Reintentá en unos segundos.');
   }
 }

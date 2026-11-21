@@ -1,7 +1,7 @@
 import { isEmptyTranscript, MAX_DICTATION_PREVIEW_BYTES } from '../../../shared/mediaTransport.js';
 import type { TranscriptionService } from './transcriptionService.js';
 
-const PREVIEW_INTERVAL_MS = 4_000;
+const PREVIEW_INTERVAL_MS = 3_000;
 const MAX_PREVIEWS = 4;
 
 /** Vista previa acumulada desde el inicio de la grabación, incluidos sus metadatos de audio. */

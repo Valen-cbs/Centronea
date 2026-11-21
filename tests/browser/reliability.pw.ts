@@ -258,6 +258,26 @@ test('usa la última lectura privada al volver al admin y abre propietarios dura
   }
 });
 
+test('abre el carrusel con el inventario retenido y comparte la actualización en curso', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  await login(page);
+  const carousel = page.getByRole('button', { name: /Carrusel de portada/ });
+  await expect(page.getByRole('button', { name: 'Asignar propietarios' })).toBeVisible();
+  let finish = () => {};
+  fleet.delayInventory(new Promise<void>(resolve => { finish = resolve; }));
+  try {
+    await page.clock.setFixedTime(new Date(Date.now() + 6 * 60_000));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => fleet.inventoryReads.length).toBe(2);
+    await carousel.click();
+    await expect(page).toHaveURL('/admin/carrusel');
+    await expect(page.getByRole('checkbox', { name: /Ford Prueba 1 \(2022\)/ })).toBeVisible();
+    expect(fleet.inventoryReads).toHaveLength(2);
+  } finally {
+    finish();
+  }
+});
+
 test('inicia sesión, edita un vehículo con una foto nueva y recibe una confirmación', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
   await login(page);
@@ -495,9 +515,16 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
         const req = route.request();
         const preview = new URL(req.url()).searchParams.has('preview');
         expect(req.headers().authorization).toBe(`Bearer ${adminToken}`);
-        expect(req.postDataJSON()).toMatchObject({ mimeType: 'audio/webm', context: 'admin' });
+        expect(req.postDataJSON()).toMatchObject({ mimeType: preview ? 'audio/wav' : 'audio/webm', context: 'admin' });
         expect(req.postDataJSON().audio.length).toBeGreaterThan(2000);
+        if (preview) {
+          const audio = Buffer.from(req.postDataJSON().audio, 'base64');
+          expect(audio.toString('ascii', 0, 4)).toBe('RIFF');
+          expect(audio.readUInt32LE(40)).toBe(audio.length - 44);
+          expect(audio.some((byte, offset) => offset >= 44 && byte !== 0)).toBe(true);
+        }
         transcripts.push(preview ? 'preview' : 'final');
+        if (preview && transcripts.length === 1) return route.fulfill({ json: { text: 'Gracias por ver el video. ' } });
         return route.fulfill({ json: { text: preview ? 'Ford Ranger' : 'Ford Ranger 2023' } });
       });
       await page.route('**/api/parse-car', async route => {
@@ -508,13 +535,17 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
       await page.goto(`/admin/editar/${vehicleId}`);
       await page.getByRole('button', { name: 'Editar con voz' }).click();
       const voice = page.getByRole('region', { name: 'Dictado del vehículo' });
+      if (!native) {
+        await expect.poll(() => transcripts.length).toBe(1);
+        await expect(voice.getByText(/Gracias por ver/)).toHaveCount(0);
+      }
       await expect(voice.getByText('Ford Ranger', { exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(voice.getByText('Transcripción en vivo', { exact: true })).toBeVisible();
-      expect(transcripts).toEqual(native ? [] : ['preview']);
+      expect(transcripts).toEqual(native ? [] : ['preview', 'preview']);
       await page.waitForFunction(() => Number(Reflect.get(window, 'voiceFixtureBytes')) > 2000);
       await voice.getByRole('button', { name: 'Cargar', exact: true }).click();
       await expect(page.getByRole('textbox', { name: /Modelo y Versión/ })).toHaveValue('Ranger');
-      expect(transcripts).toEqual(native ? ['final'] : ['preview', 'final']);
+      expect(transcripts).toEqual(native ? ['final'] : ['preview', 'preview', 'final']);
     });
   }
 

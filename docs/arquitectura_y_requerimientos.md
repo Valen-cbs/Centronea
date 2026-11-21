@@ -273,7 +273,8 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 2. **Modo Dictado en Widget de Chat (`src/components/chat/ChatInputForm.tsx`)**:
    - Micrófono para dictar mensajes con auto-envío opcional al finalizar la locución.
 3. **Dictado de alta y edición (`src/components/admin/AdminVoiceAssistant.tsx`)**:
-   - Usa la misma captura. Presenta palabras de Web Speech mientras se habla. Si pasan cuatro segundos sin resultado nativo, puede solicitar una vista previa de la grabación con JWT. Hace hasta cuatro intentos sin superponerlos. Al terminar, vuelve a transcribir el audio completo. Si falla y ya hay texto, lo conserva para revisión manual antes de aplicar cambios a la ficha.
+   - Si pasan tres segundos sin resultado de Web Speech, solicita una vista previa autenticada. `AudioCapture` toma muestras de la misma pista y arma un WAV completo mediante `AudioWorklet`, a partir de los primeros veinte segundos. En navegadores sin ese soporte usa los fragmentos del grabador. Hace hasta cuatro intentos en serie y descarta marcas de silencio o despedidas espurias. Al terminar, transcribe la grabación completa. Si falla y ya hay texto, lo conserva para revisión manual.
+   - CentroAI puede orientar con conocimiento técnico general del modelo y explicar qué depende de la versión, el año y el mercado argentino. Para una unidad publicada, prevalece su ficha. El asistente admin entrega referencias sin confirmar en su respuesta y deja el borrador intacto ante una consulta técnica.
 ### 8.4. Sanitización y Derivación a WhatsApp
 - **Erradicación de Tablas Markdown (`src/lib/chatMarkdownCleaner.ts`)**: Las tablas con pipes (`|`) se desbordan en pantallas móviles (320px–420px). El limpiador las transforma determinísticamente en viñetas fluidas:
   ```markdown
