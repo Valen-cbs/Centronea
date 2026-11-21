@@ -7,9 +7,9 @@
 .admin-voice-indicator.is-speaking { box-shadow: 0 0 0 4px #b6812614; }
 .admin-voice-level { display: flex; align-items: center; gap: 3px; height: 25px; flex-shrink: 0; }
 .admin-voice-level > span { width: 3px; height: 25px; border-radius: 5px; background: #bd8730; transition: transform .08s linear; }
-.admin-voice-transcript { min-height: 78px; max-height: 160px; overflow-y: auto; margin-top: 12px; padding: 10px; border: 1px solid var(--admin-line, #e2e8f0); border-radius: 11px; background: var(--admin-soft, #f8fafc); color: var(--admin-text, #334155); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.admin-ui .admin-voice-transcript { min-width: 0; min-height: 78px; max-height: min(200px, 35dvh); overflow-x: hidden; overflow-y: auto; margin-top: 12px; padding: 10px; border: 1px solid var(--admin-line, #e2e8f0); border-radius: 11px; background: var(--admin-soft, #f8fafc); color: var(--admin-text, #334155); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-ui .admin-voice-transcript p { white-space: inherit; overflow-wrap: inherit; }
 .admin-voice-placeholder { color: var(--admin-muted, #64748b); }
-.admin-voice-caret { display: inline-block; width: 2px; height: 13px; margin-left: 3px; background: #b68126; vertical-align: middle; }
 .admin-ui .admin-voice-transcript-editor { width: 100%; min-height: 86px; padding: 0; background: transparent; color: inherit; border: 0; resize: vertical; outline: 0; font-size: 16px; }
 .admin-voice-session-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .admin-voice-session-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; padding: 7px 9px; border: 1px solid var(--admin-line, #e2e8f0); border-radius: 10px; font-size: 11px; color: var(--admin-muted, #64748b); }

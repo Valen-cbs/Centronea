@@ -6,6 +6,7 @@ export const parseRequestSchema = z.object({
   currentState: z.record(z.string(), z.union([z.string().max(10000), z.number(), z.null()])).optional().default({}),
   rate: z.number().positive().optional(),
   inputMode: z.enum(['text', 'voice']).optional(),
+  alternateText: z.string().trim().max(4000).optional(),
 });
 
 // Admitir números JSON y miles argentinos; nunca quitar signos o decimales.
@@ -26,6 +27,13 @@ const coerceNullablePositive = z.preprocess(value => parseDraftNumber(
   typeof value === 'string' ? value.trim().replace(/^(?:USD|ARS|U\$D|\$)\s*/i, '') : value,
 ), z.number().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional());
 
+const suggestedVehicleType = z.preprocess(value => {
+  if (typeof value !== 'string') return value;
+  const type = value.toLowerCase().trim();
+  if (/^pick[ -]?up$/.test(type)) return 'camioneta';
+  return VEHICLE_TYPES.some(option => option === type) ? type : null;
+}, z.enum(VEHICLE_TYPES).nullable().optional());
+
 export const parsedCarSchema = z.object({
   marca: z.string().max(100).nullable().optional(),
   modelo: z.string().max(200).nullable().optional(),
@@ -33,7 +41,7 @@ export const parsedCarSchema = z.object({
   combustible: z.string().max(50).nullable().optional(),
   transmision: z.string().max(50).nullable().optional(),
   ubicacion: z.string().max(100).nullable().optional(),
-  tipo_vehiculo: z.enum(VEHICLE_TYPES).nullable().optional(),
+  tipo_vehiculo: suggestedVehicleType,
   anio: coerceNullableInt.refine((val) => val === null || val === undefined || (val >= 1900 && val <= 2099), {
     message: 'Año inválido',
   }),

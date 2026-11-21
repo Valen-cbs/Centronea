@@ -12,11 +12,14 @@ U -> UI : indicar cambios por texto o dictado
 opt dictado
   ref over U,UI : UC-12 Dictar texto
 end
-UI -> C : requestCarDraft(text,currentState,rate)
-C -> A : POST texto, estado actual y tasa opcional + JWT
+UI -> C : requestCarDraft(text,currentState,rate,inputMode,alternateText?)
+C -> A : POST texto, modo, estado actual y contexto opcional + JWT
 A -> A : autenticar, limitar y validar parseRequestSchema
 A -> S : parseCarInstruction(body)
-S -> S : getCandidateModels(purpose=parse)
+S -> S : getCandidateModels(purpose=voiceParse o parse)
+opt hay texto provisional distinto de la misma grabación
+  S -> S : usarlo como evidencia de pronunciación\ny pedir confirmar discrepancias numéricas
+end
 opt tasa recibida ausente o inválida
   S -> R : getExchangeRate()
   R --> S : cotización vigente o error

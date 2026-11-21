@@ -11,12 +11,13 @@ export const config = {
   maxDuration: 30,
 };
 
-async function respond({ audio, mimeType, provider, context }: TranscriptionCommand, res: ApiResponse, preview = false) {
+async function respond({ audio, mimeType, provider, context, vocabulary }: TranscriptionCommand, res: ApiResponse, preview = false) {
   const audioBuffer = Buffer.from(audio, 'base64');
   if (preview && audioBuffer.length > MAX_DICTATION_PREVIEW_BYTES) throw new HttpError(413, 'Grabación demasiado extensa para la vista previa.');
   const text = await transcribeAudio({
     audioBuffer, mimeType, providerId: provider,
     ...(context && { context }),
+    ...(context === 'admin' && vocabulary && { vocabulary }),
     ...(preview && { preview: true }),
   });
   res.json({ text });

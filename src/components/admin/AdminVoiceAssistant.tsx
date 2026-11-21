@@ -26,14 +26,15 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   const transcriptRef = useRef('');
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const tickerContainerRef = useRef<HTMLDivElement>(null);
+  const transcriptArea = useRef<HTMLDivElement>(null);
+  const followTranscript = useRef(true);
   const [isEditing, setIsEditing] = useState(false);
   const [isManualTyping, setIsManualTyping] = useState(false);
   const [manualText, setManualText] = useState('');
 
   useEffect(() => {
-    const element = tickerContainerRef.current;
-    if (element && !isEditing) element.scrollTop = element.scrollHeight;
+    const element = transcriptArea.current;
+    if (element && followTranscript.current && !isEditing) element.scrollTop = element.scrollHeight;
   }, [transcript, isEditing]);
 
   const showFeedback = (message: string) => {
@@ -59,6 +60,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
 
   const {
     isListening,
+    isPreparing,
     isSpeaking = false,
     audioLevel = 0,
     hasLiveTranscription = false,
@@ -71,14 +73,14 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   } = useVoiceInput({
     monitorAudio: true,
     transcriptionContext: 'admin',
-    scrollRef: tickerContainerRef,
-    onTranscript: (spokenText, autoSend = false) => {
+    vocabulary: [currentState?.marca, currentState?.modelo].filter(Boolean).join(' ').trim().slice(0, 120),
+    onTranscript: (spokenText, autoSend = false, alternate) => {
       const clean = (spokenText || '').trim();
       if (!clean) return;
       setTranscript(clean);
       transcriptRef.current = clean;
       if (autoSend) {
-        processVoice(clean);
+        processVoice(clean, 'voice', alternate);
       }
     },
   });
@@ -103,7 +105,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
   }, [voiceError]);
 
   /** Interpreta la transcripción para completar los campos de la ficha. */
-  const processVoice = async (textToProcess?: string, inputMode: 'text' | 'voice' = 'voice') => {
+  const processVoice = async (textToProcess?: string, inputMode: 'text' | 'voice' = 'voice', alternateText?: string) => {
     if (disabled) return;
     const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
     if (!cleanText) {
@@ -132,6 +134,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
           currentState,
           rate: usdToArsRate,
           ...(inputMode === 'voice' && { inputMode }),
+          ...(alternateText && { alternateText: alternateText.slice(0, 4000) }),
         },
         { signal: controller.signal }
       );
@@ -140,8 +143,8 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
 
       if (changes && Object.keys(changes).length > 0) {
         onApplyDraft(changes);
+        if (assistantMessage) setAssistantAnswer(assistantMessage);
         completed = true;
-        // Sin notificaciones post-carga: los datos se muestran cargados directamente en el formulario
       } else if (assistantMessage) {
         setAssistantAnswer(assistantMessage);
         completed = true;
@@ -234,6 +237,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setFeedbackStatus(null);
     setAssistantAnswer('');
     setIsEditing(false);
+    followTranscript.current = true;
     startListening('');
   };
 
@@ -241,53 +245,37 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     return <button type="button" disabled className={`btn-secondary ${className}`}><Mic className="h-4 w-4" />{label}</button>;
   }
 
-  // 1. Estado: Procesando con IA (con botón lateral para Detener real - Patrón CentroAI)
-  if (isBusy) {
-    return (
-      <div className={`flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto max-w-full min-w-0 ${className}`}>
-        <div
-          className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold border-accent-300 bg-accent-50 text-accent-700 dark:border-accent-500/40 dark:bg-accent-500/10 dark:text-accent-300 shadow-xs cursor-wait min-w-0 flex-1 sm:flex-initial"
-          title="Procesando datos del vehículo con IA..."
-        >
-          <Loader2 className="w-4 h-4 animate-spin text-accent-500 shrink-0" />
-          <span className="truncate">{isVoiceProcessing ? 'Transcribiendo audio…' : 'Completando ficha…'}</span>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleAbortQuery}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-white dark:bg-dm-900 px-2.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-all shadow-xs cursor-pointer active:scale-95 ring-1 ring-rose-500/20 shrink-0"
-          title="Detener consulta a la IA"
-          aria-label="Detener consulta a la IA"
-        >
-          <Square className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-          <span>Detener</span>
-        </button>
-      </div>
-    );
-  }
-
-  // El texto permanece disponible para corregirlo antes de completar la ficha.
-  if (isListening || (transcript && !isManualTyping)) {
+  if (isListening || isBusy || (transcript && !isManualTyping)) {
     return <section className={`admin-voice-session ${className}`} aria-label="Dictado del vehículo">
       <header className="admin-voice-session-header">
         <div className="admin-voice-status" role="status">
-          <span className={`admin-voice-indicator${isSpeaking ? ' is-speaking' : ''}`} aria-hidden="true"><Mic size={16} /></span>
-            <div><strong>{isListening ? isSpeaking ? 'Te estoy escuchando' : 'Micrófono activo' : 'Dictado listo'}</strong><small>{isListening ? hasLiveTranscription ? 'Transcripción en vivo' : 'Esperando las primeras palabras…' : 'Podés revisar el texto antes de cargar'}</small></div>
+          <span className={`admin-voice-indicator${isSpeaking ? ' is-speaking' : ''}`} aria-hidden="true">
+            {isBusy ? <Loader2 size={16} className="motion-safe:animate-spin" /> : <Mic size={16} />}
+          </span>
+          <div><strong>{isBusy ? isVoiceProcessing ? 'Transcribiendo audio…' : 'Completando ficha…'
+            : isPreparing ? 'Activando micrófono…'
+            : isListening ? isSpeaking ? 'Te estoy escuchando' : 'Micrófono activo' : 'Dictado listo'}</strong>
+            <small>{isBusy || isPreparing ? '' : isListening ? hasLiveTranscription ? 'Transcripción en vivo' : 'Esperando las primeras palabras…' : 'Podés revisar el texto antes de cargar'}</small></div>
         </div>
         <div className="admin-voice-level" aria-label={isSpeaking ? 'Voz detectada' : 'Esperando voz'}>
           {[.45, .75, 1, .6, .9, .5, .8].map((weight, index) => <span key={index} style={{ transform: `scaleY(${.12 + Math.min(1, audioLevel || (isSpeaking ? .35 : 0)) * weight})` }} />)}
         </div>
       </header>
-      <div ref={tickerContainerRef} className="admin-voice-transcript" aria-label="Transcripción en vivo" aria-live="polite" aria-atomic="true">
-        {isEditing ? <textarea aria-label="Editar transcripción" value={transcript} onChange={event => { setTranscript(event.target.value); transcriptRef.current = event.target.value; }} className="admin-voice-transcript-editor" autoFocus /> : transcript ? <p>{transcript}<span className="admin-voice-caret" aria-hidden="true" /></p> : <p className="admin-voice-placeholder">Hablá con naturalidad. Tu dictado aparecerá acá.</p>}
-      </div>
+      {(isListening || transcript) && <div ref={transcriptArea} className="admin-voice-transcript" aria-label="Transcripción en vivo" aria-live="off"
+        onScroll={event => {
+          const area = event.currentTarget;
+          followTranscript.current = area.scrollHeight - area.clientHeight - area.scrollTop < 24;
+        }}>
+        {isEditing && !isBusy ? <textarea aria-label="Editar transcripción" value={transcript} onChange={event => { setTranscript(event.target.value); transcriptRef.current = event.target.value; }} className="admin-voice-transcript-editor" autoFocus /> : transcript ? <p>{transcript}</p> : <p className="admin-voice-placeholder">Hablá con naturalidad. Tu dictado aparecerá acá.</p>}
+      </div>}
       {!isListening && (voiceError || feedbackStatus) && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{voiceError || feedbackStatus}</p>}
-      <footer className="admin-voice-session-actions">
+      {isBusy ? <footer className="admin-voice-session-actions">
+        <button type="button" onClick={handleAbortQuery} className="touch-manipulation" aria-label="Detener consulta a la IA"><Square size={14} /><span>Detener</span></button>
+      </footer> : <footer className="admin-voice-session-actions">
         <button type="button" onClick={handleCancel} className="admin-voice-cancel touch-manipulation" aria-label="Cancelar dictado"><X size={15} /><span>Cancelar</span></button>
         <button type="button" onClick={() => { if (!isEditing && isListening) stopListening(false); setIsEditing(value => !value); }} className="admin-voice-edit touch-manipulation" disabled={!transcript} aria-label={isEditing ? 'Confirmar texto' : 'Editar texto'}><Edit2 size={15} /><span>{isEditing ? 'Listo' : 'Editar'}</span></button>
-        <button type="button" onClick={handleSend} className="admin-voice-apply touch-manipulation" aria-label="Cargar"><ArrowRight size={15} /><span>Cargar</span></button>
-      </footer>
+        <button type="button" onClick={handleSend} disabled={isPreparing} className="admin-voice-apply touch-manipulation" aria-label="Cargar"><ArrowRight size={15} /><span>Cargar</span></button>
+      </footer>}
     </section>;
   }
 

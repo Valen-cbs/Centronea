@@ -15,7 +15,7 @@ type ProviderId = ModelRef['provider'];
 type ProviderOptions = Parameters<typeof streamText>[0]['providerOptions'];
 export interface ModelCandidate { name: string; model: LanguageModel; providerOptions?: ProviderOptions }
 export interface AudioInput { audioBuffer: Buffer<ArrayBuffer>; mimeType: string; prompt?: string; signal: AbortSignal }
-export interface AudioResult { text: string; usage?: Awaited<ReturnType<typeof generateText>>['usage']; seconds?: number }
+export interface AudioResult { text: string; usage?: Awaited<ReturnType<typeof generateText>>['usage']; seconds?: number; uncertain?: boolean }
 interface AiProviderAdapter {
   list(key: string): Promise<AiModelOption[]>;
   language(ref: ModelRef, key: string, workflow: AiWorkflow): ModelCandidate;
@@ -76,7 +76,7 @@ const google: AiProviderAdapter = {
   },
   async transcribe(ref, key, { audioBuffer, mimeType, prompt, signal }) {
     const mediaType = mimeType.split(';')[0] === 'audio/mp4' ? 'audio/m4a' : mimeType.split(';')[0];
-    const instructions = 'Transcribí literalmente el audio en español. Devolvé sólo las palabras. Si no hay voz inteligible, respondé SILENCE.';
+    const instructions = 'Transcribí todo el audio en español rioplatense, también si se habla rápido. Usá puntuación natural y ortografía de automotores cuando la pronunciación coincida. Conservá el orden, negaciones, correcciones, cifras y monedas. No completes lo que no escuchaste. Devolvé sólo la transcripción. Si no hay voz inteligible, respondé SILENCE.';
     const result = await generateText({ model: this.language(ref, key, 'chatDictation').model,
       messages: [{ role: 'user', content: [
         { type: 'text', text: prompt ? `${instructions} ${prompt}` : instructions },
@@ -105,6 +105,7 @@ const groq: AiProviderAdapter = {
     form.append('file', new Blob([audioBuffer], { type: mimeType }), `audio.${extension}`);
     form.append('model', ref.id);
     form.append('language', 'es');
+    form.append('temperature', '0');
     // Whisper usa el prompt como vocabulario de apoyo: nombres de marcas,
     // modelos y monedas se reconocen muchísimo mejor.
     if (prompt) form.append('prompt', prompt.slice(0, 600));
@@ -112,11 +113,11 @@ const groq: AiProviderAdapter = {
     const response = await fetch(`${groqBase}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal });
     if (!response.ok) throw Object.assign(new Error('No se pudo transcribir el audio.'), { statusCode: response.status });
     const data = groqTranscription.parse(await response.json());
-    const text = data.segments?.length ? data.segments
-      .filter(segment => !isEmptyTranscript(segment.text) &&
-        !((segment.no_speech_prob ?? 0) >= 0.6 && (segment.avg_logprob ?? 0) < -1))
-      .map(segment => segment.text.trim()).join(' ') : data.text;
-    return { text, seconds: data.duration };
+    const speech = data.segments?.filter(segment => !isEmptyTranscript(segment.text) &&
+        !((segment.no_speech_prob ?? 0) >= 0.6 && (segment.avg_logprob ?? 0) < -1));
+    const text = data.segments?.length ? speech?.map(segment => segment.text.trim()).join(' ') ?? '' : data.text;
+    const uncertain = speech?.some(segment => (segment.avg_logprob ?? 0) < -0.8);
+    return { text, seconds: data.duration, ...(uncertain && { uncertain }) };
   },
 };
 

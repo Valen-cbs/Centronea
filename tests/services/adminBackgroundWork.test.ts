@@ -114,7 +114,9 @@ it('detiene la vista previa pendiente al cerrar el micrófono e ignora su respue
   const onText = vi.fn();
   const audio = new Blob([new Uint8Array(3000)], { type: 'audio/webm' });
   const preview = startDictationPreview({ readAudio: () => audio, service: { transcribe }, onText });
-  await vi.advanceTimersByTimeAsync(4000);
+  await vi.advanceTimersByTimeAsync(1399);
+  expect(transcribe).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
   expect(transcribe).toHaveBeenCalledExactlyOnceWith(audio, { context: 'admin', preview: true, signal: expect.any(AbortSignal) });
   preview.stop();
   pending.resolve('Texto tardío');

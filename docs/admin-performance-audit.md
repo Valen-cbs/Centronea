@@ -19,7 +19,7 @@ subidas, recorte, cambios de estado, configuración y confirmaciones.
 | Asignar propietarios | Abre con el inventario disponible, por sección y precio descendente. Si ese conjunto está vencido, puede utilizarlo mientras se actualiza. SQL sólo asigna si la unidad sigue pendiente. |
 | Cotización y guía comercial | Reutiliza sus cachés existentes. Guardar requiere confirmación del servidor; no se anuncian éxitos anticipados. |
 | Actividad e informes | Reutiliza los datos administrativos vigentes. La carga del informe externo depende del proveedor del iframe. |
-| Voz e IA administrativas | Muestra texto de Web Speech a medida que llega. Si pasan tres segundos sin texto, el respaldo usa vistas previas WAV de la misma pista, completas aunque la grabación siga en curso. Se hacen hasta cuatro consultas por dictado. El transcriptor descarta despedidas espurias y segmentos de baja confianza sin voz. Un resultado final confirma el texto enviado al asistente de ficha. |
+| Voz e IA administrativas | El panel ajusta el dictado en varios renglones y conserva el texto mientras revisa el audio. Intenta la primera vista previa aproximadamente a los 1,4 s si Web Speech no entregó texto. La vista previa usa un WAV de la misma pista, con hasta seis consultas secuenciales sobre los primeros 20 s. El resultado final se obtiene del audio completo y puede recurrir a otro modelo configurado si el primero reporta baja confianza. |
 
 ## Medición local
 

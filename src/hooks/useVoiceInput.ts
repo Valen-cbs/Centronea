@@ -9,6 +9,10 @@ import { defaultTranscriptionService } from '../services/audio/transcriptionServ
 import { startDictationPreview } from '../services/audio/dictationPreview.js';
 import { isEmptyTranscript } from '../../shared/mediaTransport.js';
 
+function shrinksTranscript(current: string, candidate: string) {
+  return current.trim().split(/\s+/).length > candidate.trim().split(/\s+/).length + 2;
+}
+
 /**
  * useVoiceInput - Hook de Entrada de Voz (GRASP Controller / Inversión de Dependencias DIP).
  * 
@@ -36,8 +40,9 @@ export function useVoiceInput({
   scrollRef: externalScrollRef,
   monitorAudio = false,
   transcriptionContext,
+  vocabulary,
 }: {
-  onTranscript?: (text: string, autoSend?: boolean) => void;
+  onTranscript?: (text: string, autoSend?: boolean, alternate?: string) => void;
   onFinalTranscript?: (text: string) => void;
   onStop?: () => void;
   onCancel?: (originalText: string) => void;
@@ -46,12 +51,14 @@ export function useVoiceInput({
   scrollRef?: RefObject<HTMLElement | null>;
   monitorAudio?: boolean;
   transcriptionContext?: 'admin';
+  vocabulary?: string;
 } = {}) {
   const { audioLevel, startMeter, stopMeter } = useVoiceMeter(monitorAudio);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [hasLiveTranscription, setHasLiveTranscription] = useState(false);
 
   const [isListening, setIsListening] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -61,6 +68,7 @@ export function useVoiceInput({
   const targetScrollRef = externalScrollRef || internalScrollRef;
 
   const scrollToActiveEnd = useCallback(() => {
+    if (!targetScrollRef.current) return;
     requestAnimationFrame(() => {
       const el = targetScrollRef?.current;
       if (!el) return;
@@ -155,6 +163,7 @@ export function useVoiceInput({
     // El permiso puede resolverse después de que el usuario haya detenido el dictado.
     if (openingCaptureRef.current) {
       releaseSession();
+      setIsPreparing(false);
       setIsListening(false);
       if (duration >= 400) setErrorMessage('No pudimos detectar voz. Por favor intentá hablar de nuevo.');
       onStopRef.current?.();
@@ -180,7 +189,9 @@ export function useVoiceInput({
     const isAdmin = transcriptionContext === 'admin';
     const emitTranscript = (text: string, confirmed: boolean) => {
       const combined = base ? `${base} ${text}` : text;
-      onTranscriptRef.current?.(combined, autoSend && confirmed);
+      const alternate = isAdmin && confirmed && preview && preview !== text ? preview : undefined;
+      if (alternate) onTranscriptRef.current?.(combined, autoSend && confirmed, alternate);
+      else onTranscriptRef.current?.(combined, autoSend && confirmed);
       if (confirmed) onFinalTranscriptRef.current?.(combined);
       scrollToActiveEnd();
     };
@@ -228,6 +239,7 @@ export function useVoiceInput({
     try {
       const transcribedText = (await transcriptionService.transcribe(audioBlob, { signal: controller.signal,
         ...(transcriptionContext && { context: transcriptionContext }),
+        ...(vocabulary && { vocabulary }),
       }))?.trim() ?? '';
       if (!isCurrent()) return;
 
@@ -250,7 +262,7 @@ export function useVoiceInput({
     } finally {
       if (isCurrent()) finish();
     }
-  }, [transcriptionService, transcriptionContext, clearSilenceTimer, clearMaxDurationTimer, stopMeter, scrollToActiveEnd, releaseSession, stopPreview, recorder]);
+  }, [transcriptionService, transcriptionContext, vocabulary, clearSilenceTimer, clearMaxDurationTimer, stopMeter, scrollToActiveEnd, releaseSession, stopPreview, recorder]);
 
   /**
    * Cancela inmediatamente la escucha/grabación descartando el audio
@@ -263,6 +275,7 @@ export function useVoiceInput({
     liveTextRef.current = '';
     previewTextRef.current = '';
     setIsListening(false);
+    setIsPreparing(false);
     setIsProcessing(false);
     setErrorMessage('');
     const originalBase = baseTextRef.current;
@@ -304,6 +317,7 @@ export function useVoiceInput({
     baseTextRef.current = currentInputText ? currentInputText.trim() : '';
 
     setHasLiveTranscription(false);
+    setIsPreparing(true);
     setIsListening(true);
 
     // Tope de seguridad: un dictado abierto para siempre genera audios
@@ -327,8 +341,9 @@ export function useVoiceInput({
         remotePreviewRef.current = startDictationPreview({
           service: transcriptionService,
           readAudio: () => recorder.readPreview?.() ?? null,
+          vocabulary,
           onText: text => {
-            if (!isCurrent()) return;
+            if (!isCurrent() || shrinksTranscript(previewTextRef.current, text)) return;
             previewTextRef.current = text;
             setHasLiveTranscription(true);
             const base = baseTextRef.current;
@@ -344,6 +359,7 @@ export function useVoiceInput({
     }
 
     openingCaptureRef.current = false;
+    setIsPreparing(false);
 
     // 2. Iniciar WebSpeech concurrentemente si está soportado para previsualización o reconocimiento
     let webSpeechActive = false;
@@ -354,7 +370,7 @@ export function useVoiceInput({
           webSpeechRef.current = null;
         }
 
-        const speechStrategy = transcriptionService.getWebSpeech?.();
+        const speechStrategy = transcriptionService.getWebSpeech(transcriptionContext === 'admin' ? { preserveWords: true } : undefined);
         if (speechStrategy) {
           webSpeechRef.current = speechStrategy;
 
@@ -365,10 +381,12 @@ export function useVoiceInput({
               if (!isCurrent()) return;
               const cleanPart = (speechPart || '').trim();
               if (isEmptyTranscript(cleanPart)) return;
+              const changed = cleanPart !== liveTextRef.current;
 
               liveTextRef.current = cleanPart;
+              if (changed) remotePreviewRef.current?.noteNativeText();
+              if (transcriptionContext === 'admin' && shrinksTranscript(previewTextRef.current, cleanPart)) return;
               previewTextRef.current = cleanPart;
-              remotePreviewRef.current?.noteNativeText();
               setHasLiveTranscription(true);
               const base = baseTextRef.current;
               const combined = base ? `${base} ${cleanPart}` : cleanPart;
@@ -430,7 +448,7 @@ export function useVoiceInput({
       releaseSession();
       return;
     }
-  }, [isListening, isProcessing, isSupported, scrollToActiveEnd, stopListening, transcriptionService, transcriptionContext,
+  }, [isListening, isProcessing, isSupported, scrollToActiveEnd, stopListening, transcriptionService, transcriptionContext, vocabulary,
     startMeter, clearSilenceTimer, clearMaxDurationTimer, recorder, releaseSession]);
 
   // El mismo finalizador cancela permisos, hardware y peticiones al desmontar.
@@ -441,6 +459,7 @@ export function useVoiceInput({
     isSpeaking: isSpeaking || audioLevel > 0.045,
     hasLiveTranscription,
     isListening,
+    isPreparing,
     isProcessing,
     isSupported,
     errorMessage,

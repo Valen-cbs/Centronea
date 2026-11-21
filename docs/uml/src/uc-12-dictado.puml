@@ -38,7 +38,7 @@ opt stream disponible
 end
 Mic --> H : stream o error de captura
 opt sesión vigente con grabación de admin disponible
-  H -> Preview : programar primera verificación de vista previa en 3 s
+  H -> Preview : programar primera verificación de vista previa en 1,4 s
 end
 opt sesión vigente y reconocimiento compatible
   H -> T : getWebSpeech()
@@ -59,7 +59,7 @@ else sesión disponible
     end
   else respaldo de vista previa en admin
     opt grabación de admin disponible
-      loop tras 3 s sin texto nativo reciente; hasta 4 peticiones en serie
+      loop sin texto nativo reciente, hasta 6 peticiones en serie
         Preview -> Mic : readPreview()
         Mic --> Preview : WAV completo de la misma pista o fragmentos del grabador
         opt audio nuevo entre 2000 bytes y 768 KiB
@@ -68,6 +68,7 @@ else sesión disponible
           C -> A : POST /api/transcribe?preview=1 con JWT
           A -> A : autenticar, validar y limitar solicitudes de vista previa
           A -> S : transcribeAudio({audioBuffer,mimeType,context:admin,preview:true})
+          S -> S : usar última política disponible y refrescar en segundo plano
           S -> AI : usar primer modelo disponible, plazo de 5 s del proveedor
           AI --> S : texto, silencio o error
           S --> A : texto útil, vacío al filtrar despedida espuria, o error
@@ -117,9 +118,12 @@ else sesión disponible
         C -> A : POST /api/transcribe; JWT si context=admin
         A -> A : validar, aplicar límite y decodificar Buffer
         A -> S : transcribeAudio({audioBuffer,mimeType,context,providerId})
-        loop según política hasta texto, silencio o plazo de 16 s
+        loop según política hasta texto útil o plazo de 16 s
           S -> AI : transcribir con el candidato de Groq o Gemini
           AI --> S : texto, silencio o falla
+          opt texto final admin con baja confianza
+            S -> S : retener resultado y probar el siguiente modelo
+          end
         end
         S --> A : texto, vacío o error
         A --> C : {text} o error

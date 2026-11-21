@@ -13,6 +13,7 @@ export const transcribeSchema = z.object({
     .default('audio/webm').transform(value => value.split(';')[0].trim().toLowerCase()),
   provider: z.literal('gemini').optional(),
   context: z.enum(['chat', 'admin']).optional(),
+  vocabulary: z.string().trim().max(120).optional(),
 });
 export const ttsSchema = z.object({
   text: z.string().trim().min(1, 'El texto a sintetizar es requerido.').max(5000),
