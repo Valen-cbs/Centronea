@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
 import { ChevronLeft, ChevronRight, Crop, ImageIcon, X } from 'lucide-react';
@@ -18,13 +18,14 @@ interface LightboxProps {
   totalCount?: number;
   carId?: VehicleId;
   onEdit?: ((index: number) => void) | null;
+  feedback?: ReactNode;
 }
 type Point = { x: number; y: number };
 type Gesture = { pinch: true; distance: number; scale: number } | (Point & {
   pinch?: false; time: number; axis: 'x' | 'y' | null; panX: number; panY: number; zoomed: boolean;
 });
 export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex = 0,
-  onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null }: LightboxProps) {
+  onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null, feedback }: LightboxProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -210,6 +211,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
         </button>}
         <button ref={closeRef} type="button" className={control} aria-label="Cerrar galería" onClick={onClose}><X className="h-5 w-5" /></button>
       </div>
+      {feedback && <div className="shrink-0 border-b border-white/10 px-3 py-2 text-sm sm:px-5">{feedback}</div>}
       <div ref={stageRef} data-gallery-stage className="relative min-h-0 flex-1 overflow-hidden touch-none"
         onPointerDown={start} onPointerMove={move} onPointerUp={finish}
         onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)}

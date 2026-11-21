@@ -3,7 +3,7 @@ import { checkSharedLimit } from './sharedRateLimit.ts';
 import type { RateLimitResult } from './sharedRateLimit.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-const LIMITS = { chat: 10, login: 5, transcribe: 15, tts: 120, parseCar: 15, catalogRead: 120 };
+const LIMITS = { chat: 10, login: 5, transcribe: 15, transcribePreview: 12, tts: 120, parseCar: 15, catalogRead: 120 };
 export type RateLimitScope = keyof typeof LIMITS;
 type IpSource = Pick<IncomingMessage, 'headers' | 'socket'>;
 const memory = new Map<string, { until: number; count: number }>();

@@ -60,7 +60,9 @@ export default createRouter({
     if (!isAdmin && (!canonicalCatalog || legacyRate)) await enforceRateLimit(req, res, 'catalogRead');
     // El stock completo cabe holgadamente en una respuesta. Una URL compartida
     // por todos los visitantes evita consultas por cada filtro y cada página.
+    const started = performance.now();
     const result = await getCatalog(canonicalCatalog ? { ...query, pageSize: 100 } : query, isAdmin);
+    if (isAdmin) res.setHeader('Server-Timing', `inventory-read;dur=${Math.round(performance.now() - started)}`);
     if (!isAdmin && !legacyRate) {
       const q = query;
       const isDefault = !q.query && !q.tipo_vehiculo && (!q.estado || q.estado === 'Todos') &&

@@ -1,5 +1,5 @@
 import type { AutoCatalogItem } from '../types/domain.js';
-import type { SaveCarInput } from '../services/carService.js';
+import type { VehicleFormSubmission } from '../services/adminVehicleWork.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import AdminHeader from '../components/admin/AdminHeader.jsx';
@@ -8,6 +8,7 @@ import AdminTable from '../components/admin/AdminTable.jsx';
 import AdminVehicleGallery from '../components/admin/AdminVehicleGallery.jsx';
 import AdminTrashTable from '../components/admin/AdminTrashTable.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
+import VehicleSaveStatus from '../components/admin/VehicleSaveStatus.jsx';
 import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import EmptyTrashModal from '../components/admin/EmptyTrashModal.jsx';
 import RateConfigModal from '../components/admin/RateConfigModal.jsx';
@@ -19,9 +20,11 @@ import { useToast } from '../contexts/ToastContext.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
 import { useAdminAutos } from '../hooks/useAdminAutos.js';
 import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
+import { useAdminVehicleWork } from '../hooks/useAdminVehicleWork.js';
+import { adminVehicleWork, vehicleWorkKey, VehicleSessionChanged } from '../services/adminVehicleWork.js';
 
 import { inventoryUrl, readInventoryLocation } from '../lib/adminInventoryNavigation.js';
-import { prefetchAdminInventory } from '../services/catalogService.js';
+import { inventoryOverview } from '../services/adminDataService.js';
 import { prepareAdminPage } from '../lib/adminPages.js';
 
 const ADMIN_PAGE_SIZE = 12;
@@ -45,13 +48,6 @@ export default function AdminPanel() {
   }, { enabled: adminView !== 'home' });
 
   useEffect(() => {
-    if (saving || error) return;
-    // Una sola instantánea privada prepara las tres secciones desde el inicio.
-    // La lista visible comparte esta petición; no hay consultas periódicas.
-    void prefetchAdminInventory();
-  }, [adminView, saving, error]);
-
-  useEffect(() => {
     // Dos pantallas frecuentes, sólo código estático y después del primer render.
     const prepare = () => { prepareAdminPage('/admin/carrusel'); prepareAdminPage('/admin/editar/'); };
     if (typeof window.requestIdleCallback === 'function') {
@@ -68,13 +64,20 @@ export default function AdminPanel() {
   const [formExpanded, setFormExpanded] = useState(Boolean(location.state?.newVehicle));
   const [formVisited, setFormVisited] = useState(Boolean(location.state?.newVehicle));
   const [galleryAuto, setGalleryAuto] = useState<AutoCatalogItem | null>(null);
+  const updateGalleryPhotos = (id: AutoCatalogItem['id'], photos: string[]) => {
+    setGalleryAuto(current => current?.id === id ? { ...current, fotos: photos, fotos_total: photos.length } : current);
+  };
   useEffect(() => { if (formExpanded) setFormVisited(true); }, [formExpanded]);
   const [draftDirty, setDraftDirty] = useState(false);
+  const creationWork = useAdminVehicleWork();
+  const creating = creationWork?.status === 'pending';
+  const retainedCreation = creationWork?.status === 'failed' && creationWork.work.kind === 'form' ? creationWork : undefined;
   const [formKey, setFormKey] = useState(0);
   const { requestAction, isOpen: navigationOpen, cancel: cancelNavigation, discard: discardNavigation, allowNextUnload } = useUnsavedNavigation({
-    isDirty: draftDirty,
+    isDirty: draftDirty && !creating,
     isSaving: saving,
     onDiscard: () => {
+      adminVehicleWork.discard(vehicleWorkKey());
       setDraftDirty(false);
       setFormExpanded(false);
       setFormKey(value => value + 1);
@@ -122,16 +125,23 @@ export default function AdminPanel() {
   }, [adminPage, loading, pagination.total, pagination.totalPages]);
 
   const handleEdit = useCallback((auto: AutoCatalogItem) => {
-    navigate(`/admin/editar/${auto.id}`, { state: { auto, returnTo: inventoryUrl({ view: adminView, query: adminSearch, sort: adminSortBy, page: adminPage }), inventoryScroll: window.scrollY } });
+    navigate(`/admin/editar/${auto.id}`, { state: { returnTo: inventoryUrl({ view: adminView, query: adminSearch, sort: adminSortBy, page: adminPage }), inventoryScroll: window.scrollY } });
   }, [navigate, adminView, adminSearch, adminSortBy, adminPage]);
 
-  const handleSubmit = async (input: SaveCarInput) => {
+  const handleSubmit = async (input: VehicleFormSubmission) => {
+    const { onProgress: _onProgress, ...draft } = input;
+    showToast('Publicación en curso. Podés seguir usando el panel.', 'info');
     try {
-      await createAuto(input);
-      setAdminPage(1);
+      await adminVehicleWork.run(vehicleWorkKey(), { kind: 'form', draft },
+        ({ assertSession, reportProgress }) => createAuto({ ...draft, assertSession, onProgress: reportProgress }));
       showToast('Auto cargado correctamente', 'success');
     } catch (err) {
-      showToast((err instanceof Error && err.message) || 'Error al guardar el vehículo.', 'error');
+      if (!(err instanceof VehicleSessionChanged)) {
+        showToast((err instanceof Error && err.message) || 'Error al guardar el vehículo.', 'error', 0, {
+          label: 'Ver borrador',
+          onClick: () => navigate(inventoryUrl(), { state: { newVehicle: true } }),
+        });
+      }
       throw err;
     }
   };
@@ -277,7 +287,7 @@ export default function AdminPanel() {
 
       <div className="admin-dashboard-content">
 
-      {formExpanded && draftDirty && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
+      {formExpanded && draftDirty && !creating && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
 
       {error && adminView !== 'home' && (
         <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
@@ -286,18 +296,21 @@ export default function AdminPanel() {
         </div>
       )}
 
-      {!formExpanded && adminView === 'home' && <AdminHome onViewChange={handleViewChange} onOpenRateConfig={() => setConfigModalOpen(true)} onNavigate={handleToolNavigation} />}
+      {!formExpanded && adminView === 'home' && <AdminHome overview={inventoryOverview} onViewChange={handleViewChange} onOpenRateConfig={() => setConfigModalOpen(true)} onNavigate={handleToolNavigation} />}
 
       {['catalog', 'home'].includes(adminView) && (
         <details hidden={adminView === 'home'} id="admin-new-car-form" ref={formRef} className="admin-create admin-dashboard-create" open={formExpanded} onToggle={event => setFormExpanded(event.currentTarget.open)}>
           <summary>Nuevo vehículo</summary>
-          {(formExpanded || formVisited) && <AutoForm
+          {creating ? <VehicleSaveStatus creating progress={creationWork.progress} /> : (formExpanded || formVisited) && <AutoForm
             key={formKey}
             currentAuto={null}
             onSubmit={handleSubmit}
             saving={saving}
             hideHeaderTitle
             onDirtyChange={setDraftDirty}
+            retainedDraft={retainedCreation?.work.kind === 'form' ? retainedCreation.work.draft : undefined}
+            previousError={retainedCreation?.error}
+            onResetDraft={() => adminVehicleWork.discard(vehicleWorkKey())}
           />}
         </details>
       )}
@@ -358,7 +371,8 @@ export default function AdminPanel() {
 
       </div>
 
-      {galleryAuto && <AdminVehicleGallery key={galleryAuto.id} auto={galleryAuto} onClose={() => setGalleryAuto(null)} />}
+      {galleryAuto && <AdminVehicleGallery key={galleryAuto.id} auto={galleryAuto}
+        onClose={() => setGalleryAuto(null)} onPhotosSaved={updateGalleryPhotos} />}
       <UnsavedChangesModal isOpen={navigationOpen} isSaving={saving} onClose={cancelNavigation} onDiscard={discardNavigation} />
 
       {carToSell && (

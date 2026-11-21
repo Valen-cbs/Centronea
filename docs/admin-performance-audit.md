@@ -5,21 +5,21 @@ subidas, recorte, cambios de estado, configuración y confirmaciones.
 
 | Interacción | Comportamiento y presupuesto de trabajo |
 | --- | --- |
-| Inicio e inventario | Una instantánea privada por sesión y vigencia de 5 minutos. No hay sondeos periódicos. |
+| Inicio e inventario | Una instantánea privada alimenta el resumen, los listados y la cola de propietarios. Su vigencia es de cinco minutos. La última lectura queda en RAM hasta el fin de la sesión de doce horas y se muestra mientras se revalida al recuperar el foco o entrar a una vista. |
 | Publicados, vendidos, papelera | Filtros, orden y paginación en memoria; comparten la misma descarga. |
 | Configurar carrusel | Reutiliza el inventario desde el primer render. Se preparan sus archivos de código después del primer render del panel. Conserva los cuatro ciclos y la exclusión mutua. |
-| Editar vehículo | Reutiliza una fila completa, autenticada y vigente. Una URL directa sin esa caché descarga el detalle. |
-| Alta de vehículo | El formulario se monta al abrirlo; plegarlo conserva el borrador. |
-| Guardar ficha | Valida, sube únicamente archivos pendientes y confirma la escritura antes de anunciar éxito. La lista se revalida después. |
+| Editar vehículo | Muestra una fila completa de la sesión. Si venció su vigencia, comparte la revalidación del inventario. El formulario se puede guardar con la revisión observada y SQL rechaza una edición concurrente. Una URL directa sin caché descarga el detalle. |
+| Alta de vehículo | El formulario se monta al abrirlo. Después de validar, muestra el progreso y permite volver al inicio. Si falla, el aviso permite recuperar el borrador y sus fotos en la misma pestaña. |
+| Guardar ficha | Optimiza y sube los archivos pendientes mientras el usuario navega. Muestra el resultado cuando llega el recibo de la API, que conserva las comprobaciones de revisión y la protección ante altas repetidas. |
 | Abrir fotos | La galería está disponible con el inventario; abrirla no consulta Neon. Se conservan la carga diferida de miniaturas y la preparación de fotos vecinas. |
 | Abrir y mover recorte | Usa la imagen de vista previa. Los controles no esperan la lectura de respaldo por CORS. |
-| Aplicar recorte | Prepara el archivo editable, exporta y guarda. La actualización rápida modifica únicamente esa foto, comprueba la URL original y conserva su historial. La galería permanece abierta aunque la fila cambie de página. |
+| Aplicar recorte | Cuando termina la exportación local, vuelve a la galería con la vista previa y el guardado en curso. El servidor comprueba la URL original y conserva el historial. Si falla, reaparece la foto anterior y se informa el error. |
 | Subir fotos | Un worker local procesa una foto por vez en navegadores compatibles; máximo 1600 px y miniatura de 640 px. Hasta tres subidas concurrentes. Fallback con encoder asíncrono; no se copia el archivo original grande a base64. |
 | Vender, eliminar, restaurar, vaciar | Mantiene confirmaciones, estados ocupados e invalidación tras la escritura. La limpieza durable de R2 continúa en segundo plano. |
-| Asignar propietarios | Cola por sección y precio descendente; una asignación confirmada por vez. |
+| Asignar propietarios | Abre con el inventario disponible, por sección y precio descendente. Si ese conjunto está vencido, puede utilizarlo mientras se actualiza. SQL sólo asigna si la unidad sigue pendiente. |
 | Cotización y guía comercial | Reutiliza sus cachés existentes. Guardar requiere confirmación del servidor; no se anuncian éxitos anticipados. |
 | Actividad e informes | Reutiliza los datos administrativos vigentes. La carga del informe externo depende del proveedor del iframe. |
-| Voz e IA administrativas | Conserva la captura y el procesamiento asíncrono; los tiempos de transcripción dependen del proveedor. |
+| Voz e IA administrativas | Muestra texto de Web Speech a medida que llega. Sin resultados nativos recientes, usa vistas previas de la grabación con un tope de cuatro consultas. Un resultado final confirma el texto enviado al asistente de ficha. |
 
 ## Medición local
 
@@ -44,7 +44,12 @@ invalidan la caché; las ediciones de otra pestaña también la descartan. No se
 agregaron funciones serverless, crons ni consultas para mantener Neon despierto.
 La portada conserva una única solicitud limpia a `/api/autos` y sus políticas SWR.
 
-La prueba SQL de historial y concurrencia está disponible en la suite de base de
-datos; no se ejecutó porque no hay `TEST_DATABASE_URL` configurada. El chequeo de
-entorno detecta que las credenciales administrativas locales no cumplen la longitud
-mínima exigida.
+Una medición en producción antes de este cambio registró 2,19 s para la primera
+lectura privada completa (65 filas) y 121 ms para la consulta posterior de
+pendientes. Al abrir una pestaña sin memoria privada, el primer resultado sigue
+dependiendo del servidor. Las respuestas privadas exponen `Server-Timing: inventory-read`
+para distinguir el tiempo de la lectura en el servidor del resto de la petición.
+
+Las pruebas de navegador demoran respuestas para comprobar el uso de la caché,
+la navegación durante el guardado y la recuperación tras un conflicto. La suite SQL
+verifica historial y concurrencia en una base aislada. [Pruebas de navegador](../tests/browser/reliability.pw.ts)

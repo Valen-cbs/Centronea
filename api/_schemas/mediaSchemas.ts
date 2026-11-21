@@ -1,14 +1,16 @@
 import { z } from 'zod';
+import { MAX_AUDIO_BYTES } from '../../shared/mediaTransport.ts';
 
 export type TtsCommand = z.output<typeof ttsSchema>;
 export type TranscriptionCommand = z.output<typeof transcribeSchema>;
 
-export const MAX_MEDIA_BYTES = 3 * 1024 * 1024;
+export const MAX_MEDIA_BYTES = MAX_AUDIO_BYTES;
 export const base64Schema = z.string().min(1).max(4 * Math.ceil(MAX_MEDIA_BYTES / 3))
   .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/, 'Base64 inválido');
 export const transcribeSchema = z.object({
   audio: base64Schema,
-  mimeType: z.string().regex(/^audio\/(webm|mp4|mpeg|mp3|wav|ogg)(;codecs=[\w-]+)?$/).default('audio/webm'),
+  mimeType: z.string().trim().regex(/^audio\/(webm|mp4|m4a|mpeg|mp3|wav|ogg)(\s*;\s*codecs\s*=\s*(?:"[\w., -]+"|[\w.,-]+))?$/i)
+    .default('audio/webm').transform(value => value.split(';')[0].trim().toLowerCase()),
   provider: z.literal('gemini').optional(),
   context: z.enum(['chat', 'admin']).optional(),
 });

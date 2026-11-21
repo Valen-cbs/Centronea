@@ -17,6 +17,7 @@ interface VehiclesQuery {
   onDataFetched?: ((result: CatalogPage | null) => void) | null;
   enabled?: boolean;
   readCachedSnapshot?: ((filters: InventoryFilters) => CatalogPage | null) | null;
+  readRetainedSnapshot?: ((filters: InventoryFilters) => CatalogPage | null) | null;
 }
 
 export function useVehiclesQuery({
@@ -28,14 +29,18 @@ export function useVehiclesQuery({
   onDataFetched = null,
   enabled = true,
   readCachedSnapshot = null,
+  readRetainedSnapshot = null,
 }: VehiclesQuery) {
   const requestVersionRef = useRef(0);
   const autosRef = useRef<AutoCatalogItem[]>([]);
   const autosLengthRef = useRef(0);
   const isInitialMountRef = useRef(true);
 
-  const [startingSnapshot] = useState(() => initialSnapshot || (enabled
-    ? readCachedSnapshot?.({ ...filters, sortBy: filters.sortBy ?? defaultSortBy }) : null));
+  const [startingSnapshot] = useState(() => {
+    if (initialSnapshot || !enabled) return initialSnapshot;
+    const initialFilters = { ...filters, sortBy: filters.sortBy ?? defaultSortBy };
+    return readCachedSnapshot?.(initialFilters) ?? readRetainedSnapshot?.(initialFilters);
+  });
   const [autos, setAutos] = useState<AutoCatalogItem[]>(() =>
     startingSnapshot?.data ? startingSnapshot.data.map(row => normalizeAutoRow(row)) : []
   );
@@ -87,7 +92,7 @@ export function useVehiclesQuery({
   const [previousQuery, setPreviousQuery] = useState({ filters: queryFilters, enabled });
   if (previousQuery.filters !== queryFilters || previousQuery.enabled !== enabled) {
     setPreviousQuery({ filters: queryFilters, enabled });
-    const cached = enabled ? readCachedSnapshot?.(queryFilters) : null;
+    const cached = enabled ? (readCachedSnapshot?.(queryFilters) ?? readRetainedSnapshot?.(queryFilters)) : null;
     const previous = previousQuery.filters;
     const sectionChanged = previous.trash !== queryFilters.trash || previous.sold !== queryFilters.sold;
     if (cached) {
@@ -128,7 +133,12 @@ export function useVehiclesQuery({
       return;
     }
 
-    if (autosLengthRef.current === 0) {
+    const retained = readRetainedSnapshot?.(queryFilters);
+    if (retained) {
+      setAutos(retained.data.map(row => normalizeAutoRow(row)));
+      setPagination(catalogPagination(retained.total, queryFilters));
+      setLoading(false);
+    } else if (autosLengthRef.current === 0) {
       setLoading(true);
     } else if (!isFirstFetch) {
       // Solo indicar navegación activa en cambios posteriores de filtro o paginación,
@@ -159,7 +169,7 @@ export function useVehiclesQuery({
         setIsNavigating(false);
       }
     }
-  }, [fetcher, queryFilters, isDefaultView, onDataFetched, enabled, readCachedSnapshot]);
+  }, [fetcher, queryFilters, isDefaultView, onDataFetched, enabled, readCachedSnapshot, readRetainedSnapshot]);
 
   // Retirar únicamente filas cuya salida ya fue confirmada por el servidor.
   // La reconsulta posterior completa la página y verifica filtros y totales.

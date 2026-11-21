@@ -2,12 +2,14 @@ import { HttpError } from '../_lib/httpError.ts';
 import { getProviderKey, transcribeWithModel } from './aiModelRegistry.ts';
 import { getRuntimeAiPolicy, modelsFor } from './aiRuntimePolicy.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
+import { isEmptyTranscript } from '../../shared/mediaTransport.ts';
 
 interface TranscriptionRequest {
   audioBuffer: Buffer<ArrayBuffer>;
   mimeType: string;
   prompt?: string;
   context?: 'chat' | 'admin';
+  preview?: boolean;
 }
 
 interface TranscriptionProvider {
@@ -22,25 +24,26 @@ const ADMIN_VEHICLE_DICTATION_PROMPT =
 export class GeminiTranscriptionProvider implements TranscriptionProvider {
   readonly id = 'gemini';
 
-  async transcribe({ audioBuffer, mimeType, prompt, context }: TranscriptionRequest): Promise<string> {
+  async transcribe({ audioBuffer, mimeType, prompt, context, preview = false }: TranscriptionRequest): Promise<string> {
     if (audioBuffer.length < 2000) return '';
     const workflow = context === 'admin' ? 'adminDictation' : 'chatDictation';
     const policy = await getRuntimeAiPolicy();
-    const total = AbortSignal.timeout(12_000);
+    const total = AbortSignal.timeout(preview ? 5_000 : 16_000);
     let index = 0;
     for (const model of modelsFor(workflow, policy)) {
       const key = getProviderKey(model.provider);
-      if (!key || total.aborted) continue;
-      const signal = AbortSignal.any([total, AbortSignal.timeout(model.provider === 'groq' ? 4500 : 5000)]);
+      if (total.aborted || (preview && index > 0)) break;
+      if (!key) continue;
+      const signal = AbortSignal.any([total, AbortSignal.timeout(model.provider === 'groq' ? 5000 : 6000)]);
       const attempt = beginAiAttempt(workflow, `${model.provider}:${model.id}`, ++index);
       try {
         const result = await transcribeWithModel(model, key, { audioBuffer, mimeType, prompt, signal });
         attempt.usage(result.usage);
         attempt.finish('ok', undefined, result.seconds);
-        const text = result.text.trim();
+        const text = result.text.trim().replace(/^["']|["']$/g, '').trim();
         const isSilence = /^(?:gracias(?:\.|\s*por\s*ver)?|subt[ií]tulos(?:\s*realizados)?.*|\.)$/i.test(text);
-        if (text.toUpperCase().includes('SILENCE') || text === 'NO_SPEECH' || (model.provider === 'groq' && isSilence)) return '';
-        return text.replace(/^["']|["']$/g, '').trim();
+        if (isEmptyTranscript(text) || (model.provider === 'groq' && isSilence)) return '';
+        return text;
       } catch (error) {
         attempt.finish(signal.aborted ? 'timeout' : 'error', error);
       }
@@ -70,8 +73,9 @@ class TranscriptionProviderRegistry {
 
 export const transcriptionRegistry = new TranscriptionProviderRegistry();
 
-export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', prompt, providerId, context }: {
+export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', prompt, providerId, context, preview }: {
   audioBuffer?: Buffer<ArrayBuffer> | null; mimeType?: string; prompt?: string; providerId?: string; context?: 'chat' | 'admin';
+  preview?: boolean;
 }): Promise<string> {
   if (!audioBuffer?.length) return '';
   const effectivePrompt = context === 'admin' ? ADMIN_VEHICLE_DICTATION_PROMPT : prompt;
@@ -80,5 +84,6 @@ export async function transcribeAudio({ audioBuffer, mimeType = 'audio/webm', pr
     mimeType,
     ...(effectivePrompt && { prompt: effectivePrompt }),
     ...(context && { context }),
+    ...(preview && { preview }),
   });
 }

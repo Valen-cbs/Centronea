@@ -76,7 +76,6 @@ export default function SearchBar({
   const inputRef = useRef<HTMLInputElement>(null);
   const preVoiceValueRef = useRef('');
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastTranscriptRef = useRef('');
   const [draftValue, setDraftValue] = useState(value);
   const isMobile = useMediaQuery('(max-width: 640px)');
   const styles = SEARCH_BAR_STYLES[variant] ?? SEARCH_BAR_STYLES.catalog;
@@ -94,21 +93,12 @@ export default function SearchBar({
     onTranscript: (text) => {
       const cleanText = text || '';
       setDraftValue(cleanText);
-      lastTranscriptRef.current = cleanText;
-
-      // Pausa natural tras dictar: ejecuta la búsqueda al terminar la frase sin cortar al usuario mientras habla
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      debounceTimerRef.current = setTimeout(() => {
-        if (isListening) {
-          stopListening(false);
-        }
-        const trimmed = lastTranscriptRef.current.trim();
-        if (trimmed) {
-          onSearch?.(trimmed);
-        }
-      }, 1500);
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (isListening) debounceTimerRef.current = setTimeout(() => { void stopListening(false); }, 1500);
+    },
+    onFinalTranscript: (text) => {
+      // El resultado de la IA puede llegar después de detener el micrófono.
+      onSearch?.(text.trim());
     },
     onStop: () => {
       if (debounceTimerRef.current) {
@@ -143,10 +133,10 @@ export default function SearchBar({
     : placeholder;
 
   useEffect(() => {
-    if (!isListening) {
+    if (!isListening && !isVoiceProcessing) {
       setDraftValue(value ?? '');
     }
-  }, [value, isListening]);
+  }, [value, isListening, isVoiceProcessing]);
 
   const commitSearch = () => {
     const nextValue = draftValue.trim();
@@ -160,8 +150,10 @@ export default function SearchBar({
       clearTimeout(debounceTimerRef.current);
     }
     if (isListening) {
-      stopListening(false);
+      void stopListening(false);
+      return;
     }
+    if (isVoiceProcessing) cancelListening?.();
     commitSearch();
   };
 
@@ -169,11 +161,10 @@ export default function SearchBar({
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
-    if (isListening) {
+    if (isListening || isVoiceProcessing) {
       cancelListening?.();
     }
     preVoiceValueRef.current = '';
-    lastTranscriptRef.current = '';
     setDraftValue('');
     onSearch?.('');
     inputRef.current?.focus();
@@ -184,14 +175,9 @@ export default function SearchBar({
       clearTimeout(debounceTimerRef.current);
     }
     if (isListening) {
-      stopListening(false);
-      const clean = (lastTranscriptRef.current || draftValue).trim();
-      if (clean) {
-        onSearch?.(clean);
-      }
+      void stopListening(false);
     } else {
       preVoiceValueRef.current = draftValue;
-      lastTranscriptRef.current = '';
       setDraftValue('');
       startListening('');
     }

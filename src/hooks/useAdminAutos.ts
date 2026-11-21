@@ -5,6 +5,8 @@ import { useCallback, useEffect } from 'react';
 import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
 import type { InventoryFilters } from '../types/catalog.js';
 
+const readRetainedInventory = (filters: InventoryFilters) => getCachedAdminCatalog(filters, { allowStale: true });
+
 /**
  * Hook especializado para la administración de vehículos.
  * Principio GRASP: Controlador de vista protegida que combina la consulta completa
@@ -15,6 +17,7 @@ export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true }
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,
     readCachedSnapshot: getCachedAdminCatalog,
+    readRetainedSnapshot: readRetainedInventory,
     defaultSortBy: 'published_desc',
     enabled,
   });
@@ -34,10 +37,11 @@ export function useAdminAutos(filters: InventoryFilters = {}, { enabled = true }
         (action === 'sell' && !inTrash && !inSold) || (action === 'unsell' && inSold))) {
         removeAutos(new Set([id]));
       }
-      // El foco sólo revalida cuando vence el TTL. Una mutación sí descarta datos.
-      void (action === 'revalidate' ? fetchRows() : refetch());
+      // El emisor invalida la escritura antes de notificar. Reusar la lectura
+      // compartida también si otra vista ya comenzó la revalidación.
+      void fetchRows();
     });
-  }, [enabled, filters.trash, filters.sold, refetch, fetchRows, removeAutos]);
+  }, [enabled, filters.trash, filters.sold, fetchRows, removeAutos]);
 
   const {
     saving,

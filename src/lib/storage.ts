@@ -92,12 +92,12 @@ async function compressImageVariants(file: PreviewableBlob) {
   let dataUrl;
   let objectUrl;
   try {
-    let source = file.preview;
-    if (!source && file instanceof Blob && typeof URL.createObjectURL === 'function') {
+    let source: string | undefined;
+    if (file instanceof Blob && typeof URL.createObjectURL === 'function') {
       objectUrl = URL.createObjectURL(file);
       source = objectUrl;
     }
-    if (!source) source = await readFileAsDataUrl(file);
+    if (!source) source = file.preview || await readFileAsDataUrl(file);
     const image = await loadImage(source);
     const { width, height } = getScaledDimensions(image.naturalWidth, image.naturalHeight);
 
@@ -150,19 +150,20 @@ function isBlobUrl(url: unknown) {
 
 const uploadPhotos = createPhotoUploadQueue({
   prepare: (file: PreviewableBlob) => measureAdminOperation('photo-prepare', () => compressImageVariants(file)),
-  async send(images, autoId: VehicleId | null) {
+  async send(images, { autoId, assertSession }: { autoId: VehicleId | null; assertSession?: () => void }) {
     if (!fitsPhotoTransport(images)) throw new Error('La imagen es demasiado grande. Elegí una foto más liviana.');
+    assertSession?.();
     const reply = await measureAdminOperation('photo-upload', () => api.post('/api/upload', { ...images, autoId }));
     const result = photoUploadReceiptSchema.safeParse(reply);
     if (!result.success) throw new Error('No se pudo confirmar la subida de la imagen.');
     return result.data.url;
   },
-  compensate: removeCarImages,
+  compensate: (urls, { assertSession }) => { assertSession?.(); return removeCarImages(urls); },
 });
 
 export const uploadCarImages = (files: PreviewableBlob[] = [], autoId: VehicleId | null = null,
-  onProgress?: (progress: PhotoUploadProgress) => void,
-) => uploadPhotos(files, autoId, onProgress);
+  onProgress?: (progress: PhotoUploadProgress) => void, assertSession?: () => void,
+) => uploadPhotos(files, { autoId, assertSession }, onProgress);
 
 export async function removeCarImages(urls: unknown[] = []) {
   if (!Array.isArray(urls) || !urls.length) return;

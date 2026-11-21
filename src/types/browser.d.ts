@@ -3,7 +3,7 @@ interface BrowserSpeechRecognition {
   continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
-  start(): void;
+  start(track?: MediaStreamTrack): void;
   stop(): void;
   abort(): void;
   onstart: (() => void) | null;

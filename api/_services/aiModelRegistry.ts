@@ -72,10 +72,12 @@ const google: AiProviderAdapter = {
     return { name: modelKey(ref), model, providerOptions };
   },
   async transcribe(ref, key, { audioBuffer, mimeType, prompt, signal }) {
+    const mediaType = mimeType.split(';')[0] === 'audio/mp4' ? 'audio/m4a' : mimeType.split(';')[0];
+    const instructions = 'Transcribí literalmente el audio en español. Devolvé sólo las palabras. Si no hay voz inteligible, respondé SILENCE.';
     const result = await generateText({ model: this.language(ref, key, 'chatDictation').model,
       messages: [{ role: 'user', content: [
-        { type: 'text', text: prompt || 'Transcribí literalmente el audio en español. Devolvé sólo las palabras. Si no hay voz inteligible, respondé SILENCE.' },
-        { type: 'file', data: audioBuffer, mediaType: mimeType },
+        { type: 'text', text: prompt ? `${instructions} ${prompt}` : instructions },
+        { type: 'file', data: audioBuffer, mediaType },
       ] }], maxRetries: 0, maxOutputTokens: 1000, abortSignal: signal });
     return { text: result.text, usage: result.usage };
   },

@@ -152,13 +152,13 @@ flowchart TD
 
 ### 4.5. Puerto de caché de lecturas en el navegador
 
-`ReadCache<Value>` define lectura síncrona (`peek`), escritura con TTL (`set`), carga bajo demanda (`read`), borrado exacto e invalidación por prefijo. `createMemoryReadCache` implementa el patrón cache-aside: comparte cargas concurrentes, descarta fallos, mide la vigencia desde la respuesta y vuelve a leer si hubo una invalidación durante la carga. Cambiar ese adaptador modifica la política común de memoria. Cada servicio conserva sus claves, TTL y reglas de aceptación por revisión y completitud. [Clases y dependencias](uml/svg/clases-cache-lecturas.svg)
+`ReadCache<Value>` define lectura síncrona (`peek`), escritura con TTL (`set`), carga bajo demanda (`read`), borrado exacto e invalidación por prefijo. `createMemoryReadCache` implementa cache-aside. Comparte cargas concurrentes, mide la vigencia desde la respuesta y vuelve a leer si hubo una invalidación durante la carga. `peek` admite `allowStale` para obtener la última respuesta aceptada durante la ventana de retención que configure el adaptador. Si falla una revalidación, `read` propaga el error y el valor previo puede seguir visible. [Clases y dependencias](uml/svg/clases-cache-lecturas.svg)
 
 El catálogo público y la galería usan el adaptador para valores en RAM. El catálogo persistido de 24 horas, la deduplicación HTTP, el CDN y R2 conservan sus políticas. El servidor tiene su propia caché por instancia y la copia de imágenes para recorte tiene un presupuesto por bytes. Un reemplazo que requiera I/O asíncrona puede funcionar como fuente detrás de `read`; `peek` debe seguir disponible de forma síncrona para el primer render.
 
-`adminDataCache` compone el adaptador con copias defensivas y una identidad de sesión. Inventario completo, resumen, detalle, configuración y analíticas usan ese puerto. Las respuestas privadas viven en RAM y el servidor autentica cada consulta privada. Las mutaciones confirmadas y los avisos entre pestañas invalidan las lecturas afectadas. El cambio de sesión descarta toda la memoria privada y rechaza lecturas en vuelo de la sesión anterior.
+`adminDataCache` compone el adaptador con copias defensivas y una identidad de sesión. El inventario y la cola reciben `AdminReadCache` y funciones de carga por inyección. El panel suministra un `InventoryOverviewReader` que calcula sus totales desde el inventario compartido y permite recurrir a la consulta de resumen con conjuntos incompletos. Las respuestas privadas viven en RAM. Las mutaciones confirmadas y los avisos entre pestañas invalidan las lecturas afectadas. El cambio de sesión descarta la memoria privada y rechaza lecturas en vuelo de la sesión anterior.
 
-En «Asignar propietarios», `ownerAssignmentQueries` proyecta la foto de portada y los datos de los vehículos sin propietario a partir de la misma instantánea privada que se precarga al entrar al panel (TTL de 5 minutos). Ordena primero publicados, luego vendidos y finalmente papelera. Dentro de cada sección usa precio efectivo en ARS descendente y el ID ascendente para desempatar. Si la precarga sigue en vuelo, el diálogo espera esa misma consulta. Un inventario parcial o sin el campo `propietario` activa la consulta privada de pendientes (TTL de 60 segundos). «Reintentar» y «Actualizar pendientes» fuerzan la consulta de pendientes, y el guardado continúa condicionado por `propietario IS NULL` en PostgreSQL. [Secuencia UC-07](uml/svg/uc-07-propietario.svg)
+En «Asignar propietarios», `ownerAssignmentQueries` proyecta la cola y sus portadas desde la misma instantánea de Inicio y Publicados. La vigencia es de cinco minutos y la última lectura puede permanecer en RAM hasta el fin de la sesión de doce horas. Si hay datos retenidos, el diálogo los muestra mientras espera la actualización compartida. Si faltan filas o el campo `propietario`, usa la consulta privada de pendientes (TTL de 60 segundos). Ordena por sección, precio efectivo en ARS descendente e ID ascendente para desempatar. «Reintentar» y «Actualizar pendientes» fuerzan la consulta de pendientes. PostgreSQL sólo confirma si `propietario IS NULL`. [Secuencia UC-07](uml/svg/uc-07-propietario.svg)
 
 ---
 
@@ -179,7 +179,7 @@ En «Asignar propietarios», `ownerAssignmentQueries` proyecta la foto de portad
 | `/api/config` | PUT | Requerida (JWT) | `no-store` | Actualización de cotización, carrusel o guía comercial. Invalida inmediatamente la caché local en memoria. |
 | `/api/login` | POST | Pública | `no-store` | Comparación de credenciales en tiempo constante (`timingSafeEqual`) resistente a ataques de temporización. Rate limited (5 req/min). Retorna JWT HS256 con validez de 12 horas. |
 | `/api/chat` | POST | Pública | `no-store, no-transform` | Streaming HTTP de CentroAI. Recibe `messages`, `sessionId` y `currentCarId`. Inyecta `<user_current_context>` en el System Prompt. Registra auditoría asíncrona en `chat_logs`. |
-| `/api/transcribe` | POST | Pública | `no-store` | Convierte audio base64 (hasta 3 MiB) a texto. Intenta Groq si está configurado y recurre a Gemini ante fallos. Límite de 15 solicitudes por minuto. |
+| `/api/transcribe` | POST | JWT para `context: admin` o `?preview=1` | `no-store` | Recibe audio base64 (hasta 3 MiB). El texto final usa la política de modelos con límite de 15 solicitudes por minuto. La vista previa privada admite 768 KiB, usa el primer modelo disponible y tiene un límite independiente de 12 solicitudes por minuto. |
 | `/api/tts` | GET / POST | Pública | `private, no-store` salvo frases genéricas exactas por GET | Streaming MPEG con Edge TTS y fallback a Google. La lista de frases compartibles vive en el handler. |
 | `/api/parse-car` | POST | Requerida (JWT) | `no-store` | Extracción inteligente de ficha vehicular por IA (Gemini / Groq) a partir de texto libre o dictado por voz. |
 | `/api/upload` | POST | Requerida (JWT) | `no-store` | Carga de imágenes a Cloudflare R2 con validación binaria de magic bytes (JPEG, PNG, WebP) y claves únicas. Admite imagen y miniatura en el mismo envío. |
@@ -268,10 +268,12 @@ Para no requerir funciones serverless ni consultas extra a Neon, el navegador ca
 ### 8.3. Modos de Audio y Voz
 1. **Búsqueda por Voz en Portada (`src/components/SearchBar.tsx` y `src/hooks/useVoiceInput.ts`)**:
    - Micrófono integrado en la barra de búsqueda principal.
-   - Utiliza Web Speech API nativa con fallback automático a grabación binaria (`AudioRecorder`) y transcripción mediante `/api/transcribe`. [Secuencia de dictado](uml/svg/uc-12-dictado.svg)
+   - `useVoiceInput` usa los puertos `AudioCapture` y `TranscriptionService`. Publica un texto final a la búsqueda desde Web Speech o mediante `/api/transcribe` si no recibió texto del navegador. Web Speech depende de las capacidades y el servicio del navegador. [Secuencia de dictado](uml/svg/uc-12-dictado.svg)
    - Desplazamiento horizontal automático mientras se dicta, respetando estrictamente la Regla 3 (sin alterar `window.scrollY`).
 2. **Modo Dictado en Widget de Chat (`src/components/chat/ChatInputForm.tsx`)**:
    - Micrófono para dictar mensajes con auto-envío opcional al finalizar la locución.
+3. **Dictado de alta y edición (`src/components/admin/AdminVoiceAssistant.tsx`)**:
+   - Usa la misma captura. Presenta palabras de Web Speech mientras se habla. Si pasan cuatro segundos sin resultado nativo, puede solicitar una vista previa de la grabación con JWT. Hace hasta cuatro intentos sin superponerlos. Al terminar, vuelve a transcribir el audio completo. Si falla y ya hay texto, lo conserva para revisión manual antes de aplicar cambios a la ficha.
 ### 8.4. Sanitización y Derivación a WhatsApp
 - **Erradicación de Tablas Markdown (`src/lib/chatMarkdownCleaner.ts`)**: Las tablas con pipes (`|`) se desbordan en pantallas móviles (320px–420px). El limpiador las transforma determinísticamente en viñetas fluidas:
   ```markdown
@@ -319,6 +321,7 @@ La política activa de CentroAI se administra desde Neon. Las rutas resuelven mo
 - El cliente comprime las imágenes mediante Canvas (generando WebP/JPG) antes de subirlas a Cloudflare R2, reduciendo el ancho de banda y el tiempo de respuesta.
 - Sistema Drag-and-Drop accesible con `@dnd-kit` para reordenar las fotos del vehículo.
 - El recorte se confirma sólo cuando la posición conserva la URL original. El historial privado sostiene las versiones anteriores de la foto mientras estén referenciadas. Quitar esas referencias permite encolar limpieza en `media_cleanup_jobs`. [Secuencia de recorte](uml/svg/uc-06-recorte.svg)
+- El coordinador de guardados recibe la escritura como función y mantiene su estado en RAM por sesión. Serializa edición y recorte de una misma ficha y reserva una operación de alta. Las pantallas muestran progreso y permiten cambiar de sección. Errores tardíos conservan el borrador en el formulario, o restauran la foto anterior en la galería. La confirmación depende del recibo validado de la API. [Secuencia del guardado](uml/svg/uc-05-guardar-vehiculo.svg)
 
 ---
 

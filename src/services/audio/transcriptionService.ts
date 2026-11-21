@@ -1,5 +1,6 @@
 import { readAudioError } from './audioError.js';
 import { getAdminSession } from '../../lib/adminAuth.js';
+import { MAX_AUDIO_BYTES } from '../../../shared/mediaTransport.js';
 
 /**
  * TranscriptionService - Servicio de Transcripción de Audio (SOLID: SRP, OCP, DIP / GRASP: Polimorfismo).
@@ -31,7 +32,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
 /**
  * Estrategia de Transcripción Remota con IA (Gemini Flash vía API Serverless).
  */
-export type TranscriptionOptions = { signal?: AbortSignal; context?: 'admin' };
+export type TranscriptionOptions = { signal?: AbortSignal; context?: 'admin'; preview?: boolean };
 type RemoteOptions = { endpoint?: string; provider?: string };
 type SpeechOptions = { lang?: string };
 type SpeechMetadata = { isFinal: boolean; finalTranscript: string; interimTranscript: string };
@@ -44,12 +45,13 @@ interface SpeechCallbacks {
   onSpeechEnd?: () => void;
 }
 export interface LiveTranscription {
-  startListening(callbacks: SpeechCallbacks): unknown;
+  startListening(callbacks: SpeechCallbacks, track?: MediaStreamTrack): unknown;
   stopListening(): void;
   abortListening(): void;
 }
 export interface TranscriptionService {
   transcribe(audio: Blob, options?: TranscriptionOptions): Promise<string>;
+  supportsLive?(): boolean;
   getWebSpeech?(): LiveTranscription | null;
 }
 
@@ -73,6 +75,7 @@ class RemoteAITranscriptionStrategy {
     if (!audioBlob || audioBlob.size < 1800) {
       return '';
     }
+    if (audioBlob.size > MAX_AUDIO_BYTES) throw new Error('La grabación es muy larga. Probá con un dictado más corto.');
 
     options.signal?.throwIfAborted();
     const base64Audio = await blobToBase64(audioBlob);
@@ -82,12 +85,11 @@ class RemoteAITranscriptionStrategy {
     const controller = new AbortController();
     const abort = () => controller.abort(options.signal?.reason);
     options.signal?.addEventListener('abort', abort, { once: true });
-    // El backend admite hasta 12s (política de IA + proveedor). Con 8s el
-    // arranque en frío abortaba dictados válidos y se mostraba "no se detectó voz".
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    const timeoutId = setTimeout(() => controller.abort(), options.preview ? 10_000 : 25_000);
 
     try {
-      const response = await fetch(this.endpoint, {
+      const endpoint = options.preview ? `${this.endpoint}?preview=1` : this.endpoint;
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(options.context === 'admin' && {
           Authorization: `Bearer ${getAdminSession()?.token ?? ''}`,
@@ -95,7 +97,7 @@ class RemoteAITranscriptionStrategy {
         signal: controller.signal,
         body: JSON.stringify({
           audio: base64Audio,
-          mimeType: audioBlob.type || 'audio/webm',
+          mimeType: audioBlob.type.split(';')[0].trim() || 'audio/webm',
           provider: this.provider,
           ...(options.context && { context: options.context }),
         }),
@@ -275,7 +277,7 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
    * @param {() => void} [callbacks.onSpeechStart]
    * @param {() => void} [callbacks.onSpeechEnd]
    */
-  startListening({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd }: SpeechCallbacks): BrowserSpeechRecognition | null {
+  startListening(callbacks: SpeechCallbacks, track?: MediaStreamTrack): BrowserSpeechRecognition | null {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return null;
 
@@ -285,10 +287,10 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
     this.accumulatedTranscript = '';
     this.consecutiveErrors = 0;
 
-    return this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd });
+    return this._initSession(callbacks, track);
   }
 
-  _initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd }: SpeechCallbacks): BrowserSpeechRecognition | null {
+  _initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd }: SpeechCallbacks, track?: MediaStreamTrack): BrowserSpeechRecognition | null {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition || !this.isListeningActive) return null;
 
@@ -386,11 +388,15 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
         this.restartTimer = setTimeout(() => {
           this.restartTimer = null;
           if (!this.isListeningActive || this.recognition !== recognition) return;
-          this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd });
+          this._initSession({ onTranscript, onError, onStart, onAudioStart, onSpeechStart, onSpeechEnd }, track);
         }, this.consecutiveErrors > 0 ? 800 : 250);
       };
 
-      recognition.start();
+      if (track?.readyState === 'live') {
+        try { recognition.start(track); } catch { recognition.start(); }
+      } else {
+        recognition.start();
+      }
       return recognition;
     } catch (err) {
       // Sin un reinicio válido, no dejar la sesión "activa" en un callejón sin
@@ -453,15 +459,15 @@ export class WebSpeechTranscriptionStrategy implements LiveTranscription {
 /**
  * Estrategia Híbrida Inteligente (Composite / High Cohesion).
  * Combina dictado instantáneo en vivo (cuando el navegador lo soporta) con
- * el respaldo infalible de la IA de Gemini en el backend para precisión total.
+ * la transcripción de audio del servidor.
  */
 class HybridTranscriptionStrategy implements TranscriptionService {
   readonly remoteStrategy: RemoteAITranscriptionStrategy;
-  readonly webSpeechStrategy: WebSpeechTranscriptionStrategy;
+  readonly speechOptions?: SpeechOptions;
 
   constructor(options: { remote?: RemoteOptions; speech?: SpeechOptions } = {}) {
     this.remoteStrategy = new RemoteAITranscriptionStrategy(options.remote);
-    this.webSpeechStrategy = new WebSpeechTranscriptionStrategy(options.speech);
+    this.speechOptions = options.speech;
   }
 
   /**
@@ -475,22 +481,11 @@ class HybridTranscriptionStrategy implements TranscriptionService {
    * Obtiene la estrategia WebSpeech subyacente
    */
   getWebSpeech() {
-    return this.webSpeechStrategy;
+    return this.supportsLive() ? new WebSpeechTranscriptionStrategy(this.speechOptions) : null;
   }
 
-  /**
-   * Live streaming recognition contract (LiveSpeechRecognizer)
-   */
-  startListening(callbacks: SpeechCallbacks) {
-    return this.webSpeechStrategy.startListening(callbacks);
-  }
-
-  stopListening() {
-    return this.webSpeechStrategy.stopListening();
-  }
-
-  abortListening() {
-    return this.webSpeechStrategy.abortListening();
+  supportsLive() {
+    return WebSpeechTranscriptionStrategy.isSupported();
   }
 }
 

@@ -14,6 +14,7 @@ export interface AudioCapture {
   cancel(): void;
   releaseHardware(force?: boolean): void;
   isRecording(): boolean;
+  readPreview?(): Blob | null;
 }
 
 export class AudioRecorder implements AudioCapture {
@@ -128,6 +129,7 @@ export class AudioRecorder implements AudioCapture {
       const options = this.mimeType ? { mimeType: this.mimeType } : undefined;
       if (!this.stream) throw new Error('El micrófono no entregó un flujo de audio.');
       this.mediaRecorder = new MediaRecorder(this.stream, options);
+      this.mimeType = this.mediaRecorder.mimeType || this.mimeType;
 
       this.mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
@@ -235,6 +237,12 @@ export class AudioRecorder implements AudioCapture {
    */
   isRecording() {
     return Boolean(this.mediaRecorder && this.mediaRecorder.state === 'recording');
+  }
+
+  /** Mantener la cabecera y los fragmentos del mismo archivo de audio. */
+  readPreview() {
+    if (!this.isRecording() || !this.chunks.length) return null;
+    return new Blob(this.chunks, { type: this.getMimeType() });
   }
 
   /**

@@ -40,18 +40,20 @@ export interface SaveCarInput {
   existingPhotos?: (string | PendingPhoto)[];
   newFiles?: UploadPhotoFile[];
   onProgress?: (progress: VehicleSaveProgress) => void;
+  assertSession?: () => void;
 }
 
 export type VehicleSaveProgress = PhotoUploadProgress | { phase: 'saving-vehicle' };
 
-export async function saveCar({ id, expectedRevision, creation, values, existingPhotos = [], newFiles = [], onProgress }: SaveCarInput) {
+export async function saveCar({ id, expectedRevision, creation, values, existingPhotos = [], newFiles = [], onProgress, assertSession }: SaveCarInput) {
+  assertSession?.();
   const pending = !id ? creation?.pending : undefined;
   const fields = creation ? JSON.stringify(values) : '';
   if (pending) {
     if (fields !== pending.fields || newFiles.length !== pending.files.length || newFiles.some((file, i) => file !== pending.files[i])) {
       throw new Error('La publicación anterior no se pudo confirmar. Revisá el inventario antes de enviar un borrador distinto.');
     }
-    return submitVehicle(pending.payload, pending.uploadedUrls, { creation, onProgress }, true);
+    return submitVehicle(pending.payload, pending.uploadedUrls, { creation, onProgress, assertSession }, true);
   }
   carFieldsSchema.parse(values);
   if (existingPhotos.length + newFiles.length < 1 || existingPhotos.length + newFiles.length > MAX_CAR_PHOTOS) {
@@ -61,7 +63,8 @@ export async function saveCar({ id, expectedRevision, creation, values, existing
     ...newFiles.map(file => ({ pendingFile: file, history: file.history || [] }))];
   const files = [...new Set(photos.flatMap(photo => [photo.pendingFile,
     ...(photo.history || []).map(revision => revision.file)]).filter((file): file is File => Boolean(file)))];
-  const uploadedUrls = onProgress
+  const uploadedUrls = assertSession ? await uploadCarImages(files, id, onProgress, assertSession)
+    : onProgress
     ? await uploadCarImages(files, id, onProgress)
     : await uploadCarImages(files, id);
   const uploaded = new Map(files.map((file, index) => [file, uploadedUrls[index]]));
@@ -74,13 +77,14 @@ export async function saveCar({ id, expectedRevision, creation, values, existing
     const hasHistory = photos.some(photo => Object.hasOwn(photo, 'history'));
     payload = normalizeCarPayload({ ...values, ...(hasHistory ? { fotos_historial: history } : {}) }, urls);
   } catch (error) {
+    assertSession?.();
     await compensateUpload(uploadedUrls, error);
     throw error;
   }
   if (!id && creation && typeof globalThis.crypto?.randomUUID === 'function') {
     creation.pending = { id: globalThis.crypto.randomUUID(), fields, files: [...newFiles], payload, uploadedUrls };
   }
-  return submitVehicle(payload, uploadedUrls, { id, expectedRevision, creation, onProgress });
+  return submitVehicle(payload, uploadedUrls, { id, expectedRevision, creation, onProgress, assertSession });
 }
 
 async function compensateUpload(urls: string[], error: unknown) {
@@ -91,9 +95,10 @@ async function compensateUpload(urls: string[], error: unknown) {
 }
 
 async function submitVehicle(payload: CarPayload, uploadedUrls: string[], {
-  id, expectedRevision, creation, onProgress,
-}: Pick<SaveCarInput, 'id' | 'expectedRevision' | 'creation' | 'onProgress'>, replay = false) {
+  id, expectedRevision, creation, onProgress, assertSession,
+}: Pick<SaveCarInput, 'id' | 'expectedRevision' | 'creation' | 'onProgress' | 'assertSession'>, replay = false) {
   try {
+    assertSession?.();
     onProgress?.({ phase: 'saving-vehicle' });
     const requestId = creation?.pending?.id;
     const reply = await measureAdminOperation('vehicle-save', () => {
@@ -105,6 +110,7 @@ async function submitVehicle(payload: CarPayload, uploadedUrls: string[], {
         : api.post('/api/autos', payload);
     });
     const result = parseVehicleWriteReceipt(vehicleSaveReceiptSchema, reply);
+    assertSession?.();
     if (creation) delete creation.pending;
     applyVehicleMutationEffects(result.version, id ? 'update' : 'create', id || result.id);
     return result;
@@ -112,6 +118,7 @@ async function submitVehicle(payload: CarPayload, uploadedUrls: string[], {
     // Una interrupción de red puede ocurrir después de confirmar la escritura.
     // Sólo compensar si sabemos que el servidor rechazó la petición.
     if (!replay && wasVehicleWriteRejected(error)) {
+      assertSession?.();
       if (creation) delete creation.pending;
       await compensateUpload(uploadedUrls, error);
     }

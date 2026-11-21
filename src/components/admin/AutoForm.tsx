@@ -1,9 +1,10 @@
 import type { FormEvent } from 'react';
 import type { AutoCatalogItem } from '../../types/domain.js';
-import type { SaveCarInput, VehicleCreationAttempt, VehicleSaveProgress } from '../../services/carService.js';
+import type { VehicleCreationAttempt, VehicleSaveProgress } from '../../services/carService.js';
+import type { VehicleFormSubmission } from '../../services/adminVehicleWork.js';
 import type { CarFormValues } from '../../lib/carFormState.js';
-import type { EditableVehiclePhoto, UploadPhotoFile } from '../../types/vehiclePhotos.js';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { UploadPhotoFile } from '../../types/vehiclePhotos.js';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import ImageManager from './ImageManager.jsx';
 import CarFieldsGrid from './CarFieldsGrid.jsx';
@@ -25,11 +26,17 @@ export default function AutoForm({
   hideTopCancel = false,
   formId = 'car-form',
   onDirtyChange,
+  retainedDraft,
+  previousError,
+  onResetDraft,
 }: {
   currentAuto?: AutoCatalogItem | null; onCancel?: (() => void) | null;
-  onSubmit: (input: SaveCarInput & { removedPhotos: EditableVehiclePhoto[] }) => void | Promise<unknown>;
+  onSubmit: (input: VehicleFormSubmission) => void | Promise<unknown>;
   saving?: boolean; hideHeaderTitle?: boolean; hideTopCancel?: boolean; formId?: string;
   onDirtyChange?: (dirty: boolean) => void;
+  retainedDraft?: VehicleFormSubmission;
+  previousError?: string;
+  onResetDraft?: () => void;
 }) {
   const formTopRef = useRef<HTMLElement>(null);
   const marcaInputRef = useRef<HTMLInputElement>(null);
@@ -40,12 +47,14 @@ export default function AutoForm({
 
   const currentAutoId = currentAuto?.id != null ? String(currentAuto.id) : null;
   const prevAutoIdRef = useRef(currentAutoId);
-  const draftRevision = useRef(currentAuto?.revision);
-  const creation = useRef<VehicleCreationAttempt>({});
+  const [initialDraft] = useState(retainedDraft);
+  const [sourceAuto, setSourceAuto] = useState(currentAuto);
+  const draftRevision = useRef(initialDraft ? initialDraft.expectedRevision : currentAuto?.revision);
+  const creation = useRef<VehicleCreationAttempt>(initialDraft?.creation ?? {});
 
-  const [values, setValues] = useState(() => createCarFormValues(currentAuto));
+  const [values, setValues] = useState(() => initialDraft?.values ?? createCarFormValues(currentAuto));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [serverError, setServerError] = useState('');
+  const [serverError, setServerError] = useState(previousError ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState<VehicleSaveProgress | null>(null);
   const submissionRef = useRef(false);
@@ -65,6 +74,7 @@ export default function AutoForm({
     handleReorderExistingPhotos,
     handleReorderNewFiles,
     resetPhotos,
+    restoreSubmittedPhotos,
     handleEditPhoto,
     handleRestorePhoto,
   } = useCarPhotosState(currentAuto?.fotos, currentAuto?.fotos_historial);
@@ -77,31 +87,34 @@ export default function AutoForm({
     onRestorePhoto: guardEdit(handleRestorePhoto),
   }), [guardEdit, handleRemoveNewFile, handleReorderNewFiles, handleRemoveExistingPhoto, handleReorderExistingPhotos, handleEditPhoto, handleRestorePhoto]);
 
+  const initialValues = useMemo(() => createCarFormValues(sourceAuto), [sourceAuto]);
+  const fieldsChanged = (Object.keys(values) as (keyof CarFormValues)[]).some(key => String(values[key] ?? '') !== String(initialValues[key] ?? ''));
+  const photosChanged = normalizeCarPhotos(existingPhotos).join('\n') !== normalizeCarPhotos(sourceAuto?.fotos).join('\n');
+  const dirty = fieldsChanged || photosChanged || newFiles.length > 0 || removedPhotos.length > 0;
+
+  useLayoutEffect(() => {
+    if (initialDraft) restoreSubmittedPhotos(initialDraft.existingPhotos, initialDraft.newFiles, initialDraft.removedPhotos);
+  }, [initialDraft, restoreSubmittedPhotos]);
+
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
-  useEffect(() => {
-    if (!onDirtyChange) return;
-    const initial = createCarFormValues(currentAuto);
-    const fieldsChanged = (Object.keys(values) as (keyof CarFormValues)[]).some(key => String(values[key] ?? '') !== String(initial[key] ?? ''));
-    const photosChanged = normalizeCarPhotos(existingPhotos).join('\n') !== normalizeCarPhotos(currentAuto?.fotos).join('\n');
-    onDirtyChange(fieldsChanged || photosChanged || newFiles.length > 0 || removedPhotos.length > 0);
-  }, [currentAuto, values, existingPhotos, newFiles, removedPhotos, onDirtyChange]);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   useEffect(() => {
-    // Si el ID del vehículo no cambió, NO resetear el formulario bajo ninguna circunstancia.
-    // Esto previene que re-renders del componente o la selección de fotos borren los datos.
-    if (prevAutoIdRef.current === currentAutoId) {
-      return;
-    }
+    // Un editor intacto puede adoptar la revisión más nueva. Una ficha editada
+    // conserva su base para que el servidor detecte conflictos.
+    const sameVehicle = prevAutoIdRef.current === currentAutoId;
+    if (sameVehicle && (initialDraft || dirty || submitting || currentAuto?.revision === draftRevision.current)) return;
     prevAutoIdRef.current = currentAutoId;
     draftRevision.current = currentAuto?.revision;
     creation.current = {};
 
+    setSourceAuto(currentAuto);
     setFieldErrors({});
     setServerError('');
     setValues(createCarFormValues(currentAuto));
     resetPhotos(currentAuto?.fotos, currentAuto?.fotos_historial);
-  }, [currentAutoId, currentAuto, resetPhotos]);
+  }, [currentAutoId, currentAuto, resetPhotos, dirty, initialDraft, submitting]);
 
   const title = useMemo(
     () => (currentAuto ? 'Editar vehículo' : 'Publicar nuevo vehículo'),
@@ -129,6 +142,7 @@ export default function AutoForm({
   }, [saving, handleFilesSelected, fieldErrors.fotos]);
 
   const resetForm = () => {
+    onResetDraft?.();
     creation.current = {};
     setValues(createCarFormValues());
     resetPhotos([]);
@@ -277,7 +291,7 @@ export default function AutoForm({
 
         {/* Error general del servidor (si falla la red o BD) */}
         {serverError && (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-2.5">
+          <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 p-3 sm:p-4 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-2.5">
             <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
             <span>{serverError}</span>
           </div>

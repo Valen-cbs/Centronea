@@ -3,6 +3,7 @@ title UC-04 Consultar inventario y reutilizar ficha privada
 autonumber
 actor Administrador as U
 boundary "AdminPanel / AdminCarEdit" as UI
+boundary AdminHome as Home
 control "useAdminAutos / useAutoDetail" as Hook
 control "catalogService / adminInventory" as C
 control adminDataService as Detail
@@ -10,7 +11,14 @@ collections "ReadCache / memoria privada" as S
 boundary "apiClient / api/autos" as API
 entity "autosRepository / Neon" as DB
 U -> UI : entrar al panel
-UI ->> C : prefetchAdminInventory()
+UI -> Home : montar con InventoryOverviewReader
+Home -> C : peek({allowStale:true})
+C -> S : peek(inventory:snapshot, accept, {allowStale:true})
+S --> C : instantánea fresca, retenida o null
+C --> Home : inventario disponible
+Home --> U : mostrar indicadores si hay una instantánea utilizable
+Home -> Detail : inventoryOverview.read() al montar o recuperar foco
+Detail -> C : fetchAdminInventorySnapshot()
 C -> S : read(inventory:snapshot, loadInventory, {ttlMs,accept})
 alt snapshot vigente
   S --> C : inventario completo desde memoria
@@ -25,7 +33,7 @@ else primera lectura o vencimiento
   API --> C : 200 alcance privado
   C --> S : respuesta privada validada
   alt misma sesión, clave vigente y conjunto completo
-    S -> S : conservar inventario 5 min
+    S -> S : vigencia 5 min y retención en RAM hasta finalizar la sesión
     S --> C : instantánea completa
   else conjunto parcial o antiguo
     S --> C : entregar la respuesta sin conservarla
@@ -37,42 +45,70 @@ else primera lectura o vencimiento
     S --> C : respuesta vigente o error
   end
 end
+C --> Detail : instantánea completa, null o error
+alt instantánea completa con propietarios
+  Detail -> Detail : calcular publicados, vendidos, papelera y propietarios
+else instantánea parcial o contrato sin propietario
+  Detail -> API : GET /api/config?scope=admin&view=overview con JWT
+  API --> Detail : resumen o error
+end
+Detail --> Home : indicadores actualizados o error
+Home --> U : mostrar resultado o conservar el resumen e informar falla
 U -> UI : cambiar a vendidos, publicados o papelera
 UI -> Hook : ajustar filtros de sección
-Hook -> C : getCachedAdminCatalog(filtros)
-C -> S : leer instantánea vigente
+Hook -> C : getCachedAdminCatalog(filtros, {allowStale:true})
+C -> S : leer instantánea vigente o retenida
 C -> C : selectInventory + selectCatalog
 C --> Hook : filas de la sección o null
-Hook --> UI : vista derivada; lectura si faltan datos
-opt no hay una instantánea utilizable después de fetchAdminInventorySnapshot()
-  Hook -> C : fetchAdminAutosRows(filtros)
-  C -> S : read(inventory:section:filtros, loadInventory)
-  S -> C : ejecutar loadInventory con photos=all
-  C -> API : GET privado por sección
-  API -> DB : getPaginatedCatalog(filtros, true)
-  DB --> API : página de la sección
-  API --> C : página privada o error
-  C --> S : resultado validado
-  S --> C : página sin conservarla
-  C --> Hook : filas de la sección o error
+Hook --> UI : vista derivada antes de esperar a Neon
+opt instantánea sin vigencia o ausente
+  Hook -> C : fetchAdminAutosRows(filtros) comparte read del inventario
+  alt inventario completo tras revalidar
+    C --> Hook : aplicar filtros sobre datos actualizados
+  else inventario incompleto
+    C -> S : read(inventory:section:filtros, loadInventory)
+    S -> C : ejecutar loadInventory con photos=all
+    C -> API : GET privado por sección
+    API -> DB : getPaginatedCatalog(filtros, true)
+    DB --> API : página de la sección
+    API --> C : página privada o error
+    C --> S : resultado validado
+    S --> C : página sin conservarla
+    C --> Hook : filas de la sección o error
+  end
 end
 U -> UI : editar vehículo id
 UI -> Hook : useAutoDetail(id, admin=true)
-Hook -> Detail : getCachedAdminDetail(id)
-Detail -> C : getCachedAdminAuto(id)
-C -> S : comprobar vigencia, historial, propietario y fotos
+Hook -> Detail : getCachedAdminDetail(id, revisión, {allowStale:true})
+Detail -> C : getCachedAdminAuto(id, {allowStale:true})
+C -> S : comprobar retención, revisión, historial, propietario y fotos
 S --> C : fila completa o null
 C --> Detail : candidato de inventario
 Detail -> S : getCachedAdminData(detail:id)
 Detail --> Hook : candidato privado más nuevo o null
-alt candidato completo disponible
-  Hook --> UI : formulario con datos ya autenticados
+opt candidato completo
+  Hook --> UI : mostrar el formulario con la revisión observada
+end
+Hook -> Detail : fetchAdminDetail(id)
+alt candidato vigente
+  Detail --> Hook : reutilizar sin otra petición
+else ficha retenida desde inventario
+  Detail -> C : refreshRetainedAdminAuto(id)
+  C -> S : read(inventory:snapshot) comparte la lectura en curso
+  C --> Detail : fila renovada, null o error
+  opt el inventario nuevo no trae una ficha completa
+    Detail -> API : GET /api/autos/id con JWT
+    API --> Detail : ficha privada o error
+  end
+  Detail --> Hook : ficha actualizada o error
 else acceso directo o caché insuficiente
-  Hook -> Detail : fetchAdminDetail(id)
   Detail -> API : GET /api/autos/id con JWT
   API -> DB : getAutoById(id,true)
   DB --> API : ficha privada
   API --> Detail : ficha o error
   Detail --> Hook : resultado vigente
+end
+opt borrador editado mientras llega la nueva revisión
+  note over UI,Hook : El borrador mantiene su revisión de origen para el PUT (UC-05).
 end
 @enduml

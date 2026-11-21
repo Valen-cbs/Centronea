@@ -3,7 +3,7 @@ title Caché de lecturas del navegador
 skinparam classAttributeIconSize 0
 
 interface "ReadCache<Value>" as Port {
-  +peek(key, accept): Value | null
+  +peek(key, accept, options: CachePeekOptions): Value | null
   +set(key, value, ttlMs): void
   +read(key, load, options): Promise<Value>
   +delete(key): void
@@ -12,7 +12,8 @@ interface "ReadCache<Value>" as Port {
 class "Adaptador de createMemoryReadCache" as Memory {
   -entries: Map<string, Entry<Value>>
   -scopeVersion: number
-  +peek(key, accept): Value | null
+  -staleMs: number
+  +peek(key, accept, options: CachePeekOptions): Value | null
   +set(key, value, ttlMs): void
   +read(key, load, options): Promise<Value>
   +delete(key): void
@@ -22,10 +23,22 @@ class "Entry<Value>" as Entry {
   +value: { data, expiresAt } [0..1]
   +pending: Promise<Value> [0..1]
 }
+interface AdminReadCache {
+  +peek<Value>(key, accept, options): Value | null
+  +read<Value>(key, load, options): Promise<Value>
+  +invalidate(prefix): void
+}
+interface InventoryOverviewReader {
+  +peek(): InventoryOverview | null
+  +read(): Promise<InventoryOverview>
+  +invalidate(): void
+}
 class adminDataCache <<módulo>>
-class adminDataService <<módulo>>
-class adminInventory <<módulo>>
-class ownerAssignmentQueries <<módulo>>
+class "Resumen con inventario compartido" as Summary
+class "createAdminInventoryQueries" as Inventory
+class "createOwnerAssignmentQueries" as Owners
+class AdminHome <<vista>>
+class "Composición de los servicios" as Assembly
 class publicCatalog <<módulo>>
 class vehiclePhotos <<módulo>>
 class apiClient <<adaptador HTTP>>
@@ -33,14 +46,17 @@ class adminAuth <<módulo>>
 
 Memory ..|> Port
 Memory "1" *--> "0..*" Entry
+adminDataCache ..|> AdminReadCache
 adminDataCache --> "1" Port : memoria privada
 publicCatalog --> "1" Port : resultados del catálogo
 vehiclePhotos --> "1" Port : listas por vehículo
 adminDataCache ..> adminAuth : aplica el alcance de sesión
-adminDataService ..> adminDataCache
-adminInventory ..> adminDataCache
-ownerAssignmentQueries ..> adminInventory : proyecta la instantánea
-ownerAssignmentQueries ..> adminDataCache : respaldo privado
-adminInventory ..> apiClient : GET autenticado
-ownerAssignmentQueries ..> apiClient : GET autenticado de respaldo
+AdminHome --> "1" InventoryOverviewReader
+Summary ..|> InventoryOverviewReader
+Summary ..> Inventory : proyecta los totales de una instantánea completa
+Inventory --> "1" AdminReadCache
+Owners --> "1" AdminReadCache
+Assembly ..> Inventory : inyecta el puerto y readInventory
+Assembly ..> Owners : inyecta el puerto, las lecturas de inventario y readUnassigned
+Assembly ..> apiClient : construye las cargas con HTTP autenticado
 @enduml

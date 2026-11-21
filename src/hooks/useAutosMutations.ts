@@ -3,7 +3,7 @@ import { saveCar, deleteCar, restoreCar, emptyTrashCars, markCarSold, unmarkCarS
 import type { SaveCarInput } from '../services/carService.js';
 import type { VehicleSaveReceipt } from '../../shared/vehicleCommands.js';
 
-type InventoryAction = 'save' | 'delete' | 'restore' | 'empty-trash' | 'sell' | 'unsell' | 'permanent-delete';
+type InventoryAction = 'delete' | 'restore' | 'empty-trash' | 'sell' | 'unsell' | 'permanent-delete';
 
 export function useAutosMutations(onSuccess?: () => void | Promise<void>) {
   const activeAction = useRef<InventoryAction | null>(null);
@@ -31,7 +31,8 @@ export function useAutosMutations(onSuccess?: () => void | Promise<void>) {
       setPendingAction(null);
     }
   }, [onSuccess]);
-  const saveAuto = useCallback((input: SaveCarInput) => mutate('save', saveCar, input), [mutate]);
+  // El guardado de fichas se serializa por vehículo en adminVehicleWork.
+  const saveAuto = useCallback((input: SaveCarInput) => saveCar(input), []);
   const deleteAuto = useCallback((input: Parameters<typeof deleteCar>[0]) => mutate('delete', deleteCar, input), [mutate]);
   const restoreAuto = useCallback((input: Parameters<typeof restoreCar>[0]) => mutate('restore', restoreCar, input), [mutate]);
   const emptyTrash = useCallback(() => mutate('empty-trash', emptyTrashCars, undefined), [mutate]);

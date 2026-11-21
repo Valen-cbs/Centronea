@@ -80,7 +80,6 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
         processVoice(clean);
       }
     },
-    onStop: () => {},
   });
 
   useEffect(() => {
@@ -101,10 +100,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     }
   }, [voiceError]);
 
-  /**
-   * Procesa la voz con Gemini.
-   * Asigna un AbortController para permitir la detención real de la petición HTTP.
-   */
+  /** Interpreta la transcripción para completar los campos de la ficha. */
   const processVoice = async (textToProcess?: string, inputMode: 'text' | 'voice' = 'voice') => {
     if (disabled) return;
     const cleanText = (textToProcess || transcriptRef.current || transcript).trim();
@@ -120,6 +116,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     abortControllerRef.current = controller;
     // Tope duro: la interfaz nunca debe quedar en "Completando ficha…" para siempre.
     let timedOut = false;
+    let completed = false;
     const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 45000);
 
     setIsDrafting(true);
@@ -140,6 +137,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
 
       if (changes && Object.keys(changes).length > 0) {
         onApplyDraft(changes);
+        completed = true;
         // Sin notificaciones post-carga: los datos se muestran cargados directamente en el formulario
       } else {
         showFeedback('No se detectaron datos');
@@ -159,11 +157,13 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     } finally {
       clearTimeout(timeoutId);
       // Se limpia salvo que otra consulta más nueva ya haya tomado el control.
-      if (abortControllerRef.current === controller || timedOut) {
-        if (abortControllerRef.current === controller) abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
         setIsDrafting(false);
-        setTranscript('');
-        transcriptRef.current = '';
+        if (completed) {
+          setTranscript('');
+          transcriptRef.current = '';
+        }
         setIsEditing(false);
       }
     }
@@ -186,9 +186,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
     setIsEditing(false);
   };
 
-  /**
-   * Finaliza la escucha y envía la transcripción acumulada a Gemini.
-   */
+  /** Finaliza el dictado o aplica el texto que el administrador ya revisó. */
   const handleSend = () => {
     // Mientras graba, cerramos la captura y dejamos que la IA transcriba el
     // audio completo. Enviar el texto parcial del navegador perdía datos.
@@ -268,7 +266,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
       <header className="admin-voice-session-header">
         <div className="admin-voice-status" role="status">
           <span className={`admin-voice-indicator${isSpeaking ? ' is-speaking' : ''}`} aria-hidden="true"><Mic size={16} /></span>
-          <div><strong>{isListening ? isSpeaking ? 'Te estoy escuchando' : 'Micrófono activo' : 'Dictado listo'}</strong><small>{isListening ? hasLiveTranscription ? 'Transcripción en vivo' : 'El texto aparecerá al terminar el dictado' : 'Podés revisar el texto antes de cargar'}</small></div>
+            <div><strong>{isListening ? isSpeaking ? 'Te estoy escuchando' : 'Micrófono activo' : 'Dictado listo'}</strong><small>{isListening ? hasLiveTranscription ? 'Transcripción en vivo' : 'Esperando las primeras palabras…' : 'Podés revisar el texto antes de cargar'}</small></div>
         </div>
         <div className="admin-voice-level" aria-label={isSpeaking ? 'Voz detectada' : 'Esperando voz'}>
           {[.45, .75, 1, .6, .9, .5, .8].map((weight, index) => <span key={index} style={{ transform: `scaleY(${.12 + Math.min(1, audioLevel || (isSpeaking ? .35 : 0)) * weight})` }} />)}
@@ -277,6 +275,7 @@ export default function AdminVoiceAssistant({ currentState, onApplyDraft, classN
       <div ref={tickerContainerRef} className="admin-voice-transcript" aria-label="Transcripción en vivo" aria-live="polite" aria-atomic="true">
         {isEditing ? <textarea aria-label="Editar transcripción" value={transcript} onChange={event => { setTranscript(event.target.value); transcriptRef.current = event.target.value; }} className="admin-voice-transcript-editor" autoFocus /> : transcript ? <p>{transcript}<span className="admin-voice-caret" aria-hidden="true" /></p> : <p className="admin-voice-placeholder">Hablá con naturalidad. Tu dictado aparecerá acá.</p>}
       </div>
+      {!isListening && (voiceError || feedbackStatus) && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{voiceError || feedbackStatus}</p>}
       <footer className="admin-voice-session-actions">
         <button type="button" onClick={handleCancel} className="admin-voice-cancel touch-manipulation" aria-label="Cancelar dictado"><X size={15} /><span>Cancelar</span></button>
         <button type="button" onClick={() => { if (!isEditing && isListening) stopListening(false); setIsEditing(value => !value); }} className="admin-voice-edit touch-manipulation" disabled={!transcript} aria-label={isEditing ? 'Confirmar texto' : 'Editar texto'}><Edit2 size={15} /><span>{isEditing ? 'Listo' : 'Editar'}</span></button>

@@ -1,9 +1,11 @@
 import { api } from '../lib/apiClient.js';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
 import { isVehicleRow } from '../lib/catalogPayload.js';
-import { getCachedAdminData, readAdminData } from './adminDataCache.js';
+import { adminReadCache } from './adminDataCache.js';
+import type { AdminReadCache } from './adminDataCache.js';
 import { fetchAdminInventorySnapshot, getCachedAdminInventory } from './adminInventory.js';
 import type { AdminVehicleRow, CatalogPage } from '../types/catalog.js';
+import type { CachePeekOptions } from '../lib/readCache.js';
 
 export type OwnerAssignmentCandidate = Pick<AdminVehicleRow,
   'id' | 'marca' | 'modelo' | 'anio' | 'color' | 'kilometros' | 'estado' | 'deleted_at' | 'sold_at' | 'fotos'>;
@@ -27,22 +29,47 @@ function projectQueue(inventory: CatalogPage<AdminVehicleRow> | null): OwnerAssi
       fotos: Array.isArray(fotos) ? fotos.slice(0, 1) : fotos }));
 }
 
-export function getCachedUnassignedCars(): OwnerAssignmentCandidate[] | null {
-  return getCachedAdminData<OwnerAssignmentCandidate[]>(QUEUE_KEY) ?? projectQueue(getCachedAdminInventory());
+type OwnerAssignmentDependencies = {
+  cache: Pick<AdminReadCache, 'peek' | 'read'>;
+  peekInventory(options?: CachePeekOptions): CatalogPage<AdminVehicleRow> | null;
+  readInventory(): Promise<CatalogPage<AdminVehicleRow> | null>;
+  readUnassigned(): Promise<OwnerAssignmentCandidate[]>;
+};
+
+export function createOwnerAssignmentQueries({ cache, peekInventory, readInventory, readUnassigned }: OwnerAssignmentDependencies) {
+  function peek(options?: CachePeekOptions): OwnerAssignmentCandidate[] | null {
+    return projectQueue(peekInventory()) ?? cache.peek<OwnerAssignmentCandidate[]>(QUEUE_KEY)
+      ?? (options?.allowStale
+        ? projectQueue(peekInventory(options)) ?? cache.peek<OwnerAssignmentCandidate[]>(QUEUE_KEY, undefined, options)
+        : null);
+  }
+
+  return {
+    peek,
+    async read({ force = false }: { force?: boolean } = {}): Promise<OwnerAssignmentCandidate[]> {
+      if (!force) {
+        const cached = peek();
+        if (cached !== null) return cached;
+        const projected = projectQueue(await readInventory());
+        if (projected !== null) return projected;
+      }
+      return cache.read(QUEUE_KEY, readUnassigned, { force });
+    },
+  };
 }
 
-export async function fetchUnassignedCars({ force = false }: { force?: boolean } = {}): Promise<OwnerAssignmentCandidate[]> {
-  if (!force) {
-    const cached = getCachedUnassignedCars();
-    if (cached !== null) return cached;
-    const projected = projectQueue(await fetchAdminInventorySnapshot());
-    if (projected !== null) return projected;
-  }
-  return readAdminData(QUEUE_KEY, async () => {
+const queries = createOwnerAssignmentQueries({
+  cache: adminReadCache,
+  peekInventory: getCachedAdminInventory,
+  readInventory: fetchAdminInventorySnapshot,
+  async readUnassigned() {
     const result = await api.get<{ data?: unknown }>('/api/autos', { action: 'unassigned' }, { admin: true });
     if (!Array.isArray(result?.data) || !result.data.every(isVehicleRow)) {
       throw new Error('Respuesta inválida de los vehículos pendientes.');
     }
     return result.data;
-  }, { force });
-}
+  },
+});
+
+export const getCachedUnassignedCars = queries.peek;
+export const fetchUnassignedCars = queries.read;

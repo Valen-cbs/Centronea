@@ -4,9 +4,13 @@ export interface CacheReadOptions<Value> {
   accept?: (value: Value) => boolean;
 }
 
+export interface CachePeekOptions {
+  allowStale?: boolean;
+}
+
 /** Puerto de caché de lecturas para los servicios del navegador. */
 export interface ReadCache<Value> {
-  peek(key: string, accept?: (value: Value) => boolean): Value | null;
+  peek(key: string, accept?: (value: Value) => boolean, options?: CachePeekOptions): Value | null;
   set(key: string, value: Value, ttlMs?: number): void;
   read(key: string, load: () => Promise<Value>, options?: CacheReadOptions<Value>): Promise<Value>;
   delete(key: string): void;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, Bot, CarFront, CircleCheck, DollarSign, FileText, LayoutGrid, Trash2, Warehouse } from 'lucide-react';
-import { fetchAdminOverview, getCachedAdminOverview, fetchAdminAnalytics, getCachedAdminAnalytics } from '../../services/adminDataService.js';
-import { invalidateAdminData } from '../../services/adminDataCache.js';
+import { overviewEndpoint, fetchAdminAnalytics, getCachedAdminAnalytics } from '../../services/adminDataService.js';
+import type { InventoryOverviewReader } from '../../services/adminDataService.js';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
 import AdminOwnersChart from './AdminOwnersChart.jsx';
@@ -78,9 +78,12 @@ function ActivityPreview({ onOpen }: { onOpen: () => void }) {
   </button>;
 }
 
-export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }: { onViewChange: (view: string) => void; onOpenRateConfig: () => void; onNavigate: (path: string) => void }) {
+export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate, overview = overviewEndpoint }: {
+  onViewChange: (view: string) => void; onOpenRateConfig: () => void; onNavigate: (path: string) => void;
+  overview?: InventoryOverviewReader;
+}) {
   const { usdToArsRate } = useConfig();
-  const [inventory, setInventory] = useState(getCachedAdminOverview);
+  const [inventory, setInventory] = useState(() => overview.peek());
   const [inventoryError, setInventoryError] = useState(false);
   const validRate = Number.isFinite(Number(usdToArsRate)) && Number(usdToArsRate) > 0;
 
@@ -88,9 +91,9 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
     let active = true;
     let requestVersion = 0;
     const loadInventory = (change: { action: string } = { action: 'revalidate' }) => {
-      if (change.action !== 'revalidate') invalidateAdminData('inventory:overview');
+      if (change.action !== 'revalidate') overview.invalidate();
       const version = ++requestVersion;
-      fetchAdminOverview().then(data => {
+      overview.read().then(data => {
         if (!active || version !== requestVersion) return;
         setInventory(data);
         setInventoryError(false);
@@ -99,7 +102,7 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate }
     const unsubscribe = subscribeToAdminInventory(loadInventory);
     loadInventory();
     return () => { active = false; unsubscribe(); };
-  }, []);
+  }, [overview]);
 
   return <section className="admin-home" aria-label="Resumen general">
     {inventoryError && <p role="alert" className="admin-home-error">No se pudo cargar el resumen del inventario.</p>}

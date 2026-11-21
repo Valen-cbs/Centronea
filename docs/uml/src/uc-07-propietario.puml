@@ -13,26 +13,41 @@ control autoService as S
 entity "autosRepository / Neon" as DB
 control "Cache / eventos" as Fx
 U -> Panel : entrar al panel
-Panel ->> Inv : prefetchAdminInventory()
-ref over Inv, DB : UC-04 leer inventory:snapshot y compartir la carga en vuelo
+Panel ->> Inv : el resumen abre la lectura privada (UC-04)
+ref over Inv, DB : leer inventory:snapshot y compartir la carga en vuelo
 U -> Panel : clic en Asignar propietarios
 Panel -> UI : montar diálogo
 UI -> Q : getCachedUnassignedCars()
-Q -> Cache : peek(inventory:owner-assignment)
-Cache --> Q : cola de respaldo vigente o null
-opt sin cola de respaldo
-  Q -> Inv : getCachedAdminInventory()
-  Inv -> Cache : peek(inventory:snapshot, isCurrentInventory)
-  Cache --> Inv : instantánea vigente o null
-  Inv --> Q : inventario completo o null
-  Q -> Q : proyectar propietario NULL, orden y portada
+Q -> Inv : getCachedAdminInventory()
+Inv -> Cache : peek(inventory:snapshot, isCurrentInventory)
+Cache --> Inv : instantánea vigente o null
+Inv --> Q : inventario completo o null
+opt sin proyección vigente
+  Q -> Cache : peek(inventory:owner-assignment)
+  Cache --> Q : cola de respaldo vigente o null
 end
-Q --> UI : cola disponible o null
+Q --> UI : cola vigente o null
+opt sin cola vigente
+  UI -> Q : getCachedUnassignedCars({allowStale:true})
+  Q -> Inv : obtener inventario retenido y proyectar pendientes
+  Inv -> Cache : peek(inventory:snapshot, accept, {allowStale:true})
+  Cache --> Inv : inventario retenido o null
+  Inv --> Q : filas para proyectar propietario NULL, orden y portada
+  opt sin proyección retenida
+    Q -> Cache : peek(inventory:owner-assignment, {allowStale:true})
+    Cache --> Q : cola retenida o null
+  end
+  Q --> UI : candidatos retenidos o null
+end
 alt cola disponible
   UI --> U : primer vehículo o estado vacío en el primer render
 else sin cola disponible
   UI --> U : mostrar carga
-  UI -> Q : fetchUnassignedCars({force:false})
+end
+opt falta actualizar la cola
+  UI --> U : indicar Actualizando pendientes si muestra una fila retenida
+  UI ->> Q : fetchUnassignedCars({force:false})
+  note over UI,Q : Con una fila visible se puede empezar a asignar durante la lectura.
   Q -> Inv : fetchAdminInventorySnapshot()
   Inv -> Cache : read(inventory:snapshot, loadInventory)
   Cache --> Inv : respuesta compartida (o error)
@@ -43,7 +58,7 @@ else sin cola disponible
     ref over Q, DB : consultar pendientes (force=false)
     Q --> UI : pendientes o error
   else falla la lectura del inventario
-    Q --> UI : error para reintentar
+    Q --> UI : conservar la cola visible e informar el error
   end
   UI --> U : mostrar cola, estado vacío o error
 end

@@ -52,6 +52,25 @@ export function useCarPhotosState(initialPhotos: ExistingPhotoInput[] = [], init
     setNewFiles([]);
   }, []);
 
+  const restoreSubmittedPhotos = useCallback((photos: EditableVehiclePhoto[], files: UploadPhotoFile[], removed: EditableVehiclePhoto[]) => {
+    const makePreview = (file: File) => {
+      const url = URL.createObjectURL(file);
+      editPreviews.current.add(url);
+      return url;
+    };
+    for (const file of files) {
+      file.preview = makePreview(file);
+      if (file.history?.length) file.history = file.history.map(item => ({ ...item, url: makePreview(item.file) }));
+    }
+    setNewFiles(files);
+    setRemovedPhotos(removed);
+    setExistingPhotos(photos.map(photo => ({
+      ...photo,
+      url: photo.pendingFile ? makePreview(photo.pendingFile) : photo.url,
+      history: photo.history.map(item => item.file ? { ...item, url: makePreview(item.file) } : item),
+    })));
+  }, []);
+
   const handleFilesSelected = useCallback((files?: ArrayLike<UploadPhotoFile> | null) => {
     if (!files || !files.length) return;
     const timestamp = Date.now();
@@ -165,6 +184,7 @@ export function useCarPhotosState(initialPhotos: ExistingPhotoInput[] = [], init
     handleReorderExistingPhotos,
     handleReorderNewFiles,
     resetPhotos,
+    restoreSubmittedPhotos,
     handleEditPhoto,
     handleRestorePhoto,
   };

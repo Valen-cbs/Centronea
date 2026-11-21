@@ -3,6 +3,7 @@ title UC-05 Publicar un vehículo o guardar la edición completa
 autonumber
 actor Administrador as U
 boundary "AutoForm / AdminPanel / AdminCarEdit" as UI
+control adminVehicleWork as Work
 control carService as C
 control "storage / upload" as Media
 boundary "api/autos o api/autos/:id" as A
@@ -16,13 +17,25 @@ UI -> UI : validar formulario y congelar datos enviados
 alt datos inválidos o guardado en curso
   UI --> U : errores de campo o acción ocupada
 else formulario aceptado
-  UI -> C : saveCar({id?,expectedRevision?,creation?,values,fotos})
+  UI --> U : aviso Guardado en curso o Publicación en curso
+  UI -> Work : run(clave de alta o id, borrador, escritura)
+  Work -> Work : reservar clave y registrar estado pendiente en la sesión
+  Work --> UI : publicar estado pendiente
+  Work ->> C : saveCar({borrador,assertSession,reportProgress})
+  opt el usuario cambia de pantalla antes de tener el recibo
+    U -> UI : volver al panel o abrir otra sección
+    UI --> U : abrir destino, el coordinador mantiene la operación
+  end
+  C -> Work : assertSession()
   C -> C : parse de campos y reunir archivos pendientes e historial
   ref over C, Media : SI-01 Preparar y subir archivos pendientes
   alt falla la preparación o subida
-    C --> UI : error; conservar edición
+    C --> Work : error de preparación o subida
+    Work -> Work : retener borrador, historial y archivos en la sesión
+    Work --> UI : informar rechazo y ofrecer Ver borrador
   else URLs disponibles
     C -> C : normalizeCarPayload(values, urls)
+    C -> Work : assertSession() y reportProgress(guardando)
     alt alta
       C -> A : POST /api/autos con JWT e Idempotency-Key
       A -> A : autorizar y validar autoCreateSchema
@@ -45,6 +58,7 @@ else formulario aceptado
       end
       S --> A : ok y versión, null si falló lectura auxiliar
       A --> C : 201 alta o 200 edición
+      C -> Work : assertSession() tras validar el recibo
       C -> Fx : applyVehicleMutationEffects(version,create/update,id)
       Fx -> Fx : clearEditableImageCache()
       Fx -> Cache : invalidateCatalogCaches(version,vehicleId)
@@ -55,17 +69,25 @@ else formulario aceptado
       Events -> Events : emitir evento local y guardar señal entre pestañas
       Events --> Fx : señal publicada
       Fx --> C : efectos completados
-      C --> UI : confirmar y continuar navegación de guardado
+      C --> Work : recibo confirmado
+      Work -> Work : liberar clave y retirar borrador retenido
+      Work --> UI : confirmar resultado
+      UI --> U : aviso de éxito; volver al inventario sólo si sigue en la edición
     else rechazo conocido antes de commit
       A --> C : 4xx
       C -> Media : compensar nuevas URLs
-      C --> UI : conservar borrador e informar error
+      C --> Work : error de escritura
+      Work -> Work : conservar borrador en RAM de la sesión
+      Work --> UI : mostrar error y ofrecer Ver borrador
     else confirmación de escritura perdida
       A --x C : respuesta no disponible
-      C --> UI : error; mantener objetos subidos
-      opt mismo borrador de alta todavía abierto
+      C --> Work : confirmación incierta; mantener objetos subidos
+      Work -> Work : conservar borrador con su clave de alta previa
+      Work --> UI : informar error y ofrecer Ver borrador
+      opt se reabre y se envía el mismo borrador de alta
         U -> UI : reintentar publicación
-        UI -> C : saveCar con el mismo intento
+        UI -> Work : run con borrador retenido
+        Work ->> C : saveCar con el mismo intento
         C -> A : repetir POST con mismo cuerpo y misma clave
         A -> S : createAuto(payload,requestId)
         S -> DB : insertar sólo si el UUID aún no existe
@@ -73,7 +95,8 @@ else formulario aceptado
         S --> A : recibo con mismo id
         A --> C : 201
         C -> Fx : invalidar y notificar confirmación
-        C --> UI : publicación confirmada
+        C --> Work : publicación confirmada
+        Work --> UI : liberar clave y mostrar éxito
       end
     end
   end

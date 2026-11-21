@@ -3,7 +3,7 @@ export type PhotoUploadProgress = { phase: 'preparing-photos' | 'uploading-photo
 interface PhotoUploadSteps<FileInput, PreparedPhoto, Target> {
   prepare(file: FileInput): Promise<PreparedPhoto>;
   send(photo: PreparedPhoto, target: Target): Promise<string>;
-  compensate(urls: string[]): Promise<void>;
+  compensate(urls: string[], target: Target): Promise<void>;
 }
 
 export function createPhotoUploadQueue<FileInput, PreparedPhoto, Target>(
@@ -42,7 +42,7 @@ export function createPhotoUploadQueue<FileInput, PreparedPhoto, Target>(
     await Promise.all(Array.from({ length: Math.min(3, total) }, () => uploadNext()));
     if (failure) {
       const { reason } = failure;
-      try { await steps.compensate(urls.filter(Boolean)); } catch {
+      try { await steps.compensate(urls.filter(Boolean), target); } catch {
         if (reason instanceof Error) reason.message += ' Quedaron fotos pendientes de limpieza.';
       }
       throw reason;

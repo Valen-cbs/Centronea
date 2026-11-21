@@ -1,6 +1,12 @@
 // Margen para el JSON y las cabeceras de la función de Vercel.
 export const MAX_MEDIA_JSON_BYTES = 4_400_000;
 export const MAX_EDITABLE_IMAGE_BYTES = Math.floor((MAX_MEDIA_JSON_BYTES - 100) / 4) * 3;
+export const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+export const MAX_DICTATION_PREVIEW_BYTES = 768 * 1024;
+
+export function isEmptyTranscript(text: string) {
+  return /^(?:SILENCE|NO_SPEECH|\.)?$/i.test(text.trim());
+}
 
 export interface PhotoPayload {
   dataUrl: string;

@@ -4,6 +4,7 @@ autonumber
 actor Administrador as U
 boundary "AdminVehicleGallery / PhotoEditor" as UI
 control photoEditor as E
+control adminVehicleWork as Work
 control "carService / vehicleCommands" as C
 control "storage / upload" as Media
 boundary "POST /api/autos/:id" as A
@@ -25,17 +26,28 @@ else falla CORS en URL HTTP(S)
 end
 UI -> E : renderPhotoEdit(imagen, región, dimensiones)
 E --> UI : File del recorte
-UI -> C : saveCarPhoto(id,index,originalUrl,file)
+UI -> Work : run(id, recorte, escritura)
+Work --> UI : publicar recorte pendiente
+UI --> U : cerrar editor, mostrar vista previa con URL blob en galería
+Work ->> C : saveCarPhoto(id,index,originalUrl,file,assertSession)
+opt el usuario cierra la galería
+  U -> UI : cerrar
+  UI --> U : continuar en el panel mientras se guarda
+end
+C -> Work : assertSession()
 ref over C, Media : SI-01 Preparar y subir archivos pendientes
 break falla preparación o subida
-  C --> UI : error de guardado
+  C --> Work : error de guardado
+  Work --> UI : retirar vista previa e informar error
 end
+C -> Work : assertSession()
 C -> A : POST action=update-photo + JWT\n{index, originalUrl, url}
 A -> A : autenticar, validar UUID y autoPhotoUpdateSchema
 break autorización o validación rechazada
   A --> C : 4xx
   ref over C, Media, DB, R2 : compensar la subida como en el rechazo de escritura
-  C --> UI : error de escritura
+  C --> Work : error de escritura
+  Work --> UI : restaurar foto anterior e informar error
 end
 A -> S : updateAutoPhoto(id,body)
 S -> DB : UPDATE foto e historial si fotos[index+1] = originalUrl
@@ -49,11 +61,14 @@ alt filas actualizadas
   A --> C : 200
   C -> C : validar replacePhotoReceiptSchema
   alt recibo válido
+    C -> Work : assertSession()
     C -> Fx : limpiar antes de emitir update(id)
-    C --> UI : fotos actualizadas
-    UI --> U : volver a galería sin depender del orden de la tabla
+    C --> Work : fotos actualizadas
+    Work --> UI : liberar operación y devolver fotos confirmadas
+    UI --> U : reemplazar vista previa y anunciar éxito
   else recibo inválido
-    C --> UI : pedir revisar el inventario y conservar la URL subida
+    C --> Work : confirmación incierta; conservar la URL subida
+    Work --> UI : retirar vista previa y pedir revisar el inventario
   end
 else cero filas, rechazo conocido
   S -> DB : getAutoById(id,true)
@@ -77,10 +92,12 @@ else cero filas, rechazo conocido
       Media --> C : error de compensación
     end
   end
-  C --> UI : propagar el error de escritura
+  C --> Work : propagar el error de escritura
+  Work --> UI : restaurar foto anterior e informar error
 else confirmación incierta
   A --x C : fallo de red o respuesta ambigua
-  C --> UI : error; conservar la nueva URL
+  C --> Work : error; conservar la nueva URL para evitar borrar una referencia
+  Work --> UI : retirar vista previa y pedir revisar el inventario
 end
 note over C,Media
   Una foto sustituida permanece referenciada por su historial.

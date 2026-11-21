@@ -4,21 +4,46 @@ import { getStoredCatalogVersion } from '../lib/catalogCache.js';
 import { isCatalogPage } from '../lib/catalogPayload.js';
 import { isCompleteCatalog, selectCatalog } from '../lib/catalogQuery.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
-import { getCachedAdminData, invalidateAdminData, readAdminData } from './adminDataCache.js';
+import { adminReadCache } from './adminDataCache.js';
+import type { AdminReadCache } from './adminDataCache.js';
+import type { CachePeekOptions } from '../lib/readCache.js';
 import type { AdminVehicleRow, CatalogPage, InventoryFilters, VehicleId } from '../types/catalog.js';
 
 type Inventory = CatalogPage<AdminVehicleRow>;
 const SNAPSHOT_KEY = 'inventory:snapshot';
 const INVENTORY_TTL_MS = 300_000;
 
-export function clearAdminCatalogCache() {
-  invalidateAdminData(SNAPSHOT_KEY);
-  invalidateAdminData('inventory:section:');
-  invalidateAdminData('inventory:owner-assignment');
+type InventoryParams = InventoryFilters & { inventory?: 'all' };
+interface AdminInventoryDependencies {
+  cache: AdminReadCache;
+  readInventory(params: InventoryParams): Promise<Inventory>;
+  getKnownVersion(): Inventory['version'];
 }
 
-function isCurrentInventory(catalog: Inventory) {
-  return isCompleteCatalog(catalog) && !isCatalogVersionBehind(catalog.version, getStoredCatalogVersion());
+export function createAdminInventoryQueries({ cache, readInventory, getKnownVersion }: AdminInventoryDependencies) {
+  const isCurrent = (catalog: Inventory) =>
+    isCompleteCatalog(catalog) && !isCatalogVersionBehind(catalog.version, getKnownVersion());
+  const peek = (options?: CachePeekOptions) => cache.peek(SNAPSHOT_KEY, isCurrent, options);
+  const snapshot = async (): Promise<Inventory | null> => {
+    const catalog = await cache.read(SNAPSHOT_KEY,
+      () => readInventory({ sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' }),
+      { ttlMs: INVENTORY_TTL_MS, accept: isCurrent });
+    return isCurrent(catalog) ? catalog : null;
+  };
+  return {
+    peek, snapshot,
+    async rows(filters: InventoryFilters = {}) {
+      const catalog = await snapshot();
+      if (catalog) return selectInventory(catalog, filters);
+      const params = { ...filters, photos: 'all' };
+      return cache.read(`inventory:section:${JSON.stringify(params)}`, () => readInventory(params), { accept: () => false });
+    },
+    invalidate() {
+      cache.invalidate(SNAPSHOT_KEY);
+      cache.invalidate('inventory:section:');
+      cache.invalidate('inventory:owner-assignment');
+    },
+  };
 }
 
 function selectInventory(catalog: Inventory, filters: InventoryFilters): Inventory {
@@ -29,13 +54,25 @@ function selectInventory(catalog: Inventory, filters: InventoryFilters): Invento
   return selectCatalog({ ...catalog, data, total: data.length }, filters, { admin: true });
 }
 
-export function getCachedAdminInventory(): Inventory | null {
-  return getCachedAdminData(SNAPSHOT_KEY, isCurrentInventory);
-}
+const queries = createAdminInventoryQueries({
+  cache: adminReadCache, readInventory: loadInventory, getKnownVersion: getStoredCatalogVersion,
+});
+export const getCachedAdminInventory = queries.peek;
+export const fetchAdminInventorySnapshot = queries.snapshot;
+export const fetchAdminAutosRows = queries.rows;
+export const clearAdminCatalogCache = queries.invalidate;
 
 /** La ficha requiere fotos completas, historial, propietario y revisión. */
-export function getCachedAdminAuto(id: VehicleId): AdminVehicleRow | null {
-  const catalog = getCachedAdminInventory();
+export function getCachedAdminAuto(id: VehicleId, options?: CachePeekOptions): AdminVehicleRow | null {
+  return findInventoryAuto(getCachedAdminInventory(options), id);
+}
+
+export async function refreshRetainedAdminAuto(id: VehicleId): Promise<AdminVehicleRow | null> {
+  if (!getCachedAdminAuto(id, { allowStale: true })) return null;
+  return findInventoryAuto(await fetchAdminInventorySnapshot(), id);
+}
+
+function findInventoryAuto(catalog: Inventory | null, id: VehicleId): AdminVehicleRow | null {
   const row = catalog?.data.find(car => String(car.id) === String(id));
   if (!catalog || !row || row.revision == null || !Object.hasOwn(row, 'fotos_historial') ||
       !Object.hasOwn(row, 'propietario') || !Array.isArray(row.fotos) ||
@@ -43,33 +80,18 @@ export function getCachedAdminAuto(id: VehicleId): AdminVehicleRow | null {
   return { ...row, version: catalog.version };
 }
 
-export function getCachedAdminCatalog(filters: InventoryFilters = {}): Inventory | null {
-  const catalog = getCachedAdminInventory();
+export function getCachedAdminCatalog(filters: InventoryFilters = {}, options?: CachePeekOptions): Inventory | null {
+  const catalog = getCachedAdminInventory(options);
   return catalog ? selectInventory(catalog, filters) : null;
 }
 
 export async function prefetchAdminInventory() {
   if (!getAdminSession()) return;
-  await Promise.allSettled([fetchAdminAutosRows()]);
+  await Promise.allSettled([fetchAdminInventorySnapshot()]);
 }
 
-async function loadInventory(params: InventoryFilters & { inventory?: 'all' }): Promise<Inventory> {
+async function loadInventory(params: InventoryParams): Promise<Inventory> {
   const result = await api.get<unknown>('/api/autos', params);
   if (!isCatalogPage(result)) throw new Error('Respuesta inválida del inventario.');
   return result;
-}
-
-export async function fetchAdminInventorySnapshot(): Promise<Inventory | null> {
-  const catalog = await readAdminData(SNAPSHOT_KEY,
-    () => loadInventory({ sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' }),
-    { ttlMs: INVENTORY_TTL_MS, accept: isCurrentInventory });
-  return isCurrentInventory(catalog) ? catalog : null;
-}
-
-/** Una lectura por vigencia y sesión para el resumen y las tres secciones. */
-export async function fetchAdminAutosRows(filters: InventoryFilters = {}): Promise<Inventory> {
-  const catalog = await fetchAdminInventorySnapshot();
-  if (catalog) return selectInventory(catalog, filters);
-  const params = { ...filters, photos: 'all' };
-  return readAdminData(`inventory:section:${JSON.stringify(params)}`, () => loadInventory(params), { accept: () => false });
 }

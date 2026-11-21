@@ -57,7 +57,10 @@ function latestVersion(versions: (CatalogVersion | null | undefined)[]) {
   ), null);
 }
 
-export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {}) {
+export function useAutoDetail(id: VehicleId | undefined, { admin = false, shouldRevalidate }: {
+  admin?: boolean;
+  shouldRevalidate?: () => boolean;
+} = {}) {
   const location = useLocation();
   const adminToken = admin ? getAdminSession()?.token ?? null : null;
 
@@ -67,7 +70,7 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {})
     // Un formulario sólo reutiliza detalles completos de la misma sesión privada.
     if (admin) {
       if (!adminToken) return null;
-      return normalizeAutoRow(getCachedAdminDetail(targetId, seed?.revision) || seed);
+      return normalizeAutoRow(getCachedAdminDetail(targetId, seed?.revision, { allowStale: true }) || seed);
     }
 
     const snapshotRow = readCatalogSnapshot()?.data?.find(row => String(row.id) === String(targetId));
@@ -96,18 +99,21 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {})
   // Escuchar cambios de versión del catálogo para revalidar el detalle automáticamente
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    // En formularios administrativos, no revalidar por cambios
-    // globales de versión para no interrumpir formularios que el usuario está editando activamente.
     const handleVersionChange = (event: CustomEvent<CatalogVersionChange>) => {
-      if (admin || event.detail?.pricingOnly) return;
+      if (event.detail?.pricingOnly) return;
+      // Sólo actualizar la ficha afectada. El formulario conserva el borrador
+      // y la revisión sobre la cual se abrió.
+      if (admin && (event.detail?.vehicleId == null || String(event.detail.vehicleId) !== String(id))) return;
       if (event.detail?.vehicleId != null && String(event.detail.vehicleId) !== String(id)) return;
       if (!event.detail?.invalidated && event.detail?.version == null) return;
+      if (shouldRevalidate?.() === false) return;
+      if (admin) setLoading(true);
       reset();
       refetch();
     };
     window.addEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
     return () => window.removeEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
-  }, [refetch, reset, admin, id]);
+  }, [refetch, reset, admin, id, shouldRevalidate]);
 
   // Patrón oficial de React: ajuste síncrono durante render si el id cambia
   // Evita mostrar el auto anterior (stale data) y reevalúa caché de sesión de inmediato
@@ -128,7 +134,7 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {})
 
     const fetchAuto = async () => {
       // Solo mostramos skeleton/loading si no disponemos de datos previos para este auto específico (ni en estado ni en snapshot inicial)
-      if (!visibleData) {
+      if (!visibleData || (admin && !getCachedAdminDetail(currentTargetId))) {
         setLoading(true);
       }
       setError('');
@@ -179,12 +185,11 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {})
           return;
         }
 
-        // Si ya teníamos el auto precargado, mantenemos los datos visibles y registramos el error
         const missing = typeof fetchError === 'object' && fetchError !== null && 'status' in fetchError && fetchError.status === 404;
-        if (!visibleData || missing || (admin && !getCachedAdminDetail(currentTargetId))) {
+        if (!visibleData || missing || admin) {
           const message = fetchError instanceof Error ? fetchError.message : '';
           setError(message || 'No se pudo cargar el vehículo.');
-          setAuto(null);
+          if (!visibleData || missing) setAuto(null);
         }
       } finally {
         if (isMounted) {
@@ -204,5 +209,6 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false } = {})
     auto,
     loading,
     error,
+    refetch,
   };
 }

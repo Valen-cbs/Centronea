@@ -1,4 +1,4 @@
-import type { CacheReadOptions, ReadCache } from './readCache.js';
+import type { CachePeekOptions, CacheReadOptions, ReadCache } from './readCache.js';
 
 interface Entry<Value> {
   value?: { data: Value; expiresAt: number };
@@ -6,12 +6,13 @@ interface Entry<Value> {
 }
 
 export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, copy = value => value,
-  getScope = () => 'public',
+  getScope = () => 'public', staleMs = 0,
 }: {
   maxEntries: number;
   ttlMs: number;
   copy?: (value: Value) => Value;
   getScope?: () => string | null;
+  staleMs?: number;
 }): ReadCache<Value> {
   const entries = new Map<string, Entry<Value>>();
   let scope: string | null = null;
@@ -39,13 +40,16 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
     }
   }
 
-  function peek(key: string, accept?: (value: Value) => boolean): Value | null {
+  function peek(key: string, accept?: (value: Value) => boolean, { allowStale = false }: CachePeekOptions = {}): Value | null {
     if (currentScope() === null) return null;
     const entry = entries.get(key);
     if (!entry?.value) return null;
-    if (entry.value.expiresAt > Date.now() && (!accept || accept(entry.value.data))) return copy(entry.value.data);
-    if (!entry.pending) entries.delete(key);
-    return null;
+    const now = Date.now();
+    if (entry.value.expiresAt + staleMs <= now || (accept && !accept(entry.value.data))) {
+      if (!entry.pending) entries.delete(key);
+      return null;
+    }
+    return allowStale || entry.value.expiresAt > now ? copy(entry.value.data) : null;
   }
 
   function set(key: string, value: Value, ttlMs = defaultTtl) {
@@ -71,7 +75,9 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
     const cached = options.force ? null : peek(key, options.accept);
     if (cached !== null) return cached;
 
-    const entry: Entry<Value> = {};
+    const previous = entries.get(key)?.value;
+    const entry: Entry<Value> = previous && previous.expiresAt + staleMs > Date.now()
+      ? { value: previous } : {};
     const request = Promise.resolve().then(() => {
       assertScope(version);
       return load();
