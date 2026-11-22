@@ -3,6 +3,7 @@ import type { CatalogQuery, CreateVehicle, UpdateVehicle } from '../_repositorie
 import { getCatalogRevision } from '../_repositories/configRepository.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { invalidateData, rememberData } from '../_lib/dataCache.ts';
+import type { MeasureStage } from '../_lib/serverTiming.ts';
 import * as cleanupRepository from '../_repositories/mediaCleanupRepository.ts';
 import type { CleanupJobId } from '../_repositories/mediaCleanupRepository.ts';
 import { waitUntil } from '@vercel/functions';
@@ -140,10 +141,12 @@ export async function retryPendingMediaCleanup(limit = 25) {
   return { processed: jobs.length, completed, pending: jobs.length - completed };
 }
 
-async function readCommittedCatalogVersion() {
+const runWithoutTiming: MeasureStage = (_name, run) => run();
+
+async function readCommittedCatalogVersion(measure: MeasureStage = runWithoutTiming) {
   invalidateData('config');
   try {
-    return await getCatalogRevision();
+    return await measure('catalog-revision', getCatalogRevision);
   } catch (error) {
     // La escritura y su incremento ya se confirmaron juntos. Un fallo de esta
     // lectura auxiliar no debe convertir un alta exitosa en un reintento doble.
@@ -162,16 +165,22 @@ function dispatchBackgroundFlyerScan(autoId: string, fotos: string[]) {
   } catch { /* El servidor local deja completar la promesa. */ }
 }
 
-export async function createAuto(data: CreateVehicle, requestId?: string): Promise<VehicleSaveReceipt> {
-  const id = requestId ? await repository.createAutoOnce(data, requestId) : await repository.createAuto(data);
+export async function createAuto(
+  data: CreateVehicle, requestId?: string, measure: MeasureStage = runWithoutTiming,
+): Promise<VehicleSaveReceipt> {
+  const id = await measure('vehicle-write', () => requestId ? repository.createAutoOnce(data, requestId) : repository.createAuto(data));
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
+  const version = await readCommittedCatalogVersion(measure);
   if (id === null) return { ok: true, id: requestId, version };
   dispatchBackgroundFlyerScan(id, data.fotos);
   return { ok: true, id, version };
 }
-export async function updateAuto(id: string, data: UpdateVehicle, expectedRevision?: string): Promise<VehicleSaveReceipt> {
-  const updated = expectedRevision ? await repository.updateAuto(id, data, expectedRevision) : await repository.updateAuto(id, data);
+export async function updateAuto(
+  id: string, data: UpdateVehicle, expectedRevision?: string, measure: MeasureStage = runWithoutTiming,
+): Promise<VehicleSaveReceipt> {
+  const updated = await measure('vehicle-write', () => expectedRevision
+    ? repository.updateAuto(id, data, expectedRevision)
+    : repository.updateAuto(id, data));
   if (!updated) {
     if (expectedRevision && await repository.getAutoById(id, true)) {
       throw new HttpError(409, 'El vehículo cambió mientras lo editabas. Revisá la ficha actual antes de volver a guardar.');
@@ -179,7 +188,7 @@ export async function updateAuto(id: string, data: UpdateVehicle, expectedRevisi
     throw new HttpError(404, 'Vehículo no encontrado');
   }
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
+  const version = await readCommittedCatalogVersion(measure);
   const photosChanged = updated.needs_flyer_scan ?? (updated.photos_changed ||
     (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||
     (Array.isArray(updated.cleanup_urls) && updated.cleanup_urls.length > 0));

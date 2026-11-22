@@ -30,6 +30,7 @@ describe('inventario privado', () => {
     const cache: AdminReadCache = {
       peek: <T>(key: string, accept?: (value: T) => boolean, options?: CachePeekOptions) =>
         memory.peek(key, accept as ((value: unknown) => boolean) | undefined, options) as T | null,
+      joinPending: <T>(key: string) => memory.joinPending(key) as Promise<T> | null,
       read: <T>(key: string, read: () => Promise<T>, options?: CacheReadOptions<T>) =>
         memory.read(key, read, options as CacheReadOptions<unknown>) as Promise<T>,
       invalidate: memory.invalidate,

@@ -20,7 +20,13 @@ export async function saveAiPolicy(revision: number, policy: AiPolicy) {
     }
   }
   const providers = [...new Set(additions.map(([, { model }]) => model.provider))];
-  const listings = await Promise.all(providers.map(provider => listProviderModels(provider)));
+  const listings = await Promise.all(providers.map(async provider => {
+    const listing = await listProviderModels(provider);
+    // Discovery and save can land on different Vercel instances.
+    const missing = additions.some(([, { model }]) => model.provider === provider &&
+      !listing.models.some(option => option.id === model.id));
+    return !listing.unavailable && missing ? listProviderModels(provider, true) : listing;
+  }));
   for (const [, { workflow, model }] of additions) {
     const listing = listings.find(item => item.provider === model.provider);
     if (!getProviderKey(model.provider)) {

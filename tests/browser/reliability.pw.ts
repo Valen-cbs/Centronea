@@ -20,6 +20,7 @@ async function mockFleet(page: Page, origin: string) {
   const catalogReads: string[] = [];
   const inventoryReads: string[] = [];
   const overviewReads: string[] = [];
+  const ownerQueueReads: string[] = [];
   const uploads: unknown[] = [];
   const saves: unknown[] = [];
   const editRevisions: (string | undefined)[] = [];
@@ -28,6 +29,7 @@ async function mockFleet(page: Page, origin: string) {
   const creations: unknown[] = [];
   let catalogGate: Promise<void> | undefined;
   let inventoryGate: Promise<void> | undefined;
+  let incompleteInventory = false;
   let uploadGate: Promise<void> | undefined;
   let saveGate: Promise<void> | undefined;
   let saveError: string | undefined;
@@ -61,6 +63,10 @@ async function mockFleet(page: Page, origin: string) {
       version = '2';
       return route.fulfill({ status: 201, json: { ok: true, id: '10000000-0000-4000-8000-000000000099', version } });
     }
+    if (url.pathname === '/api/autos' && isAdmin && url.searchParams.get('action') === 'unassigned') {
+      ownerQueueReads.push(url.pathname + url.search);
+      return route.fulfill({ json: { data: rows.slice(0, 1) } });
+    }
     if (url.pathname === '/api/autos') {
       if (!isAdmin) {
         catalogReads.push(url.pathname + url.search);
@@ -70,7 +76,7 @@ async function mockFleet(page: Page, origin: string) {
         await inventoryGate;
       }
       return route.fulfill({ json: {
-        data: isAdmin ? rows.map((row, index) => ({
+        data: isAdmin ? (incompleteInventory ? rows.slice(0, 1) : rows).map((row, index) => ({
           ...row, fotos_historial: {}, propietario: index === 0 ? null : 'Miguel', propietario_entidad: null,
         })) : rows.slice(0, 12),
         catalogData: rows, total: rows.length, version, exchangeRate: 1500,
@@ -114,8 +120,9 @@ async function mockFleet(page: Page, origin: string) {
     return route.fulfill({ status: 404, json: { error: 'Ruta sin datos de prueba' } });
   });
   return {
-    catalogReads, inventoryReads, overviewReads, delayCatalog: (gate: Promise<void>) => { catalogGate = gate; },
+    catalogReads, inventoryReads, overviewReads, ownerQueueReads, delayCatalog: (gate: Promise<void>) => { catalogGate = gate; },
     delayInventory: (gate: Promise<void>) => { inventoryGate = gate; },
+    useIncompleteInventory: () => { incompleteInventory = true; },
     delayUpload: (gate: Promise<void>) => { uploadGate = gate; },
     delaySave: (gate: Promise<void>) => { saveGate = gate; },
     rejectSave: (message: string) => { saveError = message; },
@@ -145,7 +152,7 @@ test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil
       const body = request.postDataJSON();
       expect(body.revision).toBe(saved.revision);
       if (body.action === 'save-ai-policy') {
-        expect(body.policy.profiles.powerful.id).toBe('gemini-3.8-flash');
+        expect(body.policy.profiles.powerful.id).toBe('gemini-2.5-pro');
         expect(body.policy.routes.parse[0]).toBe('powerful');
         if (rejectNextSave) {
           rejectNextSave = false;
@@ -160,27 +167,35 @@ test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil
     if (view === 'ai-policy') return route.fulfill({ json: saved });
     if (view === 'ai-report') return route.fulfill({ body: 'null', contentType: 'application/json' });
     if (view === 'ai-models') return route.fulfill({ json: [{ provider: 'google', checkedAt: '2026-11-19T12:00:00Z',
-      unavailable: false, models: [{ provider: 'google', id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash',
+      unavailable: false, models: [{ provider: 'google', id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro',
         capabilities: ['audio', 'stream', 'json', 'image'] }] }] });
     return route.fallback();
   });
   await login(page);
   await page.goto('/admin/asesor');
   await page.getByRole('button', { name: 'Modelos y consumo' }).click();
-  await page.getByText('Editar perfiles de modelos', { exact: true }).click();
-  await page.getByRole('button', { name: 'Actualizar modelos' }).click();
+  await expect(page.getByRole('combobox', { name: 'Mediano', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toBeDisabled();
+  const refresh = page.waitForRequest(req => new URL(req.url()).searchParams.get('refresh') === '1');
+  await page.getByRole('button', { name: 'Buscar modelos nuevos' }).click();
+  await refresh;
   const profile = page.getByRole('combobox', { name: 'Potente', exact: true });
-  await profile.selectOption('google:gemini-3.8-flash');
+  await expect(profile).toHaveValue('');
+  await expect(profile.locator('option').filter({ hasText: 'gemini-3.6-flash' })).toHaveCount(0);
+  await expect(page.getByText(/Guardado: gemini-3.6-flash/)).toBeVisible();
+  await profile.selectOption('google:gemini-2.5-pro');
+  await page.getByText('Asignación por tarea', { exact: true }).click();
   await page.getByText('Edición escrita de autos', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Edición escrita de autos · Principal' }).selectOption('powerful');
-  await expect(page.getByText(/Funciones afectadas/)).toBeVisible();
-  await page.getByRole('button', { name: 'Probar y activar' }).click();
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByRole('alert')).toContainText('El proveedor limitó las solicitudes.');
-  await expect(profile).toHaveValue('google:gemini-3.8-flash');
-  await page.getByRole('button', { name: 'Probar y activar' }).click();
+  await expect(profile).toHaveValue('google:gemini-2.5-pro');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByText('Configuración de modelos activada.')).toBeVisible();
   await page.getByRole('button', { name: 'Restaurar versión anterior' }).click();
-  await expect(profile).toHaveValue('google:gemini-3.6-flash');
+  await expect(profile).toHaveValue('');
+  await expect(page.getByText(/Guardado: gemini-3.6-flash/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -227,6 +242,25 @@ test('abre y vuelve a abrir la asignación de propietarios con una sola lectura 
   }
   expect(fleet.inventoryReads).toEqual(['/api/autos?sortBy=price_desc&pageSize=100&photos=all&inventory=all']);
   expect(fleet.overviewReads).toEqual([]);
+  expect(fleet.ownerQueueReads).toEqual([]);
+});
+
+test('consulta sólo los pendientes si el panel recibió un inventario incompleto', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  fleet.useIncompleteInventory();
+  const summary = page.waitForResponse(response => response.url().includes('view=overview') && response.ok());
+  await login(page);
+  await summary;
+
+  const open = page.getByRole('button', { name: 'Asignar propietarios' });
+  const dialog = page.getByRole('dialog', { name: 'Asignar propietarios' });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await open.click();
+    await expect(dialog.getByRole('heading', { name: 'Ford Prueba 1' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cerrar asignación' }).click();
+  }
+  expect(fleet.inventoryReads).toHaveLength(1);
+  expect(fleet.ownerQueueReads).toEqual(['/api/autos?action=unassigned']);
 });
 
 test('usa la última lectura privada al volver al admin y abre propietarios durante una revalidación lenta', async ({ page, baseURL }) => {
@@ -253,6 +287,7 @@ test('usa la última lectura privada al volver al admin y abre propietarios dura
     await expect(page.getByRole('button', { name: 'Ver fotos de Ford Prueba 24', exact: true })).toBeVisible();
     expect(fleet.inventoryReads).toHaveLength(2);
     expect(fleet.overviewReads).toHaveLength(0);
+    expect(fleet.ownerQueueReads).toHaveLength(0);
   } finally {
     finish();
   }

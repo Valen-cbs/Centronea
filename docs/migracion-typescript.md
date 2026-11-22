@@ -1,8 +1,23 @@
 # Plan de migración de Centronea a TypeScript
 
-Base relevada en `d4b0e2c` el 18 de noviembre de 2026. Este documento describe el diseño previo a implementar. Las [realizaciones UML](uml/README.md) definen los recorridos que deberá conservar cada entrega.
+Base relevada en `d4b0e2c` el 18 de noviembre de 2026. El diseño original y el plan de cierre comparten las mismas [realizaciones UML](uml/README.md) para verificar la paridad funcional.
 
-La migración avanza en el mismo repositorio y sobre una rama con carpeta de trabajo aislada. Cada entrega conserva una versión desplegable y revisable. Se mantienen las fronteras HTTP, el esquema SQL, las rutas de usuario y el comportamiento de las cachés. El código existente se convierte por recorridos con una etapa de convivencia entre JavaScript y TypeScript.
+Los primeros tramos se desarrollaron en una rama aislada. El cierre de pruebas y herramientas se completó en el directorio de trabajo de `main`. La migración conserva las fronteras HTTP, el esquema SQL, las rutas de usuario y el comportamiento de las cachés.
+
+## Estado de la migración
+
+| Medida | Avance |
+| --- | --- |
+| Archivos originales de aplicación, API y scripts | 207/207 en TypeScript (100 %) |
+| Archivos JS/TS del repositorio, incluidas pruebas y herramientas | 399/399 en TypeScript (100 %) |
+| Suite y helpers de prueba | 149/149 en `.ts` o `.tsx` (100 %) |
+| Suite y helpers aprobados con `strict`, incluido PostgreSQL y Playwright | 149/149 (100 %) |
+
+El conteo usa extensiones de los archivos fuente del repositorio. Excluye dependencias, artefactos de compilación y datos. Se migraron 142 archivos JavaScript de pruebas y sus helpers con paridad de casos. Vitest, Vite, Tailwind, ESLint y PostCSS usan configuración TypeScript. `jiti` es una dependencia de desarrollo para cargar las configuraciones de ESLint y PostCSS. La compilación de CSS, ESLint y el presupuesto inicial del bundle se verifican con Node 22.
+
+Para alta y edición, Playwright verifica que una pausa no interrumpa la grabación, la revisión del texto y la confirmación previa al borrador de ficha. Las pruebas del hook verifican que al llegar al límite se conserve el tramo para transcripción manual o descarte. [Pruebas de navegador](../tests/browser/reliability.pw.ts) · [Pruebas del hook](../tests/hooks/adminRecording.test.tsx)
+
+`npm run check:types` verifica todas las pruebas y sus auxiliares con `strict`. Los mocks HTTP se conectan a las mismas rutas, las fixtures de vehículos siguen el contrato de la vista y las promesas diferidas tienen el tipo del resultado que simulan. Las pruebas que ejercen datos inválidos conservan su cobertura en tiempo de ejecución. [Configuración de pruebas](../tsconfig.tests.json)
 
 El servidor y la SPA se organizan como módulos dentro del despliegue existente. Los puntos de entrada de Vercel componen los adaptadores, y los módulos de aplicación dependen de puertos propios. Las integraciones y los datos provistos por cada actor se comprueban en sus fronteras. [Despliegue actual](uml/svg/despliegue-actual.svg) · [Dependencias propuestas](uml/svg/modulos-propuestos.svg)
 
@@ -129,7 +144,7 @@ Las listas de inventario comparten el contrato de vehículo normalizado, paginac
 
 Los **207 archivos originales (100 %)** de `src/`, `api/`, `shared/` y `scripts/` tienen su equivalente en TypeScript. El frontend completo se comprueba con `strict` y los scripts de Node entran en la configuración de servidor. El cliente HTTP exige un tipo de respuesta del consumidor o devuelve `unknown`. Los adaptadores de voz definen contratos para captura de audio, reconocimiento nativo y transcripción remota. [TypeScript de aplicación](../tsconfig.json) · [Cliente HTTP](../src/lib/apiClient.ts) · [Captura de audio](../src/services/audio/audioRecorder.ts) · [Transcripción](../src/services/audio/transcriptionService.ts)
 
-La presentación de vehículos incluye las galerías, el recorte, los formularios y el editor de los cuatro ciclos. El Footer se convierte a TSX con el mismo contenido e iframe. Las pruebas y configuraciones de herramientas fuera de los cuatro directorios siguen fuera del inventario de migración. [UC-02](uml/svg/uc-02-ficha.svg) · [UC-05](uml/svg/uc-05-guardar-vehiculo.svg) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-10](uml/svg/uc-10-carrusel.svg) · [UC-12](uml/svg/uc-12-dictado.svg) · [Footer](../src/components/Footer.tsx)
+La presentación de vehículos incluye las galerías, el recorte, los formularios y el editor de los cuatro ciclos. El Footer se convierte a TSX con el mismo contenido e iframe. El inventario histórico de 207 archivos se conserva como referencia. El estado de cierre incluye la suite y las herramientas. [UC-02](uml/svg/uc-02-ficha.svg) · [UC-05](uml/svg/uc-05-guardar-vehiculo.svg) · [UC-06](uml/svg/uc-06-recorte.svg) · [UC-10](uml/svg/uc-10-carrusel.svg) · [UC-12](uml/svg/uc-12-dictado.svg) · [Footer](../src/components/Footer.tsx)
 
 ## Pruebas de paridad por caso de uso
 

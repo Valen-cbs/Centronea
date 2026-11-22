@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { aiCapability, aiWorkflowNames, modelKey, modelRefSchema } from '../../shared/aiPolicy.ts';
 import type { AiCapability, AiModelOption, AiPolicy, AiWorkflow, ModelListing, ModelRef } from '../../shared/aiPolicy.ts';
 import { getRuntimeAiPolicy, modelsFor } from './aiRuntimePolicy.ts';
-import { invalidateData, rememberData } from '../_lib/dataCache.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
 import { isEmptyTranscript } from '../../shared/mediaTransport.ts';
@@ -46,7 +45,10 @@ async function fetchProvider(url: URL | string, headers: Record<string, string>)
 function googleCapabilities(id: string, methods?: unknown): AiCapability[] {
   if (!Array.isArray(methods) || !methods.includes('generateContent')) return [];
   if (/^gemini-.*transcribe/.test(id)) return ['audio'];
-  return /^gemini-(?:[234](?:[.-])|flash(?:-lite)?-latest)/.test(id) && !/tts|live|image|robotics|deep-research|computer-use/.test(id)
+  // Keep Flash 3.8 out of new assignments until it is validated for CentroAI.
+  if (id === 'gemini-3.8-flash') return [];
+  return /^gemini-(?:\d+(?:\.\d+)?-(?:flash(?:-lite)?|pro)(?:-|$)|(?:flash(?:-lite)?|pro)-latest$)/.test(id) &&
+    !/tts|live|image|robotics|deep-research|computer-use|embedding|native-audio|audio-dialog|veo|customtools/.test(id)
     ? ['stream', 'json', 'image', 'audio'] : [];
 }
 
@@ -135,17 +137,33 @@ export function transcribeWithModel(ref: ModelRef, key: string, input: AudioInpu
   return adapters[ref.provider].transcribe(ref, key, input);
 }
 
+// Each warm server instance keeps its last successful directory per provider.
+const directories = new Map<ProviderId, ModelListing>();
+const pendingDirectories = new Map<ProviderId, Promise<ModelListing>>();
+
 export async function listProviderModels(provider: ProviderId, refresh = false): Promise<ModelListing> {
   const key = getProviderKey(provider);
-  const namespace = `ai-model-directory:${provider}`;
-  if (refresh) invalidateData(namespace);
-  if (key) {
-    try {
-      return await rememberData(namespace, {}, async () => ({ provider, checkedAt: new Date().toISOString(),
-        models: await adapters[provider].list(key), unavailable: false }), { ttlSeconds: 120 });
-    } catch { /* Cada proveedor puede fallar de forma independiente. */ }
+  const empty: ModelListing = { provider, checkedAt: null, models: [], unavailable: true };
+  if (!key) {
+    directories.delete(provider);
+    return empty;
   }
-  return { provider, checkedAt: null, models: [], unavailable: true };
+  const pending = pendingDirectories.get(provider);
+  if (pending) return pending;
+  const cached = directories.get(provider);
+  if (cached && !cached.unavailable && !refresh) return cached;
+
+  const lookup = adapters[provider].list(key).then(models => {
+    const result = { provider, models, checkedAt: new Date().toISOString(), unavailable: false };
+    directories.set(provider, result);
+    return result;
+  }).catch(() => {
+    const result = { ...(cached ?? empty), unavailable: true };
+    directories.set(provider, result);
+    return result;
+  }).finally(() => pendingDirectories.delete(provider));
+  pendingDirectories.set(provider, lookup);
+  return lookup;
 }
 
 export async function probeModel(ref: ModelRef, workflow: AiWorkflow, budget?: AbortSignal) {

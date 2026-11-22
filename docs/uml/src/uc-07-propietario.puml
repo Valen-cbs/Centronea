@@ -48,17 +48,28 @@ opt falta actualizar la cola
   UI --> U : indicar Actualizando pendientes si muestra una fila retenida
   UI ->> Q : fetchUnassignedCars({force:false})
   note over UI,Q : Con una fila visible se puede empezar a asignar durante la lectura.
-  Q -> Inv : fetchAdminInventorySnapshot()
-  Inv -> Cache : read(inventory:snapshot, loadInventory)
-  Cache --> Inv : respuesta compartida (o error)
-  Inv --> Q : inventario completo, null si no es vigente, o error
-  alt proyección disponible
-    Q --> UI : cola derivada del inventario completo
-  else inventario incompleto o sin propietario en el contrato
-    ref over Q, DB : consultar pendientes (force=false)
-    Q --> UI : pendientes o error
-  else falla la lectura del inventario
-    Q --> UI : conservar la cola visible e informar el error
+  Q -> Q : volver a comprobar la cola vigente
+  alt cola vigente
+    Q --> UI : candidatos de la caché
+  else sin cola vigente
+    Q -> Cache : joinPending(inventory:owner-assignment)
+    Cache --> Q : cola compartida o null
+    alt cola en curso
+      Q --> UI : esperar candidatos o informar error
+    else sin cola en curso
+      Q -> Inv : joinPendingAdminInventory()
+      Inv -> Cache : joinPending(inventory:snapshot)
+      Cache --> Inv : lectura en curso de la sesión o null
+      Inv --> Q : inventario vigente, null o error
+      alt proyección disponible
+        Q --> UI : cola derivada del inventario completo
+      else no hay lectura, falla o faltan datos
+        ref over Q, DB : consultar pendientes (force=false)
+        Q --> UI : pendientes o error
+      else cambió la sesión
+        Q --> UI : descartar la lectura anterior
+      end
+    end
   end
   UI --> U : mostrar cola, estado vacío o error
 end
@@ -111,7 +122,7 @@ else carga nueva
   S -> DB : SELECT propietario IS NULL\norden por sección, precio descendente e ID ascendente
   DB --> S : pendientes con portada
   S --> A : candidatos pendientes
-  A --> Q : 200 data o error
+  A --> Q : 200 data o error, Server-Timing owner-queue-read
   Q --> Cache : DTO validado o error
   alt respuesta vigente en la misma sesión
     Cache -> Cache : guardar resultado 60 s

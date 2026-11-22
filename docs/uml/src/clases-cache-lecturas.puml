@@ -4,6 +4,7 @@ skinparam classAttributeIconSize 0
 
 interface "ReadCache<Value>" as Port {
   +peek(key, accept, options: CachePeekOptions): Value | null
+  +joinPending(key): Promise<Value> | null
   +set(key, value, ttlMs): void
   +read(key, load, options): Promise<Value>
   +delete(key): void
@@ -14,6 +15,7 @@ class "Adaptador de createMemoryReadCache" as Memory {
   -scopeVersion: number
   -staleMs: number
   +peek(key, accept, options: CachePeekOptions): Value | null
+  +joinPending(key): Promise<Value> | null
   +set(key, value, ttlMs): void
   +read(key, load, options): Promise<Value>
   +delete(key): void
@@ -25,6 +27,7 @@ class "Entry<Value>" as Entry {
 }
 interface AdminReadCache {
   +peek<Value>(key, accept, options): Value | null
+  +joinPending<Value>(key): Promise<Value> | null
   +read<Value>(key, load, options): Promise<Value>
   +invalidate(prefix): void
 }
@@ -35,7 +38,9 @@ interface InventoryOverviewReader {
 }
 class adminDataCache <<módulo>>
 class "Resumen con inventario compartido" as Summary
-class "createAdminInventoryQueries" as Inventory
+class "createAdminInventoryQueries" as Inventory {
+  +joinPending(): Promise<Inventory | null> | null
+}
 class "createOwnerAssignmentQueries" as Owners
 class AdminHome <<vista>>
 class "Composición de los servicios" as Assembly
@@ -57,6 +62,6 @@ Summary ..> Inventory : proyecta los totales de una instantánea completa
 Inventory --> "1" AdminReadCache
 Owners --> "1" AdminReadCache
 Assembly ..> Inventory : inyecta el puerto y readInventory
-Assembly ..> Owners : inyecta el puerto, las lecturas de inventario y readUnassigned
+Assembly ..> Owners : inyecta peekInventory, joinInventory y readUnassigned
 Assembly ..> apiClient : construye las cargas con HTTP autenticado
 @enduml

@@ -24,14 +24,16 @@ export function createAdminInventoryQueries({ cache, readInventory, getKnownVers
   const isCurrent = (catalog: Inventory) =>
     isCompleteCatalog(catalog) && !isCatalogVersionBehind(catalog.version, getKnownVersion());
   const peek = (options?: CachePeekOptions) => cache.peek(SNAPSHOT_KEY, isCurrent, options);
+  const confirmedSnapshot = (catalog: Inventory): Inventory | null => isCurrent(catalog) ? catalog : null;
   const snapshot = async (): Promise<Inventory | null> => {
     const catalog = await cache.read(SNAPSHOT_KEY,
       () => readInventory({ sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' }),
       { ttlMs: INVENTORY_TTL_MS, accept: isCurrent });
-    return isCurrent(catalog) ? catalog : null;
+    return confirmedSnapshot(catalog);
   };
   return {
     peek, snapshot,
+    joinPending: () => cache.joinPending<Inventory>(SNAPSHOT_KEY)?.then(confirmedSnapshot) ?? null,
     async rows(filters: InventoryFilters = {}) {
       const catalog = await snapshot();
       if (catalog) return selectInventory(catalog, filters);
@@ -59,6 +61,7 @@ const queries = createAdminInventoryQueries({
 });
 export const getCachedAdminInventory = queries.peek;
 export const fetchAdminInventorySnapshot = queries.snapshot;
+export const joinPendingAdminInventory = queries.joinPending;
 export const fetchAdminAutosRows = queries.rows;
 export const clearAdminCatalogCache = queries.invalidate;
 

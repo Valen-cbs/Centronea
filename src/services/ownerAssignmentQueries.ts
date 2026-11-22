@@ -3,9 +3,10 @@ import { parseOptionalNumber } from '../lib/carNormalizer.js';
 import { isVehicleRow } from '../lib/catalogPayload.js';
 import { adminReadCache } from './adminDataCache.js';
 import type { AdminReadCache } from './adminDataCache.js';
-import { fetchAdminInventorySnapshot, getCachedAdminInventory } from './adminInventory.js';
+import { getCachedAdminInventory, joinPendingAdminInventory } from './adminInventory.js';
 import type { AdminVehicleRow, CatalogPage } from '../types/catalog.js';
 import type { CachePeekOptions } from '../lib/readCache.js';
+import { CacheScopeChangedError } from '../lib/readCache.js';
 
 export type OwnerAssignmentCandidate = Pick<AdminVehicleRow,
   'id' | 'marca' | 'modelo' | 'anio' | 'color' | 'kilometros' | 'estado' | 'deleted_at' | 'sold_at' | 'fotos'>;
@@ -30,13 +31,13 @@ function projectQueue(inventory: CatalogPage<AdminVehicleRow> | null): OwnerAssi
 }
 
 type OwnerAssignmentDependencies = {
-  cache: Pick<AdminReadCache, 'peek' | 'read'>;
+  cache: Pick<AdminReadCache, 'peek' | 'joinPending' | 'read'>;
   peekInventory(options?: CachePeekOptions): CatalogPage<AdminVehicleRow> | null;
-  readInventory(): Promise<CatalogPage<AdminVehicleRow> | null>;
+  joinInventory(): Promise<CatalogPage<AdminVehicleRow> | null> | null;
   readUnassigned(): Promise<OwnerAssignmentCandidate[]>;
 };
 
-export function createOwnerAssignmentQueries({ cache, peekInventory, readInventory, readUnassigned }: OwnerAssignmentDependencies) {
+export function createOwnerAssignmentQueries({ cache, peekInventory, joinInventory, readUnassigned }: OwnerAssignmentDependencies) {
   function peek(options?: CachePeekOptions): OwnerAssignmentCandidate[] | null {
     return projectQueue(peekInventory()) ?? cache.peek<OwnerAssignmentCandidate[]>(QUEUE_KEY)
       ?? (options?.allowStale
@@ -50,8 +51,18 @@ export function createOwnerAssignmentQueries({ cache, peekInventory, readInvento
       if (!force) {
         const cached = peek();
         if (cached !== null) return cached;
-        const projected = projectQueue(await readInventory());
-        if (projected !== null) return projected;
+        const pendingQueue = cache.joinPending<OwnerAssignmentCandidate[]>(QUEUE_KEY);
+        if (pendingQueue) return pendingQueue;
+
+        const pendingInventory = joinInventory();
+        if (pendingInventory) {
+          const inventory = await pendingInventory.catch((error: unknown) => {
+            if (error instanceof CacheScopeChangedError) throw error;
+            return null;
+          });
+          const projected = projectQueue(inventory);
+          if (projected !== null) return projected;
+        }
       }
       return cache.read(QUEUE_KEY, readUnassigned, { force });
     },
@@ -61,7 +72,7 @@ export function createOwnerAssignmentQueries({ cache, peekInventory, readInvento
 const queries = createOwnerAssignmentQueries({
   cache: adminReadCache,
   peekInventory: getCachedAdminInventory,
-  readInventory: fetchAdminInventorySnapshot,
+  joinInventory: joinPendingAdminInventory,
   async readUnassigned() {
     const result = await api.get<{ data?: unknown }>('/api/autos', { action: 'unassigned' }, { admin: true });
     if (!Array.isArray(result?.data) || !result.data.every(isVehicleRow)) {

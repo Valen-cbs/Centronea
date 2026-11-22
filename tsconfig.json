@@ -24,6 +24,10 @@
     "api/**/*",
     "shared/**/*",
     "scripts/**/*.mts",
+    "vite.config.ts",
+    "tailwind.config.ts",
+    "eslint.config.ts",
+    "postcss.config.ts",
     "playwright.config.ts",
     "tests/browser/**/*.pw.ts"
   ],

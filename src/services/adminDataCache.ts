@@ -5,6 +5,7 @@ import type { CachePeekOptions, CacheReadOptions } from '../lib/readCache.js';
 export type AdminReadOptions<Value = unknown> = CacheReadOptions<Value>;
 export interface AdminReadCache {
   peek<Value>(key: string, accept?: (value: Value) => boolean, options?: CachePeekOptions): Value | null;
+  joinPending<Value>(key: string): Promise<Value> | null;
   read<Value>(key: string, load: () => Promise<Value>, options?: AdminReadOptions<Value>): Promise<Value>;
   invalidate(prefix?: string): void;
 }
@@ -35,7 +36,10 @@ export function readAdminData<Value>(key: string, load: () => Promise<Value>, op
 }
 
 export const adminReadCache: AdminReadCache = {
-  peek: getCachedAdminData, read: readAdminData, invalidate: invalidateAdminData,
+  peek: getCachedAdminData,
+  joinPending: <Value>(key: string) => cache.joinPending(key) as Promise<Value> | null,
+  read: readAdminData,
+  invalidate: invalidateAdminData,
 };
 
 if (typeof window !== 'undefined') {

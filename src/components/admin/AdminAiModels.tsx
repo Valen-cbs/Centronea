@@ -15,16 +15,6 @@ const tasks = [
   { title: 'Carga y edición de autos', icon: CarFront, workflows: ['parse', 'adminDictation', 'voiceParse'] },
   { title: 'Fotos e inventario', icon: Image, workflows: ['vision', 'catalog'] },
 ] satisfies { title: string; icon: typeof CarFront; workflows: AiWorkflow[] }[];
-const taskDescriptions: Record<AiWorkflow, string> = {
-  chat: 'Responde las consultas que escriben en el sitio.',
-  voiceChat: 'Genera la respuesta que se lee en voz alta.',
-  chatDictation: 'Pasa a texto lo que dicta el cliente.',
-  parse: 'Completa la ficha con instrucciones escritas.',
-  adminDictation: 'Pasa a texto lo que dictás al editar.',
-  voiceParse: 'Convierte el texto dictado en cambios para la ficha.',
-  vision: 'Lee los datos de una foto de financiación.',
-  catalog: 'Redacta sugerencias para mejorar las publicaciones.',
-};
 const providerName = { google: 'Gemini', groq: 'Groq' };
 const profileNames = { ...aiProfileNames, groqChat: 'Alternativo para chat', groqDraft: 'Alternativo para fichas' };
 const actionLabels: Record<string, string> = {
@@ -41,6 +31,8 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
   const [active, setActive] = useState<PolicyRevision | null>(null);
   const [draft, setDraft] = useState<AiPolicy | null>(null);
   const [listings, setListings] = useState<ModelListing[]>([]);
+  const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [directoryError, setDirectoryError] = useState('');
   const [usage, setUsage] = useState<AiUsageDay[] | null>(null);
   const [report, setReport] = useState<CatalogReport | null>(null);
   const [busy, setBusy] = useState('');
@@ -60,7 +52,8 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
     }).catch(error => { if (current) setError(failure(error)); })
       .finally(() => { if (current) setLoading(false); });
     api.get<ModelListing[]>(policyView, { ...viewParams, view: 'ai-models' })
-      .then(value => { if (current) setListings(previous => previous.length ? previous : value); }).catch(() => {});
+      .then(value => { if (current) setListings(value); }).catch(error => { if (current) setDirectoryError(failure(error)); })
+      .finally(() => { if (current) setDirectoryLoading(false); });
     api.get<CatalogReport | null>(policyView, { ...viewParams, view: 'ai-report' })
       .then(value => { if (current) setReport(value); }).catch(() => {});
     return () => { current = false; };
@@ -83,8 +76,8 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
 
   const updateModels = () => run('modelos', async () => {
     const response = await api.get<ModelListing[]>(policyView, { ...viewParams, view: 'ai-models', refresh: 1 });
-    setListings(previous => response.map(value => value.unavailable
-      ? { ...(previous.find(old => old.provider === value.provider) || value), unavailable: true } : value));
+    setListings(response);
+    setDirectoryError('');
   });
   const publish = (restore = false) => run('configuración', async () => {
     if (!active || !draft) throw new Error('Cargá la política antes de continuar.');
@@ -116,46 +109,99 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
     } else chain[index] = profile;
     return { ...value, routes: { ...value.routes, [workflow]: chain } };
   });
-  const available = listings.flatMap(result => result.models);
   const selectable = listings.filter(result => !result.unavailable).flatMap(result => result.models);
-  const changedWorkflows = active && draft ? workflowSchema.options.filter(workflow => {
-    const chain = (policy: AiPolicy) => policy.routes[workflow].map(profile => modelKey(policy.profiles[profile])).join(',');
-    return chain(active.policy) !== chain(draft);
-  }) : [];
   const versionDate = (date: string) => new Date(date).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
 
+  function renderProfile(profile: AiProfile) {
+    if (!draft) return null;
+    const model = draft.profiles[profile];
+    const usedBy = workflowSchema.options.filter(workflow => draft.routes[workflow].includes(profile));
+    const matches = selectable.filter(item => usedBy.every(workflow => item.capabilities.includes(aiCapability[workflow])));
+    const selectedListed = matches.some(item => modelKey(item) === modelKey(model));
+    return <label key={profile}>
+      {profileNames[profile]}
+      <select aria-label={profileNames[profile]} value={selectedListed ? modelKey(model) : ''} disabled={!matches.length} onChange={event => {
+        const selected = matches.find(item => modelKey(item) === event.target.value);
+        if (selected) setDraft({ ...draft, profiles: { ...draft.profiles, [profile]: { provider: selected.provider, id: selected.id } } });
+      }}>
+        {!selectedListed && <option value="" disabled>{matches.length ? 'Elegí un modelo' : 'Sin modelos disponibles'}</option>}
+        {listings.map(({ provider }) => {
+          const options = matches.filter(item => item.provider === provider);
+          return options.length > 0 && <optgroup key={provider} label={providerName[provider]}>
+            {options.map(item => <option key={item.id} value={modelKey(item)}>{item.id}</option>)}
+          </optgroup>;
+        })}
+      </select>
+      {!selectedListed && <small>Guardado: {model.id} · {directoryLoading ? 'verificando disponibilidad' : 'fuera de la lista disponible'}</small>}
+    </label>;
+  }
+
   return <div className="admin-ai-models">
-    <header className="admin-ai-intro">
-      <div>
-        <h2>Modelos por tarea</h2>
-        <p>Elegí qué modelo actúa primero. Si falla, CentroAI prueba los respaldos en orden.</p>
+    <section className="admin-ai-directory" aria-labelledby="ai-model-heading">
+      <header className="admin-ai-intro">
+        <div><h2 id="ai-model-heading">Modelos de CentroAI</h2>
+          <p>Elegí un modelo para cada perfil.</p></div>
+        <button type="button" className="btn-secondary touch-manipulation" disabled={directoryLoading || Boolean(busy)} onClick={updateModels}>
+          <RefreshCw size={16} aria-hidden="true" />Buscar modelos nuevos
+        </button>
+      </header>
+      {loading && <p role="status">Cargando configuración…</p>}
+      {!loading && !active && <button type="button" className="btn-secondary" onClick={loadPolicy} disabled={Boolean(busy)}>Reintentar carga</button>}
+      {draft && <>
+        <fieldset className="admin-ai-model-grid admin-ai-primary" disabled={Boolean(busy)}>
+          <legend className="sr-only">Perfiles principales</legend>
+          {renderProfile('medium')}{renderProfile('powerful')}
+        </fieldset>
+        <details className="admin-ai-panel">
+          <summary><SlidersHorizontal size={18} /><strong>Dictado y perfiles de respaldo</strong><ChevronDown size={17} /></summary>
+          <fieldset className="admin-ai-model-grid admin-ai-panel-body" disabled={Boolean(busy)}>
+            <legend className="sr-only">Perfiles adicionales</legend>
+            {profileIdSchema.options.filter(id => id !== 'medium' && id !== 'powerful').map(renderProfile)}
+          </fieldset>
+        </details>
+      </>}
+      <div aria-live="polite" className="admin-ai-directory-status">
+        {directoryLoading && <small>Consultando Gemini y Groq…</small>}
+        {directoryError && <small role="alert">Error al cargar los modelos. {directoryError}</small>}
+        {listings.map(row => <small key={row.provider}>
+          <strong>{providerName[row.provider]}</strong> · {row.unavailable ? (row.checkedAt ? 'Consulta fallida · última lista en memoria' : 'Sin conexión al proveedor') : `${row.models.length} modelos compatibles`}
+          {row.checkedAt && <time dateTime={row.checkedAt}> · {versionDate(row.checkedAt)}</time>}
+        </small>)}
       </div>
-      {active && <span className="admin-ai-state" data-dirty={isDirty}>{isDirty ? 'Cambios sin guardar' : 'Configuración activa'}</span>}
-    </header>
+    </section>
+    <div className="admin-ai-save" aria-label="Guardar cambios de modelos">
+      {busy && <p role="status" className="admin-ai-feedback"><Loader2 size={17} className="animate-spin" aria-hidden="true" />{actionLabels[busy] ?? 'Cargando configuración…'}</p>}
+      {error && <p role="alert" className="admin-ai-feedback admin-ai-error"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <div className="admin-ai-actions">
+        {active && <button type="button" className="btn-primary touch-manipulation" disabled={!isDirty || Boolean(busy) || conflict} onClick={() => publish()}>
+          <Save size={17} aria-hidden="true" />Guardar cambios
+        </button>}
+        {isDirty && active && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)}
+          onClick={() => { setDraft(active.policy); setError(''); }}>Descartar borrador</button>}
+        {conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={loadPolicy}>
+          Descartar borrador y cargar versión actual
+        </button>}
+        {active?.canRestore && !isDirty && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={() => publish(true)}>Restaurar versión anterior</button>}
+      </div>
+    </div>
 
-    {loading && <p role="status">Cargando configuración…</p>}
-    {!loading && !active && <button type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={loadPolicy}>Reintentar carga</button>}
-
-    {draft && <div className="admin-ai-tasks">
+    {draft && <details className="admin-ai-panel">
+      <summary><SlidersHorizontal size={19} /><span><strong>Asignación por tarea</strong><small>Perfil principal y orden de los respaldos.</small></span><ChevronDown size={17} /></summary>
+      <div className="admin-ai-tasks admin-ai-panel-body">
       {tasks.map(({ title, icon: Icon, workflows }) => <section key={title} className="admin-ai-task-group" aria-label={title}>
         <h3><Icon size={19} aria-hidden="true" />{title}</h3>
         {workflows.map(workflow => {
           const chain = draft.routes[workflow];
-          const main = draft.profiles[chain[0]];
-          const changed = changedWorkflows.includes(workflow);
           const canUse = (profile: AiProfile) => {
-            const option = available.find(item => modelKey(item) === modelKey(draft.profiles[profile]));
-            return option ? option.capabilities.includes(aiCapability[workflow]) : chain.includes(profile);
+            return selectable.some(item => modelKey(item) === modelKey(draft.profiles[profile]) &&
+              item.capabilities.includes(aiCapability[workflow]));
           };
           const slots = Math.min(workflow === 'catalog' ? 2 : 4, chain.length + 1);
           return <details key={workflow} className="admin-ai-task">
             <summary>
-              <span><strong>{aiWorkflowNames[workflow]}</strong><small>{taskDescriptions[workflow]}</small></span>
-              <span className="admin-ai-current">
-                <small>{changed ? 'Principal propuesto' : 'Principal'} · {providerName[main.provider]}</small>
-                <span>{main.id}</span>
-                {chain.length > 1 && <small>{chain.length - 1} {chain.length === 2 ? 'respaldo' : 'respaldos'}</small>}
-              </span>
+              <strong>{aiWorkflowNames[workflow]}</strong>
+              <span className="admin-ai-current">{profileNames[chain[0]]}</span>
               <ChevronDown size={17} aria-hidden="true" />
             </summary>
             <fieldset disabled={Boolean(busy)} className="admin-ai-model-grid">
@@ -177,55 +223,8 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
           </details>;
         })}
       </section>)}
-    </div>}
-
-    {draft && <details className="admin-ai-panel">
-      <summary><SlidersHorizontal size={19} aria-hidden="true" /><span><strong>Editar perfiles de modelos</strong>
-        <small>Un perfil puede usarse en varias tareas.</small></span><ChevronDown size={17} aria-hidden="true" /></summary>
-      <div className="admin-ai-panel-body">
-      <div className="admin-ai-actions">
-        <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={updateModels}><RefreshCw size={16} aria-hidden="true" />Actualizar modelos</button>
-        {listings.map(({ provider, unavailable }) => <span key={provider} className="admin-ai-state" data-unavailable={unavailable}>
-          {providerName[provider]} · {unavailable ? 'No disponible' : 'Disponible'}
-        </span>)}
-      </div>
-      <fieldset disabled={Boolean(busy)} className="admin-ai-model-grid">
-        <legend className="sr-only">Modelos por perfil</legend>
-        {profileIdSchema.options.map(profile => {
-          const model = draft.profiles[profile];
-          const usedBy = workflowSchema.options.filter(workflow => draft.routes[workflow].includes(profile));
-          const compatible = selectable.filter(item => usedBy.every(workflow => item.capabilities.includes(aiCapability[workflow])));
-          const options = compatible.some(item => modelKey(item) === modelKey(model)) ? compatible
-            : [{ ...model, label: model.id }, ...compatible];
-          return <label key={profile}>{profileNames[profile]}
-            <select aria-label={profileNames[profile]} value={modelKey(model)} onChange={event => {
-              const selected = compatible.find(option => modelKey(option) === event.target.value);
-              if (selected) setDraft({ ...draft, profiles: { ...draft.profiles, [profile]: { provider: selected.provider, id: selected.id } } });
-            }}>{options.map(option => <option key={modelKey(option)} value={modelKey(option)}>{providerName[option.provider]} · {option.label}{option.id.endsWith('-latest') ? ' (alias)' : ''}</option>)}</select>
-            <small>{usedBy.length ? usedBy.map(workflow => aiWorkflowNames[workflow]).join(' · ') : 'Sin tareas asignadas'}</small>
-          </label>;
-        })}
-      </fieldset>
       </div>
     </details>}
-
-    <div className="admin-ai-save" aria-label="Guardar cambios de modelos">
-      {busy && <p role="status" className="admin-ai-feedback"><Loader2 size={17} className="animate-spin" aria-hidden="true" />{actionLabels[busy] ?? 'Cargando configuración…'}</p>}
-      {error && <p role="alert" className="admin-ai-feedback admin-ai-error"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {isDirty && <p>{changedWorkflows.length ? `Funciones afectadas: ${changedWorkflows.map(workflow => aiWorkflowNames[workflow]).join(', ')}.` : 'Tenés cambios pendientes.'}</p>}
-      <div className="admin-ai-actions">
-        {active && <button type="button" className="btn-primary touch-manipulation" disabled={!isDirty || Boolean(busy) || conflict} onClick={() => publish()}>
-          <Save size={17} aria-hidden="true" />Probar y activar
-        </button>}
-        {isDirty && active && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)}
-          onClick={() => { setDraft(active.policy); setError(''); }}>Descartar borrador</button>}
-        {conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={loadPolicy}>
-          Descartar borrador y cargar versión actual
-        </button>}
-        {active?.canRestore && !isDirty && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={() => publish(true)}>Restaurar versión anterior</button>}
-      </div>
-    </div>
 
     <details className="admin-ai-panel">
       <summary><CarFront size={19} aria-hidden="true" /><span><strong>Revisión del catálogo</strong><small>Detectá fichas que necesitan atención.</small></span><ChevronDown size={17} aria-hidden="true" /></summary>

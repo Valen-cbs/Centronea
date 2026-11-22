@@ -8,6 +8,7 @@ import { HttpError } from './_lib/httpError.ts';
 import { autoQuerySchema, autoCreateSchema } from './_schemas/autoSchemas.ts';
 import { carIdSchema } from '../shared/carSchemas.ts';
 import { enforceRateLimit } from './_lib/rateLimiter.ts';
+import { withServerTiming } from './_lib/serverTiming.ts';
 import { pruneChatLogs } from './_repositories/chatLogsRepository.ts';
 import { pruneAiUsage } from './_repositories/aiOperationsRepository.ts';
 import { runWeeklyCatalogReview } from './_services/aiCatalogService.ts';
@@ -20,7 +21,8 @@ export default createRouter({
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
-      return res.json({ data: await getUnassignedAutos() });
+      const data = await withServerTiming(res, 'owner-queue-read', getUnassignedAutos);
+      return res.json({ data });
     }
     // URL fija exclusiva del cron diario; el catálogo público conserva su caché.
     if (req.query?.action === 'maintenance') {
@@ -90,10 +92,9 @@ export default createRouter({
     }
     if (action !== undefined) throw new HttpError(400, 'Acción no válida');
     const body = autoCreateSchema.parse(req.body);
-    const requestId = req.headers['idempotency-key'];
-    const started = performance.now();
-    const receipt = requestId === undefined ? await createAuto(body) : await createAuto(body, carIdSchema.parse(requestId));
-    res.setHeader('Server-Timing', `vehicle-save;dur=${Math.round(performance.now() - started)}`);
+    const idempotencyKey = req.headers['idempotency-key'];
+    const requestId = idempotencyKey === undefined ? undefined : carIdSchema.parse(idempotencyKey);
+    const receipt = await withServerTiming(res, 'vehicle-save', measure => createAuto(body, requestId, measure));
     return res.status(201).json(receipt);
   }),
 });

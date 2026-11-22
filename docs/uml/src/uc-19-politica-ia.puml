@@ -12,13 +12,17 @@ UI -> API : GET scope=admin&view=ai-policy con JWT
 API -> DB : getPolicyRevision()
 DB --> API : política y revisión o valores iniciales
 API --> UI : configuración actual
-A -> UI : Actualizar modelos
+UI -> API : GET scope=admin&view=ai-models
+API -> R : consultar directorios por proveedor
+R --> API : última lista en memoria o consulta inicial
+API --> UI : opciones compatibles y fecha de consulta
+A -> UI : Buscar modelos nuevos
 UI -> API : GET scope=admin&view=ai-models&refresh=1
 API -> R : listProviderModels(google), listProviderModels(groq)
 R --> API : opciones por capacidad y estado por proveedor
 API --> UI : catálogos privados
 A -> UI : reconfigurar perfiles o asignaciones
-A -> UI : Probar y activar
+A -> UI : Guardar cambios
 UI -> API : POST save-ai-policy con JWT, política y revisión
 API -> API : validar JWT, tasa y esquema Zod
 API -> S : saveAiPolicy(revisión, política)

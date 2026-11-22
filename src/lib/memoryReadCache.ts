@@ -1,4 +1,5 @@
 import type { CachePeekOptions, CacheReadOptions, ReadCache } from './readCache.js';
+import { CacheScopeChangedError } from './readCache.js';
 
 interface Entry<Value> {
   value?: { data: Value; expiresAt: number };
@@ -30,7 +31,7 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
 
   function assertScope(version: number) {
     currentScope();
-    if (scopeVersion !== version) throw new Error('La sesión administrativa cambió.');
+    if (scopeVersion !== version) throw new CacheScopeChangedError();
   }
 
   function trim() {
@@ -58,6 +59,22 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
     trim();
   }
 
+  async function readPending(pending: Promise<Value>, version: number): Promise<Value> {
+    let value: Value;
+    try {
+      value = await pending;
+    } finally {
+      assertScope(version);
+    }
+    return copy(value);
+  }
+
+  function joinPending(key: string): Promise<Value> | null {
+    if (currentScope() === null) return null;
+    const pending = entries.get(key)?.pending;
+    return pending ? readPending(pending, scopeVersion) : null;
+  }
+
   async function read(key: string, load: () => Promise<Value>, options: CacheReadOptions<Value> = {}): Promise<Value> {
     const enabled = currentScope() !== null;
     const version = scopeVersion;
@@ -67,11 +84,7 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
       return value;
     }
     const pending = entries.get(key)?.pending;
-    if (pending) {
-      const value = await pending;
-      assertScope(version);
-      return copy(value);
-    }
+    if (pending) return readPending(pending, version);
     const cached = options.force ? null : peek(key, options.accept);
     if (cached !== null) return cached;
 
@@ -103,7 +116,7 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
   }
 
   return {
-    peek, read, set,
+    peek, joinPending, read, set,
     delete: key => { entries.delete(key); },
     invalidate(prefix = '') {
       if (!prefix) { entries.clear(); return; }

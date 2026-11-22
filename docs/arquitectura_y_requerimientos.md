@@ -44,7 +44,7 @@ Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio
   10. `api/tts.ts`: Síntesis de voz neural argentina con streaming y fallback.
   11. `api/upload.ts`: Carga, validación binaria y eliminación de imágenes en Cloudflare R2.
 - **Regla Inviolable**: **PROHIBIDO** crear entradas nuevas en `api/` para micro-rutas (ej: `api/autos/count.js`, `api/cron/warmup.js`). Toda nueva funcionalidad debe consolidarse mediante parámetros de acción en las rutas existentes (ej: `POST /api/autos?action=empty-trash`).
-- **Protección Automatizada**: La suite de pruebas en `tests/architecturalInvariants.test.js` audita el directorio `api/` y falla de inmediato si el conteo supera 12.
+- **Protección Automatizada**: La suite de pruebas en `tests/architecturalInvariants.test.ts` audita el directorio `api/` y falla de inmediato si el conteo supera 12.
 
 ### 2.2. Neon Serverless PostgreSQL: Cuota y Prevención de Cold Starts
 - **Cold Start**: Tras 5 minutos de inactividad, la instancia de cómputo serverless de Neon se suspende. Despertarla demora entre **2 y 3 segundos**.
@@ -67,7 +67,7 @@ Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio
 ### Regla 1: PROHIBIDO Placeholders con Ejemplos en Vehículos
 - **NUNCA** agregar atributos `placeholder` con ejemplos aclaratorios (como `"Ej: Toyota"`, `"Ej: Corolla"`, `"Ej: 2022"`, `"Ej: 21000"`, `"0 si es nuevo"`, etc.) en formularios de vehículos (`CarFieldsGrid`, `AutoForm`, `AdminAICreator`, tasación, etc.).
 - Los campos de entrada deben ser visualmente limpios, sobrios y sin textos sugeridos por defecto.
-- Auditado automáticamente por `tests/architecturalInvariants.test.js`.
+- Auditado automáticamente por `tests/architecturalInvariants.test.ts`.
 
 ### Regla 2: Control Estricto de Alcance y Protección del Footer/Mapa
 - Modificar única y exclusivamente los componentes solicitados por el usuario.
@@ -83,7 +83,7 @@ Muchos modelos de IA asumen automáticamente patrones de plataformas de comercio
     behavior: 'smooth',
   });
   ```
-- Auditado estrictamente por `tests/architecturalInvariants.test.js` en todo `src/`.
+- Auditado estrictamente por `tests/architecturalInvariants.test.ts` en todo `src/`.
 
 ### Regla 4: Diseño FULL RESPONSIVE Mobile-First (320px a 4K)
 - Más del **80% de los usuarios** acceden desde dispositivos móviles (pantallas de 320px a 420px de ancho).

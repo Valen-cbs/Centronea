@@ -7,7 +7,7 @@ subidas, recorte, cambios de estado, configuración y confirmaciones.
 | --- | --- |
 | Inicio e inventario | Una instantánea privada alimenta el resumen, los listados y la cola de propietarios. Su vigencia es de cinco minutos. La última lectura queda en RAM hasta el fin de la sesión de doce horas y se muestra mientras se revalida al recuperar el foco o entrar a una vista. |
 | Publicados, vendidos, papelera | Filtros, orden y paginación en memoria; comparten la misma descarga. |
-| Configurar carrusel | Usa `useAdminInventoryRows`, igual que los listados. Muestra la última instantánea privada mientras comparte la revalidación con Inicio y Propietarios. Proyecta publicados y reacciona a los cambios de inventario. Los cuatro ciclos conservan su lógica de selección. |
+| Configurar carrusel | Usa `useAdminInventoryRows`, igual que los listados. Muestra la última instantánea privada mientras comparte la revalidación con Inicio. Propietarios puede sumarse a esa lectura. Proyecta publicados y reacciona a los cambios de inventario. Los cuatro ciclos conservan su lógica de selección. |
 | Editar vehículo | Muestra una fila completa de la sesión. Si venció su vigencia, comparte la revalidación del inventario. El formulario se puede guardar con la revisión observada y SQL rechaza una edición concurrente. Una URL directa sin caché descarga el detalle. |
 | Alta de vehículo | El formulario se monta al abrirlo. Después de validar, muestra el progreso y permite volver al inicio. Si falla, el aviso permite recuperar el borrador y sus fotos en la misma pestaña. |
 | Guardar ficha | Optimiza y sube los archivos pendientes mientras el usuario navega. Muestra el resultado cuando llega el recibo de la API, que conserva las comprobaciones de revisión y la protección ante altas repetidas. |
@@ -16,7 +16,7 @@ subidas, recorte, cambios de estado, configuración y confirmaciones.
 | Aplicar recorte | Cuando termina la exportación local, vuelve a la galería con la vista previa y el guardado en curso. El servidor comprueba la URL original y conserva el historial. Si falla, reaparece la foto anterior y se informa el error. |
 | Subir fotos | Un worker local procesa una foto por vez en navegadores compatibles; máximo 1600 px y miniatura de 640 px. Hasta tres subidas concurrentes. Fallback con encoder asíncrono; no se copia el archivo original grande a base64. |
 | Vender, eliminar, restaurar, vaciar | Mantiene confirmaciones, estados ocupados e invalidación tras la escritura. La limpieza durable de R2 continúa en segundo plano. |
-| Asignar propietarios | Abre con el inventario disponible, por sección y precio descendente. Si ese conjunto está vencido, puede utilizarlo mientras se actualiza. SQL sólo asigna si la unidad sigue pendiente. |
+| Asignar propietarios | Proyecta la cola desde el inventario vigente o reutiliza la última consulta de pendientes. Puede mostrar una copia retenida mientras actualiza. Comparte una lectura de inventario en curso y consulta directamente los pendientes si no hay ninguna o si el inventario resulta incompleto o falla. SQL sólo asigna si la unidad sigue pendiente. |
 | Cotización y guía comercial | Reutiliza sus cachés existentes. Guardar requiere confirmación del servidor; no se anuncian éxitos anticipados. |
 | Actividad e informes | Reutiliza los datos administrativos vigentes. La carga del informe externo depende del proveedor del iframe. |
 | Voz e IA administrativas | El panel ajusta el dictado en varios renglones y conserva el texto mientras revisa el audio. Intenta la primera vista previa aproximadamente a los 1,4 s si Web Speech no entregó texto. La vista previa usa un WAV de la misma pista, con hasta seis consultas secuenciales sobre los primeros 20 s. El resultado final se obtiene del audio completo y puede recurrir a otro modelo configurado si el primero reporta baja confianza. |
@@ -44,11 +44,29 @@ invalidan la caché; las ediciones de otra pestaña también la descartan. No se
 agregaron funciones serverless, crons ni consultas para mantener Neon despierto.
 La portada conserva una única solicitud limpia a `/api/autos` y sus políticas SWR.
 
-Una medición en producción antes de este cambio registró 2,19 s para la primera
+Una medición previa en producción registró 2,19 s para la primera
 lectura privada completa (65 filas) y 121 ms para la consulta posterior de
 pendientes. Al abrir una pestaña sin memoria privada, el primer resultado sigue
-dependiendo del servidor. Las respuestas privadas exponen `Server-Timing: inventory-read`
-para distinguir el tiempo de la lectura en el servidor del resto de la petición.
+dependiendo del servidor. Las lecturas privadas exponen `inventory-read` para el
+inventario completo y `owner-queue-read` para la cola específica en `Server-Timing`.
+
+## Medir altas y ediciones
+
+En DevTools, la pestaña Network del `POST /api/autos` o `PUT /api/autos/:id`
+muestra estas métricas en `Server-Timing` una vez validada la petición:
+
+| Métrica | Intervalo |
+| --- | --- |
+| `vehicle-save` | Ejecución del servicio de guardado hasta obtener el recibo o el error. |
+| `vehicle-write` | Llamada de escritura a Neon, incluida la confirmación de la transacción y su revisión por trigger. |
+| `catalog-revision` | Lectura de la revisión global después de confirmar la escritura. Si falla, el recibo del guardado mantiene `version: null`. |
+
+Comparar con `centronea:admin:photo-prepare`, `centronea:admin:photo-upload`
+y `centronea:admin:vehicle-save` en la pestaña Performance del navegador. La
+métrica de escritura incluye red, espera y ejecución de Neon. Comparar varias
+altas y ediciones de prueba con y sin fotos nuevas, después de inactividad y
+con Neon activo. Usar el p50 y el p95 de cada etapa para decidir si conviene
+agrupar la escritura y la lectura de revisión en una transacción HTTP.
 
 Las pruebas de navegador demoran respuestas para comprobar el uso de la caché,
 la navegación durante el guardado y la recuperación tras un conflicto. La suite SQL

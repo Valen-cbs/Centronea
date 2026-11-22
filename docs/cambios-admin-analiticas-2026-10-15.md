@@ -81,7 +81,7 @@ También se quitaron del Inicio los textos complementarios sobre los registros e
 - `src/services/adminInventoryEvents.js`, `src/services/carService.js`, `src/hooks/useAdminAutos.js` y `src/hooks/useVehiclesQuery.js`: avisos de mutaciones y actualización del inventario.
 - `api/_services/autoService.js`: limpieza asíncrona de fotos respaldada por la outbox.
 - `src/components/admin/CarFieldsGrid.jsx`: tamaño manual de Descripción.
-- `tests/api/adminAnalyticsService.test.js`, `tests/api/adminOverviewRoute.test.js`, `tests/hooks/useAdminAutos.test.jsx`, `tests/ui/adminHome.test.jsx` y pruebas asociadas: validación de API, inventario y UI.
+- `tests/api/adminAnalyticsService.test.ts`, `tests/api/adminOverviewRoute.test.ts`, `tests/hooks/useAdminAutos.test.tsx`, `tests/ui/adminHome.test.tsx` y pruebas asociadas: validación de API, inventario y UI.
 - `docs/admin-home.md`: operación y conexión de integraciones.
 
 ## 10. Verificación realizada

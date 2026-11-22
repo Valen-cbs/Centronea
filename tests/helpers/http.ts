@@ -12,10 +12,10 @@ export function createApiResponse<Body = unknown>() {
   };
 }
 
-type TestRequest = Omit<ApiRequest, 'socket'> & { socket?: Pick<ApiRequest['socket'], 'remoteAddress'> };
+export type TestRequest = Omit<ApiRequest, 'socket' | 'headers'> & { headers?: ApiRequest['headers']; socket?: Pick<ApiRequest['socket'], 'remoteAddress'> };
 
 /** La suite ejerce el contrato HTTP con los miembros de Node utilizados por la ruta. */
-export async function invokeApiRoute<Body>(handler: ApiRoute, request: TestRequest, res: ReturnType<typeof createApiResponse<Body>>) {
-  await handler(request as ApiRequest, res as unknown as ApiResponse);
+export async function invokeApiRoute<Response extends object>(handler: ApiRoute, request: TestRequest, res: Response) {
+  await handler({ headers: {}, ...request } as ApiRequest, res as unknown as ApiResponse);
   return res;
 }

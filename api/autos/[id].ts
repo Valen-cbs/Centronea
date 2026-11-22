@@ -3,6 +3,7 @@ import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAu
 import { autoUpdateSchema, autoIdQuerySchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.ts';
 import { verifyToken } from '../_lib/auth.ts';
 import { enforceRateLimit } from '../_lib/rateLimiter.ts';
+import { withServerTiming } from '../_lib/serverTiming.ts';
 
 export const config = { maxDuration: 300 };
 
@@ -83,9 +84,7 @@ export default createRouter({
     if (revision !== undefined && (typeof revision !== 'string' || !revision.trim() || revision.length > 100)) {
       throw new HttpError(400, 'Revisión de vehículo inválida.');
     }
-    const started = performance.now();
-    const receipt = revision === undefined ? await updateAuto(id, req.body) : await updateAuto(id, req.body, revision);
-    res.setHeader('Server-Timing', `vehicle-save;dur=${Math.round(performance.now() - started)}`);
+    const receipt = await withServerTiming(res, 'vehicle-save', measure => updateAuto(id, req.body, revision, measure));
     return res.json(receipt);
   }),
 
