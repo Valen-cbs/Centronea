@@ -69,7 +69,9 @@ it.each([snapshot([row('partial')], 120), snapshot([{ id: 'legacy' }])])(
     expect(await fetchUnassignedCars({ force: true })).toEqual([]);
     expect(getCachedUnassignedCars()).toEqual([]);
     expect(get).toHaveBeenLastCalledWith('/api/autos', { action: 'unassigned' }, { admin: true });
-    window.dispatchEvent(new StorageEvent('storage', { key: 'centronea_admin_inventory_change' }));
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'centronea_admin_inventory_change', newValue: JSON.stringify({ action: 'update', id: 'pending' }),
+    }));
     expect(getCachedUnassignedCars()).toBeNull();
   },
 );

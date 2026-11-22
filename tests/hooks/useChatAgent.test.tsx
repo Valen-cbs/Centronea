@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useChatAgent, INITIAL_MESSAGE } from '../../src/hooks/useChatAgent.js';
 import { chatApi } from '../../src/lib/apiClient.js';
 import type { ActiveCar } from '../../src/lib/activeCarContext.js';
@@ -41,6 +41,43 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     });
 
     expect(result.current.input).toBe('¿Tienen financiamiento?');
+  });
+
+  it('mantiene el texto escrito o dictado que excede el límite y evita enviarlo', async () => {
+    const { result } = renderHook(() => useChatAgent(true));
+    const long = 'a'.repeat(2501);
+    act(() => result.current.setInput(long));
+    await act(async () => result.current.handleSendMessage());
+    expect(result.current.input).toBe(long);
+    expect(result.current.inputError).toContain('2.500');
+    act(() => result.current.setInput(''));
+    await act(async () => result.current.handleSendMessage(long, 'voice'));
+    expect(result.current.input).toBe(long);
+    expect(result.current.messages).toHaveLength(1);
+    expect(chatApi.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('persiste el turno al enviar y al finalizar, sin escribir cada fragmento', async () => {
+    const writes = vi.spyOn(Storage.prototype, 'setItem');
+    const stream = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+    vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({
+      start: stream.resolve,
+    })));
+    const { result } = renderHook(() => useChatAgent(true));
+    const writer = await stream.promise;
+    const text = new TextEncoder();
+    let sending: Promise<void> | undefined;
+    act(() => { sending = result.current.handleSendMessage('Una consulta'); });
+    writer.enqueue(text.encode('Primera parte'));
+    await waitFor(() => expect(result.current.messages.at(-1)?.content).toBe('Primera parte'));
+    expect(writes).toHaveBeenCalledOnce();
+    await act(async () => {
+      writer.enqueue(text.encode(' y final.'));
+      writer.close();
+      await sending;
+    });
+    expect(result.current.messages.at(-1)?.content).toBe('Primera parte y final.');
+    expect(writes).toHaveBeenCalledTimes(2);
   });
 
   it('resets chat to INITIAL_MESSAGE when resetChat is invoked', () => {

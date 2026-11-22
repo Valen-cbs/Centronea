@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { FileText, DollarSign, Bot, LayoutGrid, LogOut, CarFront, Plus, Menu, X, House, Sun, Moon, ChartNoAxesCombined, ArrowUpRight } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext.jsx';
 import { prepareAdminPage } from '../../lib/adminPages.js';
+import { useDialogFocus } from '../../hooks/useDialogFocus.js';
 import './admin.css';
 import './admin-navigation.css';
 
@@ -27,6 +28,7 @@ export default function AdminHeader({
   const drawerRef = useRef<HTMLDivElement>(null);
   const drawerSwipe = useRef<number | null | undefined>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus({ isOpen: menuOpen, dialogRef: drawerRef, initialFocusRef: drawerCloseRef, onClose: () => setMenuOpen(false) });
   const goHome = () => onHome ? onHome() : navigate('/admin');
   const goInventory = () => onViewChange ? onViewChange('catalog') : navigate('/admin/vehiculos');
   const goActivity = () => onOpenActivity ? onOpenActivity() : navigate('/admin/actividad');
@@ -40,28 +42,12 @@ export default function AdminHeader({
   ];
   useEffect(() => {
     if (!menuOpen) return;
-    const closeMenu = (event: Event) => {
-      if (event instanceof KeyboardEvent) {
-        if (event.key === 'Tab') {
-          const buttons = drawerRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]');
-          if (!buttons?.length) return;
-          const first = buttons[0];
-          const last = buttons[buttons.length - 1];
-          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus({ preventScroll: true }); }
-          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus({ preventScroll: true }); }
-          return;
-        }
-        if (event.key !== 'Escape') return;
-        menuRef.current?.focus({ preventScroll: true });
-      } else if (event.target instanceof Node && (navRef.current?.contains(event.target) || menuRef.current?.contains(event.target))) return;
+    const closeMenu = (event: PointerEvent) => {
+      if (event.target instanceof Node && (navRef.current?.contains(event.target) || menuRef.current?.contains(event.target))) return;
       setMenuOpen(false);
     };
-    window.addEventListener('keydown', closeMenu);
     document.addEventListener('pointerdown', closeMenu);
-    return () => {
-      window.removeEventListener('keydown', closeMenu);
-      document.removeEventListener('pointerdown', closeMenu);
-    };
+    return () => document.removeEventListener('pointerdown', closeMenu);
   }, [menuOpen]);
 
   useEffect(() => {
@@ -69,16 +55,12 @@ export default function AdminHeader({
     const media = window.matchMedia('(max-width: 1099px)');
     if (!media.matches) return;
     const previousOverflow = document.body.style.overflow;
-    const trigger = menuRef.current;
-    const drawer = drawerRef.current;
     document.body.style.overflow = 'hidden';
-    drawerCloseRef.current?.focus({ preventScroll: true });
     const closeOnDesktop = (event: MediaQueryListEvent) => { if (!event.matches) setMenuOpen(false); };
     media.addEventListener('change', closeOnDesktop);
     return () => {
       document.body.style.overflow = previousOverflow;
       media.removeEventListener('change', closeOnDesktop);
-      if (trigger?.isConnected && (drawer?.contains(document.activeElement) || document.activeElement === document.body)) trigger.focus({ preventScroll: true });
     };
   }, [menuOpen]);
 

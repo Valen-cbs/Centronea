@@ -230,6 +230,16 @@ it('una revisión distinta invalida las fotos y una respuesta atrasada no se gua
   expect(getCachedPhotos('revision')).toBeNull();
 });
 
+it('conserva las fotos más recientes aunque otra tarjeta siga solicitando la revisión anterior', async () => {
+  const current = ['https://example.com/current.webp'];
+  apiMock.get.mockResolvedValueOnce({ fotos: current, revision: '200' });
+  await fetchAndCachePhotos('current', '200');
+  expect(getCachedPhotos('current', '100')).toBeNull();
+  apiMock.get.mockResolvedValueOnce({ fotos: ['https://example.com/previous.webp'], revision: '100' });
+  await fetchAndCachePhotos('current', '100');
+  expect(getCachedPhotos('current', '200')).toEqual(current);
+});
+
 it('usa el stock completo adjunto a la primera página y encuentra autos fuera de las primeras doce filas', async () => {
   const cars = Array.from({ length: 40 }, (_, index) => ({ id: String(index), marca: index === 39 ? 'Honda' : 'Ford', tipo_vehiculo: index === 39 ? 'moto' : 'auto', precio: 10000 + index }));
   apiMock.get.mockResolvedValue({ data: cars.slice(0, 12), catalogData: cars, total: 40, version: '40', exchangeRate: 1200 });

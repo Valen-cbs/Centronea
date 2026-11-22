@@ -1,4 +1,5 @@
 import type { FormEvent, RefObject } from 'react';
+import { useId } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Mic, ArrowUp, Square } from 'lucide-react';
 
@@ -8,6 +9,7 @@ import { X, Mic, ArrowUp, Square } from 'lucide-react';
  */
 export default function ChatInputForm({
   input,
+  inputError,
   setInput,
   inputRef,
   isLoading,
@@ -19,14 +21,19 @@ export default function ChatInputForm({
   onCancelVoice,
   onToggleVoice,
 }: {
-  input: string; setInput: (value: string) => void; inputRef: RefObject<HTMLInputElement | null>;
+  input: string; inputError?: string; setInput: (value: string) => void; inputRef: RefObject<HTMLInputElement | null>;
   isLoading: boolean; isListening: boolean; isVoiceProcessing: boolean; placeholder?: string;
   onSubmit: () => void; onCancelResponse: () => void; onCancelVoice: () => void; onToggleVoice: () => void;
 }) {
   const hasText = Boolean(input && input.trim().length > 0);
+  const errorId = useId();
 
   const handleFormSubmit = (e?: FormEvent) => {
     if (e) e.preventDefault();
+    if (inputError && !isListening) {
+      inputRef.current?.focus({ preventScroll: true });
+      return;
+    }
     inputRef?.current?.blur();
     onSubmit();
   };
@@ -34,12 +41,14 @@ export default function ChatInputForm({
   return (
     <form
       onSubmit={handleFormSubmit}
-      className="p-3 sm:p-4 bg-white dark:bg-zinc-950 border-t border-zinc-200/70 dark:border-zinc-800 flex items-center gap-1 sm:gap-1.5 shrink-0 pb-[max(env(safe-area-inset-bottom,0px),0.75rem)]"
+      className="p-3 sm:p-4 bg-white dark:bg-zinc-950 border-t border-zinc-200/70 dark:border-zinc-800 flex flex-wrap items-center gap-1 sm:gap-1.5 shrink-0 pb-[max(env(safe-area-inset-bottom,0px),0.75rem)]"
     >
       <input
         ref={inputRef}
         type="text"
         aria-label="Mensaje para CentroAI"
+        aria-describedby={inputError ? errorId : undefined}
+        aria-invalid={Boolean(inputError) || undefined}
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => {
@@ -151,6 +160,7 @@ export default function ChatInputForm({
           )}
         </AnimatePresence>
       </div>
+      {inputError && <p id={errorId} role="alert" className="basis-full px-2 pt-1 text-xs text-rose-700 dark:text-rose-300">{inputError}</p>}
     </form>
   );
 }

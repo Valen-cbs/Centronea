@@ -209,3 +209,10 @@ describe('catalogCache - Caché de Sesión del Catálogo de Portada (SWR Client)
   });
 });
 
+it('mantiene la ficha completa cuando se piden fotos de una revisión anterior', () => {
+  const detail = { id: 'current-detail', revision: '200', fotos: ['https://example.com/current.webp'] };
+  saveCachedDetail(detail.id, detail);
+  expect(getCachedPhotos(detail.id, '100')).toBeNull();
+  expect(getCachedDetail(detail.id)).toEqual(detail);
+  clearAutoDetailCache(detail.id);
+});

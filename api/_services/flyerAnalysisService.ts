@@ -4,7 +4,7 @@ import { beginAiAttempt } from './aiUsageService.ts';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.ts';
 import type { FlyerReservation } from '../_repositories/flyerAnalysisRepository.ts';
 import { invalidateData } from '../_lib/dataCache.ts';
-import { fetchImageBuffer } from '../_lib/flyerImage.ts';
+import { fetchImageBuffer, IneligibleFlyerImageError } from '../_lib/flyerImage.ts';
 
 // Dejar margen de persistencia antes del límite de 300 s de las rutas de autos.
 export const FLYER_SCAN_BUDGET_MS = 270_000;
@@ -142,13 +142,16 @@ async function analyzeCarPhotos(fotos: string[], job: FlyerReservation, signal: 
   for (const photoUrl of [...new Set(fotos)].reverse()) {
     if (!photoUrl || !candidates.has(photoUrl) || checked.has(photoUrl)) continue;
     signal.throwIfAborted();
-    const { buffer, mimeType } = await fetchImageBuffer(photoUrl, signal);
-    const analysis = await analyzeImageForFlyer(buffer, mimeType, { signal });
-    if (analysis.isFlyer === true) {
-      return { summary: analysis.summary, photoUrl };
+    const image = await fetchImageBuffer(photoUrl, signal).catch((error: unknown) => {
+      if (error instanceof IneligibleFlyerImageError) return null;
+      throw error;
+    });
+    if (image) {
+      const analysis = await analyzeImageForFlyer(image.buffer, image.mimeType, { signal });
+      if (analysis.isFlyer) return { summary: analysis.summary, photoUrl };
+      if (analysis.error) throw new Error(analysis.error);
     }
-    if (analysis.error) throw new Error(analysis.error);
-    // Una respuesta negativa válida se reutiliza también tras un timeout.
+    // Los descartes y los resultados negativos se reutilizan tras un reintento.
     if (await recordNonFinancingPhoto(job, photoUrl) === false) {
       throw new Error('El análisis fue reemplazado por otra edición.');
     }

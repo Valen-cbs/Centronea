@@ -251,6 +251,21 @@ describe('src/lib/apiClient.js', () => {
 
   describe('chatApi (Voz y Asistente Streaming)', () => {
     describe('streamChat', () => {
+      it('normaliza el historial anterior y conserva completo el mensaje actual', async () => {
+        global.fetch = vi.fn().mockResolvedValue({ ok: true });
+        const long = 'L'.repeat(2501);
+        await chatApi.streamChat({ messages: [
+          { role: 'system', content: 'Entrada guardada' },
+          { role: 'assistant', content: long },
+          { role: 'user', content: '¿Sigue disponible?' },
+        ] });
+        const body = JSON.parse(requireTestValue(vi.mocked(global.fetch).mock.calls[0][1]?.body, 'JSON body').toString());
+        expect(body.messages).toEqual([
+          { role: 'assistant', content: long.slice(0, 2500) },
+          { role: 'user', content: '¿Sigue disponible?' },
+        ]);
+      });
+
       it('filtra mensajes vacíos y conserva los últimos diez mensajes', async () => {
         global.fetch = vi.fn().mockResolvedValue({
           ok: true,

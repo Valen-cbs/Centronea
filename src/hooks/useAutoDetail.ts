@@ -4,6 +4,7 @@ import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import { api } from '../lib/apiClient.js';
 import { getAdminSession } from '../lib/adminAuth.js';
 import { fetchAdminDetail, getCachedAdminDetail } from '../services/adminDataService.js';
+import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
 import {
   readCatalogSnapshot,
   getCachedDetail,
@@ -16,13 +17,12 @@ import { getCachedPhotos } from '../services/catalogService.js';
 import { compareCatalogVersions, isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { useCatalogRevalidation } from './useCatalogRevalidation.js';
 import { toPublicAuto } from '../../shared/publicAuto.js';
+import { isPublishedVehicle } from '../../shared/vehiclePublication.js';
 import { isVehicleRow } from '../lib/catalogPayload.js';
 import type { AdminVehicleRow, CatalogVersion, CatalogVersionChange, VehicleId } from '../types/catalog.js';
 import type { AutoCatalogItem } from '../types/domain.js';
 
 export { clearAutoDetailCache };
-
-const isPublished = (row?: AdminVehicleRow | null) => row && !row.deleted_at && !row.sold_at && row.estado !== 'Vendido';
 
 function extendPhotoPreview(row: AutoCatalogItem, photos: unknown): AutoCatalogItem {
   const preview = row.fotos;
@@ -39,9 +39,9 @@ function selectLatestDetail(candidates: (AdminVehicleRow | null | undefined)[]) 
     if (!current) return candidate;
     if (candidate.revision != null && current.revision == null) return candidate;
     const comparison = compareCatalogVersions(candidate.revision, current.revision);
-    return comparison > 0 || (comparison === 0 && !isPublished(candidate)) ? candidate : current;
+    return comparison > 0 || (comparison === 0 && !isPublishedVehicle(candidate)) ? candidate : current;
   }, null);
-  if (!latest || !isPublished(latest)) return null;
+  if (!latest || !isPublishedVehicle(latest)) return null;
   const normalized = normalizeAutoRow(latest);
   if (!normalized) return null;
   return rows.reduce((result, candidate) => (
@@ -96,24 +96,27 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
   const requestKey = `${id}:${admin ? 'admin' : 'public'}`;
   const { observe, reset } = useCatalogRevalidation(refetch, requestKey);
 
-  // Escuchar cambios de versión del catálogo para revalidar el detalle automáticamente
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (admin) {
+      if (!adminToken || id == null) return;
+      return subscribeToAdminInventory(change => {
+        const affected = change.id != null ? String(change.id) === String(id)
+          : change.action === 'empty-trash' && Boolean(autoRef.current?.deleted_at);
+        if (affected && shouldRevalidate?.() !== false) refetch();
+      }, { refreshOnFocus: false });
+    }
     const handleVersionChange = (event: CustomEvent<CatalogVersionChange>) => {
       if (event.detail?.pricingOnly) return;
-      // Sólo actualizar la ficha afectada. El formulario conserva el borrador
-      // y la revisión sobre la cual se abrió.
-      if (admin && (event.detail?.vehicleId == null || String(event.detail.vehicleId) !== String(id))) return;
       if (event.detail?.vehicleId != null && String(event.detail.vehicleId) !== String(id)) return;
       if (!event.detail?.invalidated && event.detail?.version == null) return;
       if (shouldRevalidate?.() === false) return;
-      if (admin) setLoading(true);
       reset();
       refetch();
     };
     window.addEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
     return () => window.removeEventListener(CATALOG_CHANGED_EVENT, handleVersionChange);
-  }, [refetch, reset, admin, id, shouldRevalidate]);
+  }, [refetch, reset, admin, adminToken, id, shouldRevalidate]);
 
   // Patrón oficial de React: ajuste síncrono durante render si el id cambia
   // Evita mostrar el auto anterior (stale data) y reevalúa caché de sesión de inmediato
@@ -129,7 +132,13 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
     let isMounted = true;
     const currentTargetId = id;
     const initialData = resolveInitialAuto(currentTargetId);
-    const visibleData = admin ? initialData : selectLatestDetail([autoRef.current, initialData]);
+    const previous = autoRef.current;
+    const privatePrevious = admin && previous && String(previous.id) === String(id) ? previous : null;
+    const preferredPrivate = privatePrevious && isCatalogVersionBehind(initialData?.revision, privatePrevious.revision)
+      ? privatePrevious : initialData ?? privatePrevious;
+    const visibleData = admin
+      ? preferredPrivate
+      : selectLatestDetail([previous, initialData]);
     if (visibleData) setAuto(visibleData);
 
     const fetchAuto = async () => {
@@ -163,11 +172,11 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
               // El CDN puede servir SWR antiguo mientras actualiza el origen. No
               // degradar la ficha visible ni guardar esa respuesta como reciente.
               if (knownAuto) setAuto(knownAuto);
-              else if (isPublished(row)) setAuto(normalizeAutoRow(row));
+              else if (isPublishedVehicle(row)) setAuto(normalizeAutoRow(row));
               observe(oldVersion ? row.version : row.revision, oldVersion ? expectedVersion : knownAuto?.revision);
               return;
             }
-            if (!isPublished(row)) {
+            if (!isPublishedVehicle(row)) {
               setAuto(null);
               setError('Vehículo no encontrado.');
               return;
@@ -177,7 +186,7 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
           }
           setAuto(normalizeAutoRow(row));
         } else {
-          setAuto(null);
+          if (!admin || !visibleData || shouldRevalidate?.() !== false) setAuto(null);
           setError('Vehículo no encontrado.');
         }
       } catch (fetchError) {
@@ -189,7 +198,7 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
         if (!visibleData || missing || admin) {
           const message = fetchError instanceof Error ? fetchError.message : '';
           setError(message || 'No se pudo cargar el vehículo.');
-          if (!visibleData || missing) setAuto(null);
+          if (!visibleData || (missing && (!admin || shouldRevalidate?.() !== false))) setAuto(null);
         }
       } finally {
         if (isMounted) {
@@ -203,7 +212,7 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
     return () => {
       isMounted = false;
     };
-  }, [id, location.state, versionTrigger, observe, reset, resolveInitialAuto, admin]);
+  }, [id, location.state, versionTrigger, observe, reset, resolveInitialAuto, admin, shouldRevalidate]);
 
   return {
     auto,

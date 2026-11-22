@@ -21,9 +21,14 @@ export default function AdminCarEdit() {
   const returnTo = safeInventoryReturn(location.state?.returnTo);
   const returnOptions = { state: { inventoryScroll: location.state?.inventoryScroll } };
   const { showToast } = useToast();
+  const [formDirty, setFormDirty] = useState(false);
+  const dirtyForm = useRef(false);
+  const handleDirtyChange = useCallback((dirty: boolean) => {
+    dirtyForm.current = dirty;
+    setFormDirty(dirty);
+  }, []);
   const savingFromThisPage = useRef(false);
-  // Este editor navega al confirmar su propio cambio. Otros editores sí deben actualizarse.
-  const shouldRevalidate = useCallback(() => !savingFromThisPage.current, []);
+  const shouldRevalidate = useCallback(() => !savingFromThisPage.current && !dirtyForm.current, []);
   const { auto, loading, error, refetch } = useAutoDetail(id, { admin: true, shouldRevalidate });
   const waitingForRevision = (loading || Boolean(error)) && auto?.revision == null;
   const workKey = vehicleWorkKey(id);
@@ -35,7 +40,6 @@ export default function AdminCarEdit() {
     activeLocation.current = location.key;
     return () => { activeLocation.current = null; };
   }, [location.key]);
-  const [formDirty, setFormDirty] = useState(false);
   const navigation = useUnsavedNavigation({ isDirty: formDirty && !saving, onDiscard: () => adminVehicleWork.discard(workKey) });
   const { requestNavigation } = navigation;
 
@@ -109,7 +113,7 @@ export default function AdminCarEdit() {
         : error ? <div className="mb-3 flex flex-wrap items-center gap-2"><p role="alert" className="text-sm">{error}</p>
           <button type="button" onClick={refetch} className="btn-secondary">Reintentar consulta</button></div> : null)}
       {saving ? <VehicleSaveStatus progress={work.progress} /> : <AutoForm key={id} currentAuto={auto} onCancel={() => requestNavigation(returnTo, returnOptions)}
-        onSubmit={handleSubmit} saving={waitingForRevision} hideHeaderTitle hideTopCancel formId="car-form" onDirtyChange={setFormDirty}
+        onSubmit={handleSubmit} saving={waitingForRevision} hideHeaderTitle hideTopCancel formId="car-form" onDirtyChange={handleDirtyChange}
         retainedDraft={retained?.work.kind === 'form' ? retained.work.draft : undefined} previousError={retained?.error} />}
       <UnsavedChangesModal isOpen={navigation.isOpen} onClose={navigation.cancel} onDiscard={navigation.discard} />
     </AdminWorkspace>

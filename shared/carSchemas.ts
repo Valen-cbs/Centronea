@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { MAX_CAR_PHOTOS } from './constants.ts';
 import { VEHICLE_TYPES } from './vehicleTypes.ts';
 import { CAR_OWNERS } from './carOwners.ts';
+import { CAR_STATES } from './vehiclePublication.ts';
 
 export const carIdSchema = z.string().uuid('ID de vehículo inválido');
-export const CAR_STATES = ['Usado', 'Nuevo', 'Reservado', 'Disponible'] as const;
+export { CAR_STATES } from './vehiclePublication.ts';
 export { VEHICLE_TYPES } from './vehicleTypes.ts';
 const optionalNumber = (schema: z.ZodType<number>) => z.preprocess(
   (value) => value === '' || value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? null : (typeof value === 'string' || typeof value === 'number') ? value : NaN,

@@ -1,5 +1,6 @@
 import { getAdminSession } from '../lib/adminAuth.js';
 import { createMemoryReadCache } from '../lib/memoryReadCache.js';
+import { readAdminInventoryChange } from './adminInventoryEvents.js';
 import type { CachePeekOptions, CacheReadOptions } from '../lib/readCache.js';
 
 export type AdminReadOptions<Value = unknown> = CacheReadOptions<Value>;
@@ -45,8 +46,12 @@ export const adminReadCache: AdminReadCache = {
 if (typeof window !== 'undefined') {
   window.addEventListener('centronea_admin_auth', () => { authGeneration++; invalidateAdminData(); });
   window.addEventListener('storage', event => {
-    if (event.key === 'centronea_admin_inventory_change') {
-      for (const prefix of ['inventory:', 'detail:', 'analytics:day:']) invalidateAdminData(prefix);
+    const change = readAdminInventoryChange(event);
+    if (change) {
+      invalidateAdminData('inventory:');
+      invalidateAdminData('analytics:day:');
+      if (change.id == null) invalidateAdminData('detail:');
+      else cache.delete(`detail:${change.id}`);
     }
   });
 }

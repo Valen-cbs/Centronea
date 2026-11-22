@@ -1,7 +1,7 @@
 import { createApiResponse, invokeApiRoute, type TestRequest } from '../helpers/http.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ catalog: vi.fn(), purge: vi.fn(), flyers: vi.fn(), waitUntil: vi.fn() }));
+const mocks = vi.hoisted(() => ({ catalog: vi.fn(), purge: vi.fn(), flyers: vi.fn(), pruneUsage: vi.fn(), weeklyReview: vi.fn(), waitUntil: vi.fn() }));
 vi.mock('../../api/_services/autoService.js', () => ({
   getCatalog: mocks.catalog,
   purgeExpiredTrash: mocks.purge,
@@ -9,6 +9,8 @@ vi.mock('../../api/_services/autoService.js', () => ({
   emptyTrash: vi.fn(),
 }));
 vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ processPendingFlyerJobs: mocks.flyers }));
+vi.mock('../../api/_repositories/aiOperationsRepository.js', () => ({ pruneAiUsage: mocks.pruneUsage }));
+vi.mock('../../api/_services/aiCatalogService.js', () => ({ runWeeklyCatalogReview: mocks.weeklyReview }));
 vi.mock('@vercel/functions', () => ({ waitUntil: mocks.waitUntil }));
 import handler from '../../api/autos.js';
 
@@ -23,6 +25,8 @@ beforeEach(() => {
   vi.stubEnv('CRON_SECRET', secret);
   mocks.purge.mockResolvedValue({ ok: true, purged: 3 });
   mocks.flyers.mockResolvedValue({ processed: 0 });
+  mocks.pruneUsage.mockResolvedValue(undefined);
+  mocks.weeklyReview.mockResolvedValue(undefined);
   mocks.catalog.mockResolvedValue({ total: 0, data: [] });
   vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -67,6 +71,8 @@ describe('authenticated daily maintenance', () => {
     expect(mocks.purge).toHaveBeenCalledExactlyOnceWith(30);
     expect(mocks.catalog).not.toHaveBeenCalled();
     expect(mocks.flyers).toHaveBeenCalledExactlyOnceWith(10);
+    expect(mocks.pruneUsage).toHaveBeenCalledOnce();
+    expect(mocks.weeklyReview).toHaveBeenCalledOnce();
     expect(mocks.waitUntil).toHaveBeenCalledOnce();
   });
 
@@ -92,6 +98,19 @@ describe('authenticated daily maintenance', () => {
     expect(res.statusCode).toBe(200);
     await mocks.waitUntil.mock.calls[0][0];
     expect(console.error).toHaveBeenCalledWith('[maintenance] No se completó el análisis de flyers:', 'Vision unavailable');
+  });
+
+  it('keeps the weekly review alive when usage retention fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { promise, resolve } = Promise.withResolvers<void>();
+    mocks.pruneUsage.mockRejectedValueOnce(new Error('Retención temporalmente no disponible'));
+    mocks.weeklyReview.mockReturnValueOnce(promise);
+    const res = await call({ headers: { authorization } });
+    expect(res.statusCode).toBe(200);
+    expect(warn).not.toHaveBeenCalled();
+    resolve();
+    await mocks.waitUntil.mock.calls[0][0];
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it('returns an error if the SQL purge fails and never claims completion', async () => {

@@ -1,4 +1,5 @@
 import type { AutoCatalogItem } from '../../types/domain.js';
+import { isSoldVehicle } from '../../../shared/vehiclePublication.js';
 import type { AdminInventoryListProps, VehicleAction } from '../../types/adminInventory.js';
 import { useId, useState } from 'react';
 import FilterMenu from '../FilterMenu.jsx';
@@ -74,7 +75,7 @@ export default function AdminTrashTable({
   };
   const actions = (auto: AutoCatalogItem, mobile = false) => (
     <div className={mobile ? 'admin-trash-actions' : 'flex flex-wrap items-center justify-end gap-2'}>
-      <button type="button" onClick={() => onRestore?.(auto)} disabled={saving || loading} className="admin-trash-restore min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 text-xs font-semibold text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800 disabled:opacity-50" title={auto.sold_at ? 'Restaurar a Autos vendidos' : 'Restaurar al catálogo activo'}><RotateCcw className="h-3.5 w-3.5 shrink-0" />Restaurar</button>
+      <button type="button" onClick={() => onRestore?.(auto)} disabled={saving || loading} className="admin-trash-restore min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-900 px-3 text-xs font-semibold text-slate-700 dark:text-dm-200 hover:bg-slate-50 dark:hover:bg-dm-800 disabled:opacity-50" title={isSoldVehicle(auto) ? 'Restaurar a Autos vendidos' : 'Restaurar al catálogo activo'}><RotateCcw className="h-3.5 w-3.5 shrink-0" />Restaurar</button>
       <button type="button" onClick={() => onPermanentDelete?.(auto)} disabled={saving || loading} className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/25 bg-rose-50/50 dark:bg-rose-500/5 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/10 disabled:opacity-50" title="Eliminar permanentemente de la base de datos"><Trash2 className="h-3.5 w-3.5 shrink-0" />Eliminar</button>
     </div>
   );

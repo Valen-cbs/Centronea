@@ -26,6 +26,7 @@ import { adminVehicleWork, vehicleWorkKey, VehicleSessionChanged } from '../serv
 import { inventoryUrl, readInventoryLocation } from '../lib/adminInventoryNavigation.js';
 import { inventoryOverview } from '../services/adminDataService.js';
 import { prepareAdminPage } from '../lib/adminPages.js';
+import { isSoldVehicle, type CarState } from '../../shared/vehiclePublication.js';
 
 const ADMIN_PAGE_SIZE = 12;
 
@@ -224,18 +225,20 @@ export default function AdminPanel() {
   const handleRestore = async (auto: AutoCatalogItem) => {
     try {
       const result = await restoreAuto(auto);
-      showToast(result.sold_at ? 'Vehículo restaurado a Autos vendidos' : 'Vehículo restaurado correctamente', 'success');
+      const restored = { ...auto, ...result };
+      showToast(isSoldVehicle(restored) ? 'Vehículo restaurado a Autos vendidos' : 'Vehículo restaurado correctamente', 'success');
     } catch (err) {
       console.error('Error al restaurar vehículo:', err);
       showToast((err instanceof Error && err.message) || 'Error al restaurar el vehículo.', 'error');
     }
   };
 
-  const handleConfirmSale = async () => {
+  const handleConfirmSale = async (republishCondition?: CarState) => {
     if (!carToSell || saving) return;
-    const isSold = Boolean(carToSell.sold_at);
+    const isSold = isSoldVehicle(carToSell);
     try {
-      await (isSold ? unmarkSold : markSold)(carToSell);
+      if (isSold) await unmarkSold(republishCondition ? { ...carToSell, republishCondition } : carToSell);
+      else await markSold(carToSell);
       setCarToSell(null);
       showToast(isSold ? 'Vehículo publicado nuevamente' : 'Vehículo guardado como vendido', 'success', 5000, {
         label: isSold ? 'Ver publicados' : 'Ver vendidos',
@@ -376,7 +379,7 @@ export default function AdminPanel() {
       <UnsavedChangesModal isOpen={navigationOpen} isSaving={saving} onClose={cancelNavigation} onDiscard={discardNavigation} />
 
       {carToSell && (
-        <CarSaleModal car={carToSell} isSaving={saving} onClose={() => !saving && setCarToSell(null)} onConfirm={handleConfirmSale} />
+        <CarSaleModal key={carToSell.id} car={carToSell} isSaving={saving} onClose={() => !saving && setCarToSell(null)} onConfirm={handleConfirmSale} />
       )}
 
       {/* ===== MODAL: Cotización del Dólar ===== */}

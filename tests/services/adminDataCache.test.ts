@@ -84,7 +84,9 @@ it('reuses a confirmed guide update and clears private inventory on a cross-tab 
   expect((await fetchAdminConfig()).agent_business_guide).toBe('saved');
   expect(get).toHaveBeenCalledOnce();
   await fetchAdminOverview();
-  window.dispatchEvent(new StorageEvent('storage', { key: 'centronea_admin_inventory_change', newValue: '{}' }));
+  window.dispatchEvent(new StorageEvent('storage', {
+    key: 'centronea_admin_inventory_change', newValue: JSON.stringify({ action: 'update', id: 'one' }),
+  }));
   expect(getCachedAdminData('inventory:overview')).toBeNull();
   expect(getCachedAdminData<Record<string, string>>('config')?.agent_business_guide).toBe('saved');
 });

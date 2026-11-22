@@ -10,7 +10,7 @@ import type { AutoCatalogItem } from '../types/domain.js';
  */
 interface VehiclesQuery {
   filters?: InventoryFilters;
-  fetcher: (filters: InventoryFilters) => Promise<CatalogPage | null>;
+  fetcher: (filters: InventoryFilters, options?: { force?: boolean }) => Promise<CatalogPage | null>;
   defaultSortBy?: string;
   initialSnapshot?: CatalogPage | null;
   isDefaultView?: boolean;
@@ -116,14 +116,14 @@ export function useVehiclesQuery({
     }
   }
 
-  const fetchAutos = useCallback(async () => {
+  const fetchAutos = useCallback(async ({ force = false } = {}) => {
     if (!enabled) return;
     const requestVersion = ++requestVersionRef.current;
     const isFirstFetch = isInitialMountRef.current;
     isInitialMountRef.current = false;
 
     const cached = readCachedSnapshot?.(queryFilters);
-    if (cached) {
+    if (cached && !force) {
       setAutos(cached.data.map(row => normalizeAutoRow(row)));
       setPagination(catalogPagination(cached.total, queryFilters));
       setLoading(false);
@@ -133,7 +133,7 @@ export function useVehiclesQuery({
       return;
     }
 
-    const retained = readRetainedSnapshot?.(queryFilters);
+    const retained = cached ?? readRetainedSnapshot?.(queryFilters);
     if (retained) {
       setAutos(retained.data.map(row => normalizeAutoRow(row)));
       setPagination(catalogPagination(retained.total, queryFilters));
@@ -148,7 +148,7 @@ export function useVehiclesQuery({
     setError('');
 
     try {
-      const result = await fetcher(queryFilters);
+      const result = force ? await fetcher(queryFilters, { force: true }) : await fetcher(queryFilters);
       if (requestVersion !== requestVersionRef.current) return;
 
       const normalizedList = (result?.data || []).map(row => normalizeAutoRow(row));

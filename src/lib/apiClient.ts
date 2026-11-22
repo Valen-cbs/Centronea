@@ -1,4 +1,5 @@
 import type { VehicleId } from '../types/catalog.js';
+import { CHAT_CONTEXT_MESSAGES, MAX_CHAT_MESSAGE_LENGTH } from '../../shared/chatLimits.js';
 import { getAdminSession, logoutAdmin } from './adminAuth.js';
 
 export class ApiError extends Error {
@@ -152,7 +153,12 @@ export const chatApi = {
    */
   async streamChat({ messages, sessionId = 'web-session', currentCarId, signal, inputMode }: ChatRequest): Promise<Response> {
     const payload = {
-      messages: messages.filter(m => m.content?.trim()).slice(-10),
+      messages: messages
+        .filter(({ role, content }) => (role === 'user' || role === 'assistant') && content?.trim())
+        .slice(-CHAT_CONTEXT_MESSAGES)
+        .map(({ role, content }) => ({
+          role, content: content.trim().slice(0, MAX_CHAT_MESSAGE_LENGTH).replace(/[\uD800-\uDBFF]$/u, ''),
+        })),
       sessionId,
       ...(currentCarId ? { currentCarId } : {}),
       ...(inputMode && { inputMode }),

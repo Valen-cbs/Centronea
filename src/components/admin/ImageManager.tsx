@@ -1,7 +1,7 @@
-import type { DragEndEvent, DragStartEvent, UniqueIdentifier } from '@dnd-kit/core';
+import type { UniqueIdentifier } from '@dnd-kit/core';
 import type { EditableVehiclePhoto, UploadPhotoFile } from '../../types/vehiclePhotos.js';
 import { usePhotoSelection, type GalleryPhoto } from '../../hooks/usePhotoSelection.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -48,7 +48,7 @@ function formatFileSize(size?: number) {
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
-const getFileId = (file?: UploadPhotoFile | null) => file?.id || file?.preview || file?.name || String(Math.random());
+const getFileId = (file: UploadPhotoFile) => file.id || file.preview || file.name;
 
 const dropAnimationConfig = {
   duration: 220,
@@ -74,13 +74,17 @@ function SortablePhotoCard({
   onPreview,
   previewLabel,
   disabled = false,
+  canReorder,
+  moveHelpId,
+  onMove,
   selectionMode = false,
   isSelected = false,
   onToggleSelection,
 }: {
   id: string; url?: string; alt: string; badgeText: string; isCover: boolean; fileSize?: string;
   removeLabel: string; onRemove: () => void; onPreview: () => void; previewLabel: string;
-  disabled?: boolean; selectionMode?: boolean; isSelected?: boolean; onToggleSelection: () => void;
+  disabled?: boolean; canReorder: boolean; moveHelpId: string; onMove: (step: -1 | 1) => void;
+  selectionMode?: boolean; isSelected?: boolean; onToggleSelection: () => void;
 }) {
   const press = useRef<{ x: number; y: number; pointerId: number; timer: number } | null>(null);
   const suppressClick = useRef(false);
@@ -101,7 +105,7 @@ function SortablePhotoCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id, disabled: disabled || selectionMode });
+  } = useSortable({ id, disabled: disabled || selectionMode || !canReorder });
 
   const style = {
     transform: CSS.Translate.toString(transform),
@@ -178,16 +182,27 @@ function SortablePhotoCard({
       <figcaption className="grid grid-cols-[1fr_auto] gap-2 p-2 sm:p-3">
         {selectionMode ? <span aria-hidden="true" className="col-span-2 inline-flex h-10 items-center justify-center text-xs font-medium text-slate-500 dark:text-dm-300">
           {isSelected ? 'Seleccionada' : 'Tocá para seleccionar'}
-        </span> : <><div
+        </span> : <><button
+          type="button"
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
+          disabled={disabled || !canReorder}
+          data-move-photo-id={id}
           aria-label={`Mover foto ${badgeText || ''}`}
+          aria-describedby={moveHelpId}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          title="Usá las flechas arriba y abajo para reordenar"
+          onKeyDown={event => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            onMove(event.key === 'ArrowUp' ? -1 : 1);
+          }}
           className="inline-flex h-10 min-w-0 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 dark:border-dm-700 bg-slate-50 dark:bg-dm-800 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-slate-600 dark:text-dm-300 select-none touch-none cursor-grab active:cursor-grabbing hover:bg-slate-100 dark:hover:bg-dm-700/80 active:bg-slate-200 dark:active:bg-dm-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
           <GripVertical className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 pointer-events-none" />
           <span className="pointer-events-none">Mover</span>
-        </div>
+        </button>
 
         <button
           type="button"
@@ -262,12 +277,104 @@ function isImageFile(file?: File | null) {
   return (!file.type || file.type === 'application/octet-stream') && Number(file.size) > 0;
 }
 
-function reorderPhotos<Item>(items: Item[], getId: (item: Item) => UniqueIdentifier, { active, over }: DragEndEvent, onReorder?: (items: Item[]) => void) {
-  if (!over || active.id === over.id) return;
-  const oldIndex = items.findIndex((item) => getId(item) === active.id);
-  const newIndex = items.findIndex((item) => getId(item) === over.id);
-  if (oldIndex === -1 || newIndex === -1) return;
-  onReorder?.(arrayMove(items, oldIndex, newIndex));
+type SortablePhoto = { id: string; url?: string; fileSize?: string };
+const describeNewPhoto = (file: UploadPhotoFile): SortablePhoto => ({
+  id: getFileId(file), url: file.preview, fileSize: formatFileSize(file.size),
+});
+
+function SortablePhotoList<Item>({
+  items, describe, isNew, offset = 0, onReorder, sensors, disabled, selectionMode, isMarked,
+  onPreview, onRemove, onToggleSelection,
+}: {
+  items: Item[]; describe: (item: Item) => SortablePhoto; isNew: boolean; offset?: number;
+  onReorder?: (items: Item[]) => void; sensors: ReturnType<typeof useSensors>; disabled: boolean;
+  selectionMode: boolean; isMarked: (id: string, isNew: boolean) => boolean;
+  onPreview: (id: string, isNew: boolean) => void; onRemove: (id: string, isNew: boolean) => void;
+  onToggleSelection: (id: string, isNew: boolean) => void;
+}) {
+  const contextId = useId();
+  const moveHelpId = `${contextId}-move-help`;
+  const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
+  const [moveAnnouncement, setMoveAnnouncement] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const movedPhoto = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = movedPhoto.current;
+    if (id === null) return;
+    movedPhoto.current = null;
+    const handles = listRef.current?.querySelectorAll<HTMLButtonElement>('[data-move-photo-id]');
+    const current = Array.from(handles ?? []).find(handle => handle.dataset.movePhotoId === id);
+    current?.focus({ preventScroll: true });
+  }, [items]);
+  if (!items.length) return null;
+
+  const photos = items.map(describe);
+  const ids: UniqueIdentifier[] = photos.map(photo => photo.id);
+  const activeIndex = activeId == null ? -1 : ids.indexOf(activeId);
+  const activePhoto = photos[activeIndex];
+  const removeLabel = isNew ? 'Quitar' : 'Eliminar';
+
+  return <div className="space-y-3">
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-sm font-semibold text-slate-900 dark:text-white">{isNew ? 'Archivos nuevos' : 'Fotos existentes'}</p>
+      <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
+        {items.length} {isNew ? 'pendientes' : 'cargadas'}
+      </span>
+    </div>
+    <p id={moveHelpId} className="sr-only">Usá las flechas arriba y abajo sobre Mover para cambiar la posición de la foto.</p>
+    <span aria-live="polite" className="sr-only">{moveAnnouncement}</span>
+    <DndContext
+      id={contextId}
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={({ active }) => setActiveId(active.id)}
+      onDragCancel={() => setActiveId(null)}
+      onDragEnd={({ active, over }) => {
+        setActiveId(null);
+        if (!over || over.id === active.id) return;
+        const from = ids.indexOf(active.id);
+        const to = ids.indexOf(over.id);
+        if (from >= 0 && to >= 0) onReorder?.(arrayMove(items, from, to));
+      }}
+    >
+      <SortableContext items={ids} strategy={rectSortingStrategy}>
+        <div ref={listRef} className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 min-[1920px]:grid-cols-6">
+          {photos.map((photo, index) => {
+            const isCover = offset + index === 0;
+            return <SortablePhotoCard
+              key={photo.id}
+              {...photo}
+              alt={isNew ? 'Foto nueva' : 'Foto existente'}
+              badgeText={isCover ? 'Portada' : isNew ? 'Nueva' : 'Actual'}
+              isCover={isCover}
+              removeLabel={removeLabel}
+              onRemove={() => onRemove(photo.id, isNew)}
+              previewLabel={`Ampliar foto ${offset + index + 1}`}
+              onPreview={() => onPreview(photo.id, isNew)}
+              disabled={disabled}
+              canReorder={Boolean(onReorder) && photos.length > 1}
+              moveHelpId={moveHelpId}
+              onMove={step => {
+                const target = index + step;
+                if (!onReorder || target < 0 || target >= items.length) return;
+                movedPhoto.current = photo.id;
+                onReorder(arrayMove(items, index, target));
+                setMoveAnnouncement(`Foto movida a la posición ${offset + target + 1}.`);
+              }}
+              selectionMode={selectionMode}
+              isSelected={isMarked(photo.id, isNew)}
+              onToggleSelection={() => onToggleSelection(photo.id, isNew)}
+            />;
+          })}
+        </div>
+      </SortableContext>
+      {typeof document !== 'undefined' && createPortal(
+        <DragOverlay dropAnimation={dropAnimationConfig}>
+          {activePhoto && <PhotoOverlayCard url={activePhoto.url} isCover={offset + activeIndex === 0} removeLabel={removeLabel} />}
+        </DragOverlay>, document.body,
+      )}
+    </DndContext>
+  </div>;
 }
 
 export default function ImageManager({
@@ -285,8 +392,6 @@ export default function ImageManager({
   const inputRef = useRef<HTMLInputElement>(null);
   const managerRef = useRef<HTMLElement>(null);
 
-  const [activeExistingId, setActiveExistingId] = useState<UniqueIdentifier | null>(null);
-  const [activeNewId, setActiveNewId] = useState<UniqueIdentifier | null>(null);
   const [selected, setSelected] = useState<PhotoSelection | null>(null);
   const [editing, setEditing] = useState(false);
   const gallery = useMemo(() => [
@@ -343,41 +448,10 @@ export default function ImageManager({
     }
   };
 
-  // Drag & drop para fotos existentes
-  const handleExistingDragStart = (event: DragStartEvent) => {
-    setActiveExistingId(event.active.id);
+  const listActions = {
+    sensors, disabled, selectionMode, isMarked,
+    onPreview: openPreview, onRemove: requestRemoval, onToggleSelection: toggleSelection,
   };
-
-  const handleExistingDragEnd = (event: DragEndEvent) => {
-    setActiveExistingId(null);
-    reorderPhotos(existingPhotos, (photo) => photo.id, event, onReorderExistingPhotos);
-  };
-
-  const handleExistingDragCancel = () => {
-    setActiveExistingId(null);
-  };
-
-  // Drag & drop para archivos nuevos
-  const handleNewDragStart = (event: DragStartEvent) => {
-    setActiveNewId(event.active.id);
-  };
-
-  const handleNewDragEnd = (event: DragEndEvent) => {
-    setActiveNewId(null);
-    reorderPhotos(newFiles, getFileId, event, onReorderNewFiles);
-  };
-
-  const handleNewDragCancel = () => {
-    setActiveNewId(null);
-  };
-
-  const activeExistingPhoto = activeExistingId
-    ? existingPhotos.find((photo) => photo.id === activeExistingId)
-    : null;
-
-  const activeNewFile = activeNewId
-    ? newFiles.find((file) => getFileId(file) === activeNewId)
-    : null;
 
   useEffect(() => {
     if (!selectionMode || pendingRemoval || selected) return;
@@ -455,141 +529,10 @@ export default function ImageManager({
         </div>
       </div>}
 
-      {/* Sección de archivos nuevos (recién subidos) con Drag & Drop completo */}
-      {newFiles.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">Archivos nuevos</p>
-            </div>
-            <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
-              {newFiles.length} pendientes
-            </span>
-          </div>
-
-          <DndContext
-            id="new-files-dnd"
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={handleNewDragStart}
-            onDragEnd={handleNewDragEnd}
-            onDragCancel={handleNewDragCancel}
-          >
-            <SortableContext
-              items={newFiles.map(getFileId)}
-              strategy={rectSortingStrategy}
-            >
-              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 min-[1920px]:grid-cols-6">
-                {newFiles.map((file, index) => {
-                  const id = getFileId(file);
-                  const isCover = existingPhotos.length === 0 && index === 0;
-                  return (
-                    <SortablePhotoCard
-                      key={id}
-                      id={id}
-                      url={file.preview}
-                      alt="Foto nueva"
-                      badgeText={isCover ? 'Portada' : 'Nueva'}
-                      isCover={isCover}
-                      fileSize={formatFileSize(file.size)}
-                      removeLabel="Quitar"
-                      onRemove={() => requestRemoval(id, true)}
-                      previewLabel={`Ampliar foto ${existingPhotos.length + index + 1}`}
-                      onPreview={() => openPreview(id, true)}
-                      disabled={disabled}
-                      selectionMode={selectionMode}
-                      isSelected={isMarked(id, true)}
-                      onToggleSelection={() => toggleSelection(id, true)}
-                    />
-                  );
-                })}
-              </div>
-            </SortableContext>
-
-            {typeof document !== 'undefined'
-              ? createPortal(
-                  <DragOverlay dropAnimation={dropAnimationConfig}>
-                    {activeNewFile ? (
-                      <PhotoOverlayCard
-                        url={activeNewFile.preview}
-                        isCover={existingPhotos.length === 0 && newFiles.findIndex((f) => getFileId(f) === getFileId(activeNewFile)) === 0}
-                        removeLabel="Quitar"
-                      />
-                    ) : null}
-                  </DragOverlay>,
-                  document.body
-                )
-              : null}
-          </DndContext>
-        </div>
-      )}
-
-      {/* Sección de fotos existentes con Drag & Drop completo */}
-      {existingPhotos.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">Fotos existentes</p>
-            </div>
-            <span className="shrink-0 rounded-full bg-white dark:bg-dm-800 px-3 py-1 text-xs font-semibold text-slate-600 dark:text-dm-300 shadow-sm border border-slate-200/60 dark:border-dm-700">
-              {existingPhotos.length} cargadas
-            </span>
-          </div>
-
-          <DndContext
-            id="existing-photos-dnd"
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={handleExistingDragStart}
-            onDragEnd={handleExistingDragEnd}
-            onDragCancel={handleExistingDragCancel}
-          >
-            <SortableContext
-              items={existingPhotos.map((photo) => photo.id)}
-              strategy={rectSortingStrategy}
-            >
-              <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 min-[1920px]:grid-cols-6">
-                {existingPhotos.map((photo, index) => {
-                  const isCover = index === 0;
-                  return (
-                    <SortablePhotoCard
-                      key={photo.id}
-                      id={photo.id}
-                      url={photo.url}
-                      alt="Foto existente"
-                      badgeText={isCover ? 'Portada' : 'Actual'}
-                      isCover={isCover}
-                      removeLabel="Eliminar"
-                      onRemove={() => requestRemoval(photo.id, false)}
-                      previewLabel={`Ampliar foto ${index + 1}`}
-                      onPreview={() => openPreview(photo.id, false)}
-                      disabled={disabled}
-                      selectionMode={selectionMode}
-                      isSelected={isMarked(photo.id, false)}
-                      onToggleSelection={() => toggleSelection(photo.id, false)}
-                    />
-                  );
-                })}
-              </div>
-            </SortableContext>
-
-            {typeof document !== 'undefined'
-              ? createPortal(
-                  <DragOverlay dropAnimation={dropAnimationConfig}>
-                    {activeExistingPhoto ? (
-                      <PhotoOverlayCard
-                        url={activeExistingPhoto.url}
-                        isCover={existingPhotos.findIndex((p) => p.id === activeExistingPhoto.id) === 0}
-                        removeLabel="Eliminar"
-                      />
-                    ) : null}
-                  </DragOverlay>,
-                  document.body
-                )
-              : null}
-          </DndContext>
-        </div>
-      )}
+      <SortablePhotoList {...listActions} items={newFiles} describe={describeNewPhoto} isNew
+        offset={existingPhotos.length} onReorder={onReorderNewFiles} />
+      <SortablePhotoList {...listActions} items={existingPhotos} describe={photo => photo} isNew={false}
+        onReorder={onReorderExistingPhotos} />
       {pendingRemoval && <RemovePhotosModal photos={pendingRemoval} disabled={disabled}
         onClose={dismissRemoval} onConfirm={confirmRemoval} />}
       {selectedPhoto && !disabled && <>

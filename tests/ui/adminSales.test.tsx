@@ -359,6 +359,26 @@ describe('inventory sections and sale confirmations', () => {
     expect(mocks.markSold).not.toHaveBeenCalled();
   });
 
+  it('asks for the condition before republishing a historical sale without a date', async () => {
+    mocks.query.mockReturnValue({
+      autos: [{ ...car, estado: 'Vendido', sold_at: null }],
+      pagination: { total: 1, page: 1, totalPages: 1 }, loading: false, saving: false, error: '',
+      ...mocks,
+    });
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Vendidos' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Volver al catálogo' })[0]);
+    const dialog = within(screen.getByRole('dialog'));
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Volver al catálogo' });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Condición para publicar' }), { target: { value: 'Usado' } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mocks.unmarkSold).toHaveBeenCalledWith(expect.objectContaining({
+      id: car.id, republishCondition: 'Usado',
+    })));
+    expect(mocks.markSold).not.toHaveBeenCalled();
+  });
+
   it('cancels a sale with Escape without changing the vehicle', () => {
     renderPanel();
     fireEvent.click(screen.getAllByRole('button', { name: 'Marcar vendido' })[0]);

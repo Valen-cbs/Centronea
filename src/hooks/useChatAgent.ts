@@ -10,6 +10,9 @@ import {
   clearChatSessionMessages,
 } from '../lib/chatContextExtractor.js';
 import { generateContextualGreeting } from '../lib/activeCarContext.js';
+import { MAX_CHAT_MESSAGE_LENGTH } from '../../shared/chatLimits.js';
+
+const messageLimitLabel = new Intl.NumberFormat('es-AR').format(MAX_CHAT_MESSAGE_LENGTH);
 
 export const INITIAL_MESSAGE: ChatMessage = {
   id: 'init-1',
@@ -52,6 +55,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorFallback, setErrorFallback] = useState(false);
+  const inputError = input.trim().length > MAX_CHAT_MESSAGE_LENGTH ? `Usá hasta ${messageLimitLabel} caracteres por mensaje.` : '';
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -87,12 +91,12 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     };
   }, []);
 
-  // Persistir en sessionStorage en segundo plano para conservar contexto durante la sesión
+  // Guardar la respuesta al completar o cancelar, fuera de las actualizaciones por frame.
   useEffect(() => {
-    if (messages.length > 1) {
+    if (!isLoading && messages.length > 1) {
       saveChatSessionMessages(messages);
     }
-  }, [messages]);
+  }, [isLoading, messages]);
 
   const cancelResponse = useCallback(() => {
     // 1. Abortar la petición HTTP y cancelar el lector de streaming
@@ -146,6 +150,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     const assistantMsgId = `asst-${Date.now()}`;
     const assistantMsg: ChatMessage = { id: assistantMsgId, role: 'assistant', content: '' };
     setMessages([...historyMessages, assistantMsg]);
+    saveChatSessionMessages(historyMessages);
 
     try {
       const apiMessages = historyMessages
@@ -159,6 +164,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
         signal: controller.signal,
         ...(inputMode && { inputMode }),
       });
+      if (controller.signal.aborted) return;
 
       let streamedText = '';
       let lastRenderedText = '';
@@ -186,11 +192,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
         scheduleUpdate();
       }
 
-      if (rafIdRef.current) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-
       // Aseguramos que la totalidad del texto quede persistida en el estado final
       if (!controller.signal.aborted) {
         setMessages((prev) =>
@@ -215,11 +216,11 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
         )
       );
     } finally {
-      if (rafIdRef.current) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
       if (abortControllerRef.current === controller) {
+        if (rafIdRef.current) {
+          cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = null;
+        }
         abortControllerRef.current = null;
         setIsLoading(false);
         isStreamingRef.current = false;
@@ -231,6 +232,10 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     const isDirectText = typeof textToSend === 'string' && textToSend.trim() !== '';
     const text = (isDirectText ? textToSend : input || '').trim();
     if (!text || isLoading) return;
+    if (text.length > MAX_CHAT_MESSAGE_LENGTH) {
+      if (isDirectText) setInput(text);
+      return;
+    }
 
     setInput('');
     isAutoScrollActiveRef.current = true;
@@ -290,6 +295,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
   return {
     messages,
     input,
+    inputError,
     setInput,
     isLoading,
     errorFallback,

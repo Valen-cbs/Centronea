@@ -1,5 +1,6 @@
 import { api } from '../lib/apiClient.js';
 import { getCachedDetail } from '../lib/catalogCache.js';
+import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
 import { createMemoryReadCache } from '../lib/memoryReadCache.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
@@ -23,8 +24,11 @@ export async function fetchAutoPhotosById(id: VehicleId): Promise<string[]> {
 
 export function getCachedPhotos(id: VehicleId, revision?: VehicleRevision | null): string[] | null {
   const key = String(id);
-  const entry = photosCache.peek(key, value => revision == null || String(value.revision) === String(revision));
-  if (entry) return entry.photos;
+  const entry = photosCache.peek(key);
+  if (entry) {
+    if (revision == null || String(entry.revision) === String(revision)) return entry.photos;
+    if (isCatalogVersionBehind(entry.revision, revision)) photosCache.delete(key);
+  }
   const detail = getCachedDetail(id, revision);
   const photos = normalizeCarPhotos(detail?.fotos);
   return photos.length && (detail?.fotos_total == null || photos.length >= Number(detail.fotos_total)) ? photos : null;
@@ -53,7 +57,10 @@ export async function fetchAndCachePhotos(id: VehicleId, revision?: VehicleRevis
         throw Object.assign(new Error('Las fotos todavía se están actualizando.'), { code: 'STALE_PHOTO_REVISION' });
       }
       const photos = normalizeCarPhotos(result.fotos);
-      if (photos.length) photosCache.set(String(id), { photos, revision: result.revision ?? null });
+      const latest = photosCache.peek(String(id));
+      if (photos.length && !isCatalogVersionBehind(result.revision, latest?.revision)) {
+        photosCache.set(String(id), { photos, revision: result.revision ?? null });
+      }
       return photos;
     })
     .finally(() => { if (inFlightPhotos.get(key) === request) inFlightPhotos.delete(key); });

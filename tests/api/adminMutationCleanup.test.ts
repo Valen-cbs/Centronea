@@ -6,7 +6,7 @@ vi.mock('../../api/_repositories/configRepository.js', () => ({ getCatalogRevisi
 vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: vi.fn() }));
 vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ scanCarForFinancing: mocks.flyer }));
 vi.mock('../../api/_lib/dataCache.js', () => ({ invalidateData: vi.fn(), rememberData: vi.fn() }));
-vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({ getPendingMediaCleanupJobs: mocks.pending, markMediaCleanupComplete: mocks.complete, markMediaCleanupFailed: mocks.failed, enqueueMediaCleanup: mocks.enqueue }));
+vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({ claimMediaCleanupJobs: mocks.pending, markMediaCleanupComplete: mocks.complete, markMediaCleanupFailed: mocks.failed, enqueueMediaCleanup: mocks.enqueue }));
 vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: mocks.storage }));
 vi.mock('@vercel/functions', () => ({ waitUntil: mocks.waitUntil }));
 import { updateAuto, permanentlyDeleteAuto, emptyTrash, purgeExpiredTrash, retryPendingMediaCleanup, removeOrQueueUnusedImages } from '../../api/_services/autoService.js';
@@ -18,6 +18,7 @@ const car: Parameters<typeof updateAuto>[1] = {
   tipo_vehiculo: 'auto', propietario: null, propietario_entidad: null, fotos: [],
 };
 const urls = ['https://photos.example/autos/old.webp'];
+const job = { id: 8, urls, lease: '2026-11-22 12:10:00+00' };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.storage.mockReset().mockResolvedValue(undefined);
@@ -27,8 +28,8 @@ beforeEach(() => {
   mocks.empty.mockResolvedValue({ count: 3 });
   mocks.purge.mockResolvedValue(2);
   mocks.referenced.mockResolvedValue([]);
-  mocks.pending.mockResolvedValue([{ id: 8, urls }]);
-  mocks.complete.mockResolvedValue(undefined);
+  mocks.pending.mockResolvedValue([job]);
+  mocks.complete.mockResolvedValue(true);
   mocks.failed.mockResolvedValue(undefined);
   mocks.enqueue.mockReset().mockResolvedValue(8);
   mocks.revision.mockResolvedValue('31');
@@ -42,7 +43,7 @@ it('persiste la compensación tras una falla de R2 y vuelve a comprobar referenc
   mocks.referenced.mockResolvedValue(urls);
   await expect(retryPendingMediaCleanup()).resolves.toEqual({ processed: 1, completed: 1, pending: 0 });
   expect(mocks.storage).toHaveBeenLastCalledWith([]);
-  expect(mocks.complete).toHaveBeenCalledExactlyOnceWith(8);
+  expect(mocks.complete).toHaveBeenCalledExactlyOnceWith(job);
 });
 
 it('rechaza una URL inválida sin encolar un reintento permanente', async () => {
@@ -62,7 +63,7 @@ it.each(['permanent-delete', 'empty-trash'])('confirms %s without waiting for R2
   expect(mocks.complete).not.toHaveBeenCalled();
   finish();
   await mocks.waitUntil.mock.calls[0][0];
-  expect(mocks.complete).toHaveBeenCalledWith(8);
+  expect(mocks.complete).toHaveBeenCalledWith(job);
 });
 
 it('retains a durable retry when R2 fails after the vehicle was saved', async () => {
@@ -71,7 +72,7 @@ it('retains a durable retry when R2 fails after the vehicle was saved', async ()
   await expect(updateAuto('one', car)).resolves.toMatchObject({ ok: true });
   expect(mocks.storage).not.toHaveBeenCalled();
   await expect(retryPendingMediaCleanup()).resolves.toEqual({ processed: 1, completed: 0, pending: 1 });
-  expect(mocks.failed).toHaveBeenCalledWith(8, 'R2 unavailable');
+  expect(mocks.failed).toHaveBeenCalledWith(job, 'R2 unavailable');
   expect(mocks.complete).not.toHaveBeenCalled();
   log.mockRestore();
 });
@@ -86,7 +87,7 @@ it('confirms expired trash deletion before R2 finishes and retries old media job
   expect(mocks.complete).not.toHaveBeenCalled();
   finish();
   await mocks.waitUntil.mock.calls[0][0];
-  expect(mocks.complete).toHaveBeenCalledWith(8);
+  expect(mocks.complete).toHaveBeenCalledWith(job);
 
   mocks.purge.mockResolvedValueOnce(0);
   mocks.pending.mockResolvedValueOnce([]);
@@ -136,10 +137,11 @@ it('completes an external-only cleanup job using the real storage filter', async
   const { deleteImagesFromR2 } = await vi.importActual<typeof Storage>('../../api/_services/storageService.js');
   vi.stubEnv('R2_PUBLIC_URL', 'https://photos.example');
   mocks.storage.mockImplementation(deleteImagesFromR2);
-  mocks.pending.mockResolvedValueOnce([{ id: 11, urls: ['https://external.example/old.webp'] }]);
+  const externalJob = { ...job, id: 11, urls: ['https://external.example/old.webp'] };
+  mocks.pending.mockResolvedValueOnce([externalJob]);
   try {
     await expect(retryPendingMediaCleanup()).resolves.toEqual({ processed: 1, completed: 1, pending: 0 });
-    expect(mocks.complete).toHaveBeenCalledWith(11);
+    expect(mocks.complete).toHaveBeenCalledWith(externalJob);
     expect(mocks.failed).not.toHaveBeenCalled();
   } finally { vi.unstubAllEnvs(); }
 });

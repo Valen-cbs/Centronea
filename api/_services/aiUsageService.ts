@@ -14,7 +14,7 @@ export function beginAiAttempt(workflow: AiWorkflow, name: string, attempt: numb
     first: () => { firstMs ??= Math.round(performance.now() - started); },
     usage: (data?: LanguageModelUsage) => { usage = data; },
     finish(outcome: AiAttemptRecord['outcome'], error?: unknown, audioSeconds?: number) {
-      if (recorded || process.env.VITEST || !id || (provider !== 'google' && provider !== 'groq')) return;
+      if (recorded || !id || (provider !== 'google' && provider !== 'groq')) return;
       recorded = true;
       const code = error && typeof error === 'object' && 'statusCode' in error ? Number(error.statusCode) : NaN;
       const status = Number.isInteger(code) && code >= 100 && code <= 599 ? code : null;

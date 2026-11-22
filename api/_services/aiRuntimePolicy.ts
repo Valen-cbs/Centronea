@@ -8,7 +8,6 @@ const namespace = 'ai-model-policy';
 let lastKnown = defaultAiPolicy;
 
 export async function getRuntimeAiPolicy(): Promise<AiPolicy> {
-  if (process.env.VITEST) return defaultAiPolicy;
   try {
     // Ante un arranque frío el chat conserva su presupuesto de primer texto.
     const pending = rememberData(namespace, {}, async () => (await getPolicyRevision()).policy, { ttlSeconds: 20 })

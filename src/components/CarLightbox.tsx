@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { motion, useMotionValue, animate, useReducedMotion } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
+import { useDialogFocus } from '../hooks/useDialogFocus.js';
 
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
 interface LightboxProps {
@@ -154,37 +155,25 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     }
   };
 
-  const handlers = useRef({ navigate, onClose, multiple, currentIndex });
-  handlers.current = { navigate, onClose, multiple, currentIndex };
+  useDialogFocus({
+    isOpen, dialogRef, onClose, initialFocusRef: closeRef,
+    onKeyDown(event) {
+      if (multiple && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        navigate(wrap(currentIndex + (event.key === 'ArrowLeft' ? -1 : 1)), 'keyboard');
+      }
+    },
+  });
   useEffect(() => {
     if (!isOpen) return;
-    const previousFocus = document.activeElement;
     const activePointers = pointers.current;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    closeRef.current?.focus({ preventScroll: true });
-    const keydown = (event: KeyboardEvent) => {
-      const h = handlers.current;
-      if (event.key === 'Escape') h.onClose();
-      if (h.multiple && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
-        event.preventDefault();
-        h.navigate((h.currentIndex + (event.key === 'ArrowLeft' ? photos.length - 1 : 1)) % photos.length, 'keyboard');
-      }
-      if (event.key === 'Tab') {
-        const buttons = [...(dialogRef.current?.querySelectorAll('button') ?? [])].filter((button) => button.getClientRects().length);
-        const first = buttons[0]; const last = buttons[buttons.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus({ preventScroll: true }); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
-      }
-    };
-    window.addEventListener('keydown', keydown);
     return () => {
       document.body.style.overflow = overflow;
-      window.removeEventListener('keydown', keydown);
-      if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
       activePointers.clear();
     };
-  }, [isOpen, photos.length]);
+  }, [isOpen]);
 
   useEffect(() => {
     const container = thumbsRef.current;
@@ -195,7 +184,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   if (!isOpen || typeof document === 'undefined') return null;
   const control = 'flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-zinc-900 text-white transition-colors hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400';
   return createPortal(
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Galería de ${autoTitle}`}
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Galería de ${autoTitle}`}
       className="fixed inset-0 z-[9999] flex h-dvh flex-col overflow-hidden bg-[#090909] text-white select-none"
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 sm:px-5">

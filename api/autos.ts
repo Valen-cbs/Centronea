@@ -41,10 +41,14 @@ export default createRouter({
       const chatRetention = pruneChatLogs().catch((error: unknown) => {
         console.error('[maintenance] Falló la retención del registro de chat:', error instanceof Error ? error.message : 'Error desconocido');
       });
-      const aiMaintenance = process.env.VITEST ? Promise.resolve() : Promise.all([
+      const aiMaintenance = Promise.allSettled([
         pruneAiUsage(),
         runWeeklyCatalogReview(),
-      ]).catch(() => { console.warn('[maintenance] No se completó el mantenimiento de IA.'); });
+      ]).then(results => {
+        if (results.some(result => result.status === 'rejected')) {
+          console.warn('[maintenance] No se completó el mantenimiento de IA.');
+        }
+      });
       try { waitUntil(Promise.all([flyers, chatRetention, aiMaintenance])); } catch { /* El servidor local deja completar la promesa. */ }
       console.info('[maintenance] Papelera depurada:', { retentionDays: 30, purged: purge.purged });
       return res.json(purge);

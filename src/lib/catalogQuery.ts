@@ -1,9 +1,8 @@
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
-import { extractSearchCriteria } from '../../shared/catalogSearch.js';
+import { extractSearchCriteria, normalizeCatalogText } from '../../shared/catalogSearch.js';
 import { parseOptionalNumber, parsePositiveInteger } from './carNormalizer.js';
 import type { AdminVehicleRow, CatalogPage, InventoryFilters, PublicVehicleRow } from '../types/catalog.js';
 
-const normalize = (value: unknown) => String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const automaticCorpus = /caja automatica|transmision:? automatica|transmision:? cvt|caja cvt|continuamente variable|tiptronic|dsg|powershift|cvt/;
 const manualCorpus = /caja manual|transmision:? manual|caja mecanica|manual de/;
 const timestampValue = (value: unknown) => {
@@ -41,12 +40,12 @@ export function selectCatalog<Row extends AdminVehicleRow>(
     if (filters.estado && filters.estado !== 'Todos' && car.estado !== filters.estado) return false;
     if (filters.tipo_vehiculo && car.tipo_vehiculo !== filters.tipo_vehiculo) return false;
     if (searchesText) {
-      const corpus = normalize([car.marca, car.modelo, car.color, car.combustible, car.transmision, car.anio, car.descripcion,
+      const corpus = normalizeCatalogText([car.marca, car.modelo, car.color, car.combustible, car.transmision, car.anio, car.descripcion,
         ...(admin ? [car.estado, car.kilometros, car.precio, car.precio_ars] : [])].join(' '));
       if (!textTokens.every(token => corpus.includes(token))) return false;
       if (isAuto || isManual) {
-        const transmission = normalize(car.transmision);
-        const model = normalize(car.modelo);
+        const transmission = normalizeCatalogText(car.transmision ?? '');
+        const model = normalizeCatalogText(car.modelo ?? '');
         if (isAuto && !(/automat|cvt/.test(transmission) || automaticCorpus.test(corpus) || /\b(at|6at|aut|tiptronic|cvt|dsg)\b/.test(model))) return false;
         if (isManual && !(/manual|mecanic/.test(transmission) || manualCorpus.test(corpus) || /\b(mt|manual)\b/.test(model))) return false;
       }

@@ -1,18 +1,20 @@
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.ts';
+import { isPublishedVehicle } from '../../shared/vehiclePublication.ts';
 import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto } from '../_services/autoService.ts';
-import { autoUpdateSchema, autoIdQuerySchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.ts';
+import { autoUpdateSchema, autoIdQuerySchema, autoReadQuerySchema, autoActionQuerySchema, autoRepublishSchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.ts';
 import { verifyToken } from '../_lib/auth.ts';
 import { enforceRateLimit } from '../_lib/rateLimiter.ts';
 import { withServerTiming } from '../_lib/serverTiming.ts';
 
 export const config = { maxDuration: 300 };
 
+const privateReadCache = 'no-store, no-cache, must-revalidate, max-age=0';
+const privateWriteCache = 'no-store, no-cache, must-revalidate';
+
 export default createRouter({
   // GET: Obtener detalle del auto o solo fotos
-  GET: apiHandler({ query: autoIdQuerySchema }, async (req, res) => {
-    const { id, fotosOnly, action } = req.query;
-    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
-
+  GET: apiHandler({ query: autoReadQuerySchema }, async (req, res) => {
+    const { id, fotosOnly } = req.query;
     let isAdmin = false;
     if (req.headers.authorization) {
       try {
@@ -23,63 +25,48 @@ export default createRouter({
 
     if (!isAdmin) await enforceRateLimit(req, res, 'catalogRead');
 
-    if (fotosOnly || action === 'fotos') {
+    if (fotosOnly) {
       const snapshot = await getAutoPhotoSnapshot(id, isAdmin);
       if (snapshot === null) throw new HttpError(404, 'Vehículo no encontrado');
-      if (isAdmin) {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-      } else {
-        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
-      }
+      res.setHeader('Cache-Control', isAdmin ? privateReadCache : 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
       return res.status(200).json(snapshot);
     }
 
     const auto = await getAutoDetail(id, isAdmin);
-    if (!auto || (!isAdmin && (auto.deleted_at || auto.sold_at || auto.estado === 'Vendido'))) {
+    if (!auto || (!isAdmin && !isPublishedVehicle(auto))) {
       throw new HttpError(404, 'Vehículo no encontrado');
     }
 
-    if (isAdmin) {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    } else {
-      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
-    }
+    res.setHeader('Cache-Control', isAdmin ? privateReadCache : 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
     return res.status(200).json(isAdmin ? auto : toPublicAuto(auto));
   }),
 
   // POST: Cambios de sección y eliminación definitiva (Protegido)
-  POST: apiHandler({ auth: true, query: autoIdQuerySchema }, async (req, res) => {
+  POST: apiHandler({ auth: true, query: autoActionQuerySchema }, async (req, res) => {
     const { id, action } = req.query;
-    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
-
-    if (action === 'assign-owner') {
-      const data = autoOwnerAssignmentSchema.parse(req.body);
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      return res.json(await assignAutoOwner(id, data));
+    res.setHeader('Cache-Control', privateWriteCache);
+    switch (action) {
+      case 'assign-owner':
+        return res.json(await assignAutoOwner(id, autoOwnerAssignmentSchema.parse(req.body)));
+      case 'update-photo':
+        return res.json(await updateAutoPhoto(id, autoPhotoUpdateSchema.parse(req.body)));
+      case 'restore':
+        return res.json(await restoreAuto(id));
+      case 'sell':
+        return res.json(await markAutoSold(id));
+      case 'unsell': {
+        const { estado } = autoRepublishSchema.parse(req.body ?? {});
+        return res.json(await unmarkAutoSold(id, estado));
+      }
+      case 'permanent-delete':
+        return res.json(await permanentlyDeleteAuto(id));
     }
-    if (action === 'update-photo') {
-      const data = autoPhotoUpdateSchema.parse(req.body);
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      return res.json(await updateAutoPhoto(id, data));
-    }
-    if (action === 'restore') {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      return res.json(await restoreAuto(id));
-    }
-    const operations = { sell: markAutoSold, unsell: unmarkAutoSold, 'permanent-delete': permanentlyDeleteAuto };
-    if (action === 'sell' || action === 'unsell' || action === 'permanent-delete') {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      return res.json(await operations[action](id));
-    }
-    throw new HttpError(400, 'Acción no válida');
   }),
 
   // PUT: Actualizar vehículo (Protegido y validado)
   PUT: apiHandler({ auth: true, query: autoIdQuerySchema, body: autoUpdateSchema }, async (req, res) => {
     const { id } = req.query;
-    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
-
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Cache-Control', privateWriteCache);
     const revision = req.headers['x-vehicle-revision'];
     if (revision !== undefined && (typeof revision !== 'string' || !revision.trim() || revision.length > 100)) {
       throw new HttpError(400, 'Revisión de vehículo inválida.');
@@ -90,10 +77,7 @@ export default createRouter({
 
   // DELETE: Eliminar vehículo (Protegido)
   DELETE: apiHandler({ auth: true, query: autoIdQuerySchema }, async (req, res) => {
-    const { id } = req.query;
-    if (!id) throw new HttpError(400, 'ID de vehículo requerido');
-
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    return res.json(await deleteAuto(id));
+    res.setHeader('Cache-Control', privateWriteCache);
+    return res.json(await deleteAuto(req.query.id));
   }),
 });

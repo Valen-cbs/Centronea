@@ -159,10 +159,13 @@ export function getCachedDetail(targetId: VehicleId | null | undefined, revision
     }
   } catch {}
   if (entry?.row && String(entry.row.id) === strId &&
-      Date.now() - entry.timestamp < DETAIL_TTL_MS &&
-      (revision == null || String(entry.row.revision) === String(revision))) {
-    detailMemoryCache.set(strId, entry);
-    return entry.row;
+      Date.now() - entry.timestamp < DETAIL_TTL_MS) {
+    if (revision == null || String(entry.row.revision) === String(revision)) {
+      detailMemoryCache.set(strId, entry);
+      return entry.row;
+    }
+    // Una tarjeta anterior al detalle cacheado no invalida la ficha vigente.
+    if (isCatalogVersionBehind(revision, entry.row.revision)) return null;
   }
   detailMemoryCache.delete(strId);
   try { sessionStorage.removeItem(`${DETAIL_PREFIX}${strId}`); } catch {}

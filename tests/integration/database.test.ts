@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import type { Pool } from '@neondatabase/serverless';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { Pool, PoolClient } from '@neondatabase/serverless';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { CatalogPage } from '../../src/types/catalog.js';
 import type { CatalogQuery } from '../../api/_repositories/autosRepository.js';
@@ -15,23 +18,24 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { assignAutoOwner, createAutoOnce, getAutoById, getPaginatedCatalog, getReferencedPhotos, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
-import { enqueueMediaCleanup, getPendingMediaCleanupJobs } from '../../api/_repositories/mediaCleanupRepository.js';
+import { assignAutoOwner, createAutoOnce, getAutoById, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
+import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, markMediaCleanupFailed } from '../../api/_repositories/mediaCleanupRepository.js';
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
-import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
+import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
 import { defaultAiPolicy } from '../../shared/aiPolicy.js';
+import { migrate } from '../../scripts/migrate.mts';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error('TEST_DATABASE_URL es obligatoria para test:database. Usá una base de pruebas.');
 const schema = `quality_${randomUUID().replaceAll('-', '')}`;
+const restrictedRole = `${schema}_runtime`;
 const { Pool: PgPool } = createRequire(import.meta.url)('pg') as { Pool: typeof Pool };
 const admin = new PgPool({ connectionString, max: 1 });
 const pool = new PgPool({ connectionString, options: `-c search_path=${schema},public`, max: 6 });
 const vehicleDefaults = { color: '', combustible: '', transmision: '', ubicacion: 'Resistencia, Chaco', tipo_vehiculo: 'auto', propietario_entidad: null } as const;
 
-beforeAll(async () => {
-  await admin.query(`CREATE SCHEMA ${schema}`);
-  runtime.sql = Object.assign(async (parts: TemplateStringsArray, ...values: unknown[]) => {
+function testSql(connection: Pick<Pool, 'query'>): TestSql {
+  return Object.assign(async (parts: TemplateStringsArray, ...values: unknown[]) => {
     const parameters: unknown[] = [];
     const query = parts.reduce((text, part, index) => {
       if (!index) return part;
@@ -40,33 +44,144 @@ beforeAll(async () => {
       parameters.push(value);
       return `${text}$${parameters.length}${part}`;
     }, '');
-    return (await pool.query(query, parameters)).rows;
+    return (await connection.query(query, parameters)).rows;
   }, { unsafe: (text: string) => ({ [raw]: text }) });
-  await pool.query(`
-    CREATE TABLE autos (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), marca text, modelo text, color text,
-      combustible text, transmision text, ubicacion text, anio integer, kilometros integer,
-      precio numeric, precio_ars numeric, descripcion text, estado text DEFAULT 'Usado',
-      tipo_vehiculo text DEFAULT 'auto', fotos text[] DEFAULT '{}',
-      fecha_agregacion timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(),
-      deleted_at timestamptz, sold_at timestamptz
-    );
-    CREATE TABLE configuracion (clave text PRIMARY KEY, valor text, actualizado_en timestamptz);
-  `);
-  // Ejecutar las migraciones reales de outbox y su trigger, dentro del esquema aislado.
-  for (const file of ['001_media_cleanup_jobs.sql', '002_chat_logs.sql', '003_recycle_bin_soft_delete.sql', '006_car_financing_details.sql', '009_atomic_catalog_revision.sql', '010_financing_photo_tracking.sql', '011_car_owner.sql', '012_photo_edit_history.sql', '013_delay_catalog_photo_cleanup.sql', '014_ai_provider_policy.sql']) {
-    await pool.query(await readFile(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
-  }
+}
+
+beforeAll(async () => {
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const connection = await pool.connect();
+  try { await migrate(connection); } finally { connection.release(); }
+  runtime.sql = testSql(pool);
+  const grants = await readFile(new URL('../../docs/security-runtime-role.sql', import.meta.url), 'utf8');
+  // Aplicar las mismas concesiones al esquema y al rol desechables de esta suite.
+  await pool.query(grants.replaceAll('centronea_runtime', restrictedRole)
+    .replaceAll('public.', `${schema}.`).replace('SCHEMA public', `SCHEMA ${schema}`));
 });
 
 afterAll(async () => {
   await pool.end();
-  await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-  await admin.end();
+  try {
+    await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await admin.query(`DROP ROLE IF EXISTS ${restrictedRole}`);
+  } finally { await admin.end(); }
 });
 
 beforeEach(async () => {
   await pool.query('TRUNCATE autos, flyer_analysis_jobs, media_cleanup_jobs, configuracion, chat_logs, ai_model_policy, ai_usage_events, ai_catalog_reports RESTART IDENTITY CASCADE');
+});
+
+async function inMigrationSchema(run: (connection: PoolClient, name: string) => Promise<void>) {
+  const name = `${schema}_${randomUUID().slice(0, 8)}`;
+  const connection = await pool.connect();
+  try {
+    await connection.query(`CREATE SCHEMA ${name}; SET search_path TO ${name}, public`);
+    await run(connection, name);
+  } finally {
+    try {
+      await connection.query('RESET search_path');
+      await connection.query(`DROP SCHEMA IF EXISTS ${name} CASCADE`);
+    } finally { connection.release(); }
+  }
+}
+
+it('registra sólo migraciones confirmadas y reanuda después de una sentencia fallida', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'centronea-migrations-'));
+  const directory = pathToFileURL(folder + sep);
+  const first = join(folder, '001_first.sql');
+  const second = join(folder, '002_second.sql');
+  try {
+    await writeFile(first, 'CREATE TABLE first_table (value text);');
+    await writeFile(second, 'CREATE TABLE second_table (value text); SELECT missing_column FROM second_table;');
+    await inMigrationSchema(async connection => {
+      await expect(migrate(connection, { directory })).rejects.toThrow('002_second.sql');
+      const { rows: [state] } = await connection.query(`SELECT to_regclass('first_table') AS first,
+        to_regclass('second_table') AS second,
+        (SELECT count(*)::int FROM centronea_schema_migrations) AS recorded`);
+      expect(state).toEqual({ first: 'first_table', second: null, recorded: 1 });
+
+      await writeFile(second, "CREATE TABLE second_table (value text); INSERT INTO second_table VALUES ('a;b');");
+      expect(await migrate(connection, { directory })).toEqual(['002_second.sql']);
+      expect(await migrate(connection, { directory })).toEqual([]);
+      expect((await connection.query('SELECT value FROM second_table')).rows).toEqual([{ value: 'a;b' }]);
+      await writeFile(first, 'CREATE TABLE first_table (value integer);');
+      await expect(migrate(connection, { directory })).rejects.toThrow('historial registrado');
+    });
+  } finally {
+    await Promise.all([rm(first, { force: true }), rm(second, { force: true })]);
+    await rmdir(folder);
+  }
+});
+
+it('verifica el historial de una base previa antes de registrar el baseline y aplicar la 015', async () => {
+  await inMigrationSchema(async connection => {
+    await migrate(connection);
+    await connection.query('DROP TABLE centronea_schema_migrations; ALTER TABLE media_cleanup_jobs DROP COLUMN lease_until');
+    await expect(migrate(connection)).rejects.toThrow('--baseline');
+    await connection.query('ALTER TABLE autos DISABLE TRIGGER trg_autos_after_delete_cleanup');
+    await expect(migrate(connection, { baseline: true })).rejects.toThrow('trg_autos_after_delete_cleanup');
+    await connection.query('ALTER TABLE autos ENABLE TRIGGER trg_autos_after_delete_cleanup');
+    expect((await migrate(connection, { baseline: true })).at(-1)).toBe('014_ai_provider_policy.sql');
+    expect(await migrate(connection)).toEqual(['015_reserve_media_cleanup_jobs.sql']);
+    expect(await migrate(connection)).toEqual([]);
+  });
+});
+
+it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
+  await inMigrationSchema(async (connection, name) => {
+    const other = await pool.connect();
+    try {
+      await other.query(`SET search_path TO ${name}, public`);
+      const applied = (await Promise.all([migrate(connection), migrate(other)])).flat().sort();
+      expect(applied[0]).toBe('000_base_schema.sql');
+      expect(applied.at(-1)).toBe('015_reserve_media_cleanup_jobs.sql');
+      expect(applied).toHaveLength(new Set(applied).size);
+      expect(await migrate(connection)).toEqual([]);
+    } finally {
+      try { await other.query('RESET search_path'); } finally { other.release(); }
+    }
+  });
+});
+
+it('ejecuta lecturas, escrituras y retención con las concesiones del rol de aplicación', async () => {
+  await pool.query("INSERT INTO chat_logs (creado_en) VALUES (now() - interval '31 days')");
+  await pool.query(`INSERT INTO ai_usage_events (workflow, provider, model, attempt, outcome, duration_ms, created_at)
+    VALUES ('chat', 'google', 'anterior', 1, 'ok', 10, now() - interval '91 days')`);
+  const connection = await pool.connect();
+  vi.stubEnv('CHAT_AUDIT_RETENTION_DAYS', '30');
+  try {
+    await connection.query(`SET ROLE ${restrictedRole}`);
+    runtime.sql = testSql(connection);
+    const fields = { ...vehicleDefaults, marca: 'Toyota', modelo: 'Corolla', anio: 2020, kilometros: 100,
+      precio: 100, precio_ars: null, descripcion: '', estado: 'Usado' as const, fotos: ['photo'] };
+    const id = randomUUID();
+    expect(await createAutoOnce(fields, id)).toBe(id);
+    expect((await getAutoById(id, true))?.id).toBe(id);
+    expect(await claimFlyerJobs(1)).toHaveLength(1);
+    expect(await enqueueMediaCleanup(['old'], 'R2 no disponible')).toBeDefined();
+    const [job] = await claimMediaCleanupJobs(1);
+    expect(await markMediaCleanupComplete(job)).toBe(true);
+    await saveChatLog({ modelUsed: 'actual' });
+    await pruneChatLogs();
+    await expect(connection.query('SELECT mensaje_usuario FROM chat_logs')).rejects.toMatchObject({ code: '42501' });
+
+    expect(await publishPolicy(0, defaultAiPolicy)).toMatchObject({ revision: 1 });
+    expect(await getPolicyRevision()).toMatchObject({ revision: 1 });
+    await insertAiAttempt({ workflow: 'chat', provider: 'google', id: 'actual', ms: 10, outcome: 'ok', attempt: 1 });
+    expect(await listAiUsage()).toMatchObject([{ model: 'actual' }]);
+    await pruneAiUsage();
+    const claim = await claimCatalogReport();
+    if (!claim) throw new Error('Debe reservar un informe de catálogo');
+    const report = { createdAt: new Date().toISOString(), items: [], source: 'rules' as const };
+    await storeCatalogReport(claim, report);
+    expect(await getCatalogReport()).toEqual(report);
+  } finally {
+    runtime.sql = testSql(pool);
+    vi.unstubAllEnvs();
+    try { await connection.query('RESET ROLE'); } finally { connection.release(); }
+  }
+  expect((await pool.query('SELECT modelo_usado FROM chat_logs')).rows).toEqual([{ modelo_usado: 'actual' }]);
+  expect((await pool.query('SELECT model FROM ai_usage_events')).rows).toEqual([{ model: 'actual' }]);
 });
 
 it('publica y restaura políticas en Neon sin pisar una edición concurrente', async () => {
@@ -98,7 +213,7 @@ it('permite una revisión de catálogo diaria y reutiliza el resultado guardado'
 });
 
 async function createCar(photos = ['old-photo']) {
-  return (await pool.query<{ id: string }>('INSERT INTO autos (marca, modelo, fotos) VALUES ($1,$2,$3) RETURNING id', ['Toyota', 'Corolla', photos])).rows[0].id;
+  return (await pool.query<{ id: string }>('INSERT INTO autos (marca, modelo, anio, fotos) VALUES ($1,$2,2020,$3) RETURNING id', ['Toyota', 'Corolla', photos])).rows[0].id;
 }
 
 it('acepta una sola edición concurrente con la revisión de origen y difiere el borrado de sus fotos', async () => {
@@ -111,7 +226,7 @@ it('acepta una sola edición concurrente con la revisión de origen y difiere el
   expect(operations.filter(Boolean)).toHaveLength(1);
   const { rows } = await pool.query('SELECT urls, next_attempt_at > now() + interval \'48 hours\' AS deferred FROM media_cleanup_jobs');
   expect(rows).toEqual([{ urls: ['old-photo'], deferred: true }]);
-  expect(await getPendingMediaCleanupJobs()).toEqual([]);
+  expect(await claimMediaCleanupJobs(25)).toEqual([]);
 });
 
 it('la misma clave de publicación sólo crea un vehículo aun con dos solicitudes simultáneas', async () => {
@@ -256,17 +371,54 @@ it('un error de persistencia revierte también la confirmación del trabajo', as
 
 it('persiste compensaciones de subidas sin asociarlas a un vehículo', async () => {
   const id = await enqueueMediaCleanup(['https://photos.example/autos/new.webp'], 'R2 no disponible');
-  const [job] = await getPendingMediaCleanupJobs();
+  const [job] = await claimMediaCleanupJobs(25);
   expect(String(job.id)).toBe(String(id));
   expect(job.urls).toEqual(['https://photos.example/autos/new.webp']);
 });
 
+it('reserva la limpieza una sola vez y descarta los resultados de una reserva vencida', async () => {
+  const id = await enqueueMediaCleanup(['old'], 'R2 no disponible');
+  const reserved = (await Promise.all([claimMediaCleanupJobs(2), claimMediaCleanupJobs(2)])).flat();
+  expect(reserved).toHaveLength(1);
+  await pool.query("UPDATE media_cleanup_jobs SET lease_until = now() - interval '1 second' WHERE id = $1", [id]);
+  const [reclaimed] = await claimMediaCleanupJobs(1);
+  expect(reclaimed.id).toBe(id);
+  expect(reclaimed.lease).not.toBe(reserved[0].lease);
+  expect(await markMediaCleanupComplete(reserved[0])).toBe(false);
+  await markMediaCleanupFailed(reserved[0], 'Resultado anterior');
+  await markMediaCleanupFailed(reclaimed, 'Error vigente');
+  expect((await pool.query('SELECT attempts, last_error, lease_until, processed_at FROM media_cleanup_jobs')).rows).toEqual([
+    { attempts: 1, last_error: 'Error vigente', lease_until: null, processed_at: null },
+  ]);
+  expect(await claimMediaCleanupJobs(1)).toEqual([]);
+});
+
+it('conserva vendidos históricos sin fecha y requiere su condición para volver al catálogo', async () => {
+  const historical = await createCar();
+  const current = await createCar();
+  await pool.query("UPDATE autos SET estado = 'Vendido', deleted_at = now() WHERE id = $1", [historical]);
+  expect(await restoreAuto(historical)).toMatchObject({ estado: 'Vendido', sold_at: null });
+  expect(await markAutoSold(historical)).toMatchObject({ sold_at: null });
+  expect(await markAutoSold(current)).toMatchObject({ sold_at: expect.any(Date) });
+  const filters = { sold: 'only' } as const;
+  const sorted = await getPaginatedCatalog(filters, true);
+  expect(sorted.data.map(car => car.id)).toEqual([current, historical]);
+  const { selectCatalog } = await import('../../src/lib/catalogQuery.js');
+  const snapshot: CatalogPage = JSON.parse(JSON.stringify(sorted));
+  expect(selectCatalog(snapshot, filters, { admin: true }).data.map(car => car.id)).toEqual([current, historical]);
+
+  expect(await unmarkAutoSold(historical)).toBeNull();
+  expect(await getAutoById(historical)).toBeNull();
+  expect(await unmarkAutoSold(historical, 'Reservado')).toMatchObject({ sold_at: null });
+  expect(await getAutoById(historical)).toMatchObject({ estado: 'Reservado' });
+});
+
 it('busca marca, transmisión y equipamiento con datos controlados', async () => {
   await pool.query("INSERT INTO configuracion (clave, valor) VALUES ('usd_to_ars_rate','1200'),('catalog_version','1')");
-  await pool.query(`INSERT INTO autos (marca, modelo, descripcion, transmision, precio, fotos) VALUES
-    ('Renault','Koleos CVT','Caja automática CVT','Automática',30000,ARRAY['renault-photo']),
-    ('Toyota','Corolla','Tapizado de cuero','Manual',20000,ARRAY['toyota-photo']),
-    ('Ford','Ka','Cinco puertas','Manual',10000,ARRAY['ford-photo'])`);
+  await pool.query(`INSERT INTO autos (marca, modelo, descripcion, transmision, precio, anio, fotos) VALUES
+    ('Renault','Koleos CVT','Caja automática CVT','Automática',30000,2024,ARRAY['renault-photo']),
+    ('Toyota','Corolla','Tapizado de cuero','Manual',20000,2023,ARRAY['toyota-photo']),
+    ('Ford','Ka','Cinco puertas','Manual',10000,2020,ARRAY['ford-photo'])`);
   expect((await getPaginatedCatalog({ query: 'renault cvt' })).data.map(car => car.marca)).toEqual(['Renault']);
   const cvt = await getPaginatedCatalog({ query: 'cvt' });
   expect(cvt.total).toBe(1);
@@ -428,17 +580,43 @@ it('el vencimiento durante la reserva registra failed en SQL y nunca deja proces
   } finally { runtime.sql = original; }
 });
 
+it('omite fotos de un origen externo y vuelve a intentar errores de descarga de R2', async () => {
+  vi.stubEnv('R2_PUBLIC_URL', 'https://photos.example');
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'test-google-key');
+  const photos = ['https://photos.example/autos/plate.webp', 'https://external.example/legacy.webp'];
+  const id = await createCar(photos);
+  const download = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response('plate', { headers: { 'content-type': 'image/webp' } }));
+  vi.stubGlobal('fetch', download);
+  runtime.generate.mockResolvedValue({ text: JSON.stringify({ es_flyer: true, resumen_markdown: 'Condiciones verificadas' }) });
+  try {
+    await expect(scanCarForFinancing(id, photos)).rejects.toThrow('No se pudo leer');
+    expect((await pool.query('SELECT status, checked_urls FROM flyer_analysis_jobs')).rows).toEqual([
+      { status: 'failed', checked_urls: [photos[1]] },
+    ]);
+    await pool.query("UPDATE flyer_analysis_jobs SET processed_at = now() - interval '6 minutes'");
+    expect(await scanCarForFinancing(id, photos)).toBe('Condiciones verificadas');
+    expect(download.mock.calls.map(([url]) => url)).toEqual([photos[0], photos[0]]);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('la consulta local coincide con SQL en búsquedas, monedas, tipos, orden y páginas', async () => {
   const { selectCatalog } = await import('../../src/lib/catalogQuery.js');
   await pool.query("INSERT INTO configuracion (clave,valor) VALUES ('usd_to_ars_rate','1200')");
   await pool.query(`INSERT INTO autos (marca,modelo,descripcion,transmision,precio,precio_ars,anio,estado,tipo_vehiculo,kilometros,fotos) VALUES
     ('Renault','Koleos CVT','Caja automática CVT','Automática',30000,NULL,2024,'Usado','auto',40000,ARRAY['r']),
     ('Toyota','Corolla','Tapizado de cuero','Manual',20000,NULL,2023,'Usado','auto',20000,ARRAY['t']),
-    ('Ford','Ka MT','Cinco puertas','Manual',NULL,12000000,2020,'Usado','auto',50000,ARRAY['f']),
-    ('Honda','Wave','Moto urbana','Manual',1500,NULL,2026,'Nuevo','moto',0,ARRAY['h'])`);
+    ('Ford','Ka MT','Cinco puertas','Mecánica',NULL,12000000,2020,'Usado','auto',50000,ARRAY['f']),
+    ('Honda','Wave','Moto urbana','Manual',1500,NULL,2026,'Nuevo','moto',0,ARRAY['h']),
+    ('Citroën','C_3','Edición','Mecánica',10000,NULL,2022,'Usado','auto',10000,ARRAY['c1']),
+    ('Citroën','CX3','Edición',NULL,10000,NULL,2021,'Usado','auto',10000,ARRAY['c2'])`);
   for (const admin of [false, true]) {
     const snapshot: CatalogPage = JSON.parse(JSON.stringify(await getPaginatedCatalog({ pageSize: 100 }, admin)));
-    for (const query of ['', 'renault cvt', 'caja automática', 'Toyota cuero', 'mecánica', '0']) {
+    for (const query of ['', 'renault cvt', 'caja automática', 'Toyota cuero', 'mecánica', 'Citroen C_3', '0']) {
       for (const sortBy of ['price_asc', 'price_desc', 'year_desc', ...(admin ? ['created_desc', 'published_asc'] : [])]) {
         const filters = { query, sortBy, page: 1, pageSize: 2 };
         const sqlResult = await getPaginatedCatalog(filters, admin);

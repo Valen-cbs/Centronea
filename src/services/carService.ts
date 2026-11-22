@@ -12,6 +12,7 @@ import {
   vehicleSaveReceiptSchema, vehicleSectionReceiptSchema,
 } from '../../shared/vehicleCommands.js';
 import type { MutationReceipt } from '../../shared/vehicleCommands.js';
+import type { CarState } from '../../shared/vehiclePublication.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
 import type { EditableVehiclePhoto, UploadPhotoFile, VehiclePhotoRevision } from '../types/vehiclePhotos.js';
 
@@ -145,14 +146,17 @@ export async function emptyTrashCars() {
 
 async function changeCarSection<Result extends MutationReceipt>(
   auto: VehicleReference, action: 'sell' | 'unsell' | 'permanent-delete', schema: ZodType<Result>,
+  body?: { estado: CarState },
 ) {
-  const result = parseVehicleWriteReceipt(schema, await api.post(`/api/autos/${auto.id}?action=${action}`));
+  const path = `/api/autos/${auto.id}?action=${action}`;
+  const result = parseVehicleWriteReceipt(schema, body ? await api.post(path, body) : await api.post(path));
   applyVehicleMutationEffects(result.version, action, auto.id);
   return result;
 }
 
 export const markCarSold = (auto: VehicleReference) => changeCarSection(auto, 'sell', vehicleSectionReceiptSchema);
-export const unmarkCarSold = (auto: VehicleReference) => changeCarSection(auto, 'unsell', vehicleSectionReceiptSchema);
+export const unmarkCarSold = (auto: VehicleReference & { republishCondition?: CarState }) =>
+  changeCarSection(auto, 'unsell', vehicleSectionReceiptSchema, auto.republishCondition ? { estado: auto.republishCondition } : undefined);
 // La eliminación definitiva ya se confirmó en Neon; la limpieza de fotos se
 // procesa de forma durable en segundo plano y no debe bloquear ni ensuciar la
 // confirmación visible del administrador.

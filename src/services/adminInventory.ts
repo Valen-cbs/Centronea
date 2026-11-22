@@ -1,4 +1,5 @@
 import { getAdminSession } from '../lib/adminAuth.js';
+import { isPublishedVehicle, isSoldVehicle } from '../../shared/vehiclePublication.js';
 import { api } from '../lib/apiClient.js';
 import { getStoredCatalogVersion } from '../lib/catalogCache.js';
 import { isCatalogPage } from '../lib/catalogPayload.js';
@@ -25,17 +26,17 @@ export function createAdminInventoryQueries({ cache, readInventory, getKnownVers
     isCompleteCatalog(catalog) && !isCatalogVersionBehind(catalog.version, getKnownVersion());
   const peek = (options?: CachePeekOptions) => cache.peek(SNAPSHOT_KEY, isCurrent, options);
   const confirmedSnapshot = (catalog: Inventory): Inventory | null => isCurrent(catalog) ? catalog : null;
-  const snapshot = async (): Promise<Inventory | null> => {
+  const snapshot = async ({ force = false } = {}): Promise<Inventory | null> => {
     const catalog = await cache.read(SNAPSHOT_KEY,
       () => readInventory({ sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' }),
-      { ttlMs: INVENTORY_TTL_MS, accept: isCurrent });
+      { ttlMs: INVENTORY_TTL_MS, accept: isCurrent, force });
     return confirmedSnapshot(catalog);
   };
   return {
     peek, snapshot,
     joinPending: () => cache.joinPending<Inventory>(SNAPSHOT_KEY)?.then(confirmedSnapshot) ?? null,
-    async rows(filters: InventoryFilters = {}) {
-      const catalog = await snapshot();
+    async rows(filters: InventoryFilters = {}, options?: { force?: boolean }) {
+      const catalog = await snapshot(options);
       if (catalog) return selectInventory(catalog, filters);
       const params = { ...filters, photos: 'all' };
       return cache.read(`inventory:section:${JSON.stringify(params)}`, () => readInventory(params), { accept: () => false });
@@ -50,9 +51,7 @@ export function createAdminInventoryQueries({ cache, readInventory, getKnownVers
 
 function selectInventory(catalog: Inventory, filters: InventoryFilters): Inventory {
   const data = catalog.data.filter(car => filters.trash === 'only' ? Boolean(car.deleted_at)
-    : !car.deleted_at && (filters.sold === 'only'
-      ? Boolean(car.sold_at) || car.estado === 'Vendido'
-      : !car.sold_at && car.estado !== 'Vendido'));
+    : filters.sold === 'only' ? !car.deleted_at && isSoldVehicle(car) : isPublishedVehicle(car));
   return selectCatalog({ ...catalog, data, total: data.length }, filters, { admin: true });
 }
 

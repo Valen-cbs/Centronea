@@ -1,6 +1,7 @@
 import { getSql } from '../_lib/db.ts';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.ts';
 import { extractSearchCriteria } from '../../shared/catalogSearch.ts';
+import type { CarState } from '../../shared/vehiclePublication.ts';
 import type { z } from 'zod';
 import type { AutoQuery, autoCreateSchema, autoUpdateSchema } from '../_schemas/autoSchemas.ts';
 import type { AssignOwnerCommand, OwnerAssignmentRow, PhotoReplacementRow, ReplacePhotoCommand } from '../../shared/vehicleCommands.ts';
@@ -20,6 +21,10 @@ const ORDER_BY: Record<AutoQuery['sortBy'], string> & Partial<Record<string, str
   year_asc: 'anio ASC NULLS LAST, id DESC',
   year_desc: 'anio DESC NULLS LAST, id DESC',
 };
+
+// Las expresiones son internas. NFD y el rango de marcas coinciden con catalogSearch.
+const normalizeSearchSql = (expression: string) =>
+  `lower(regexp_replace(normalize(${expression}, NFD), U&'[\\0300-\\036F]', '', 'g'))`;
 
 export type CreateVehicle = z.output<typeof autoCreateSchema>;
 export type UpdateVehicle = z.output<typeof autoUpdateSchema>;
@@ -140,11 +145,10 @@ export async function getAnalyticsVehicleNames(ids?: string[]): Promise<VehicleI
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_vehiculo = null, sortBy = 'price_desc', page = 1,
   pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude', inventory = undefined }: CatalogQuery, isAdmin = false): Promise<CatalogRows> {
   const sql = getSql();
-  const { patterns, isAuto, isManual } = extractSearchCriteria(query);
-  const noPatterns = patterns.length === 0;
+  const { textTokens, isAuto, isManual } = extractSearchCriteria(query);
   const state = estado === 'Todos' ? null : estado;
   const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad' : `fotos[1:3] AS fotos`;
-  const needCorpus = !noPatterns || isAuto || isManual;
+  const needCorpus = textTokens.length > 0 || isAuto || isManual;
   const availabilityCondition = isAdmin && inventory === 'all' ? 'TRUE'
     : isAdmin && trash === 'only'
     ? 'deleted_at IS NOT NULL'
@@ -155,22 +159,16 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
   const orderBy = isAdmin && trash === 'only' && !['published_desc', 'published_asc', 'created_desc', 'created_asc'].includes(sortBy)
     ? 'deleted_at DESC, id DESC'
     : isAdmin && sold === 'only' && !['published_desc', 'published_asc', 'created_desc', 'created_asc'].includes(sortBy)
-      ? 'sold_at DESC, id DESC'
+      ? 'sold_at DESC NULLS LAST, id DESC'
       : ORDER_BY[sortBy] || ORDER_BY.price_desc;
-  const corpusSql = needCorpus
-    ? `translate(
-        lower(
-          marca || ' ' || modelo || ' ' || COALESCE(color, '') || ' ' || COALESCE(combustible, '') || ' ' ||
-          COALESCE(transmision, '') || ' ' || COALESCE(anio::text, '') || ' ' || COALESCE(descripcion, '') ||
-          CASE WHEN ${Boolean(isAdmin)} THEN
-            ' ' || COALESCE(estado, '') || ' ' || COALESCE(kilometros::text, '') || ' ' ||
-            COALESCE(precio::text, '') || ' ' || COALESCE(precio_ars::text, '')
-          ELSE '' END
-        ),
-        'áéíóúüñÁÉÍÓÚÜÑ',
-        'aeiouunAEIOUUN'
-      ) AS clean_corpus`
-    : `''::text AS clean_corpus`;
+  const corpus = `COALESCE(marca, '') || ' ' || COALESCE(modelo, '') || ' ' || COALESCE(color, '') || ' ' ||
+    COALESCE(combustible, '') || ' ' || COALESCE(transmision, '') || ' ' ||
+    COALESCE(anio::text, '') || ' ' || COALESCE(descripcion, '')`;
+  const adminCorpus = ` || ' ' || COALESCE(estado, '') || ' ' || COALESCE(kilometros::text, '') ||
+    ' ' || COALESCE(precio::text, '') || ' ' || COALESCE(precio_ars::text, '')`;
+  const corpusSql = needCorpus ? normalizeSearchSql(corpus + (isAdmin ? adminCorpus : '')) : "''::text";
+  const transmissionSql = isAuto || isManual ? normalizeSearchSql('transmision') : 'NULL::text';
+  const modelSql = isAuto || isManual ? normalizeSearchSql('modelo') : 'NULL::text';
 
   const rows = await sql`
     WITH catalog_config AS (
@@ -188,15 +186,18 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
         COALESCE(updated_at, fecha_agregacion)::text AS revision,
         catalog_state.exchange_rate AS catalog_exchange_rate,
         COALESCE(precio_ars, precio * catalog_state.exchange_rate) AS effective_price,
-        ${sql.unsafe(corpusSql)}
+        ${sql.unsafe(corpusSql)} AS clean_corpus, ${sql.unsafe(transmissionSql)} AS clean_transmission,
+        ${sql.unsafe(modelSql)} AS clean_model
       FROM autos CROSS JOIN catalog_state
       WHERE ${sql.unsafe(availabilityCondition)}
     ), filtered AS (
       SELECT * FROM with_corpus
-      WHERE (${noPatterns}::boolean OR clean_corpus ILIKE ALL(${patterns}::text[]))
+      WHERE NOT EXISTS (
+        SELECT 1 FROM unnest(${textTokens}::text[]) AS term(value) WHERE strpos(clean_corpus, term.value) = 0
+      )
         AND (${!isAuto}::boolean OR (
-          transmision ILIKE '%automat%' OR
-          transmision ILIKE '%cvt%' OR
+          clean_transmission LIKE '%automat%' OR
+          clean_transmission LIKE '%cvt%' OR
           clean_corpus ILIKE '%caja automatica%' OR
           clean_corpus ILIKE '%transmision automatica%' OR
           clean_corpus ILIKE '%transmision: automatica%' OR
@@ -208,17 +209,17 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
           clean_corpus ILIKE '%dsg%' OR
           clean_corpus ILIKE '%powershift%' OR
           clean_corpus ILIKE '%cvt%' OR
-          modelo ~* '\\y(at|6at|aut|tiptronic|cvt|dsg)\\y'
+          clean_model ~ '\\y(at|6at|aut|tiptronic|cvt|dsg)\\y'
         ))
         AND (${!isManual}::boolean OR (
-          transmision ILIKE '%manual%' OR
-          transmision ILIKE '%mecanic%' OR
+          clean_transmission LIKE '%manual%' OR
+          clean_transmission LIKE '%mecanic%' OR
           clean_corpus ILIKE '%caja manual%' OR
           clean_corpus ILIKE '%transmision manual%' OR
           clean_corpus ILIKE '%transmision: manual%' OR
           clean_corpus ILIKE '%caja mecanica%' OR
           clean_corpus ILIKE '%manual de%' OR
-          modelo ~* '\\y(mt|manual)\\y'
+          clean_model ~ '\\y(mt|manual)\\y'
         ))
         AND (${state}::text IS NULL OR estado = ${state})
         AND (${tipo_vehiculo}::text IS NULL OR tipo_vehiculo = ${tipo_vehiculo})
@@ -233,7 +234,9 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     )
     SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
-      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - 'effective_price' - CASE WHEN ${isAdmin} THEN ARRAY[]::text[] ELSE ARRAY['fecha_agregacion', 'updated_at'] END - 'clean_corpus' - 'catalog_exchange_rate' ORDER BY ${sql.unsafe(orderBy)}) FROM paged), '[]'::jsonb) AS data,
+      COALESCE((SELECT jsonb_agg(to_jsonb(paged) - CASE WHEN ${isAdmin} THEN ARRAY[]::text[] ELSE ARRAY['fecha_agregacion', 'updated_at'] END
+        - ARRAY['effective_price', 'clean_corpus', 'clean_transmission', 'clean_model', 'catalog_exchange_rate']
+        ORDER BY ${sql.unsafe(orderBy)}) FROM paged), '[]'::jsonb) AS data,
       (SELECT version FROM catalog_state) AS version,
       (SELECT exchange_rate FROM catalog_state) AS "exchangeRate"
   `;
@@ -341,33 +344,35 @@ export async function deleteAuto(id: string): Promise<{ id: string; soft_deleted
   return soft[0] ? { id: soft[0].id, soft_deleted: true } : null;
 }
 
-export async function restoreAuto(id: string): Promise<VehicleStatus | null> {
+export async function restoreAuto(id: string): Promise<(VehicleStatus & { estado: string | null }) | null> {
   const rows = await getSql()`
     UPDATE autos
     SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP
     WHERE id = ${id} AND deleted_at IS NOT NULL
-    RETURNING id, sold_at
+    RETURNING id, sold_at, estado
   `;
-  return (rows[0] as VehicleStatus | undefined) ?? null;
+  return (rows[0] as (VehicleStatus & { estado: string | null }) | undefined) ?? null;
 }
 
 export async function markAutoSold(id: string): Promise<VehicleStatus | null> {
   const rows = await getSql()`
     UPDATE autos
-    SET updated_at = CASE WHEN sold_at IS NULL THEN NOW() ELSE updated_at END,
-        sold_at = COALESCE(sold_at, NOW())
+    SET updated_at = CASE WHEN sold_at IS NULL AND estado IS DISTINCT FROM 'Vendido' THEN NOW() ELSE updated_at END,
+        sold_at = CASE WHEN estado = 'Vendido' THEN sold_at ELSE COALESCE(sold_at, NOW()) END
     WHERE id = ${id} AND deleted_at IS NULL
     RETURNING id, sold_at
   `;
   return (rows[0] as VehicleStatus | undefined) ?? null;
 }
 
-export async function unmarkAutoSold(id: string): Promise<VehicleStatus | null> {
+export async function unmarkAutoSold(id: string, condition?: CarState): Promise<VehicleStatus | null> {
   const rows = await getSql()`
     UPDATE autos
-    SET updated_at = CASE WHEN sold_at IS NOT NULL THEN NOW() ELSE updated_at END,
-        sold_at = NULL
+    SET updated_at = CASE WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN NOW() ELSE updated_at END,
+        sold_at = NULL,
+        estado = CASE WHEN estado = 'Vendido' THEN ${condition ?? null} ELSE estado END
     WHERE id = ${id} AND deleted_at IS NULL
+      AND (estado IS DISTINCT FROM 'Vendido' OR ${condition ?? null}::text IS NOT NULL)
     RETURNING id, sold_at
   `;
   return (rows[0] as VehicleStatus | undefined) ?? null;

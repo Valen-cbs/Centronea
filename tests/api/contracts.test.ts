@@ -400,7 +400,7 @@ describe('sold vehicles and archive transitions', () => {
     [{ photos: 'all', sortBy: 'published_desc' }, 'COALESCE(updated_at, fecha_agregacion) DESC NULLS LAST, id DESC'],
     [{ sold: 'only', sortBy: 'created_desc' }, 'fecha_agregacion DESC NULLS LAST, id DESC'],
     [{ sold: 'only', sortBy: 'published_asc' }, 'COALESCE(updated_at, fecha_agregacion) ASC NULLS LAST, id ASC'],
-    [{ sold: 'only', sortBy: 'year_desc' }, 'sold_at DESC, id DESC'],
+    [{ sold: 'only', sortBy: 'year_desc' }, 'sold_at DESC NULLS LAST, id DESC'],
     [{ trash: 'only', sortBy: 'published_desc' }, 'COALESCE(updated_at, fecha_agregacion) DESC NULLS LAST, id DESC'],
     [{ trash: 'only', sortBy: 'created_asc' }, 'fecha_agregacion ASC NULLS LAST, id ASC'],
     [{ trash: 'only', sortBy: 'year_desc' }, 'deleted_at DESC, id DESC'],
@@ -448,9 +448,9 @@ describe('sold vehicles and archive transitions', () => {
       expect(result.body).toMatchObject({ ok: true, id, sold_at: soldAt });
     }
     const statement = sql.mock.calls[0][0].join(' ');
-    expect(statement).toContain('sold_at = COALESCE(sold_at, NOW())');
+    expect(statement).toContain("sold_at = CASE WHEN estado = 'Vendido' THEN sold_at ELSE COALESCE(sold_at, NOW()) END");
     expect(statement).toContain('AND deleted_at IS NULL');
-    expect(statement).not.toContain('estado =');
+    expect(statement).not.toMatch(/,\s*estado\s*=/);
     expect(statement).not.toContain('fotos =');
     expect(storage).not.toHaveBeenCalled();
   });
@@ -461,6 +461,19 @@ describe('sold vehicles and archive transitions', () => {
     expect(result.body).toMatchObject({ ok: true, sold_at: null });
     expect(sql.mock.calls[0][0].join(' ')).toContain('sold_at = NULL');
     expect(storage).not.toHaveBeenCalled();
+  });
+
+  it('requires an explicit condition when republication finds an old sale', async () => {
+    const query = { id, action: 'unsell' };
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...car, id, estado: 'Vendido', sold_at: null }]);
+    const missing = await call(detail, { method: 'POST', query, auth: true });
+    expect(missing.statusCode).toBe(409);
+    expect(missing.body.error).toContain('Elegí la condición');
+
+    sql.mockResolvedValueOnce([{ id, sold_at: null }]);
+    const republished = await call(detail, { method: 'POST', query, body: { estado: 'Reservado' }, auth: true });
+    expect(republished.statusCode).toBe(200);
+    expect(sql.mock.calls[2]).toContain('Reservado');
   });
 
   it.each(['sell', 'unsell'])('rejects %s while the vehicle is in trash', async (action) => {
@@ -515,6 +528,27 @@ describe('sold vehicles and archive transitions', () => {
     expect(admin.body.fotos).toEqual(car.fotos);
     expect(admin.headers['Cache-Control']).toContain('no-store');
     expect((await call(detail, { query: { id, fotosOnly: '1' } })).statusCode).toBe(404);
+  });
+
+  it.each(['false', '0'])('interprets fotosOnly=%s as a detail read', async fotosOnly => {
+    sql.mockResolvedValueOnce([{ ...car, id }]);
+    const detailRead = await call(detail, { query: { id, fotosOnly } });
+    expect(detailRead.body).toMatchObject({ id, marca: car.marca });
+    expect(detailRead.headers['Cache-Control']).toContain('s-maxage=60');
+  });
+
+  it('keeps the photos alias and rejects invalid commands before touching the vehicle', async () => {
+    sql.mockResolvedValueOnce([{ fotos: car.fotos }]);
+    const photos = await call(detail, { query: { id, action: 'fotos' } });
+    expect(photos.body.fotos).toEqual(car.fotos);
+    expect(photos.headers['Cache-Control']).toContain('s-maxage=300');
+    sql.mockClear();
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      const invalid = await call(detail, { method, query: { id, action: 'typo' }, body: car, auth: true });
+      expect(invalid.statusCode).toBe(400);
+      expect(invalid.headers['Vercel-CDN-Cache-Control']).toBe('no-store');
+    }
+    expect(sql).not.toHaveBeenCalled();
   });
 
   it('excludes sold vehicles from agent inventory, sitemap and manual carousel selections', async () => {

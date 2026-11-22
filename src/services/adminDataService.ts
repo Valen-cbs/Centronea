@@ -5,6 +5,7 @@ import { isCompleteCatalog } from '../lib/catalogQuery.js';
 import { getCachedAdminAuto } from './catalogService.js';
 import { fetchAdminInventorySnapshot, getCachedAdminInventory, refreshRetainedAdminAuto } from './adminInventory.js';
 import { CAR_OWNERS } from '../../shared/carOwners.js';
+import { isSoldVehicle } from '../../shared/vehiclePublication.js';
 import { getCachedAdminData, readAdminData, invalidateAdminData, setCachedAdminData } from './adminDataCache.js';
 import type { AdminReadOptions } from './adminDataCache.js';
 import type { CachePeekOptions } from '../lib/readCache.js';
@@ -37,7 +38,7 @@ function summarizeAdminInventory(inventory: CatalogPage<AdminVehicleRow> | null)
   const counts = { total: inventory.total, published: 0, sold: 0, trash: 0, owners };
   for (const row of inventory.data) {
     if (row.deleted_at) counts.trash++;
-    else if (row.sold_at || row.estado === 'Vendido') counts.sold++;
+    else if (isSoldVehicle(row)) counts.sold++;
     else counts.published++;
     const owner = row.propietario ?? 'Sin asignar';
     if (Object.hasOwn(owners, owner)) owners[owner]++;

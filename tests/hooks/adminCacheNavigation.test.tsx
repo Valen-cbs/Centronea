@@ -33,7 +33,7 @@ it('opens an editable complete private row without an extra request or disabled 
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('Corolla');
 });
 
-it('keeps admin filters, pagination and repeated focus in memory, then refreshes after expiry', async () => {
+it('revalidates retained private rows on focus and groups repeated focus events', async () => {
   let now = 1_000_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const get = vi.spyOn(api, 'get').mockResolvedValue({ data: [{ id: 'one', marca: 'Ford', precio: 100 }], total: 1, version: '100', exchangeRate: 1200 });
@@ -41,11 +41,39 @@ it('keeps admin filters, pagination and repeated focus in memory, then refreshes
   await waitFor(() => expect(result.current.autos).toHaveLength(1));
   rerender({ query: 'Ford' });
   await waitFor(() => expect(result.current.autos).toHaveLength(1));
-  for (let index = 0; index < 3; index++) await act(async () => window.dispatchEvent(new Event('focus')));
   expect(get).toHaveBeenCalledOnce();
-  now += 300_001;
-  await act(async () => window.dispatchEvent(new Event('focus')));
+  get.mockResolvedValue({ data: [{ id: 'two', marca: 'Ford', precio: 200 }], total: 1, version: '200', exchangeRate: 1200 });
+  for (let index = 0; index < 3; index++) await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(result.current.autos.map(auto => auto.id)).toEqual(['two']);
   expect(get).toHaveBeenCalledTimes(2);
+  now += 30_001;
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(get).toHaveBeenCalledTimes(3);
+});
+
+it('refreshes only the matching private detail from another tab and respects the draft guard', async () => {
+  let draftDirty = false;
+  const shouldRevalidate = () => !draftDirty;
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ id: 'one', modelo: 'Inicial', revision: '100' });
+  const { result } = renderHook(() => useAutoDetail('one', { admin: true, shouldRevalidate }), {
+    wrapper: ({ children }) => <TestRouter initialEntries={['/admin/editar/one']}>{children}</TestRouter>,
+  });
+  await waitFor(() => expect(result.current.auto?.modelo).toBe('Inicial'));
+  get.mockResolvedValue({ id: 'one', modelo: 'Actualizado', revision: '200' });
+  const notifyTab = async (id: string) => act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'centronea_admin_inventory_change', newValue: JSON.stringify({ action: 'update', id }),
+    }));
+  });
+  await notifyTab('another');
+  expect(get).toHaveBeenCalledOnce();
+  await notifyTab('one');
+  expect(result.current.auto?.modelo).toBe('Actualizado');
+  expect(get).toHaveBeenCalledTimes(2);
+  draftDirty = true;
+  await notifyTab('one');
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(result.current.auto?.revision).toBe('200');
 });
 
 it('reuses the home overview and analytics across navigation and focus but refreshes confirmed changes', async () => {

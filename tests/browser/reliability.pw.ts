@@ -11,6 +11,7 @@ const vehicleId = '10000000-0000-4000-8000-000000000001';
 async function mockFleet(page: Page, origin: string) {
   const originalPhoto = `${origin}/fixtures/original.png`;
   const uploadedPhoto = `${origin}/fixtures/uploaded.png`;
+  const alternatePhoto = `${origin}/fixtures/alternate.png`;
   const rows = Array.from({ length: 24 }, (_, index) => ({
     id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     marca: 'Ford', modelo: `Prueba ${index + 1}`, anio: 2022, estado: 'Usado', tipo_vehiculo: 'auto',
@@ -127,7 +128,11 @@ async function mockFleet(page: Page, origin: string) {
     delaySave: (gate: Promise<void>) => { saveGate = gate; },
     rejectSave: (message: string) => { saveError = message; },
     confirmCrops: () => { confirmCrop = true; },
-    uploads, saves, crops, creations, editRevisions, detailReads, originalPhoto, uploadedPhoto,
+    addExistingPhoto: () => {
+      rows[0].fotos.push(alternatePhoto);
+      rows[0].fotos_total = rows[0].fotos.length;
+    },
+    uploads, saves, crops, creations, editRevisions, detailReads, originalPhoto, uploadedPhoto, alternatePhoto,
   };
 }
 
@@ -278,7 +283,7 @@ test('usa la última lectura privada al volver al admin y abre propietarios dura
     await openOwners.click();
     const dialog = page.getByRole('dialog', { name: 'Asignar propietarios' });
     await expect(dialog.getByRole('heading', { name: 'Ford Prueba 1' })).toBeVisible();
-    await expect(dialog.getByText('Actualizando pendientes…')).toBeVisible();
+    await expect(dialog.getByRole('status')).toHaveText('Actualizando…');
     await dialog.getByRole('radio', { name: 'Miguel', exact: true }).check();
     await expect(dialog.getByRole('button', { name: 'Guardar y finalizar' })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Cerrar asignación' }).click();
@@ -341,6 +346,52 @@ test('inicia sesión, edita un vehículo con una foto nueva y recibe una confirm
   }
   expect(fleet.uploads).toEqual([expect.objectContaining({ autoId: vehicleId, dataUrl: expect.stringMatching(/^data:image\//) })]);
   expect(fleet.saves).toEqual([expect.objectContaining({ modelo: 'Prueba editada', fotos: [fleet.originalPhoto, fleet.uploadedPhoto] })]);
+});
+
+test('permite reordenar las fotos con teclado en una pantalla de 320 px', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const fleet = await mockFleet(page, String(baseURL));
+  fleet.addExistingPhoto();
+  await login(page);
+  await page.goto(`/admin/editar/${vehicleId}`);
+
+  const firstImage = page.getByRole('button', { name: 'Ampliar foto 1' }).locator('img');
+  await expect(firstImage).toHaveAttribute('src', fleet.originalPhoto);
+  const handle = page.getByRole('button', { name: 'Mover foto Portada' });
+  await handle.focus();
+  const scrollPosition = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('ArrowDown');
+  await expect(firstImage).toHaveAttribute('src', fleet.alternatePhoto);
+  await expect(page.getByRole('button', { name: 'Mover foto Actual' })).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollPosition);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('el aviso de borrador recibe foco y Escape antes que la cotización en 320 px', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await mockFleet(page, String(baseURL));
+  await login(page);
+  const nav = page.getByRole('navigation', { name: 'Navegación móvil' });
+  await nav.getByRole('button', { name: 'Publicar vehículo', exact: true }).click();
+  await page.getByRole('textbox', { name: /Modelo y Versión/ }).fill('Borrador abierto');
+  await nav.getByRole('button', { name: 'Abrir herramientas' }).click();
+  await page.getByRole('button', { name: 'Cotización del Dólar', exact: true }).click();
+  const rate = page.getByRole('dialog', { name: 'Cotización del dólar' });
+  await expect(rate).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  const draft = page.getByRole('dialog', { name: '¿Guardar antes de salir?' });
+  const continueEditing = draft.getByRole('button', { name: 'Continuar editando' });
+  await expect(continueEditing).toBeFocused();
+  expect(await continueEditing.evaluate(element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(draft).toHaveCount(0);
+  await expect(rate).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rate).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: /Modelo y Versión/ })).toHaveValue('Borrador abierto');
 });
 
 test('permite editar con la revisión del inventario mientras se comparte una lectura lenta', async ({ page, baseURL }) => {

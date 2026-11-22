@@ -5,11 +5,17 @@ export { autoPhotoUpdateSchema, autoOwnerAssignmentSchema } from '../../shared/v
 
 export type AutoQuery = z.output<typeof autoQuerySchema>;
 
-export const autoIdQuerySchema = z.object({
+export const autoIdQuerySchema = z.strictObject({ id: carIdSchema });
+export const autoReadQuerySchema = z.object({
   id: carIdSchema,
-  fotosOnly: z.union([z.string(), z.boolean()]).optional(),
-  action: z.string().optional(),
+  fotosOnly: z.union([z.enum(['1', 'true', '0', 'false', '']), z.boolean()]).optional()
+    .transform(value => value === true || value === '1' || value === 'true'),
+  action: z.literal('fotos').optional(),
+}).transform(({ id, fotosOnly, action }) => ({ id, fotosOnly: fotosOnly || action === 'fotos' }));
+export const autoActionQuerySchema = autoIdQuerySchema.extend({
+  action: z.enum(['assign-owner', 'update-photo', 'restore', 'sell', 'unsell', 'permanent-delete'], { error: 'Acción no válida' }),
 });
+export const autoRepublishSchema = z.strictObject({ estado: z.enum(CAR_STATES).optional() });
 export const autoQuerySchema = z.object({
   query: z.string().trim().max(200).optional().default(''),
   estado: z.enum(['Todos', ...CAR_STATES]).optional().default('Todos'),

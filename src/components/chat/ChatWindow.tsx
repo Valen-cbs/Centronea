@@ -36,6 +36,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
   const {
     messages,
     input,
+    inputError,
     setInput,
     isLoading,
     errorFallback,
@@ -329,6 +330,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
               {/* Barra de Entrada de CentroAI */}
               <ChatInputForm
                 input={input}
+                inputError={inputError}
                 setInput={setInput}
                 inputRef={inputRef}
                 isLoading={isLoading}

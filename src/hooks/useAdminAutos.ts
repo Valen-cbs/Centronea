@@ -1,11 +1,12 @@
 import { fetchAdminAutosRows, getCachedAdminCatalog, clearAdminCatalogCache } from '../services/catalogService.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useAutosMutations } from './useAutosMutations.js';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
 import type { InventoryFilters } from '../types/catalog.js';
 
 const readRetainedInventory = (filters: InventoryFilters) => getCachedAdminCatalog(filters, { allowStale: true });
+const FOCUS_REVALIDATION_INTERVAL_MS = 30_000;
 
 /**
  * Hook especializado para la administración de vehículos.
@@ -13,6 +14,7 @@ const readRetainedInventory = (filters: InventoryFilters) => getCachedAdminCatal
  * de fotos con las capacidades de mutación.
  */
 export function useAdminInventoryRows(filters: InventoryFilters = {}, { enabled = true } = {}) {
+  const lastFocusRefresh = useRef<number | null>(null);
   const { refetch: fetchRows, removeAutos, ...query } = useVehiclesQuery({
     filters: { ...filters, photos: 'all' },
     fetcher: fetchAdminAutosRows,
@@ -29,6 +31,13 @@ export function useAdminInventoryRows(filters: InventoryFilters = {}, { enabled 
   useEffect(() => {
     if (!enabled) return;
     return subscribeToAdminInventory(({ action, id }) => {
+      if (action === 'revalidate') {
+        const now = Date.now();
+        if (lastFocusRefresh.current !== null && now - lastFocusRefresh.current < FOCUS_REVALIDATION_INTERVAL_MS) return;
+        lastFocusRefresh.current = now;
+        void fetchRows({ force: true });
+        return;
+      }
       const inTrash = filters.trash === 'only';
       const inSold = filters.sold === 'only';
       if (action === 'empty-trash' && inTrash) removeAutos(null);

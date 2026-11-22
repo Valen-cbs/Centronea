@@ -106,13 +106,19 @@ npm run check:production-env  # Auditoría de consistencia de variables de entor
 
 ### Validación de persistencia y presupuesto
 
-`npm run test:database` usa exclusivamente `TEST_DATABASE_URL`, crea un esquema temporal con datos controlados y lo elimina al terminar. Ejecuta SQL real de reservas OCR, confirmaciones, búsquedas y compensaciones de fotos. No usa `DATABASE_URL`. CI lo ejecuta en PostgreSQL 16 aislado en cada PR.
+`npm run test:database` usa exclusivamente `TEST_DATABASE_URL`. En un PostgreSQL de prueba, ejecuta el migrador real en un esquema temporal y prueba las lecturas y escrituras con el rol de aplicación. CI lo ejecuta en PostgreSQL 16 aislado en cada PR.
 
 Para correr `npm run test:browser` localmente, descargá Chromium con `npx playwright install --only-shell chromium`. Playwright arranca el frontend compilado en loopback y simula las respuestas HTTP, las imágenes y el permiso de micrófono. GitHub Actions ejecuta los recorridos en cada PR. [Configuración](playwright.config.ts) · [Recorridos](tests/browser/reliability.pw.ts)
 
 El presupuesto inicial exige como máximo **150 KiB gzip (153.600 bytes)** en el alcance de `check:performance`; se mide por archivo. Incluye el router necesario para bloquear navegación con borradores pendientes. El control también impide cargar anticipadamente galería, chat completo y dependencias pesadas. Este tamaño no acredita LCP ni FPS.
 
 El override de Zod para `@vercel/cli-config` mantiene la misma rama 4 y evita su dependencia fijada en una versión vulnerable. Se puede retirar cuando Vercel publique ese ajuste. Happy DOM y los tipos de React son dependencias de desarrollo.
+
+### Migraciones
+
+Usá `MIGRATION_DATABASE_URL` con la conexión del propietario del esquema. `npm run migrate` aplica las migraciones pendientes en orden, una por transacción, y registra su checksum.
+
+En una base existente que ya tiene el historial hasta la migración 014, ejecutá primero `npm run migrate -- --baseline`. El comando verifica columnas y triggers de esa instalación y registra el historial. Luego ejecutá `npm run migrate` para aplicar la 015, que incorpora la reserva de trabajos de limpieza de fotos. Si el esquema quedó en una versión intermedia, revisá primero el estado en una copia de la base. Aplicá las migraciones y, si usás el rol restringido, actualizá sus concesiones antes de desplegar. [Permisos del rol de aplicación](docs/security-runtime-role.sql)
 
 ### OCR de financiación y stock en memoria
 

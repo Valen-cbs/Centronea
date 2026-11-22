@@ -29,7 +29,9 @@ export type OwnerAssignmentRow = AssignOwnerCommand & { id: string };
 const mutationReceiptSchema = z.object({ ok: z.literal(true), version: z.string().nullable() });
 export const vehicleSaveReceiptSchema = mutationReceiptSchema.extend({ id: z.string().min(1).optional(), cleanupPending: z.boolean().optional() });
 export const vehicleDeleteReceiptSchema = mutationReceiptSchema.extend({ cleanupPending: z.boolean(), softDeleted: z.literal(true).optional() });
-export const vehicleSectionReceiptSchema = mutationReceiptSchema.extend({ id: z.string().min(1), sold_at: z.string().nullable() });
+export const vehicleSectionReceiptSchema = mutationReceiptSchema.extend({
+  id: z.string().min(1), sold_at: z.string().nullable(), estado: z.string().nullable().optional(),
+});
 export const permanentDeleteReceiptSchema = mutationReceiptSchema.extend({ id: z.string().min(1), cleanupPending: z.boolean() });
 export const emptyTrashReceiptSchema = mutationReceiptSchema.extend({ count: z.number().int().nonnegative() });
 export const replacePhotoReceiptSchema = mutationReceiptSchema.extend({ fotos: z.array(photoUrlSchema) });

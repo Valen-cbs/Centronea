@@ -1,4 +1,5 @@
 import { getExchangeRate } from './configService.ts';
+import { CHAT_CONTEXT_MESSAGES } from '../../shared/chatLimits.ts';
 import { withAbort } from '../_lib/abort.ts';
 import { rememberData } from '../_lib/dataCache.ts';
 import { streamText } from 'ai';
@@ -71,7 +72,7 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
   const systemPrompt = buildAgentSystemPrompt(carsForPrompt, businessGuide, { currentCar });
   const contextMs = Date.now() - startedAt;
 
-  const conversationMessages = messages.slice(-10).map((m) => {
+  const conversationMessages = messages.slice(-CHAT_CONTEXT_MESSAGES).map((m) => {
     if (m.role === 'user') {
       return {
         role: 'user' as const,

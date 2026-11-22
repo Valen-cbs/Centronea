@@ -5,10 +5,11 @@ import { HttpError } from '../_lib/httpError.ts';
 import { invalidateData, rememberData } from '../_lib/dataCache.ts';
 import type { MeasureStage } from '../_lib/serverTiming.ts';
 import * as cleanupRepository from '../_repositories/mediaCleanupRepository.ts';
-import type { CleanupJobId } from '../_repositories/mediaCleanupRepository.ts';
+import type { MediaCleanupJob } from '../_repositories/mediaCleanupRepository.ts';
 import { waitUntil } from '@vercel/functions';
 import { scanCarForFinancing } from './flyerAnalysisService.ts';
 import { toPublicAuto as projectPublicAuto } from '../../shared/publicAuto.ts';
+import { requiresRepublishCondition, type CarState } from '../../shared/vehiclePublication.ts';
 import { getPhotoReferenceAliases, publishedPhotoUrl } from '../_lib/r2PhotoUrls.ts';
 import type {
   AssignOwnerCommand, AssignOwnerReceipt, EmptyTrashReceipt, MutationReceipt, PermanentDeleteReceipt,
@@ -106,20 +107,16 @@ export async function removeOrQueueUnusedImages(urls: string[]) {
   }
 }
 
-async function cleanupPhotos({ cleanup_job_id: jobId, cleanup_urls: urls = [] }: {
-  cleanup_job_id: CleanupJobId | null; cleanup_urls?: string[];
-}) {
-  if (!jobId || !urls.length) return false;
+async function processMediaCleanup(job: MediaCleanupJob) {
   try {
-    await removeUnusedImages(urls);
-    await cleanupRepository.markMediaCleanupComplete(jobId);
-    return false;
+    await removeUnusedImages(job.urls);
+    return await cleanupRepository.markMediaCleanupComplete(job);
   } catch (error) {
     const message = describeError(error);
-    try { await cleanupRepository.markMediaCleanupFailed(jobId, message); }
+    try { await cleanupRepository.markMediaCleanupFailed(job, message); }
     catch (queueError) { console.error('[media cleanup] No se pudo registrar el reintento:', describeError(queueError)); }
-    console.error('[media cleanup] Reintento durable pendiente:', { jobId, message });
-    return true;
+    console.error('[media cleanup] Reintento durable pendiente:', { jobId: job.id, message });
+    return false;
   }
 }
 
@@ -133,10 +130,10 @@ function scheduleMediaCleanup(task: Promise<unknown>) {
 }
 
 export async function retryPendingMediaCleanup(limit = 25) {
-  const jobs = await cleanupRepository.getPendingMediaCleanupJobs(limit);
+  const jobs = await cleanupRepository.claimMediaCleanupJobs(limit);
   let completed = 0;
   for (const job of jobs) {
-    if (!await cleanupPhotos({ cleanup_job_id: job.id, cleanup_urls: job.urls })) completed += 1;
+    if (await processMediaCleanup(job)) completed += 1;
   }
   return { processed: jobs.length, completed, pending: jobs.length - completed };
 }
@@ -210,13 +207,18 @@ export async function restoreAuto(id: string) {
   if (!restored) throw new HttpError(404, 'Vehículo no encontrado en la papelera');
   invalidateData('vehicles');
   const version = await readCommittedCatalogVersion();
-  return { ok: true, id: restored.id, sold_at: restored.sold_at || null, version };
+  return { ok: true, id: restored.id, sold_at: restored.sold_at || null, estado: restored.estado, version };
 }
 
-async function finishArchivedMutation<Result extends { id: string }>(id: string, result: Result | null): Promise<MutationReceipt & Result> {
+async function finishArchivedMutation<Result extends { id: string }>(
+  id: string, result: Result | null, missingRepublishCondition = false,
+): Promise<MutationReceipt & Result> {
   if (!result) {
     const existing = await repository.getAutoById(id, true);
     if (!existing) throw new HttpError(404, 'Vehículo no encontrado');
+    if (missingRepublishCondition && !existing.deleted_at && requiresRepublishCondition(existing)) {
+      throw new HttpError(409, 'Elegí la condición del vehículo antes de volver a publicarlo.');
+    }
     throw new HttpError(409, 'El vehículo cambió de sección. Actualizá el listado y reintentá.');
   }
   invalidateData('vehicles');
@@ -228,8 +230,8 @@ export async function markAutoSold(id: string) {
   return finishArchivedMutation(id, await repository.markAutoSold(id));
 }
 
-export async function unmarkAutoSold(id: string) {
-  return finishArchivedMutation(id, await repository.unmarkAutoSold(id));
+export async function unmarkAutoSold(id: string, condition?: CarState) {
+  return finishArchivedMutation(id, await repository.unmarkAutoSold(id, condition), condition === undefined);
 }
 
 export async function permanentlyDeleteAuto(id: string): Promise<PermanentDeleteReceipt> {

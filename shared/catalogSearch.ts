@@ -3,11 +3,15 @@ const SPANISH_STOP_WORDS = new Set([
   'por', 'para', 'caja', 'auto', 'autos', 'vehiculo', 'vehiculos',
 ]);
 
-export function parseSearchTokens(rawQuery?: string | null) {
-  const clean = (rawQuery || '')
+export function normalizeCatalogText(value: string): string {
+  return value
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function parseSearchTokens(rawQuery?: string | null) {
+  const clean = normalizeCatalogText(rawQuery || '')
     .replace(/(\d+),(\d+)/g, '$1.$2')
     .replace(/[^\w\s.]/g, ' ')
     .replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
@@ -36,7 +40,6 @@ export function extractSearchCriteria(rawQuery?: string | null) {
   return {
     tokens,
     textTokens,
-    patterns: textTokens.map((t) => `%${t}%`),
     isAuto,
     isManual,
   };

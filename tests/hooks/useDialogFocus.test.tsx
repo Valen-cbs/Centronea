@@ -1,8 +1,9 @@
 /** @vitest-environment happy-dom */
-import { useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import UnsavedChangesModal from '../../src/components/admin/UnsavedChangesModal.jsx';
+import { useDialogFocus } from '../../src/hooks/useDialogFocus.js';
 
 it('confina Tab, restaura el foco y permite cerrar con Escape sin desplazar la página', () => {
   const scroll = vi.spyOn(window, 'scrollTo');
@@ -27,4 +28,38 @@ it('confina Tab, restaura el foco y permite cerrar con Escape sin desplazar la p
   expect(document.activeElement).toBe(opener);
   expect(scroll).not.toHaveBeenCalled();
   scroll.mockRestore();
+});
+
+it('limita el foco y Escape al último diálogo y devuelve el foco al anterior', () => {
+  function Dialog({ name, onClose, children }: { name: string; onClose: () => void; children: ReactNode }) {
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useDialogFocus({ isOpen: true, dialogRef, onClose });
+    return <div ref={dialogRef} role="dialog" aria-label={name} tabIndex={-1}>{children}</div>;
+  }
+  function Fixture() {
+    const [lower, setLower] = useState(false);
+    const [upper, setUpper] = useState(false);
+    return <>
+      <button onClick={() => setLower(true)}>Abrir</button>
+      {lower && <Dialog name="Primero" onClose={() => setLower(false)}>
+        <button onClick={() => setUpper(true)}>Superponer</button>
+      </Dialog>}
+      {upper && <Dialog name="Segundo" onClose={() => setUpper(false)}><button>Confirmar</button></Dialog>}
+    </>;
+  }
+  render(<Fixture />);
+  const opener = screen.getByRole('button', { name: 'Abrir' });
+  opener.focus();
+  fireEvent.click(opener);
+  const lower = screen.getByRole('button', { name: 'Superponer' });
+  fireEvent.click(lower);
+  const upper = screen.getByRole('button', { name: 'Confirmar' });
+  expect(document.activeElement).toBe(upper);
+  lower.focus();
+  expect(document.activeElement).toBe(upper);
+  fireEvent.keyDown(upper, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: 'Segundo' })).toBeNull();
+  expect(document.activeElement).toBe(lower);
+  fireEvent.keyDown(lower, { key: 'Escape' });
+  expect(document.activeElement).toBe(opener);
 });
