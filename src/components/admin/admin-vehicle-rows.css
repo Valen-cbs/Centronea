@@ -25,6 +25,9 @@
 }
 .admin-ui .admin-compact-row :is(.admin-vehicle-actions, .admin-trash-actions) button:first-child { color: var(--admin-text); border-color: var(--admin-line); }
 .admin-ui .admin-compact-row :is(.admin-vehicle-actions, .admin-trash-actions) button:hover { background: var(--admin-soft); }
+@media (width < 700px) {
+  .admin-ui .admin-compact-row .admin-vehicle-actions { justify-content: center; }
+}
 @media (min-width: 700px) {
   .admin-ui .admin-compact-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 16px; }
   .admin-ui .admin-compact-row .admin-vehicle-thumbnail { width: 76px; height: 56px; }
