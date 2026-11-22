@@ -26,7 +26,7 @@ export default createRouter({
       if (req.query?.view === 'analytics-day') return res.status(200).json(await getAdminAnalyticsDay(req.query?.date, req.query?.end));
       if (req.query?.view === 'ai-models') {
         const refresh = req.query.refresh === '1';
-        return res.json(await Promise.all([listProviderModels('google', refresh), listProviderModels('groq', refresh)]));
+        return res.json(await Promise.all([listProviderModels('google', true), listProviderModels('groq', refresh)]));
       }
       if (req.query?.view === 'ai-policy') return res.json(await getPolicyRevision());
       if (req.query?.view === 'ai-usage') return res.json(await listAiUsage());

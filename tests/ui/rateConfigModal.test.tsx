@@ -2,7 +2,7 @@
 import { assertTestValue, requireTestValue } from '../helpers/requireTestValue.js';
 import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import RateConfigModal from '../../src/components/admin/RateConfigModal.jsx';
 const mocks = vi.hoisted(() => ({ put: vi.fn(), update: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock('../../src/contexts/ConfigContext.jsx', () => ({ useConfig: () => ({ usdToArsRate: 1545, updateUsdToArsRate: mocks.update }) }));
@@ -136,4 +136,45 @@ it('ajusta desde los valores vecinos y cancela el arrastre sin seguir cambiando 
   fireEvent.pointerMove(wheel, { pointerId: 2, clientY: 24 });
   expect(input.value).toBe('1549');
   expect(mocks.put).not.toHaveBeenCalled();
+});
+
+it('sigue el gesto y recorre más filas al soltar rápido que al soltar despacio o hacer una pausa', () => {
+  const frames: FrameRequestCallback[] = [];
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+  const { unmount } = render(<RateConfigModal onClose={vi.fn()} />);
+  try {
+    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: /Nueva cotización/ });
+    const wheel = requireTestValue(input.closest('.rate-config-wheel'), 'rate wheel');
+    const drag = (moveAt: number, releaseAt: number) => {
+      const events = [
+        [createEvent.pointerDown(wheel, { pointerId: 1, clientY: 200, button: 0 }), 100],
+        [createEvent.pointerMove(wheel, { pointerId: 1, clientY: 156 }), moveAt],
+        [createEvent.pointerUp(wheel, { pointerId: 1, clientY: 156 }), releaseAt],
+      ] as const;
+      for (const [event, timestamp] of events) {
+        Object.defineProperty(event, 'timeStamp', { value: timestamp });
+        fireEvent(wheel, event);
+      }
+    };
+
+    drag(400, 405);
+    expect(input.value).toBe('1546');
+    expect(wheel.classList.contains('is-gliding')).toBe(false);
+    fireEvent.change(input, { target: { value: '1545' } });
+    drag(120, 260);
+    expect(input.value).toBe('1546');
+    expect(wheel.classList.contains('is-gliding')).toBe(false);
+    fireEvent.change(input, { target: { value: '1545' } });
+    drag(120, 125);
+    expect(input.value).toBe('1546');
+    expect(wheel.classList.contains('is-gliding')).toBe(true);
+    const finish = requireTestValue(frames.pop(), 'animation frame');
+    act(() => finish(performance.now() + 1000));
+    expect(Number(input.value)).toBeGreaterThan(1546);
+    expect(wheel.classList.contains('is-gliding')).toBe(false);
+    expect(mocks.put).not.toHaveBeenCalled();
+  } finally {
+    unmount();
+    raf.mockRestore();
+  }
 });

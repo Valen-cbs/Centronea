@@ -45,6 +45,8 @@ it('paginates Gemini discovery and exposes only known capabilities with no key i
     { name: 'models/gemini-3.8-flash-tts', supportedGenerationMethods: ['generateContent'] },
   ], nextPageToken: 'next' }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ models: [
     { name: 'models/gemini-4-argon', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.7-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/gemini-2.5-pro', supportedGenerationMethods: ['generateContent'] },
   ] }) });
@@ -55,6 +57,12 @@ it('paginates Gemini discovery and exposes only known capabilities with no key i
   ]);
   expect(fetch.mock.calls[1][0].searchParams.get('pageToken')).toBe('next');
   expect(fetch.mock.calls[0][0].searchParams.has('key')).toBe(false);
+  expect(fetch.mock.calls[0][1]).toMatchObject({ cache: 'no-store', headers: { 'x-goog-api-key': 'test-google-key' } });
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ models: [
+    { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+  ] }) });
+  expect((await listProviderModels('google', true)).models.map(model => model.id)).toEqual(['gemini-3.5-flash-lite']);
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it('shares concurrent Groq discovery, keeps the last list on failure and recovers on retry', async () => {

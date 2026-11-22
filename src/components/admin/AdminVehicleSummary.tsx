@@ -20,10 +20,10 @@ export default function AdminVehicleSummary({ auto, children, showCondition = tr
     <div className="admin-compact-info">
       <p className="admin-vehicle-name">{auto.marca} {auto.modelo} <span className="admin-compact-year">({auto.anio || '—'})</span></p>
       <div className="admin-compact-facts">
-        <span className="admin-owner-badge" style={{ '--owner-color': owner.color } as CSSProperties} aria-label={`Propietario: ${ownerLabel}`}>{ownerLabel}</span>
         <span className="admin-price">{auto.precio_ars ? `$ ${formatPrice(auto.precio_ars)} ARS` : auto.precio ? `US$ ${formatPrice(auto.precio)}` : 'Sin precio'}</span>
         {showCondition && auto.estado && <span className="admin-compact-condition">{auto.estado}</span>}
         <span className="admin-compact-mileage"><MileageDisplay value={auto.kilometros} estado={auto.estado} /></span>
+        <span className="admin-owner-badge" style={{ '--owner-color': owner.color } as CSSProperties} aria-label={`Propietario: ${ownerLabel}`}>{ownerLabel}</span>
       </div>
       {children && <div className="admin-compact-status">{children}</div>}
     </div>

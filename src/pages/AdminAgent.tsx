@@ -35,15 +35,15 @@ export default function AdminAgent() {
   };
 
   return (
-    <AdminWorkspace title="CentroAI" mobileTitle="CentroAI" description="Guía comercial, modelos y consumo de IA." activeTool="agent" onNavigate={navigation.requestNavigation} onBack={() => navigation.requestNavigation('/admin')} onRequestAction={navigation.requestAction} onDiscardChanges={navigation.allowNextUnload} isDirty={isDirty || modelsDirty} saving={saving || modelsSaving} actions={!showModels && (
+    <AdminWorkspace title="CentroAI" mobileTitle="CentroAI" activeTool="agent" onNavigate={navigation.requestNavigation} onBack={() => navigation.requestNavigation('/admin')} onRequestAction={navigation.requestAction} onDiscardChanges={navigation.allowNextUnload} isDirty={isDirty || modelsDirty} saving={saving || modelsSaving} actions={!showModels && (
       <button type="button" onClick={handleSave} disabled={saving || loading || Boolean(loadError) || !guideText.trim()} className="btn-secondary admin-tool-action admin-tool-primary gap-2">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         <span>{saving ? 'Guardando...' : 'Guardar'}</span>
       </button>)
     }>
-      <div className="flex flex-wrap gap-2 mb-3" aria-label="Secciones de CentroAI">
-        <button type="button" aria-pressed={!showModels} className="btn-secondary min-h-10 touch-manipulation" onClick={() => setShowModels(false)}>Guía comercial</button>
-        <button type="button" aria-pressed={showModels} className="btn-secondary min-h-10 touch-manipulation" onClick={() => { setModelsVisited(true); setShowModels(true); }}>Modelos y consumo</button>
+      <div className="admin-section-tabs" role="group" aria-label="Secciones de CentroAI">
+        <button type="button" aria-pressed={!showModels} className="touch-manipulation" onClick={() => setShowModels(false)}>Guía comercial</button>
+        <button type="button" aria-pressed={showModels} className="touch-manipulation" onClick={() => { setModelsVisited(true); setShowModels(true); }}>Modelos y consumo</button>
       </div>
       {modelsVisited && <div hidden={!showModels}><Suspense fallback={<p role="status">Cargando modelos…</p>}>
         <AdminAiModels ref={models} onDirtyChange={setModelsDirty} onBusyChange={setModelsSaving} onNavigate={navigation.requestNavigation} />

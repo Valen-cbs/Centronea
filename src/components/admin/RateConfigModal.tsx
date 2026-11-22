@@ -1,5 +1,5 @@
-import type { FormEvent } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { api } from '../../lib/apiClient.js';
@@ -8,6 +8,11 @@ import { Minus, Plus, Loader2, X } from 'lucide-react';
 import './rate-config.css';
 
 const ROW_HEIGHT = 44;
+const RELEASE_WINDOW_MS = 100;
+const MIN_RELEASE_SPEED = .24;
+const MAX_GLIDE_ROWS = 18;
+
+type WheelSample = { y: number; time: number };
 
 export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
   const { usdToArsRate, updateUsdToArsRate } = useConfig();
@@ -16,19 +21,66 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const wheelRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ pointerId: number; y: number; value: number; moved: boolean; offset: number } | null>(null);
+  const drag = useRef<{ pointerId: number; y: number; value: number; moved: boolean; offset: number; samples: WheelSample[] } | null>(null);
   const [newRate, setNewRate] = useState(String(usdToArsRate));
   const [updatingRate, setUpdatingRate] = useState(false);
   const rateRequestPending = useRef(false);
   const [wheelOffset, setWheelOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [gliding, setGliding] = useState(false);
+  const position = useRef(Number(usdToArsRate) || 1);
+  const animationFrame = useRef<number | null>(null);
+  const wheelTarget = useRef<number | null>(null);
+
+  const stopGlide = useCallback(() => {
+    if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current);
+    animationFrame.current = null;
+    wheelTarget.current = null;
+    setGliding(false);
+  }, []);
+
+  useEffect(() => () => {
+    if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current);
+  }, []);
+
+  const showPosition = useCallback((next: number) => {
+    position.current = Math.max(1, next);
+    const value = Math.round(position.current);
+    setNewRate(String(value));
+    setWheelOffset((value - position.current) * ROW_HEIGHT);
+  }, []);
+
+  const glideTo = useCallback((target: number, duration: number) => {
+    const start = position.current;
+    if (start === target || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      wheelTarget.current = null;
+      showPosition(target);
+      return;
+    }
+    const started = performance.now();
+    setGliding(true);
+    const tick = (now: number) => {
+      const progress = Math.min(1, Math.max(0, (now - started) / duration));
+      showPosition(start + (target - start) * (1 - (1 - progress) ** 3));
+      if (progress < 1) animationFrame.current = requestAnimationFrame(tick);
+      else stopGlide();
+    };
+    animationFrame.current = requestAnimationFrame(tick);
+  }, [showPosition, stopGlide]);
 
   const validRate = Number.isInteger(Number(newRate)) && Number(newRate) >= 1;
   const changed = Number(newRate) !== Number(usdToArsRate);
-  const adjustRate = (delta: number) => setNewRate(value => String(Math.max(1, (Number(value) || 1) + delta)));
+  const adjustRate = (delta: number) => {
+    stopGlide();
+    showPosition(Math.round(position.current) + delta);
+  };
   const rowStyle = (offset: number) => {
-    const distance = Math.abs(offset + wheelOffset / ROW_HEIGHT);
-    return { opacity: Math.max(0, 1 - distance * .42), transform: `scale(${1 - Math.min(distance, 2) * .2})` };
+    const distance = offset + wheelOffset / ROW_HEIGHT;
+    const depth = Math.min(Math.abs(distance), 2.5);
+    return {
+      opacity: Math.max(0, 1 - depth * .37),
+      transform: `perspective(300px) rotateX(${distance * -16}deg) scale(${1 - depth * .16})`,
+    };
   };
 
   useDialogFocus({ isOpen: true, dialogRef: cardRef, onClose, canClose: !updatingRate });
@@ -77,22 +129,53 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
     const wheel = wheelRef.current;
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
-      if (updatingRate || event.deltaY === 0) return;
-      setNewRate(value => String(Math.max(1, (Number(value) || 1) + (event.deltaY < 0 ? 1 : -1))));
+      if (updatingRate || drag.current || event.deltaY === 0) return;
+      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? ROW_HEIGHT * 4 : 1);
+      const steps = Math.min(MAX_GLIDE_ROWS, Math.max(1, Math.round(Math.abs(pixels) / ROW_HEIGHT)));
+      const target = Math.max(1, (wheelTarget.current ?? Math.round(position.current)) - Math.sign(pixels) * steps);
+      stopGlide();
+      if (Math.abs(target - position.current) <= 1) showPosition(target);
+      else {
+        wheelTarget.current = target;
+        glideTo(target, 260);
+      }
     };
     wheel?.addEventListener('wheel', handleWheel, { passive: false });
     return () => wheel?.removeEventListener('wheel', handleWheel);
-  }, [updatingRate]);
+  }, [updatingRate, glideTo, showPosition, stopGlide]);
 
-  const endDrag = () => {
+  const finishDrag = (event: PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const gesture = drag.current;
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
     drag.current = null;
     setDragging(false);
-    setWheelOffset(0);
+    const selected = Math.round(position.current);
+    if (!gesture.moved) {
+      showPosition(selected);
+      if (!cancelled && gesture.offset) adjustRate(gesture.offset);
+      else if (!cancelled) inputRef.current?.focus({ preventScroll: true });
+      return;
+    }
+
+    const latest = gesture.samples.at(-1);
+    const first = gesture.samples.find(sample => event.timeStamp - sample.time <= RELEASE_WINDOW_MS);
+    const elapsed = latest && first ? latest.time - first.time : 0;
+    const speed = latest && first && elapsed >= 8 ? (first.y - latest.y) / elapsed : 0;
+    if (cancelled || Math.abs(speed) < MIN_RELEASE_SPEED) {
+      showPosition(selected);
+      return;
+    }
+
+    const projection = Math.min(MAX_GLIDE_ROWS, Math.abs(speed) * 240 / ROW_HEIGHT);
+    const target = Math.max(1, Math.round(position.current + Math.sign(speed) * projection));
+    glideTo(target, 250 + 16 * projection);
   };
 
   const handleUpdateRate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!validRate || !changed || rateRequestPending.current) return;
+    stopGlide();
+    showPosition(Number(newRate));
     rateRequestPending.current = true;
     setUpdatingRate(true);
     try {
@@ -117,34 +200,37 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
           <button type="button" onClick={onClose} disabled={updatingRate} className="rate-config-close touch-manipulation" aria-label="Cerrar cotización"><X size={18} /></button>
         </header>
         <form onSubmit={handleUpdateRate}>
-          <div ref={wheelRef} className={`rate-config-wheel${dragging ? ' is-dragging' : ''}`} onPointerDown={event => {
+          <div ref={wheelRef} className={`rate-config-wheel${dragging ? ' is-dragging' : ''}${gliding ? ' is-gliding' : ''}`} onPointerDown={event => {
               if (updatingRate || event.button > 0 || drag.current) return;
               event.preventDefault();
+              stopGlide();
               event.currentTarget.setPointerCapture?.(event.pointerId);
               const row = event.target instanceof Element ? event.target.closest('[data-rate-offset]') : null;
-              drag.current = { pointerId: event.pointerId, y: event.clientY, value: Number(newRate) || 1, moved: false, offset: Number(row?.getAttribute('data-rate-offset') || 0) };
+              drag.current = { pointerId: event.pointerId, y: event.clientY, value: position.current, moved: false, offset: Number(row?.getAttribute('data-rate-offset') || 0), samples: [{ y: event.clientY, time: event.timeStamp }] };
             }} onPointerMove={event => {
               if (!drag.current || event.pointerId !== drag.current.pointerId) return;
-              const distance = drag.current.y - event.clientY;
-              if (Math.abs(distance) < 8 && !drag.current.moved) return;
-              drag.current.moved = true;
+              const gesture = drag.current;
+              const distance = gesture.y - event.clientY;
+              gesture.samples = gesture.samples.filter(sample => event.timeStamp - sample.time <= RELEASE_WINDOW_MS);
+              gesture.samples.push({ y: event.clientY, time: event.timeStamp });
+              if (Math.abs(distance) < 8 && !gesture.moved) return;
+              gesture.moved = true;
               setDragging(true);
-              const value = Math.max(1, drag.current.value + Math.round(distance / ROW_HEIGHT));
-              setNewRate(String(value));
-              setWheelOffset(Math.max(-ROW_HEIGHT / 2, Math.min(ROW_HEIGHT / 2, -distance + (value - drag.current.value) * ROW_HEIGHT)));
-            }} onPointerUp={event => {
-              if (!drag.current || event.pointerId !== drag.current.pointerId) return;
-              if (!drag.current.moved) {
-                if (drag.current.offset) adjustRate(drag.current.offset);
-                else inputRef.current?.focus({ preventScroll: true });
-              }
-              endDrag();
-            }} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
+              showPosition(gesture.value + distance / ROW_HEIGHT);
+            }} onPointerUp={event => finishDrag(event)}
+            onPointerCancel={event => finishDrag(event, true)}
+            onLostPointerCapture={event => finishDrag(event, true)}>
             <div className="rate-config-selection" aria-hidden="true"><span>$</span><span>ARS</span></div>
             <div className="rate-config-drum" style={{ transform: `translateY(${wheelOffset}px)` }}>
               {[-2, -1].map(offset => <div key={offset} className="rate-wheel-value" style={rowStyle(offset)} data-rate-offset={offset} aria-hidden="true">{(Number(newRate) || 1) + offset >= 1 ? (Number(newRate) || 1) + offset : '\u00a0'}</div>)}
               <div className="rate-config-field" style={rowStyle(0)} data-rate-offset="0">
-                <input ref={inputRef} id="rate-config-input" type="text" role="spinbutton" aria-label="Nueva cotización en pesos argentinos" aria-valuemin={1} aria-valuenow={validRate ? Number(newRate) : undefined} required inputMode="numeric" pattern="[0-9]+" value={newRate} onChange={e => setNewRate(e.target.value.replace(/[^0-9]/g, ''))} onKeyDown={event => {
+                <input ref={inputRef} id="rate-config-input" type="text" role="spinbutton" aria-label="Nueva cotización en pesos argentinos" aria-valuemin={1} aria-valuenow={validRate ? Number(newRate) : undefined} required inputMode="numeric" pattern="[0-9]+" value={newRate} onChange={event => {
+                  stopGlide();
+                  const value = event.target.value.replace(/[^0-9]/g, '');
+                  position.current = Number(value) || 1;
+                  setWheelOffset(0);
+                  setNewRate(value);
+                }} onKeyDown={event => {
                 if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); adjustRate(event.key === 'ArrowUp' ? 1 : -1); }
                 }} disabled={updatingRate} autoComplete="off" />
               </div>

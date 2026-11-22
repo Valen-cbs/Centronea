@@ -123,3 +123,57 @@ it('permite reintentar la carga y restaura el foco y el scroll al cerrar', async
   expect(document.activeElement).toBe(opener);
   expect(document.body.style.overflow).toBe(originalOverflow);
 });
+
+it.each([[90, 0], [-90, 0], [0, 90], [0, -90], [55, 55]])('avanza al arrastrar la ficha (%i, %i) y conserva su borrador', async (x, y) => {
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  await open();
+  fireEvent.click(screen.getByRole('radio', { name: 'Otra entidad' }));
+  fireEvent.change(screen.getByLabelText('¿Cómo se llama la entidad?'), { target: { value: 'Agencia Sur' } });
+  const sheet = requireTestValue(screen.getByRole('heading', { name: 'Toyota Corolla' }).closest('[data-swipable]'), 'vehicle sheet');
+  fireEvent.pointerDown(sheet, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+  fireEvent.pointerMove(sheet, { pointerId: 1, clientX: 100 + x, clientY: 100 + y });
+  fireEvent.pointerUp(sheet, { pointerId: 1, clientX: 100 + x, clientY: 100 + y });
+  await screen.findByRole('heading', { name: 'Ford Focus' });
+  expect(screen.getByText('2 pendientes')).toBeDefined();
+  expect(mocks.assign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Siguiente auto' }));
+  expect(screen.getByRole('heading', { name: 'Toyota Corolla' })).toBeDefined();
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Otra entidad' }).checked).toBe(true);
+  expect(screen.getByLabelText<HTMLInputElement>('¿Cómo se llama la entidad?').value).toBe('Agencia Sur');
+});
+
+it('vuelve a su posición ante un arrastre corto o cancelado', async () => {
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  await open();
+  const sheet = requireTestValue(screen.getByRole('heading', { name: 'Toyota Corolla' }).closest<HTMLElement>('[data-swipable]'), 'vehicle sheet');
+  fireEvent.pointerDown(sheet, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+  fireEvent.pointerMove(sheet, { pointerId: 1, clientX: 130, clientY: 100 });
+  expect(sheet.style.getPropertyValue('--card-x')).toBe('30px');
+  fireEvent.pointerUp(sheet, { pointerId: 1, clientX: 130, clientY: 100 });
+  expect(sheet.style.getPropertyValue('--card-x')).toBe('');
+  fireEvent.pointerDown(sheet, { pointerId: 2, clientX: 100, clientY: 100, button: 0 });
+  fireEvent.pointerMove(sheet, { pointerId: 2, clientX: 200, clientY: 100 });
+  fireEvent.pointerCancel(sheet, { pointerId: 2, clientX: 200, clientY: 100 });
+  expect(sheet.style.getPropertyValue('--card-x')).toBe('');
+  expect(screen.getByRole('heading', { name: 'Toyota Corolla' })).toBeDefined();
+});
+
+it('avanza hacia la izquierda y retrocede hacia la derecha entre tres pendientes', async () => {
+  mocks.fetch.mockResolvedValue([first, second, { ...first, id: 'three', modelo: 'Hilux' }]);
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 3 }} />);
+  fireEvent.click(await open());
+  const swipe = (name: string, x: number) => {
+    const sheet = requireTestValue(screen.getByRole('heading', { name }).closest('[data-swipable]'), 'vehicle sheet');
+    fireEvent.pointerDown(sheet, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+    fireEvent.pointerMove(sheet, { pointerId: 1, clientX: x, clientY: 100 });
+    fireEvent.pointerUp(sheet, { pointerId: 1, clientX: x, clientY: 100 });
+  };
+  swipe('Toyota Corolla', 10);
+  await screen.findByRole('heading', { name: 'Ford Focus' });
+  swipe('Ford Focus', 190);
+  await screen.findByRole('heading', { name: 'Toyota Corolla' });
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Miguel' }).checked).toBe(true);
+  swipe('Toyota Corolla', 190);
+  expect(await screen.findByRole('heading', { name: 'Toyota Hilux' })).toBeDefined();
+  expect(mocks.assign).not.toHaveBeenCalled();
+});

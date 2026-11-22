@@ -35,7 +35,7 @@
 .rate-config-selection span:first-child { font-size: 20px; font-weight: 400; }
 .rate-config-selection span:last-child { font-size: 10px; font-weight: 500; letter-spacing: .08em; }
 .rate-config-drum { position: relative; margin: 0 48px; transition: transform 180ms cubic-bezier(.2,.8,.2,1); }
-.is-dragging .rate-config-drum, .is-dragging .rate-wheel-value, .is-dragging .rate-config-field { transition: none; }
+.rate-config-wheel:is(.is-dragging, .is-gliding) :is(.rate-config-drum, .rate-wheel-value, .rate-config-field) { transition: none; }
 .rate-wheel-value, .rate-config-field { height: 44px; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; transition: transform 180ms cubic-bezier(.2,.8,.2,1), opacity 180ms ease-out; }
 .rate-wheel-value { font-size: 36px; font-weight: 500; letter-spacing: -.045em; color: inherit; }
 .rate-config-wheel::before, .rate-config-wheel::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 40px; pointer-events: none; }

@@ -111,13 +111,11 @@ describe('AutoForm State & Photo Upload Integrity', () => {
     const onSubmitMock = vi.fn().mockResolvedValue({});
     const { container } = renderAutoForm({ currentAuto: null, onSubmit: onSubmitMock });
 
-    // Completar campos mínimos requeridos (0: marca, 1: modelo, 2: color, 3: ubicacion, 4: anio, 5: kilometros, 6: precio USD)
-    const inputs = container.querySelectorAll('input.admin-input');
-    fireEvent.change(inputs[0], { target: { value: 'Toyota' } });
-    fireEvent.change(inputs[1], { target: { value: 'Corolla' } });
-    fireEvent.change(inputs[4], { target: { value: '2023' } });
-    fireEvent.change(inputs[5], { target: { value: '15000' } });
-    fireEvent.change(inputs[6], { target: { value: '25000' } });
+    fireEvent.change(screen.getByLabelText(/marca/i), { target: { value: 'Toyota' } });
+    fireEvent.change(screen.getByLabelText(/modelo y versión/i), { target: { value: 'Corolla' } });
+    fireEvent.change(screen.getByLabelText(/año/i), { target: { value: '2023' } });
+    fireEvent.change(screen.getByLabelText(/kilómetros/i), { target: { value: '15000' } });
+    fireEvent.change(screen.getByLabelText(/precio \(USD\)/i), { target: { value: '25000' } });
 
     const fileInput = container.querySelector('input#car-photos-upload-input');
     assertTestValue(fileInput, "fileInput");

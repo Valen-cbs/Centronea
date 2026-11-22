@@ -69,7 +69,7 @@ export default function AdminAnalyticsTabs({ provider, onSelect }: { provider: P
   };
 
   return <>
-    <div className="admin-home-provider-tabs" role="tablist" aria-label="Fuente de analíticas">
+    <div className="admin-home-provider-tabs admin-section-tabs" role="tablist" aria-label="Fuente de analíticas">
       {order.map(value => <button type="button" role="tab" key={value} id={`analytics-tab-${value}`} aria-controls="analytics-panel" aria-selected={provider === value} tabIndex={provider === value ? 0 : -1}
         className={drag?.id === value ? 'is-dragging' : undefined} style={drag?.id === value ? { transform: `translateX(${drag.offset}px)` } : undefined}
         onClick={event => { if (event.detail === 0 || Date.now() >= suppressClickUntil.current) onSelect(value); }}

@@ -45,10 +45,6 @@ button.admin-home-metric:hover { transform: translateY(-1px); }
 .admin-home-panel-heading h2 { flex: 1; min-width: 0; letter-spacing: -.02em; }
 .admin-home-heading-icon { display: grid; place-items: center; flex: 0 0 auto; color: var(--home-gold); }
 .admin-home-heading-icon svg { width: 21px; height: 21px; stroke-width: 1.8; }
-.admin-home-analytics-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-.admin-home-provider-tabs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: 1 0 285px; padding: 3px; gap: 4px; border: 1px solid var(--admin-line); border-radius: 12px; background: var(--home-soft); }
-.admin-home .admin-home-provider-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 38px; padding: 4px 6px; border: 1px solid transparent; border-radius: 9px; color: var(--home-muted); font-size: 11px; white-space: nowrap; user-select: none; transition: background .18s, color .18s, border-color .18s; }
-.admin-home-provider-tabs button[aria-selected='true'] { background: var(--home-bg); border-color: var(--home-gold); color: var(--home-gold); box-shadow: 0 1px 4px rgb(0 0 0 / .035); }
 .admin-home-provider-tabs button > svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .admin-home-provider-tabs button.is-dragging { z-index: 1; cursor: grabbing; box-shadow: 0 3px 12px #0002; }
 .admin-home-provider-grip { display: grid; place-items: center; width: 22px; height: 30px; flex: 0 0 22px; margin-left: 1px; border-radius: 6px; color: var(--home-muted); opacity: .65; cursor: grab; touch-action: none; user-select: none; }
@@ -170,7 +166,6 @@ button.admin-home-metric:hover { transform: translateY(-1px); }
 @media (min-width: 1100px) {
   .admin-home-columns { grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); }
   .admin-home-side { grid-template-columns: 1fr; }
-  .admin-home-provider-tabs { flex-grow: 0; }
 }
 @media (min-width: 760px) and (max-width: 1250px) {
   .admin-home-metric { padding: 15px; }
@@ -193,8 +188,6 @@ button.admin-home-metric:hover { transform: translateY(-1px); }
   .admin-home-columns { gap: 24px; margin-top: 22px; }
   .admin-home-panel-heading h2 { font-size: 15px; }
   .admin-home-heading-icon svg { width: 20px; height: 20px; }
-  .admin-home-analytics-heading { gap: 15px; margin-bottom: 14px; }
-  .admin-home-provider-tabs { flex: 1 1 100%; }
   .admin-home-traffic-totals > div { grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; padding: 11px 9px; border-radius: 11px; }
   .admin-home-traffic-icon { width: 28px; height: 28px; }
   .admin-home-traffic-icon svg { width: 16px; height: 16px; }
@@ -224,7 +217,6 @@ button.admin-home-metric:hover { transform: translateY(-1px); }
   .admin-home-metric-top { gap: 7px; }
   .admin-home-metric-icon { flex-basis: 28px; width: 28px; height: 28px; }
   .admin-home-metric-icon svg { width: 16px; height: 16px; }
-  .admin-home .admin-home-provider-tabs button { gap: 3px; padding-inline: 3px; font-size: 10px; }
   .admin-home-provider-tabs button > svg, .admin-home-provider-tabs .admin-home-vercel-mark { display: none; }
   .admin-home-provider-grip { width: 18px; flex-basis: 18px; margin-left: 0; }
   .admin-home-traffic-totals { gap: 8px; }
@@ -308,3 +300,13 @@ button.admin-home-metric:hover { transform: translateY(-1px); }
 @media (prefers-reduced-motion: reduce) {
   .admin-home .admin-home-activity-preview, .admin-home-shortcuts > button { transition: none; }
 }
+
+.admin-activity .admin-home-traffic-scope { margin: 0 0 8px; justify-content: flex-start; gap: 12px; font-size: 13px; }
+.admin-activity .admin-home-traffic-scope button { border: 0; padding-inline: 4px; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.admin-activity .admin-home-traffic-totals { gap: 0; padding: 12px 0; border-block: 1px solid var(--admin-line); }
+.admin-activity .admin-home-traffic-totals > div { padding: 2px 12px; border: 0; border-radius: 0; background: transparent; }
+.admin-activity .admin-home-traffic-totals > div + div { border-left: 1px solid var(--admin-line); }
+.admin-activity .admin-home-traffic-icon { background: transparent; }
+.admin-activity .admin-home-traffic-label { font-size: 12px; }
+.admin-activity .admin-analytics-segments, .admin-activity .admin-analytics-segments button { border-radius: 4px; }
+.admin-activity .admin-home-status { margin-top: 10px; }

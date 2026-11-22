@@ -81,13 +81,12 @@ export default function AdminTrashTable({
   return (
     <section className="admin-inventory-list">
       <h2 className="sr-only">Papelera</h2>
-      <div className="admin-list-toolbar admin-inventory-toolbar has-sort has-filter-toggle has-tab-count has-trash-actions">
+      <div className="admin-list-toolbar admin-inventory-toolbar has-sort has-filter-toggle has-tab-count">
         {showResultCount && <span className="sr-only">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>}
         {showSearch && onSearch && <div className="admin-inventory-search">
           <SearchBar id="admin-trash-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" />
         </div>}
         <button type="button" className="admin-inventory-filter-toggle touch-manipulation" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{sortBy !== 'published_desc' && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
-        {autos.length > 0 && onEmptyTrash && <button type="button" onClick={onEmptyTrash} disabled={saving || loading} className="admin-trash-empty-compact touch-manipulation" aria-label="Vaciar papelera" title="Vaciar papelera"><Trash2 aria-hidden="true" /></button>}
         <div id={filtersId} hidden={!filtersOpen} className="admin-inventory-sort admin-inventory-filter-panel" role="group" aria-label="Ordenar papelera">
           <FilterMenu value={sortBy} options={INVENTORY_SORT_OPTIONS} onChange={onSortChange} label="Ordenar papelera" />
         </div>
@@ -116,6 +115,7 @@ export default function AdminTrashTable({
         onPageChange={onPageChange}
         variant="table"
       />
+      {autos.length > 0 && onEmptyTrash && <button type="button" onClick={onEmptyTrash} disabled={saving || loading} className="admin-trash-empty touch-manipulation"><Trash2 size={15} aria-hidden="true" />Vaciar papelera</button>}
     </section>
   );
 }

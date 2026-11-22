@@ -216,3 +216,12 @@
 .admin-carousel-filter-toggle > svg { width: 15px; height: 15px; }
 .admin-carousel-filter-toggle[aria-expanded='true'] { background: #b6812610; border-color: #b6812660; color: #986311; }
 .dark .admin-carousel-filter-toggle { color: #d4d4d8; }
+
+.admin-ui .admin-agent-panel .editor-textarea {
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid var(--admin-line);
+  border-radius: 4px;
+  background: var(--admin-surface);
+  line-height: 1.65;
+}
+.admin-ui .admin-agent-panel .editor-textarea:focus-visible { border-color: var(--admin-gold); }

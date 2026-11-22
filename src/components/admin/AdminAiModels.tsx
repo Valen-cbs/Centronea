@@ -75,9 +75,13 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
   }
 
   const updateModels = () => run('modelos', async () => {
-    const response = await api.get<ModelListing[]>(policyView, { ...viewParams, view: 'ai-models', refresh: 1 });
-    setListings(response);
+    setListings([]);
     setDirectoryError('');
+    try {
+      setListings(await api.get<ModelListing[]>(policyView, { ...viewParams, view: 'ai-models', refresh: 1 }));
+    } catch (error) {
+      setDirectoryError(failure(error));
+    }
   });
   const publish = (restore = false) => run('configuración', async () => {
     if (!active || !draft) throw new Error('Cargá la política antes de continuar.');
@@ -139,8 +143,7 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
   return <div className="admin-ai-models">
     <section className="admin-ai-directory" aria-labelledby="ai-model-heading">
       <header className="admin-ai-intro">
-        <div><h2 id="ai-model-heading">Modelos de CentroAI</h2>
-          <p>Elegí un modelo para cada perfil.</p></div>
+        <h2 id="ai-model-heading">Modelos por perfil</h2>
         <button type="button" className="btn-secondary touch-manipulation" disabled={directoryLoading || Boolean(busy)} onClick={updateModels}>
           <RefreshCw size={16} aria-hidden="true" />Buscar modelos nuevos
         </button>
@@ -161,31 +164,16 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
         </details>
       </>}
       <div aria-live="polite" className="admin-ai-directory-status">
-        {directoryLoading && <small>Consultando Gemini y Groq…</small>}
+        {(directoryLoading || busy === "modelos") && <small>Consultando Gemini y Groq…</small>}
         {directoryError && <small role="alert">Error al cargar los modelos. {directoryError}</small>}
         {listings.map(row => <small key={row.provider}>
-          <strong>{providerName[row.provider]}</strong> · {row.unavailable ? (row.checkedAt ? 'Consulta fallida · última lista en memoria' : 'Sin conexión al proveedor') : `${row.models.length} modelos compatibles`}
-          {row.checkedAt && <time dateTime={row.checkedAt}> · {versionDate(row.checkedAt)}</time>}
+          <strong>{providerName[row.provider]}</strong> ·  {row.unavailable ? 'No se pudo consultar el proveedor' : row.provider === 'google'
+            ? row.models.length + ' modelos compatibles con el plan gratis'
+            : row.models.length + ' modelos compatibles'}
+          {!row.unavailable && row.checkedAt && <time dateTime={row.checkedAt}> · Consultado {versionDate(row.checkedAt)}</time>}
         </small>)}
       </div>
     </section>
-    <div className="admin-ai-save" aria-label="Guardar cambios de modelos">
-      {busy && <p role="status" className="admin-ai-feedback"><Loader2 size={17} className="animate-spin" aria-hidden="true" />{actionLabels[busy] ?? 'Cargando configuración…'}</p>}
-      {error && <p role="alert" className="admin-ai-feedback admin-ai-error"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <div className="admin-ai-actions">
-        {active && <button type="button" className="btn-primary touch-manipulation" disabled={!isDirty || Boolean(busy) || conflict} onClick={() => publish()}>
-          <Save size={17} aria-hidden="true" />Guardar cambios
-        </button>}
-        {isDirty && active && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)}
-          onClick={() => { setDraft(active.policy); setError(''); }}>Descartar borrador</button>}
-        {conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={loadPolicy}>
-          Descartar borrador y cargar versión actual
-        </button>}
-        {active?.canRestore && !isDirty && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={() => publish(true)}>Restaurar versión anterior</button>}
-      </div>
-    </div>
-
     {draft && <details className="admin-ai-panel">
       <summary><SlidersHorizontal size={19} /><span><strong>Asignación por tarea</strong><small>Perfil principal y orden de los respaldos.</small></span><ChevronDown size={17} /></summary>
       <div className="admin-ai-tasks admin-ai-panel-body">
@@ -258,5 +246,21 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
       </table></div> : <p>Todavía no hay registros de consumo.</p>)}
       </div>
     </details>
+    <div className="admin-ai-save" aria-label="Guardar cambios de modelos">
+      {busy && <p role="status" className="admin-ai-feedback"><Loader2 size={17} className="animate-spin" aria-hidden="true" />{actionLabels[busy] ?? 'Cargando configuración…'}</p>}
+      {error && <p role="alert" className="admin-ai-feedback admin-ai-error"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <div className="admin-ai-actions">
+        {active && <button type="button" className="btn-primary touch-manipulation" disabled={!isDirty || Boolean(busy) || conflict} onClick={() => publish()}>
+          <Save size={17} aria-hidden="true" />Guardar cambios
+        </button>}
+        {isDirty && active && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)}
+          onClick={() => { setDraft(active.policy); setError(''); }}>Descartar borrador</button>}
+        {conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={loadPolicy}>
+          Descartar borrador y cargar versión actual
+        </button>}
+        {active?.canRestore && !isDirty && !conflict && <button type="button" className="btn-secondary touch-manipulation" disabled={Boolean(busy)} onClick={() => publish(true)}>Restaurar versión anterior</button>}
+      </div>
+    </div>
   </div>;
 }

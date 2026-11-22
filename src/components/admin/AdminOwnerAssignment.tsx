@@ -1,7 +1,7 @@
-import type { FormEvent } from 'react';
+import type { FormEvent, PointerEvent } from 'react';
 import type { CarOwner } from '../../../shared/carOwners.js';
 import { useEffect, useRef, useState } from 'react';
-import { CarFront, Check, Loader2, X } from 'lucide-react';
+import { ArrowRight, CarFront, Check, Loader2, X } from 'lucide-react';
 import { CAR_OWNERS, isCarOwner } from '../../../shared/carOwners.js';
 import { assignCarOwner, fetchUnassignedCars, getCachedUnassignedCars } from '../../services/carService.js';
 import type { OwnerAssignmentCandidate } from '../../services/ownerAssignmentQueries.js';
@@ -18,6 +18,8 @@ interface OwnerAssignmentActions {
   read(options?: { force?: boolean }): Promise<OwnerAssignmentCandidate[]>;
   assign(id: VehicleId, owner: CarOwner, entity: string): Promise<unknown>;
 }
+const SWIPE_DISTANCE = 64;
+
 const ownerAssignment: OwnerAssignmentActions = { peek: getCachedUnassignedCars, read: fetchUnassignedCars, assign: assignCarOwner };
 
 export default function AdminOwnerAssignment({ onClose, actions = ownerAssignment }: {
@@ -32,8 +34,8 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
-  const [selection, setSelection] = useState<{ carId: VehicleId; owner: CarOwner } | null>(null);
-  const [entity, setEntity] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, { owner: CarOwner; entity: string }>>({});
+  const [swiping, setSwiping] = useState(false);
   const [saved, setSaved] = useState(0);
   const [reload, setReload] = useState({ seq: 0, force: false });
   const refresh = (force: boolean) => setReload(previous => ({ seq: previous.seq + 1, force }));
@@ -42,11 +44,15 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   const firstOwnerRef = useRef<HTMLInputElement>(null);
   const entityRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
+  const gesture = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const exitAnimation = useRef<Animation | null>(null);
   const confirmedIds = useRef(new Set<string>());
   const toast = useToast();
   const car = cars[0];
   const carId = car?.id;
-  const owner = selection && selection.carId === carId ? selection.owner : '';
+  const draft = carId == null ? undefined : drafts[String(carId)];
+  const owner = draft?.owner ?? '';
+  const entity = draft?.entity ?? '';
   const cover = Array.isArray(car?.fotos) && typeof car.fotos[0] === 'string' ? car.fotos[0] : undefined;
   const validOwner = isCarOwner(owner) && (owner !== 'Otra entidad' || Boolean(entity.trim()));
 
@@ -63,9 +69,13 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
       if (!active) return;
       const remaining = data.filter(item => !confirmedIds.current.has(String(item.id)));
       setCars(previous => {
-        const keep = previous[0];
-        const current = keep && remaining.find(item => item.id === keep.id);
-        return current ? [current, ...remaining.filter(item => item !== current)] : remaining;
+        const refreshed = new Map(remaining.map(item => [item.id, item]));
+        const queue = previous.flatMap(item => {
+          const current = refreshed.get(item.id);
+          refreshed.delete(item.id);
+          return current ? [current] : [];
+        });
+        return [...queue, ...refreshed.values()];
       });
     }).catch((error: unknown) => {
       if (active) setLoadError((error instanceof Error && error.message) || 'No se pudieron cargar los vehículos pendientes.');
@@ -80,18 +90,86 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   }), [actions]);
 
   useEffect(() => {
-    setSelection(null);
-    setEntity('');
     if (carId != null) firstOwnerRef.current?.focus({ preventScroll: true });
+    return () => {
+      gesture.current = null;
+      exitAnimation.current?.cancel();
+      exitAnimation.current = null;
+    };
   }, [carId]);
 
   useEffect(() => {
     if (owner === 'Otra entidad') entityRef.current?.focus({ preventScroll: true });
   }, [owner]);
 
+  const updateDraft = (nextOwner: CarOwner, nextEntity: string) => {
+    setDrafts(previous => ({ ...previous, [String(carId)]: { owner: nextOwner, entity: nextEntity } }));
+  };
+
+  const navigateCar = (direction: 'next' | 'previous') => {
+    if (savingRef.current || exitAnimation.current) return;
+    setSaveError('');
+    setCars(queue => {
+      if (queue.length < 2 || queue[0].id !== carId) return queue;
+      if (direction === 'previous') return [queue[queue.length - 1], ...queue.slice(0, -1)];
+      return [...queue.slice(1), queue[0]];
+    });
+  };
+
+  const startSwipe = (event: PointerEvent<HTMLDivElement>) => {
+    if (cars.length < 2 || savingRef.current || exitAnimation.current || gesture.current || event.button !== 0) return;
+    gesture.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.classList.add('is-dragging');
+  };
+
+  const moveCard = (event: PointerEvent<HTMLDivElement>) => {
+    const start = gesture.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    const x = event.clientX - start.x;
+    const y = event.clientY - start.y;
+    const card = event.currentTarget;
+    card.style.setProperty('--card-x', x + 'px');
+    card.style.setProperty('--card-y', y + 'px');
+    card.style.setProperty('--card-tilt', Math.max(-12, Math.min(12, x / 12)) + 'deg');
+  };
+
+  const finishSwipe = (event: PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const start = gesture.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    gesture.current = null;
+    const card = event.currentTarget;
+    const x = event.clientX - start.x;
+    const y = event.clientY - start.y;
+    const distance = Math.hypot(x, y);
+    const transform = getComputedStyle(card).transform;
+    card.classList.remove('is-dragging');
+    for (const property of ['--card-x', '--card-y', '--card-tilt']) card.style.removeProperty(property);
+
+    if (cancelled || distance < SWIPE_DISTANCE || savingRef.current || cars.length < 2) return;
+    const direction = x > 0 && x >= Math.abs(y) ? 'previous' : 'next';
+    if (!card.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      navigateCar(direction);
+      return;
+    }
+
+    const travel = 1 + Math.max(card.offsetWidth, card.offsetHeight) / distance;
+    const animation = card.animate([
+      { transform, opacity: 1 },
+      { transform: `translate3d(${x * travel}px, ${y * travel}px, 0) rotate(${Math.sign(x) * 15}deg)`, opacity: 0 },
+    ], { duration: 180, easing: 'ease-in', fill: 'forwards' });
+    exitAnimation.current = animation;
+    setSwiping(true);
+    void animation.finished.then(() => {
+      exitAnimation.current = null;
+      setSwiping(false);
+      navigateCar(direction);
+    }, () => setSwiping(false));
+  };
+
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!car || !validOwner || savingRef.current) return;
+    if (!car || !validOwner || savingRef.current || gesture.current || exitAnimation.current) return;
     savingRef.current = true;
     setSaving(true);
     setSaveError('');
@@ -100,8 +178,6 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
       confirmedIds.current.add(String(car.id));
       setCars(previous => previous.filter(item => item.id !== car.id));
       setSaved(previous => previous + 1);
-      setSelection(null);
-      setEntity('');
       toast.success(cars.length === 1 ? 'Todos los vehículos tienen propietario' : 'Propietario asignado correctamente');
     } catch (error) {
       setSaveError((error instanceof Error && error.message) || 'No se pudo guardar el propietario. Reintentá.');
@@ -118,6 +194,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
     <div className="admin-owner-assignment-card">
       <header className="admin-owner-assignment-header">
         <h3 id="owner-assignment-title">Asignar propietarios</h3>
+        {car && <span className="admin-owner-assignment-progress" role="status">{loading ? "Actualizando…" : `${cars.length} ${cars.length === 1 ? "pendiente" : "pendientes"}`}</span>}
         <button type="button" aria-label="Cerrar asignación" className="touch-manipulation" onClick={onClose} disabled={saving}><X size={20} /></button>
       </header>
       <div ref={contentRef} className="admin-owner-assignment-content" aria-busy={loading || saving}>
@@ -126,23 +203,34 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
           : !car && loadError ? null
           : !car ? <div className="admin-owner-assignment-complete" role="status"><Check size={24} /><h4>Todos los vehículos tienen propietario</h4><p>{saved ? `${saved} ${saved === 1 ? 'vehículo asignado' : 'vehículos asignados'} en esta sesión.` : 'No hay vehículos pendientes de asignación.'}</p><button type="button" className="admin-owner-assignment-primary touch-manipulation" onClick={onClose}>Finalizar</button></div>
           : <form onSubmit={save}>
-            <p className="admin-owner-assignment-progress" role="status">{loading ? 'Actualizando pendientes…' : `${saved} asignados · ${cars.length} ${cars.length === 1 ? 'pendiente' : 'pendientes'}`}</p>
-            <div className="admin-owner-assignment-photo">
-              {cover ? <img key={car.id} src={cover} alt={`${car.marca} ${car.modelo}`} /> : <CarFront size={40} aria-label="Sin foto" />}
+            <div className={swiping ? "admin-owner-assignment-stage is-swiping" : "admin-owner-assignment-stage"}>
+              <div key={car.id} className="admin-owner-assignment-sheet" data-swipable={cars.length > 1 && !saving && !swiping}
+                onPointerDown={startSwipe} onPointerMove={moveCard} onPointerUp={event => finishSwipe(event)}
+                onPointerCancel={event => finishSwipe(event, true)} onLostPointerCapture={event => finishSwipe(event, true)}>
+                <div className="admin-owner-assignment-photo">
+                  {cover ? <img src={cover} alt={car.marca + ' ' + car.modelo} draggable={false} /> : <CarFront size={40} aria-label="Sin foto" />}
+                </div>
+                <div className="admin-owner-assignment-vehicle">
+                  <h4>{car.marca} {car.modelo}</h4>
+                  <p>{[car.anio, car.color, car.kilometros != null ? Number(car.kilometros).toLocaleString('es-AR') + ' km' : '', section].filter(Boolean).join(' · ')}</p>
+                </div>
+              </div>
             </div>
-            <div className="admin-owner-assignment-vehicle"><h4>{car.marca} {car.modelo}</h4><p>{[car.anio, car.color, car.kilometros != null ? `${Number(car.kilometros).toLocaleString('es-AR')} km` : '', section].filter(Boolean).join(' · ')}</p></div>
-            <fieldset disabled={saving}>
-              <legend>Propietario</legend>
+            <fieldset disabled={saving || swiping}>
+              <legend className="sr-only">Propietario</legend>
               <div className="admin-owner-assignment-options">{CAR_OWNERS.map((label, index) => <label key={label} className={`touch-manipulation ${owner === label ? 'is-selected' : ''}`}>
-                <input ref={index === 0 ? firstOwnerRef : undefined} type="radio" name="assignment-owner" value={label} checked={owner === label} onChange={() => setSelection({ carId: car.id, owner: label })} required />
+                <input ref={index === 0 ? firstOwnerRef : undefined} type="radio" name="assignment-owner" value={label} checked={owner === label} onChange={() => updateDraft(label, entity)} required />
                 <span>{label}</span>
               </label>)}</div>
-              {owner === 'Otra entidad' && <div className="admin-owner-assignment-entity"><label htmlFor="assignment-entity">¿Cómo se llama la entidad?</label><input ref={entityRef} id="assignment-entity" type="text" value={entity} onChange={event => setEntity(event.target.value)} maxLength={100} autoComplete="organization" required /></div>}
+              {owner === 'Otra entidad' && <div className="admin-owner-assignment-entity"><label htmlFor="assignment-entity">¿Cómo se llama la entidad?</label><input ref={entityRef} id="assignment-entity" type="text" value={entity} onChange={event => updateDraft('Otra entidad', event.target.value)} maxLength={100} autoComplete="organization" required /></div>}
             </fieldset>
             {saveError && <div className="admin-owner-assignment-error"><p role="alert">{saveError}</p><button type="button" className="admin-owner-assignment-secondary touch-manipulation" onClick={() => refresh(true)}>Actualizar pendientes</button></div>}
-            <button type="submit" className="admin-owner-assignment-primary touch-manipulation" disabled={!validOwner || saving}>
-              {saving && <Loader2 size={16} className="motion-safe:animate-spin" />}{saving ? 'Guardando…' : cars.length === 1 ? 'Guardar y finalizar' : 'Guardar y siguiente'}
-            </button>
+            <div className="admin-owner-assignment-actions">
+              {cars.length > 1 && <button type="button" aria-label="Siguiente auto" onClick={() => navigateCar('next')} disabled={saving || swiping} className="admin-owner-assignment-secondary touch-manipulation">Pasar <ArrowRight size={15} aria-hidden="true" /></button>}
+              <button type="submit" aria-label={saving ? 'Guardando…' : cars.length === 1 ? 'Guardar y finalizar' : 'Guardar y siguiente'} className="admin-owner-assignment-primary touch-manipulation" disabled={!validOwner || saving || swiping}>
+              {saving && <Loader2 size={16} className="motion-safe:animate-spin" />}{saving ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
           </form>}
       </div>
     </div>

@@ -29,6 +29,7 @@ export default function AdminHeader({
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const goHome = () => onHome ? onHome() : navigate('/admin');
   const goInventory = () => onViewChange ? onViewChange('catalog') : navigate('/admin/vehiculos');
+  const goActivity = () => onOpenActivity ? onOpenActivity() : navigate('/admin/actividad');
   const newVehicle = () => onNewVehicle ? onNewVehicle() : navigate('/admin/vehiculos', { state: { newVehicle: true } });
   const shortcuts = [
     { value: 'home', path: '/admin', label: 'Inicio', title: 'Inicio', icon: House, onClick: goHome },
@@ -89,7 +90,8 @@ export default function AdminHeader({
       <div className="admin-sidebar-brand"><span className="admin-brand-icon"><CarFront /></span><span>Centronea<small>Automotores</small></span></div>
       {showInventoryViews && <><p className="admin-sidebar-label">Tu espacio</p><nav className="admin-sidebar-views" aria-label="Navegación principal">
         <button type="button" className="admin-home-nav" aria-label="Inicio del panel" aria-pressed={isHome} disabled={saving} onClick={goHome}><House className="admin-view-icon" /><span>Inicio</span></button>
-        <button type="button" aria-label="Abrir inventario" aria-pressed={isInventory} disabled={saving} onClick={goInventory}><CarFront className="admin-view-icon" /><span>Autos publicados</span></button>
+        <button type="button" aria-label="Abrir inventario" aria-pressed={isInventory} disabled={saving} onClick={goInventory}><CarFront className="admin-view-icon" /><span>Autos</span></button>
+        <button type="button" aria-label="Abrir actividad del sitio" aria-pressed={activeTool === 'activity'} disabled={saving} onClick={goActivity}><ChartNoAxesCombined className="admin-view-icon" /><span>Actividad</span></button>
       </nav></>}
       <div ref={drawerRef} id="admin-tools-menu" className={'admin-sidebar-tools' + (menuOpen ? ' is-open' : '')} role={menuOpen ? 'dialog' : undefined} aria-modal={menuOpen ? true : undefined} aria-labelledby={menuOpen ? 'admin-drawer-title' : undefined}>
         <div className="admin-drawer-heading" onTouchStart={event => { drawerSwipe.current = event.touches[0]?.clientX; }} onTouchEnd={event => { if (drawerSwipe.current != null && (event.changedTouches[0]?.clientX ?? NaN) - drawerSwipe.current > 65) setMenuOpen(false); drawerSwipe.current = null; }}><h2 id="admin-drawer-title">Accesos rápidos</h2><button ref={drawerCloseRef} type="button" onClick={() => setMenuOpen(false)} aria-label="Cerrar herramientas"><X /></button></div>
@@ -122,7 +124,7 @@ export default function AdminHeader({
       <button type="button" onClick={goHome} disabled={saving} aria-label="Ir al inicio" aria-current={isHome ? 'page' : undefined}><House /><span>Inicio</span></button>
       <button type="button" onClick={goInventory} disabled={saving} aria-label="Ir a autos" aria-current={isInventory ? 'page' : undefined}><CarFront /><span>Autos</span></button>
       <button type="button" className="admin-bottom-publish" onClick={newVehicle} disabled={saving || formExpanded} aria-label="Publicar vehículo" aria-current={formExpanded ? 'page' : undefined}><span className="admin-publish-orb"><Plus /></span><span>Publicar</span></button>
-      <button type="button" onClick={() => onOpenActivity ? onOpenActivity() : navigate('/admin/actividad')} disabled={saving} aria-label="Ver actividad" aria-current={activeTool === 'activity' ? 'page' : undefined}><ChartNoAxesCombined /><span>Actividad</span></button>
+      <button type="button" onClick={goActivity} disabled={saving} aria-label="Ver actividad" aria-current={activeTool === 'activity' ? 'page' : undefined}><ChartNoAxesCombined /><span>Actividad</span></button>
       <button ref={menuRef} type="button" onClick={() => setMenuOpen(open => !open)} disabled={saving} className="admin-tools-toggle" aria-label="Abrir herramientas" title="Herramientas" aria-controls="admin-tools-menu" aria-expanded={menuOpen}><Menu /><span>Más</span></button>
     </nav>
   </>;

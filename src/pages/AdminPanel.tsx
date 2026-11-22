@@ -318,7 +318,7 @@ export default function AdminPanel() {
       {!formExpanded && adminView !== 'home' && <section className="admin-inventory-section" aria-label="Inventario de vehículos">
         {pendingAction === 'restore' && <p role="status" className="px-3 py-2 text-sm text-slate-700 dark:text-dm-200">Restaurando vehículo…</p>}
         {(loading || isNavigating) && <p role="status" className="px-3 py-2 text-sm text-slate-700 dark:text-dm-200">Actualizando inventario…</p>}
-        <nav className="admin-inventory-tabs" aria-label="Estado de los vehículos">
+        <nav className="admin-inventory-tabs admin-section-tabs" aria-label="Estado de los vehículos">
           {[{ value: 'catalog', label: 'Publicados', icon: CarFront }, { value: 'sold', label: 'Vendidos', icon: CircleCheck }, { value: 'trash', label: 'Papelera', icon: Trash2 }].map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-label={label} aria-pressed={adminView === value} disabled={saving} onClick={() => handleViewChange(value)}><Icon aria-hidden="true" /><span>{label}</span>{adminView === value && !loading && <span className="admin-inventory-tab-count" aria-label={`${pagination.total} ${pagination.total === 1 ? 'resultado' : 'resultados'}`}>{pagination.total}</span>}</button>)}
         </nav>
       {adminView === 'trash' ? (

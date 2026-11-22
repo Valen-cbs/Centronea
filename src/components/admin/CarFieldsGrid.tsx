@@ -96,25 +96,6 @@ export default function CarFieldsGrid({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
         {/* Marca */}
         <div>
-          <label htmlFor={fieldId('propietario')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">Propietario</label>
-          <CarFieldSelect id={fieldId('propietario')} label="Propietario"
-            value={String(values.propietario || '')} onChange={value => {
-              focusEntityRef.current = value === 'Otra entidad';
-              onChange('propietario', value);
-            }}
-            className={getFieldClass('propietario')} invalid={Boolean(errors.propietario)}
-            options={[{ value: '', label: 'Sin asignar' }, ...CAR_OWNERS.map(value => ({ value, label: value }))]} />
-          {errors.propietario && <p className="mt-1 text-xs text-rose-600">{errors.propietario}</p>}
-        {values.propietario === 'Otra entidad' && <div className="mt-2 motion-safe:animate-slide-in-right">
-          <label htmlFor={fieldId('propietario_entidad')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">¿Cómo se llama la entidad?</label>
-          <input ref={entityInputRef} id={fieldId('propietario_entidad')} type="text" required maxLength={100} autoComplete="organization"
-            value={values.propietario_entidad || ''} onChange={event => onChange('propietario_entidad', event.target.value)}
-            className={`${getFieldClass('propietario_entidad')} min-h-10`} aria-invalid={Boolean(errors.propietario_entidad)}
-            aria-describedby={errors.propietario_entidad ? fieldId('propietario_entidad-error') : undefined} />
-          {errors.propietario_entidad && <p id={fieldId('propietario_entidad-error')} className="mt-1 text-xs text-rose-600">{errors.propietario_entidad}</p>}
-        </div>}
-        </div>
-        <div>
           <label htmlFor={fieldId('marca')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
             Marca <span className="text-rose-500">*</span>
           </label>
@@ -155,58 +136,6 @@ export default function CarFieldsGrid({
           )}
         </div>
 
-        {/* Color */}
-        <div>
-          <label htmlFor={fieldId('color')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Color <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
-          </label>
-          <input id={fieldId('color')}
-            ref={refs.color}
-            type="text"
-            value={values.color || ''}
-            onChange={(e) => onChange('color', e.target.value)}
-            className={getFieldClass('color')}
-            aria-invalid={Boolean(errors.color)}
-          />
-        </div>
-
-        {/* Combustible */}
-        <div>
-          <label htmlFor={fieldId('combustible')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Combustible
-          </label>
-          <CarFieldSelect id={fieldId('combustible')} label="Combustible" ref={refs.combustible}
-            value={values.combustible || ''} onChange={value => onChange('combustible', value)}
-            className={getFieldClass('combustible')} invalid={Boolean(errors.combustible)}
-            options={[{ value: '', label: 'Sin especificar' }, { value: 'Nafta', label: 'Nafta' }, { value: 'Diésel', label: 'Diésel' }, { value: 'Híbrido', label: 'Híbrido' }, { value: 'Eléctrico', label: 'Eléctrico' }, { value: 'GNC', label: 'GNC' }]} />
-        </div>
-
-        {/* Transmisión */}
-        <div>
-          <label htmlFor={fieldId('transmision')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Transmisión
-          </label>
-          <CarFieldSelect id={fieldId('transmision')} label="Transmisión" ref={refs.transmision}
-            value={values.transmision || ''} onChange={value => onChange('transmision', value)}
-            className={getFieldClass('transmision')} invalid={Boolean(errors.transmision)}
-            options={[{ value: '', label: 'Sin especificar' }, { value: 'Manual', label: 'Manual' }, { value: 'Automática', label: 'Automática' }, { value: 'Automática (CVT)', label: 'Automática (CVT)' }, { value: 'Automática (Secuencial)', label: 'Automática (Secuencial)' }]} />
-        </div>
-
-        {/* Ubicación */}
-        <div>
-          <label htmlFor={fieldId('ubicacion')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Ubicación
-          </label>
-          <input id={fieldId('ubicacion')}
-            ref={refs.ubicacion}
-            type="text"
-            value={values.ubicacion !== undefined && values.ubicacion !== null ? values.ubicacion : 'Resistencia, Chaco'}
-            onChange={(e) => onChange('ubicacion', e.target.value)}
-            className={getFieldClass('ubicacion')}
-            aria-invalid={Boolean(errors.ubicacion)}
-          />
-        </div>
-
         {/* Año */}
         <div>
           <label htmlFor={fieldId('anio')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
@@ -232,6 +161,29 @@ export default function CarFieldsGrid({
               <span>{errors.anio}</span>
             </p>
           )}
+        </div>
+
+        {/* Tipo de vehículo: clasificación para los filtros de la landing */}
+        <div>
+          <label htmlFor={fieldId('tipo_vehiculo')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Tipo de vehículo <span className="text-rose-500">*</span>
+          </label>
+          <CarFieldSelect id={fieldId('tipo_vehiculo')} label="Tipo de vehículo" ref={refs.tipo_vehiculo}
+            value={values.tipo_vehiculo || 'auto'} onChange={value => onChange('tipo_vehiculo', value)}
+            className={getFieldClass('tipo_vehiculo')} invalid={Boolean(errors.tipo_vehiculo)}
+            options={[{ value: 'auto', label: 'Auto' }, { value: 'moto', label: 'Moto' }, { value: 'camioneta', label: 'Camioneta' }, { value: 'utilitario', label: 'Utilitario' }]} />
+          {errors.tipo_vehiculo && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.tipo_vehiculo}</p>}
+        </div>
+
+        {/* Estado */}
+        <div>
+          <label htmlFor={fieldId('estado')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Estado <span className="text-rose-500">*</span>
+          </label>
+          <CarFieldSelect id={fieldId('estado')} label="Estado" ref={refs.estado}
+            value={values.estado || 'Usado'} onChange={value => onChange('estado', value)}
+            className={getFieldClass('estado')} invalid={Boolean(errors.estado)}
+            options={[{ value: 'Usado', label: 'Usado' }, { value: 'Nuevo', label: 'Nuevo (0km)' }, { value: 'Reservado', label: 'Reservado' }]} />
         </div>
 
         {/* Kilómetros */}
@@ -262,27 +214,41 @@ export default function CarFieldsGrid({
           )}
         </div>
 
-        {/* Precio USD */}
+        {/* Combustible */}
         <div>
-          <label htmlFor={fieldId('precio')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">· Opcional</span>
+          <label htmlFor={fieldId('combustible')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Combustible
           </label>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold select-none">$</span>
-            <input id={fieldId('precio')}
-              ref={refs.precio}
-              type="number"
-              min="0"
-              step="1"
-              inputMode="numeric"
-              onKeyDown={handleNumberKeyDown}
-              onPaste={handleNumberPaste('precio')}
-              value={values.precio !== undefined && values.precio !== null ? values.precio : ''}
-              onChange={(e) => onChange('precio', e.target.value.replace(/[eE+-]/g, ''))}
-              className={`${getFieldClass('precio')} font-semibold text-emerald-600 dark:text-emerald-400`}
-              aria-invalid={Boolean(errors.precio)}
-            />
-          </div>
+          <CarFieldSelect id={fieldId('combustible')} label="Combustible" ref={refs.combustible}
+            value={values.combustible || ''} onChange={value => onChange('combustible', value)}
+            className={getFieldClass('combustible')} invalid={Boolean(errors.combustible)}
+            options={[{ value: '', label: 'Sin especificar' }, { value: 'Nafta', label: 'Nafta' }, { value: 'Diésel', label: 'Diésel' }, { value: 'Híbrido', label: 'Híbrido' }, { value: 'Eléctrico', label: 'Eléctrico' }, { value: 'GNC', label: 'GNC' }]} />
+        </div>
+
+        {/* Transmisión */}
+        <div>
+          <label htmlFor={fieldId('transmision')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Transmisión
+          </label>
+          <CarFieldSelect id={fieldId('transmision')} label="Transmisión" ref={refs.transmision}
+            value={values.transmision || ''} onChange={value => onChange('transmision', value)}
+            className={getFieldClass('transmision')} invalid={Boolean(errors.transmision)}
+            options={[{ value: '', label: 'Sin especificar' }, { value: 'Manual', label: 'Manual' }, { value: 'Automática', label: 'Automática' }, { value: 'Automática (CVT)', label: 'Automática (CVT)' }, { value: 'Automática (Secuencial)', label: 'Automática (Secuencial)' }]} />
+        </div>
+
+        {/* Color */}
+        <div>
+          <label htmlFor={fieldId('color')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Color <span className="font-normal text-slate-400 dark:text-dm-400">- Opcional</span>
+          </label>
+          <input id={fieldId('color')}
+            ref={refs.color}
+            type="text"
+            value={values.color || ''}
+            onChange={(e) => onChange('color', e.target.value)}
+            className={getFieldClass('color')}
+            aria-invalid={Boolean(errors.color)}
+          />
         </div>
 
         {/* Precio ARS */}
@@ -307,6 +273,65 @@ export default function CarFieldsGrid({
           </div>
         </div>
 
+        {/* Precio USD */}
+        <div>
+          <label htmlFor={fieldId('precio')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Precio (USD) <span className="font-normal text-slate-400 dark:text-dm-400">· Opcional</span>
+          </label>
+          <div className="relative">
+            <span className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs sm:text-sm font-semibold select-none">$</span>
+            <input id={fieldId('precio')}
+              ref={refs.precio}
+              type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              onKeyDown={handleNumberKeyDown}
+              onPaste={handleNumberPaste('precio')}
+              value={values.precio !== undefined && values.precio !== null ? values.precio : ''}
+              onChange={(e) => onChange('precio', e.target.value.replace(/[eE+-]/g, ''))}
+              className={`${getFieldClass('precio')} font-semibold text-emerald-600 dark:text-emerald-400`}
+              aria-invalid={Boolean(errors.precio)}
+            />
+          </div>
+        </div>
+
+        {/* Propietario */}
+        <div>
+          <label htmlFor={fieldId('propietario')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">Propietario</label>
+          <CarFieldSelect id={fieldId('propietario')} label="Propietario"
+            value={String(values.propietario || '')} onChange={value => {
+              focusEntityRef.current = value === 'Otra entidad';
+              onChange('propietario', value);
+            }}
+            className={getFieldClass('propietario')} invalid={Boolean(errors.propietario)}
+            options={[{ value: '', label: 'Sin asignar' }, ...CAR_OWNERS.map(value => ({ value, label: value }))]} />
+          {errors.propietario && <p className="mt-1 text-xs text-rose-600">{errors.propietario}</p>}
+        {values.propietario === 'Otra entidad' && <div className="mt-2 motion-safe:animate-slide-in-right">
+          <label htmlFor={fieldId('propietario_entidad')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">¿Cómo se llama la entidad?</label>
+          <input ref={entityInputRef} id={fieldId('propietario_entidad')} type="text" required maxLength={100} autoComplete="organization"
+            value={values.propietario_entidad || ''} onChange={event => onChange('propietario_entidad', event.target.value)}
+            className={`${getFieldClass('propietario_entidad')} min-h-10`} aria-invalid={Boolean(errors.propietario_entidad)}
+            aria-describedby={errors.propietario_entidad ? fieldId('propietario_entidad-error') : undefined} />
+          {errors.propietario_entidad && <p id={fieldId('propietario_entidad-error')} className="mt-1 text-xs text-rose-600">{errors.propietario_entidad}</p>}
+        </div>}
+        </div>
+
+        {/* Ubicación */}
+        <div>
+          <label htmlFor={fieldId('ubicacion')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
+            Ubicación
+          </label>
+          <input id={fieldId('ubicacion')}
+            ref={refs.ubicacion}
+            type="text"
+            value={values.ubicacion !== undefined && values.ubicacion !== null ? values.ubicacion : 'Resistencia, Chaco'}
+            onChange={(e) => onChange('ubicacion', e.target.value)}
+            className={getFieldClass('ubicacion')}
+            aria-invalid={Boolean(errors.ubicacion)}
+          />
+        </div>
+
         <p className="col-span-full text-xs text-slate-500 dark:text-dm-400">Podés publicar el precio en USD, ARS o ambas monedas.</p>
 
         {/* Error unificado de precio */}
@@ -318,29 +343,6 @@ export default function CarFieldsGrid({
             </p>
           </div>
         )}
-
-        {/* Tipo de vehículo: clasificación para los filtros de la landing */}
-        <div>
-          <label htmlFor={fieldId('tipo_vehiculo')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Tipo de vehículo <span className="text-rose-500">*</span>
-          </label>
-          <CarFieldSelect id={fieldId('tipo_vehiculo')} label="Tipo de vehículo" ref={refs.tipo_vehiculo}
-            value={values.tipo_vehiculo || 'auto'} onChange={value => onChange('tipo_vehiculo', value)}
-            className={getFieldClass('tipo_vehiculo')} invalid={Boolean(errors.tipo_vehiculo)}
-            options={[{ value: 'auto', label: 'Auto' }, { value: 'moto', label: 'Moto' }, { value: 'camioneta', label: 'Camioneta' }, { value: 'utilitario', label: 'Utilitario' }]} />
-          {errors.tipo_vehiculo && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.tipo_vehiculo}</p>}
-        </div>
-
-        {/* Estado */}
-        <div>
-          <label htmlFor={fieldId('estado')} className="block text-xs font-semibold text-slate-700 dark:text-dm-300 mb-1 sm:mb-1.5">
-            Estado <span className="text-rose-500">*</span>
-          </label>
-          <CarFieldSelect id={fieldId('estado')} label="Estado" ref={refs.estado}
-            value={values.estado || 'Usado'} onChange={value => onChange('estado', value)}
-            className={getFieldClass('estado')} invalid={Boolean(errors.estado)}
-            options={[{ value: 'Usado', label: 'Usado' }, { value: 'Nuevo', label: 'Nuevo (0km)' }, { value: 'Reservado', label: 'Reservado' }]} />
-        </div>
 
         {/* Descripción */}
         <div className="col-span-full">

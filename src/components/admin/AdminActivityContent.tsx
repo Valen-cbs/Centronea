@@ -169,12 +169,15 @@ export default function AdminActivityContent() {
   }, [analytics?.vercel?.status, provider, selectedDate, detailStart, detailEnd]);
 
   return <div className="admin-home admin-activity">
-      <section className="admin-home-panel admin-home-analytics" aria-labelledby="admin-traffic-title">
-        <div className="admin-home-analytics-heading"><div className="admin-home-panel-heading"><span className="admin-home-heading-icon"><BarChart3 aria-hidden="true" /></span><h2 id="admin-traffic-title">Actividad del sitio</h2></div><AdminAnalyticsTabs provider={provider} onSelect={setProvider} /></div>
+      <section className="admin-home-panel admin-home-analytics" aria-label="Actividad del sitio">
+        <AdminAnalyticsTabs provider={provider} onSelect={setProvider} />
         <div role="tabpanel" id="analytics-panel" aria-labelledby={`analytics-tab-${provider}`} aria-busy={!analytics && !analyticsError}>
+          {connectedReport && analytics && <div className="admin-home-traffic-scope">
+            <span>{provider === 'vercel' && selectedBucket ? selectedRange : dateText(analytics.period.start) + '–' + dateText(analytics.period.end)}</span>
+            {provider === 'vercel' && <button type="button" onClick={() => setSelectedDate('')} disabled={!selectedBucket}>Todo el período</button>}
+          </div>}
           <div className="admin-home-traffic-totals"><div><span className="admin-home-traffic-icon"><UsersRound aria-hidden="true" /></span><span className="admin-home-traffic-label">{provider === 'google' ? 'Usuarios totales' : selectedBucket && granularity !== 'day' ? 'Visitantes · suma diaria' : 'Visitantes únicos'}</span><strong>{scoped ? number.format(scoped.visitors) : '—'}</strong></div><div><span className="admin-home-traffic-icon"><Eye aria-hidden="true" /></span><span className="admin-home-traffic-label">Páginas vistas</span><strong>{scoped ? number.format(scoped.pageviews) : '—'}</strong></div>{!connectedReport && (analytics || analyticsError) && <p className="admin-home-status" role="status">{report?.status === 'not_configured' ? 'Por conectar' : 'Sin conexión'}</p>}</div>
           {connectedReport && analytics && scoped ? <>
-            {provider === 'vercel' && <div className="admin-home-traffic-scope"><span>{selectedRange}</span><button type="button" onClick={() => setSelectedDate('')} disabled={!selectedBucket}>Todo el período</button></div>}
             <TrafficChart daily={connectedReport.daily} period={analytics.period} selectedDate={selectedBucket?.date || ''} onSelectDate={setSelectedDate} metric={provider === 'vercel' ? trafficMetric : 'pageviews'} granularity={granularity} onGranularityChange={setGranularity} onMetricChange={provider === 'vercel' ? setTrafficMetric : undefined} />
             {provider === 'vercel' && <dl className="admin-home-traffic-insights">
               <div><dt>Páginas / visitante{selectedBucket && granularity !== 'day' ? ' diario' : ''}</dt><dd>{scoped.visitors > 0 ? currency.format(scoped.pageviews / scoped.visitors) : '—'}</dd></div>

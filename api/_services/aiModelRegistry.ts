@@ -37,19 +37,27 @@ const groqTranscription = z.object({ text: z.string(), duration: z.number().nonn
 });
 
 async function fetchProvider(url: URL | string, headers: Record<string, string>) {
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
+  const response = await fetch(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw Object.assign(new Error('No se pudo consultar el proveedor.'), { statusCode: response.status });
   return response.json();
 }
 
-function googleCapabilities(id: string, methods?: unknown): AiCapability[] {
-  if (!Array.isArray(methods) || !methods.includes('generateContent')) return [];
-  if (/^gemini-.*transcribe/.test(id)) return ['audio'];
-  // Keep Flash 3.8 out of new assignments until it is validated for CentroAI.
-  if (id === 'gemini-3.8-flash') return [];
-  return /^gemini-(?:\d+(?:\.\d+)?-(?:flash(?:-lite)?|pro)(?:-|$)|(?:flash(?:-lite)?|pro)-latest$)/.test(id) &&
-    !/tts|live|image|robotics|deep-research|computer-use|embedding|native-audio|audio-dialog|veo|customtools/.test(id)
-    ? ['stream', 'json', 'image', 'audio'] : [];
+// models.list does not expose billing tiers. Only advertise exact model IDs with
+// Standard Free Tier input and output in https://aistudio.google.com/docs/pricing.
+const freeGeminiModels = new Set([
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-pro',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-transcribe',
+  'gemini-3.6-flash',
+]);
+
+function googleCapabilities(id: string, methods?: string[]): AiCapability[] {
+  if (!methods?.includes('generateContent') || !freeGeminiModels.has(id)) return [];
+  return id === 'gemini-3.5-transcribe' ? ['audio'] : ['stream', 'json', 'image', 'audio'];
 }
 
 const google: AiProviderAdapter = {
@@ -67,7 +75,7 @@ const google: AiProviderAdapter = {
       if (typeof result.nextPageToken !== 'string' || !result.nextPageToken) return options;
       url.searchParams.set('pageToken', result.nextPageToken);
     }
-    return options;
+    throw new Error('La lista de modelos de Gemini quedó incompleta.');
   },
   language(ref, key, workflow) {
     const model = createGoogleGenerativeAI({ apiKey: key })(ref.id);
