@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { MouseEvent, SyntheticEvent, TouchEvent } from 'react';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
@@ -290,7 +291,8 @@ export default function CarCardSlider({
               transition: 'transform 300ms cubic-bezier(0.25, 1, 0.5, 1)',
             }}
           >
-            {availablePhotos.map((imgSrc, idx) => {
+            {availablePhotos.map((photoSource, idx) => {
+              const imgSrc = photoDisplayUrl(photoSource);
               const shouldLoad = idx === 0 || idx === safeActiveIndex || (hasInteracted && Math.abs(idx - safeActiveIndex) <= 1) || (priority && idx <= 1);
               return (
                 <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
@@ -318,8 +320,8 @@ export default function CarCardSlider({
           </div>
         ) : (
           <img
-            src={availablePhotos[0] || photo}
-            srcSet={getPhotoSrcSet(availablePhotos[0] || photo)}
+            src={photoDisplayUrl(availablePhotos[0] || photo || '') || undefined}
+            srcSet={getPhotoSrcSet(photoDisplayUrl(availablePhotos[0] || photo || ''))}
             alt={`${marca} ${modelo}`}
             width={640}
             height={400}

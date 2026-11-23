@@ -26,42 +26,42 @@ describe('useCarPhotosState - Gestión Aislada de Fotos y Previews', () => {
 
     it('normaliza URLs string a objetos con id único y url', () => {
       const urls = [
-        'https://r2.dev/foto1.jpg',
-        'https://r2.dev/foto2.webp',
+        'https://photos.example/foto1.jpg',
+        'https://photos.example/foto2.webp',
       ];
 
       const result = normalizeExistingPhotos(urls);
       expect(result).toHaveLength(2);
-      expect(result[0].url).toBe('https://r2.dev/foto1.jpg');
+      expect(result[0].url).toBe('https://photos.example/foto1.jpg');
       expect(result[0].id).toContain('photo-0-');
-      expect(result[1].url).toBe('https://r2.dev/foto2.webp');
+      expect(result[1].url).toBe('https://photos.example/foto2.webp');
       expect(result[1].id).toContain('photo-1-');
     });
 
     it('soporta objetos con propiedad url y descarta entradas vacías', () => {
       const mixed = [
-        { url: 'https://r2.dev/auto.jpg' },
+        { url: 'https://photos.example/auto.jpg' },
         null,
         '',
-        'https://r2.dev/segunda.jpg',
+        'https://photos.example/segunda.jpg',
       ];
 
       const result = normalizeExistingPhotos(mixed);
       expect(result).toHaveLength(2);
-      expect(result[0].url).toBe('https://r2.dev/auto.jpg');
-      expect(result[1].url).toBe('https://r2.dev/segunda.jpg');
+      expect(result[0].url).toBe('https://photos.example/auto.jpg');
+      expect(result[1].url).toBe('https://photos.example/segunda.jpg');
     });
   });
 
   describe('useCarPhotosState Hook Lifecycle & Actions', () => {
     const initialUrls = [
-      'https://r2.dev/foto1.jpg',
-      'https://r2.dev/foto2.webp',
+      'https://photos.example/foto1.jpg',
+      'https://photos.example/foto2.webp',
     ];
 
     it('edita una portada en su posición y restaura la versión persistida al reabrir', () => {
       const savedAt = '2026-11-15T12:00:00.000Z';
-      const original = 'https://r2.dev/original.webp';
+      const original = 'https://photos.example/original.webp';
       const { result, unmount } = renderHook(() => useCarPhotosState(initialUrls, {
         [initialUrls[0]]: [{ url: original, savedAt }],
       }));
@@ -194,8 +194,8 @@ describe('useCarPhotosState - Gestión Aislada de Fotos y Previews', () => {
         result.current.handleReorderExistingPhotos(reordered);
       });
 
-      expect(result.current.existingPhotos[0].url).toBe('https://r2.dev/foto2.webp');
-      expect(result.current.existingPhotos[1].url).toBe('https://r2.dev/foto1.jpg');
+      expect(result.current.existingPhotos[0].url).toBe('https://photos.example/foto2.webp');
+      expect(result.current.existingPhotos[1].url).toBe('https://photos.example/foto1.jpg');
     });
 
     it('assigns unique id to new files and reorders new files properly', () => {
@@ -235,11 +235,11 @@ describe('useCarPhotosState - Gestión Aislada de Fotos y Previews', () => {
       });
 
       act(() => {
-        result.current.resetPhotos(['https://r2.dev/nueva.jpg']);
+        result.current.resetPhotos(['https://photos.example/nueva.jpg']);
       });
 
       expect(result.current.existingPhotos).toHaveLength(1);
-      expect(result.current.existingPhotos[0].url).toBe('https://r2.dev/nueva.jpg');
+      expect(result.current.existingPhotos[0].url).toBe('https://photos.example/nueva.jpg');
       expect(result.current.newFiles).toHaveLength(0);
       expect(result.current.removedPhotos).toHaveLength(0);
       expect(URL.revokeObjectURL).toHaveBeenCalled();

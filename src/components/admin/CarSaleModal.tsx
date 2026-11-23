@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
 import type { AutoCatalogItem } from '../../types/domain.js';
 import { useRef, useState } from 'react';
 import { Check, Loader2, RotateCcw, X } from 'lucide-react';
@@ -36,7 +37,7 @@ export default function CarSaleModal({ car, isSaving = false, onClose, onConfirm
             : 'El vehículo dejará de aparecer en el catálogo público. Su ficha y sus fotos se conservarán en Autos vendidos, sin vencimiento.'}
         </p>
         <div className="my-5 flex items-center gap-3 rounded-2xl border border-slate-200/80 dark:border-dm-800 bg-slate-50 dark:bg-dm-900 p-3">
-          {car.fotos?.[0] && <img src={car.fotos[0]} alt={`${car.marca} ${car.modelo}`} className="h-14 w-20 shrink-0 rounded-xl object-cover" />}
+          {car.fotos?.[0] && <img src={photoDisplayUrl(car.fotos[0])} alt={`${car.marca} ${car.modelo}`} className="h-14 w-20 shrink-0 rounded-xl object-cover" />}
           <div className="min-w-0">
             <p className="text-sm font-bold text-slate-900 dark:text-white break-words">{car.marca} {car.modelo}</p>
             <p className="mt-1 text-xs text-slate-500 dark:text-dm-400">Año {car.anio} · {car.estado}</p>

@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
 import type { AutoCatalogItem } from '../../types/domain.js';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
 import { useRef } from 'react';
@@ -62,7 +63,7 @@ export default function DeleteCarModal({ car, isDeleting, isPermanent = false, o
         <div className="my-5 flex items-center gap-3.5 rounded-2xl border border-slate-200/80 dark:border-dm-800 bg-slate-50 dark:bg-dm-900/60 p-3">
           {photo ? (
             <img
-              src={photo}
+              src={photoDisplayUrl(photo)}
               alt={`${car.marca} ${car.modelo}`}
               className="h-14 w-20 rounded-xl object-cover border border-slate-200/80 dark:border-dm-700 shrink-0 bg-slate-100 dark:bg-dm-800"
             />

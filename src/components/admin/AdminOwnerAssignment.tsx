@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
 import type { FormEvent, PointerEvent } from 'react';
 import type { CarOwner } from '../../../shared/carOwners.js';
 import { useEffect, useRef, useState } from 'react';
@@ -208,7 +209,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
                 onPointerDown={startSwipe} onPointerMove={moveCard} onPointerUp={event => finishSwipe(event)}
                 onPointerCancel={event => finishSwipe(event, true)} onLostPointerCapture={event => finishSwipe(event, true)}>
                 <div className="admin-owner-assignment-photo">
-                  {cover ? <img src={cover} alt={car.marca + ' ' + car.modelo} draggable={false} /> : <CarFront size={40} aria-label="Sin foto" />}
+                  {cover ? <img src={photoDisplayUrl(cover)} alt={car.marca + ' ' + car.modelo} draggable={false} /> : <CarFront size={40} aria-label="Sin foto" />}
                 </div>
                 <div className="admin-owner-assignment-vehicle">
                   <h4>{car.marca} {car.modelo}</h4>

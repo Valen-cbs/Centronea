@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { MouseEvent, PointerEvent } from 'react';
 import type { PublicVehicleRow } from '../types/catalog.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
@@ -22,7 +23,7 @@ export default function HeroSlide({ car, priority = false }: { car: HeroCar; pri
   const location = useLocation();
   const pointerDownPos = useRef({ x: 0, y: 0 });
   const photos = car.fotos as string[] | null | undefined;
-  const imageUrl = photos?.[0] || heroImage;
+  const imageUrl = photoDisplayUrl(photos?.[0] || heroImage);
 
   const handlePointerDown = (e: PointerEvent<HTMLAnchorElement>) => {
     pointerDownPos.current = { x: e.clientX, y: e.clientY };

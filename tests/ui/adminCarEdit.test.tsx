@@ -41,7 +41,7 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     precio_ars: null,
     estado: 'Usado',
     descripcion: 'Excelente estado',
-    fotos: ['https://pub-af6ef44dc4734a1194252c21c7bf52e8.r2.dev/foto1.webp'],
+    fotos: ['https://photos.example/foto1.webp'],
   });
 
   beforeEach(() => {

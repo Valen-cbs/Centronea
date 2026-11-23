@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
 import type { CarouselSlots, CarouselVehicle } from '../../lib/carouselRotation.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Search, CheckCircle2, RotateCcw } from 'lucide-react';
@@ -249,7 +250,7 @@ export default function CarouselSelectionTab({
                     }`}
                   >
                     <img
-                      src={photoUrl}
+                      src={photoDisplayUrl(photoUrl)}
                       alt={`${car.marca} ${car.modelo}`}
                       className="h-full w-full object-cover"
                       loading="lazy"

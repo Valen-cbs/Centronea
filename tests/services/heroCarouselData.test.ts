@@ -31,13 +31,13 @@ describe('heroCarouselData - Hero Carousel Data Contracts & Sanitization', () =>
       marca: 'Renault',
       modelo: 'Alaskan Intens CVT 4x2 AT',
       anio: 2026,
-      fotos: ['https://r2.dev/foto1.jpg'],
+      fotos: ['https://photos.example/foto1.jpg'],
     };
 
     const sanitized = sanitizeHeroCars([car]);
     expect(sanitized[0].marca).toBe('Renault');
     expect(sanitized[0].modelo).toBe('Alaskan Intens CVT 4x2 AT');
     expect(sanitized[0].anio).toBe(2026);
-    expect(sanitized[0].fotos[0]).toBe('https://r2.dev/foto1.jpg');
+    expect(sanitized[0].fotos[0]).toBe('https://photos.example/foto1.jpg');
   });
 });

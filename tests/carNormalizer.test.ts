@@ -20,37 +20,37 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
     });
 
     it('normaliza array de strings limpiando espacios', () => {
-      const input = [' https://r2.dev/foto1.jpg ', 'https://r2.dev/foto2.webp', '', null];
+      const input = [' https://photos.example/foto1.jpg ', 'https://photos.example/foto2.webp', '', null];
       expect(normalizeCarPhotos(input)).toEqual([
-        'https://r2.dev/foto1.jpg',
-        'https://r2.dev/foto2.webp',
+        'https://photos.example/foto1.jpg',
+        'https://photos.example/foto2.webp',
       ]);
     });
 
     it('soporta arrays con objetos { url }', () => {
       const input = [
-        { url: 'https://r2.dev/1.jpg' },
-        { url: ' https://r2.dev/2.jpg ' },
+        { url: 'https://photos.example/1.jpg' },
+        { url: ' https://photos.example/2.jpg ' },
         { sinUrl: 'invalido' },
         null,
       ];
       expect(normalizeCarPhotos(input)).toEqual([
-        'https://r2.dev/1.jpg',
-        'https://r2.dev/2.jpg',
+        'https://photos.example/1.jpg',
+        'https://photos.example/2.jpg',
       ]);
     });
 
     it('parsea strings en formato JSON con arrays de fotos', () => {
-      const jsonStr = JSON.stringify(['https://r2.dev/fotoA.webp', 'https://r2.dev/fotoB.webp']);
+      const jsonStr = JSON.stringify(['https://photos.example/fotoA.webp', 'https://photos.example/fotoB.webp']);
       expect(normalizeCarPhotos(jsonStr)).toEqual([
-        'https://r2.dev/fotoA.webp',
-        'https://r2.dev/fotoB.webp',
+        'https://photos.example/fotoA.webp',
+        'https://photos.example/fotoB.webp',
       ]);
     });
 
     it('maneja strings individuales como una foto única', () => {
-      expect(normalizeCarPhotos('https://r2.dev/individual.jpg')).toEqual([
-        'https://r2.dev/individual.jpg',
+      expect(normalizeCarPhotos('https://photos.example/individual.jpg')).toEqual([
+        'https://photos.example/individual.jpg',
       ]);
     });
   });
@@ -152,7 +152,7 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         precio_ars: '28000000',
         descripcion: ' Impecable estado ',
         estado: 'Usado',
-        fotos: ['https://r2.dev/foto1.jpg', 'https://r2.dev/foto2.jpg'],
+        fotos: ['https://photos.example/foto1.jpg', 'https://photos.example/foto2.jpg'],
         fotos_total: 5,
       };
 
@@ -172,10 +172,10 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         descripcion: 'Impecable estado',
         estado: 'Usado',
         tipo_vehiculo: 'auto',
-        fotos: ['https://r2.dev/foto1.jpg', 'https://r2.dev/foto2.jpg'],
+        fotos: ['https://photos.example/foto1.jpg', 'https://photos.example/foto2.jpg'],
         fotos_total: 5,
         hasMultiplePhotos: true,
-        primaryPhoto: 'https://r2.dev/foto1.jpg',
+        primaryPhoto: 'https://photos.example/foto1.jpg',
       });
     });
 
@@ -193,7 +193,7 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         precio: 21000,
         precio_ars: null,
         estado: 'Nuevo',
-        fotos: ['https://r2.dev/yaris.jpg'],
+        fotos: ['https://photos.example/yaris.jpg'],
       };
 
       const normalized = normalizeAutoRow(row);
@@ -207,7 +207,7 @@ describe('carNormalizer - Normalización del Dominio de Vehículos', () => {
         marca: 'Ford',
         modelo: 'Ranger',
         estado: 'Usado',
-        fotos: ['https://r2.dev/1.jpg', 'https://r2.dev/2.jpg', 'https://r2.dev/3.jpg'],
+        fotos: ['https://photos.example/1.jpg', 'https://photos.example/2.jpg', 'https://photos.example/3.jpg'],
         fotos_total: 1, // incongruente, pero debe protegerse
       };
 

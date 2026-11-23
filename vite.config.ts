@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 
 import { createDevApiMiddleware } from './api/_lib/devMiddleware.ts';
 import { assertServerOnlySecrets } from './scripts/security-env.mts';
-import { allowPhotoOrigins, hardenHtmlCsp } from './scripts/html-csp.mts';
+import { parsePhotoBase } from './shared/photoBase.ts';
+import { configurePhotoHtml, hardenHtmlCsp } from './scripts/html-csp.mts';
 
 function apiDevPlugin(): Plugin {
   return {
@@ -18,14 +19,21 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   assertServerOnlySecrets({ ...process.env, ...env });
   Object.assign(process.env, env);
-  const photoBase = process.env.R2_PUBLIC_URL;
-  const legacyPhotoBases = (process.env.R2_LEGACY_PUBLIC_URLS || '').split(',');
+  const rawPhotoBase = process.env.R2_PUBLIC_URL?.trim();
+  const photoBase = rawPhotoBase ? parsePhotoBase(rawPhotoBase).href : '';
+  const legacyPhotoBases = (process.env.R2_LEGACY_PUBLIC_URLS || '').split(',')
+    .filter(value => value.trim()).map(value => parsePhotoBase(value).href);
 
   return {
     plugins: [react(), apiDevPlugin(), {
-      name: 'production-script-csp',
-      apply: 'build',
-      transformIndexHtml: { order: 'post', handler: html => hardenHtmlCsp(allowPhotoOrigins(html, [photoBase, ...legacyPhotoBases])) },
+      name: 'photo-storage-html',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html, context) {
+          const configured = configurePhotoHtml(html, photoBase);
+          return context.server ? configured : hardenHtmlCsp(configured);
+        },
+      },
     }],
     define: {
       'import.meta.env.VITE_R2_PUBLIC_URL': JSON.stringify(photoBase || ''),

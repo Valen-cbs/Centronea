@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
@@ -35,7 +36,7 @@ export default function RemovePhotosModal({ photos, disabled = false, onClose, o
           {count === 1 ? 'Se quitará del formulario.' : 'Se quitarán del formulario.'} El cambio se confirmará al guardar el vehículo.
         </p>
         <div className="mt-4 flex items-center gap-2" aria-hidden="true">
-          {photos.slice(0, 3).map(photo => <img key={`${photo.isNew}:${photo.id}`} src={photo.url} alt=""
+          {photos.slice(0, 3).map(photo => <img key={`${photo.isNew}:${photo.id}`} src={photoDisplayUrl(photo.url)} alt=""
             className="h-14 w-16 rounded-lg border border-slate-200 object-cover dark:border-dm-700" />)}
           {count > 3 && <span className="text-xs text-slate-500 dark:text-dm-400">+{count - 3}</span>}
         </div>

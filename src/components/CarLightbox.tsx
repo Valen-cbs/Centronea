@@ -1,3 +1,4 @@
+import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { PointerEvent, ReactNode } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
@@ -62,7 +63,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     if (!isOpen || !multiple) return;
     [photos[(currentIndex + 1) % photos.length], photos[(currentIndex + photos.length - 1) % photos.length]].forEach((src) => {
       const image = new Image();
-      image.src = src;
+      image.src = photoDisplayUrl(src);
       image.decode?.().catch(() => {});
     });
   }, [isOpen, photos, currentIndex, multiple]);
@@ -215,7 +216,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
         <motion.div style={{ x, y }} className="absolute inset-0">
           {(multiple ? [-1, 0, 1] : [0]).map((offset) => (
             <div key={offset} className="absolute inset-0 flex items-center justify-center" style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }} aria-hidden={offset !== 0}>
-              <motion.img src={photos[wrap(currentIndex + offset)]} alt={offset === 0 ? autoTitle : ''}
+              <motion.img src={photoDisplayUrl(photos[wrap(currentIndex + offset)])} alt={offset === 0 ? autoTitle : ''}
                 data-active-photo={offset === 0 ? '' : undefined} draggable={false}
                 style={offset === 0 ? { scale, x: panX, y: panY } : undefined}
                 className="max-h-full max-w-full w-auto h-auto object-contain pointer-events-none select-none transform-gpu shadow-2xl"
@@ -230,7 +231,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           {photos.map((photo, index) => <button key={index} type="button" aria-label={`Miniatura ${index + 1}`} aria-current={index === currentIndex ? 'true' : undefined}
             onClick={() => navigate(index, 'thumbnail')}
             className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
-            <img src={getThumbnailUrl(photo) ?? photo} alt={`Miniatura ${index + 1}`} draggable={false} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+            <img src={photoDisplayUrl(getThumbnailUrl(photo) ?? photo)} alt={`Miniatura ${index + 1}`} draggable={false} className="h-full w-full object-cover" loading="lazy" decoding="async" />
           </button>)}
         </div>
         <button type="button" className={control} aria-label="Imagen siguiente" onClick={() => navigate(wrap(currentIndex + 1))}><ChevronRight className="h-5 w-5" /></button>

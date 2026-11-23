@@ -50,7 +50,7 @@ describe('Auto Schemas (autoCreateSchema & autoUpdateSchema)', () => {
     precio_ars: null,
     descripcion: 'Impecable estado, service oficial',
     estado: 'Usado',
-    fotos: ['https://pub-ejemplo.r2.dev/foto1.webp'],
+    fotos: ['https://photos.example/foto1.webp'],
   };
 
   it('valida URLs y fechas del historial y rechaza versiones de fotos ajenas al formulario', () => {

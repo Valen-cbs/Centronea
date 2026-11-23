@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { parsePhotoBase } from '../shared/photoBase.ts';
 
 // Hashes del HTML final: permite únicamente los scripts y handlers incluidos
 // en la compilación, sin autorizar cualquier script inline en producción.
@@ -13,18 +14,11 @@ export function hardenHtmlCsp(html: string) {
   return html.replace(/script-src\s+[^;]+;/, `script-src 'self' 'unsafe-hashes' ${[...hashes].join(' ')} https://www.googletagmanager.com;`);
 }
 
-export function allowPhotoOrigins(html: string, bases: (string | undefined)[]) {
-  const origins = new Set<string>();
-  for (const value of bases) {
-    if (!value?.trim()) continue;
-    const url = new URL(value.trim());
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-      throw new Error('Los orígenes de fotos deben ser HTTPS sin credenciales, parámetros ni fragmento.');
-    }
-    origins.add(url.origin);
-  }
-  return html.replace(/\b(img-src|connect-src) ([^;]+);/g, (match, directive: string, sources: string) => {
-    const added = [...origins].filter(origin => !sources.split(/\s+/).includes(origin));
-    return added.length ? `${directive} ${sources} ${added.join(' ')};` : match;
-  });
+export function configurePhotoHtml(html: string, primary?: string) {
+  if (!primary?.trim()) return html;
+  const { origin } = parsePhotoBase(primary);
+  const configured = html.replace(/\b(img-src|connect-src) ([^;]+);/g, (match, directive: string, sources: string) =>
+    sources.split(/\s+/).includes(origin) ? match : `${directive} ${sources} ${origin};`);
+  return configured.replace('</head>',
+    `  <link rel="preconnect" href="${origin}" />\n    <link rel="dns-prefetch" href="${origin}" />\n  </head>`);
 }

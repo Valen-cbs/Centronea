@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { assertServerOnlySecrets } from './security-env.mts';
+import { parsePhotoBase } from '../shared/photoBase.ts';
 
 config({ quiet: true });
 assertServerOnlySecrets(process.env);
@@ -46,12 +47,12 @@ if (CRON_SECRET === ADMIN_JWT_SECRET || CRON_SECRET === ADMIN_PASSWORD) {
 }
 try {
   const database = new URL(DATABASE_URL);
-  const media = new URL(R2_PUBLIC_URL);
+  parsePhotoBase(R2_PUBLIC_URL);
+  for (const alias of (process.env.R2_LEGACY_PUBLIC_URLS || '').split(',').filter(value => value.trim())) parsePhotoBase(alias);
   if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
-      !['require', 'verify-full'].includes(database.searchParams.get('sslmode') ?? '') ||
-      media.protocol !== 'https:' || media.username || media.password || media.search || media.hash) throw new Error('Invalid URL');
+      !['require', 'verify-full'].includes(database.searchParams.get('sslmode') ?? '')) throw new Error('Invalid URL');
 } catch {
-  console.error('❌ DATABASE_URL debe exigir TLS y R2_PUBLIC_URL debe ser HTTPS sin credenciales, query ni fragmento.');
+  console.error('❌ DATABASE_URL debe exigir TLS y las bases de fotos deben ser HTTPS sin credenciales, query ni fragmento.');
   process.exit(1);
 }
 
