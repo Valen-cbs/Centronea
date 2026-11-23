@@ -438,7 +438,7 @@ test('el aviso de borrador recibe foco y Escape antes que la cotización en 320 
   })).toBe(true);
   await page.keyboard.press('Escape');
   await expect(draft).toHaveCount(0);
-  await expect(rate).toBeVisible();
+  await expect(rate.getByRole('button', { name: 'Cerrar cotización' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(rate).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: /Modelo y Versión/ })).toHaveValue('Borrador abierto');

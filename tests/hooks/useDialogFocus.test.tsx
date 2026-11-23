@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import UnsavedChangesModal from '../../src/components/admin/UnsavedChangesModal.jsx';
@@ -30,7 +30,8 @@ it('confina Tab, restaura el foco y permite cerrar con Escape sin desplazar la p
   scroll.mockRestore();
 });
 
-it('limita el foco y Escape al último diálogo y devuelve el foco al anterior', () => {
+it('limita Escape al último diálogo y devuelve el foco al anterior en el commit de cierre', () => {
+  const focusAfterDismissal = vi.fn();
   function Dialog({ name, onClose, children }: { name: string; onClose: () => void; children: ReactNode }) {
     const dialogRef = useRef<HTMLDivElement>(null);
     useDialogFocus({ isOpen: true, dialogRef, onClose });
@@ -39,6 +40,9 @@ it('limita el foco y Escape al último diálogo y devuelve el foco al anterior',
   function Fixture() {
     const [lower, setLower] = useState(false);
     const [upper, setUpper] = useState(false);
+    useLayoutEffect(() => {
+      if (lower && !upper) focusAfterDismissal(document.activeElement);
+    }, [lower, upper]);
     return <>
       <button onClick={() => setLower(true)}>Abrir</button>
       {lower && <Dialog name="Primero" onClose={() => setLower(false)}>
@@ -60,6 +64,7 @@ it('limita el foco y Escape al último diálogo y devuelve el foco al anterior',
   fireEvent.keyDown(upper, { key: 'Escape' });
   expect(screen.queryByRole('dialog', { name: 'Segundo' })).toBeNull();
   expect(document.activeElement).toBe(lower);
+  expect(focusAfterDismissal).toHaveBeenLastCalledWith(lower);
   fireEvent.keyDown(lower, { key: 'Escape' });
   expect(document.activeElement).toBe(opener);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import type { RefObject } from 'react';
 
@@ -26,9 +26,10 @@ export function useDialogFocus({ isOpen, dialogRef, onClose, canClose = true, in
   onKeyDown?: (event: KeyboardEvent) => void;
 }) {
   const handlers = useRef({ onClose, canClose, onKeyDown });
-  useEffect(() => { handlers.current = { onClose, canClose, onKeyDown }; }, [onClose, canClose, onKeyDown]);
+  useLayoutEffect(() => { handlers.current = { onClose, canClose, onKeyDown }; }, [onClose, canClose, onKeyDown]);
 
-  useEffect(() => {
+  // Actualizar la pila y devolver el foco en el mismo commit que muestra u oculta el diálogo.
+  useLayoutEffect(() => {
     if (!isOpen || !dialogRef.current) return;
     const dialog = dialogRef.current;
     const owner = dialog.ownerDocument;
