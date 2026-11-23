@@ -35,6 +35,7 @@ async function mockFleet(page: Page, origin: string) {
   let saveGate: Promise<void> | undefined;
   let saveError: string | undefined;
   let confirmCrop = false;
+  let galleryPhotos: string[] | undefined;
   await page.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -118,7 +119,7 @@ async function mockFleet(page: Page, origin: string) {
       }
     }
     if (url.pathname === `/api/autos/${vehicleId}/fotos`) {
-      return route.fulfill({ json: { fotos: rows[0].fotos, revision: rows[0].revision, version } });
+      return route.fulfill({ json: { fotos: galleryPhotos ?? rows[0].fotos, revision: rows[0].revision, version } });
     }
     return route.fulfill({ status: 404, json: { error: 'Ruta sin datos de prueba' } });
   });
@@ -131,6 +132,11 @@ async function mockFleet(page: Page, origin: string) {
     rejectSave: (message: string) => { saveError = message; },
     confirmCrops: () => { confirmCrop = true; },
     setCover: (index: number, url: string) => { rows[index].fotos = [url]; },
+    setGallery: (photos: string[]) => {
+      galleryPhotos = photos;
+      rows[0].fotos = photos.slice(0, 1);
+      rows[0].fotos_total = photos.length;
+    },
     addExistingPhoto: () => {
       rows[0].fotos.push(alternatePhoto);
       rows[0].fotos_total = rows[0].fotos.length;
@@ -199,6 +205,65 @@ test('al paginar en un celular de alta densidad la tarjeta descarga la miniatura
     expect(fleet.catalogReads).toEqual(['/api/autos']);
   } finally {
     await context.close();
+  }
+});
+
+test('el visor del catálogo muestra las miniaturas mientras llegan los originales y sólo adelanta los vecinos', async ({ page, baseURL }) => {
+  const origin = String(baseURL);
+  const fleet = await mockFleet(page, origin);
+  const originals = Array.from({ length: 8 }, (_, index) =>
+    `${origin}/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}-full.webp`);
+  const previews = originals.map(source => source.replace('-full.', '-thumb.'));
+  fleet.setGallery(originals);
+  const requestedOriginals = new Set<string>();
+  let releaseOriginals = () => {};
+  const originalGate = new Promise<void>(resolve => { releaseOriginals = resolve; });
+  await page.route('**/autos/uploads/*.webp', async route => {
+    const source = route.request().url();
+    if (originals.includes(source)) {
+      requestedOriginals.add(source);
+      await originalGate;
+    }
+    await route.fulfill({ contentType: 'image/png', body: fixturePhoto });
+  });
+
+  try {
+    await page.goto('/?sortBy=price_desc');
+    const card = page.locator('#catalogo').getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true });
+    await card.scrollIntoViewIfNeeded();
+    await expect.poll(() => card.locator('img').first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    await card.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+    const active = dialog.locator('[data-active-photo]');
+    const visibleSource = () => active.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '');
+    await expect.poll(visibleSource).toBe(previews[0]);
+    const strip = dialog.getByRole('img', { name: /^Miniatura / });
+    await expect(strip).toHaveCount(previews.length);
+    expect(await strip.evaluateAll(images => images.map(image => image.getAttribute('src')))).toEqual(previews);
+    await expect.poll(() => strip.first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    await expect.poll(() => [...requestedOriginals]).toEqual([originals[0]]);
+
+    const stage = await dialog.locator('[data-gallery-stage]').boundingBox();
+    if (!stage) throw new Error('No se encontró la zona de deslizamiento');
+    const y = stage.y + stage.height / 2;
+    await page.mouse.move(stage.x + stage.width * .8, y);
+    await page.mouse.down();
+    await page.mouse.move(stage.x + stage.width * .2, y, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(visibleSource).toBe(previews[1]);
+    await expect.poll(() => [...requestedOriginals].sort()).toEqual(originals.slice(0, 2));
+
+    await dialog.getByRole('button', { name: 'Miniatura 5', exact: true }).click();
+    await expect.poll(visibleSource).toBe(previews[4]);
+    await expect.poll(() => [...requestedOriginals].sort()).toEqual([originals[0], originals[1], originals[4]]);
+    releaseOriginals();
+    await expect.poll(visibleSource).toBe(originals[4]);
+    await expect.poll(() => [...requestedOriginals].sort()).toEqual([originals[0], originals[1], ...originals.slice(3, 6)]);
+    await expect(dialog.getByRole('button', { name: 'Miniatura 5', exact: true })).toHaveAttribute('aria-current', 'true');
+    expect(fleet.catalogReads).toEqual(['/api/autos']);
+  } finally {
+    releaseOriginals();
   }
 });
 

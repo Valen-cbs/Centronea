@@ -1,4 +1,4 @@
-import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { PointerEvent, ReactNode } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
@@ -6,9 +6,9 @@ import { ChevronLeft, ChevronRight, Crop, ImageIcon, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useMotionValue, animate, useReducedMotion } from 'framer-motion';
+import type { MotionStyle } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
-import { getThumbnailUrl } from '../../shared/photoVariants.js';
 
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
 interface LightboxProps {
@@ -27,6 +27,51 @@ type Point = { x: number; y: number };
 type Gesture = { pinch: true; distance: number; scale: number } | (Point & {
   pinch?: false; time: number; axis: 'x' | 'y' | null; panX: number; panY: number; zoomed: boolean;
 });
+
+function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onActiveOriginalSettled }: {
+  original: string;
+  preview: string;
+  title: string;
+  offset: number;
+  transform?: MotionStyle;
+  requestOriginal: boolean;
+  onActiveOriginalSettled: (original: string) => void;
+}) {
+  const [originalStatus, setOriginalStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [originalRequested, setOriginalRequested] = useState(requestOriginal);
+  const active = offset === 0;
+  const hasPreview = preview !== original;
+  const showPreview = hasPreview && originalStatus !== 'ready';
+  const imageClass = 'absolute inset-0 h-full w-full object-contain pointer-events-none select-none transform-gpu shadow-2xl';
+
+  useEffect(() => {
+    if (requestOriginal) setOriginalRequested(true);
+  }, [requestOriginal]);
+
+  useEffect(() => {
+    if (active && originalStatus !== 'loading') onActiveOriginalSettled(original);
+  }, [active, onActiveOriginalSettled, original, originalStatus]);
+
+  return (
+    <div className="absolute inset-0" style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }} aria-hidden={!active}>
+      <motion.div className="absolute inset-0" style={transform}>
+        {showPreview && <img src={preview} alt={active ? title : ''} data-active-photo={active ? '' : undefined}
+          fetchPriority={active ? 'high' : 'auto'} draggable={false} className={imageClass} decoding="async" />}
+        {(requestOriginal || originalRequested || !hasPreview) && <img src={original} alt={active && !showPreview ? title : ''}
+          aria-hidden={showPreview || undefined} data-active-photo={active && !showPreview ? '' : undefined}
+          fetchPriority={!active ? 'low' : hasPreview ? 'auto' : 'high'}
+          draggable={false} className={showPreview ? `${imageClass} invisible` : imageClass} decoding="async"
+          onLoad={async ({ currentTarget }) => {
+            try { await currentTarget.decode(); }
+            catch { if (!currentTarget.naturalWidth) { setOriginalStatus('failed'); return; } }
+            setOriginalStatus('ready');
+          }}
+          onError={() => setOriginalStatus('failed')} />}
+      </motion.div>
+    </div>
+  );
+}
+
 export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex = 0,
   onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null, feedback }: LightboxProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -40,6 +85,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const suppressClick = useRef(false);
   const lastTap = useRef(0);
   const [zoomed, setZoomed] = useState(false);
+  const [settledOriginal, setSettledOriginal] = useState<string>();
   const reducedMotion = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -48,6 +94,9 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const panY = useMotionValue(0);
   const multiple = photos.length > 1;
   const wrap = (index: number) => (index + photos.length) % photos.length;
+  // Preparar los originales vecinos después de que termine la foto que se está viendo.
+  // Las miniaturas contiguas ya pueden mostrarse durante el gesto.
+  const canWarmNeighbors = Boolean(settledOriginal && settledOriginal === photoDisplayUrl(photos[wrap(currentIndex)]));
 
   const reset = useCallback(() => {
     animation.current?.stop();
@@ -56,17 +105,11 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     setZoomed(false);
   }, [x, y, scale, panX, panY]);
 
-  useLayoutEffect(() => { reset(); }, [currentIndex, isOpen, reset]);
+  useLayoutEffect(() => {
+    reset();
+    if (!isOpen) setSettledOriginal(undefined);
+  }, [currentIndex, isOpen, reset]);
   useEffect(() => () => animation.current?.stop(), []);
-
-  useEffect(() => {
-    if (!isOpen || !multiple) return;
-    [photos[(currentIndex + 1) % photos.length], photos[(currentIndex + photos.length - 1) % photos.length]].forEach((src) => {
-      const image = new Image();
-      image.src = photoDisplayUrl(src);
-      image.decode?.().catch(() => {});
-    });
-  }, [isOpen, photos, currentIndex, multiple]);
 
   /** @param {number} index @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigate = (index: number, method: PhotoNavigationMethod = 'arrow') => {
@@ -80,10 +123,12 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   // El límite se calcula con la foto realmente visible, no con un valor fijo.
   const pan = (nextX: number, nextY: number, nextScale = scale.get()) => {
     const stage = stageRef.current;
-    const image = stage?.querySelector('[data-active-photo]');
-    if (!stage || !image) return;
-    const maxX = Math.max(0, (image.clientWidth * nextScale - stage.clientWidth) / 2);
-    const maxY = Math.max(0, (image.clientHeight * nextScale - stage.clientHeight) / 2);
+    const image = stage?.querySelector<HTMLImageElement>('[data-active-photo]');
+    if (!stage || !image?.naturalWidth || !image.naturalHeight) return;
+    // El marco ocupa el visor. El límite del zoom usa el tamaño visible de object-contain.
+    const fit = Math.min(stage.clientWidth / image.naturalWidth, stage.clientHeight / image.naturalHeight);
+    const maxX = Math.max(0, (image.naturalWidth * fit * nextScale - stage.clientWidth) / 2);
+    const maxY = Math.max(0, (image.naturalHeight * fit * nextScale - stage.clientHeight) / 2);
     panX.set(Math.max(-maxX, Math.min(maxX, nextX)));
     panY.set(Math.max(-maxY, Math.min(maxY, nextY)));
   };
@@ -214,15 +259,16 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           else lastTap.current = now;
         }} style={{ cursor: zoomed ? 'move' : multiple ? 'grab' : 'default' }}>
         <motion.div style={{ x, y }} className="absolute inset-0">
-          {(multiple ? [-1, 0, 1] : [0]).map((offset) => (
-            <div key={offset} className="absolute inset-0 flex items-center justify-center" style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }} aria-hidden={offset !== 0}>
-              <motion.img src={photoDisplayUrl(photos[wrap(currentIndex + offset)])} alt={offset === 0 ? autoTitle : ''}
-                data-active-photo={offset === 0 ? '' : undefined} draggable={false}
-                style={offset === 0 ? { scale, x: panX, y: panY } : undefined}
-                className="max-h-full max-w-full w-auto h-auto object-contain pointer-events-none select-none transform-gpu shadow-2xl"
-                decoding="async" />
-            </div>
-          ))}
+          {(multiple ? [0, 1, -1] : [0]).map(offset => {
+            const index = wrap(currentIndex + offset);
+            const source = photos[index];
+            if (!source) return null;
+            const mirrored = photos.length === 2 && offset === -1;
+            return <LightboxPhoto key={JSON.stringify([index, source, mirrored])}
+              original={photoDisplayUrl(source)} preview={catalogPhotoUrl(source)} title={autoTitle} offset={offset}
+              requestOriginal={offset === 0 || canWarmNeighbors} onActiveOriginalSettled={setSettledOriginal}
+              transform={offset === 0 ? { scale, x: panX, y: panY } : undefined} />;
+          })}
         </motion.div>
       </div>
       {multiple && <div className="flex shrink-0 items-center gap-2 border-t border-white/10 px-2 py-2 sm:gap-4 sm:px-5">
@@ -231,7 +277,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           {photos.map((photo, index) => <button key={index} type="button" aria-label={`Miniatura ${index + 1}`} aria-current={index === currentIndex ? 'true' : undefined}
             onClick={() => navigate(index, 'thumbnail')}
             className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
-            <img src={photoDisplayUrl(getThumbnailUrl(photo) ?? photo)} alt={`Miniatura ${index + 1}`} draggable={false} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+            <img src={catalogPhotoUrl(photo)} alt={`Miniatura ${index + 1}`} draggable={false} className="h-full w-full object-cover" loading="lazy" decoding="async" />
           </button>)}
         </div>
         <button type="button" className={control} aria-label="Imagen siguiente" onClick={() => navigate(wrap(currentIndex + 1))}><ChevronRight className="h-5 w-5" /></button>

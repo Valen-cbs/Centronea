@@ -1,4 +1,4 @@
-import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { PointerEvent, SyntheticEvent } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, forwardRef, useImperativeHandle, lazy, Sus
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
 import { motion, useMotionValue, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
-import { getPhotoSrcSet, getThumbnailUrl } from '../../shared/photoVariants.js';
+import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 
@@ -276,7 +276,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                     }`}
                   >
                     <img
-                      src={photoDisplayUrl(getThumbnailUrl(photo) ?? photo)}
+                      src={catalogPhotoUrl(photo)}
                       alt={`${marca} ${modelo} foto ${index + 1}`}
                       className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
                       loading="lazy"
