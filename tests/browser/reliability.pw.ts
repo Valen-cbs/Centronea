@@ -36,6 +36,7 @@ async function mockFleet(page: Page, origin: string) {
   let saveError: string | undefined;
   let confirmCrop = false;
   let galleryPhotos: string[] | undefined;
+  let retainedCatalog: typeof rows | undefined;
   await page.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -77,11 +78,12 @@ async function mockFleet(page: Page, origin: string) {
         inventoryReads.push(url.pathname + url.search);
         await inventoryGate;
       }
+      const publicRows = retainedCatalog ?? rows;
       return route.fulfill({ json: {
         data: isAdmin ? (incompleteInventory ? rows.slice(0, 1) : rows).map((row, index) => ({
           ...row, fotos_historial: {}, propietario: index === 0 ? null : 'Miguel', propietario_entidad: null,
-        })) : rows.slice(0, 12),
-        catalogData: rows, total: rows.length, version, exchangeRate: 1500,
+        })) : publicRows.slice(0, 12),
+        catalogData: isAdmin ? rows : publicRows, total: rows.length, version: !isAdmin && retainedCatalog ? '1' : version, exchangeRate: 1500,
       } });
     }
     if (url.pathname === '/api/upload' && request.method() === 'POST' && isAdmin) {
@@ -108,8 +110,12 @@ async function mockFleet(page: Page, origin: string) {
         await saveGate;
         if (saveError) return route.fulfill({ status: 409, json: { error: saveError } });
         version = '2';
-        rows[0] = { ...rows[0], modelo: payload.modelo, fotos: payload.fotos, revision: version };
-        return route.fulfill({ json: { ok: true, version, cleanupPending: false } });
+        rows[0] = { ...rows[0], modelo: payload.modelo, fotos: payload.fotos, fotos_total: payload.fotos.length, revision: version };
+        const catalogEntry = {
+          ...rows[0], fotos: rows[0].fotos.slice(0, 3), color: null, combustible: null, transmision: null,
+          ubicacion: null, precio_ars: null, descripcion: '',
+        };
+        return route.fulfill({ json: { ok: true, version, cleanupPending: false, catalogEntry } });
       }
       if (request.method() === 'GET') {
         if (isAdmin) detailReads.push(url.pathname);
@@ -131,6 +137,7 @@ async function mockFleet(page: Page, origin: string) {
     delaySave: (gate: Promise<void>) => { saveGate = gate; },
     rejectSave: (message: string) => { saveError = message; },
     confirmCrops: () => { confirmCrop = true; },
+    keepPublicCatalogStale: () => { retainedCatalog = [...rows]; },
     setCover: (index: number, url: string) => { rows[index].fotos = [url]; },
     setGallery: (photos: string[]) => {
       galleryPhotos = photos;
@@ -519,6 +526,33 @@ test('inicia sesión, edita un vehículo con una foto nueva y recibe una confirm
   }
   expect(fleet.uploads).toEqual([expect.objectContaining({ autoId: vehicleId, dataUrl: expect.stringMatching(/^data:image\//) })]);
   expect(fleet.saves).toEqual([expect.objectContaining({ modelo: 'Prueba editada', fotos: [fleet.originalPhoto, fleet.uploadedPhoto] })]);
+});
+
+test('muestra la edición confirmada en el catálogo aunque Vercel todavía sirva la revisión anterior', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  const catalog = page.locator('#catalogo');
+  await page.goto('/?sortBy=price_desc');
+  await expect(catalog.getByRole('link', { name: 'Ver detalle de Ford Prueba 1', exact: true })).toBeVisible();
+  await expect.poll(() => fleet.catalogReads.length).toBe(1);
+  await login(page);
+  await page.goto(`/admin/editar/${vehicleId}`);
+  await page.getByRole('textbox', { name: /Modelo y Versión/ }).fill('Edición confirmada');
+  fleet.keepPublicCatalogStale();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Cambios guardados correctamente')).toBeVisible();
+
+  await page.goto('/?sortBy=price_desc');
+  const updated = catalog.getByRole('link', { name: 'Ver detalle de Ford Edición confirmada', exact: true });
+  await expect(updated).toBeVisible();
+  await expect.poll(() => fleet.catalogReads).toEqual(['/api/autos', '/api/autos']);
+  await expect(catalog.getByRole('alert')).toHaveCount(0);
+  await expect(catalog.getByRole('status')).toContainText('24 vehículos');
+  const search = page.getByRole('textbox', { name: 'Buscar vehículos' });
+  await search.fill('Edición confirmada');
+  await search.press('Enter');
+  await expect(updated).toBeVisible();
+  await expect(catalog.getByRole('status')).toContainText('1 vehículos');
+  expect(fleet.catalogReads).toEqual(['/api/autos', '/api/autos']);
 });
 
 test('permite reordenar las fotos con teclado en una pantalla de 320 px', async ({ page, baseURL }) => {

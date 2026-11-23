@@ -187,7 +187,11 @@ it.each([
     confirm({ ...accepted, id: 'one', cleanupPending: false, sold_at: null, count: 1 });
     await pending;
     expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.results[0].value).toBeNull();
+    if (action === 'update') {
+      expect(listener.mock.results[0].value).toMatchObject({ data: [{ id: 'one' }], retainedAfterEdit: true });
+    } else {
+      expect(listener.mock.results[0].value).toBeNull();
+    }
     expect(listener).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.objectContaining({ action, id: action === 'empty-trash' ? null : 'one' }) }));
     const signal = JSON.parse(requireTestValue(localStorage.getItem('centronea_admin_inventory_change'), 'saved inventory event'));
     expect(Object.keys(signal).sort()).toEqual(['action', 'id', 'nonce']);

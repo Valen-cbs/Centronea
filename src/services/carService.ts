@@ -113,7 +113,8 @@ async function submitVehicle(payload: CarPayload, uploadedUrls: string[], {
     const result = parseVehicleWriteReceipt(vehicleSaveReceiptSchema, reply);
     assertSession?.();
     if (creation) delete creation.pending;
-    applyVehicleMutationEffects(result.version, id ? 'update' : 'create', id || result.id);
+    applyVehicleMutationEffects(result.version, id ? 'update' : 'create', id || result.id,
+      id ? { entry: result.catalogEntry } : undefined);
     return result;
   } catch (error) {
     // Una interrupción de red puede ocurrir después de confirmar la escritura.

@@ -12,6 +12,6 @@ export function clearCatalogQueryCache(options?: { invalidatePending?: boolean }
 }
 
 /** Punto de entrada compatible con las consultas antiguas que piden fotos privadas. */
-export function fetchAutosRows(filters: InventoryFilters = {}) {
-  return filters.photos === 'all' ? fetchAdminAutosRows(filters) : fetchPublicCatalog(filters);
+export function fetchAutosRows(filters: InventoryFilters = {}, options?: { force?: boolean }) {
+  return filters.photos === 'all' ? fetchAdminAutosRows(filters) : fetchPublicCatalog(filters, options);
 }

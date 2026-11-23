@@ -67,6 +67,7 @@ export interface CatalogPage<Row extends PublicVehicleRow = PublicVehicleRow> {
 
 export interface PublicCatalogSnapshot extends CatalogPage {
   timestamp: number;
+  retainedAfterEdit?: true;
 }
 
 export interface CatalogVersionChange {

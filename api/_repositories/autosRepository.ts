@@ -4,9 +4,11 @@ import { extractSearchCriteria } from '../../shared/catalogSearch.ts';
 import type { CarState } from '../../shared/vehiclePublication.ts';
 import type { z } from 'zod';
 import type { AutoQuery, autoCreateSchema, autoUpdateSchema } from '../_schemas/autoSchemas.ts';
-import type { AssignOwnerCommand, OwnerAssignmentRow, PhotoReplacementRow, ReplacePhotoCommand } from '../../shared/vehicleCommands.ts';
+import type { AssignOwnerCommand, OwnerAssignmentRow, PhotoReplacementRow, ReplacePhotoCommand, VehicleCatalogEntry } from '../../shared/vehicleCommands.ts';
 import type { CleanupJobId } from './mediaCleanupRepository.ts';
 export { parseSearchTokens } from '../../shared/catalogSearch.ts';
+
+const CATALOG_PHOTO_PREVIEW_SIZE = 3;
 
 const ORDER_BY: Record<AutoQuery['sortBy'], string> & Partial<Record<string, string>> = {
   // Los registros históricos pueden no tener updated_at. En ese caso, su
@@ -68,6 +70,7 @@ interface VehicleDetail extends VehicleIdentity, VehicleStatus {
 
 interface InventoryUpdateRow {
   id: string;
+  catalog_entry: VehicleCatalogEntry | null;
   cleanup_job_id: CleanupJobId | null;
   cleanup_urls: string[];
   added_urls: string[];
@@ -148,7 +151,8 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
   const sql = getSql();
   const { textTokens, isAuto, isManual } = extractSearchCriteria(query);
   const state = estado === 'Todos' ? null : estado;
-  const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad' : `fotos[1:3] AS fotos`;
+  const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad'
+    : `fotos[1:${CATALOG_PHOTO_PREVIEW_SIZE}] AS fotos`;
   const needCorpus = textTokens.length > 0 || isAuto || isManual;
   const availabilityCondition = isAdmin && inventory === 'all' ? 'TRUE'
     : isAdmin && trash === 'only'
@@ -299,7 +303,17 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
           ELSE autos.financiacion_detalle
         END,
         updated_at = CURRENT_TIMESTAMP
-      FROM previous WHERE autos.id = ${id} RETURNING autos.id, autos.fotos, autos.fotos_historial
+      FROM previous WHERE autos.id = ${id}
+      RETURNING autos.id, autos.fotos, autos.fotos_historial,
+        CASE WHEN autos.deleted_at IS NULL AND autos.sold_at IS NULL AND autos.estado IS DISTINCT FROM 'Vendido'
+          THEN jsonb_build_object(
+            'id', autos.id, 'marca', autos.marca, 'modelo', autos.modelo, 'color', autos.color,
+            'combustible', autos.combustible, 'transmision', autos.transmision, 'ubicacion', autos.ubicacion,
+            'anio', autos.anio, 'kilometros', autos.kilometros, 'precio', autos.precio, 'precio_ars', autos.precio_ars,
+            'descripcion', autos.descripcion, 'estado', autos.estado, 'tipo_vehiculo', autos.tipo_vehiculo,
+            'fotos', autos.fotos[1:${CATALOG_PHOTO_PREVIEW_SIZE}], 'fotos_total', COALESCE(cardinality(autos.fotos), 0),
+            'revision', COALESCE(autos.updated_at, autos.fecha_agregacion)::text)
+        END AS catalog_entry
     ), removed AS (
       SELECT COALESCE(array_agg(url), ARRAY[]::text[]) AS urls
       FROM (SELECT unnest(auto_photo_urls(previous.fotos, previous.fotos_historial)) AS url FROM previous
@@ -317,7 +331,7 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
       SELECT removed.urls, now() + interval '49 hours' FROM removed, updated WHERE cardinality(removed.urls) > 0
       RETURNING id
     )
-    SELECT updated.id, removed.urls AS cleanup_urls,
+    SELECT updated.id, updated.catalog_entry, removed.urls AS cleanup_urls,
       added.urls AS added_urls,
       (cardinality(added.urls) > 0 OR cardinality(removed_photos.urls) > 0) AS photos_changed,
       (cardinality(added.urls) > 0 OR (cardinality(removed_photos.urls) > 0 AND

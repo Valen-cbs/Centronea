@@ -195,7 +195,9 @@ export async function updateAuto(
   if (photosChanged) {
     dispatchBackgroundFlyerScan(id, data.fotos);
   }
-  return { ok: true, cleanupPending: false, version };
+  const entry = updated.catalog_entry;
+  return { ok: true, cleanupPending: false, version,
+    ...(entry ? { catalogEntry: { ...entry, fotos: entry.fotos?.map(publishedPhotoUrl) ?? null } } : {}) };
 }
 export async function deleteAuto(id: string): Promise<VehicleDeleteReceipt> {
   const deleted = await repository.deleteAuto(id);

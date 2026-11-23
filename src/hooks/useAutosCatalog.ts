@@ -19,7 +19,7 @@ export function useAutosCatalog(filters: InventoryFilters = {}) {
   const queryRef = useRef<ReturnType<typeof useVehiclesQuery> | null>(null);
   const fetchedRevision = useRef<{ received: boolean; version: CatalogVersion | null }>({ received: false, version: null });
   const acceptedRevision = useRef<CatalogVersion | null>(null);
-  const { observe, reset } = useCatalogRevalidation(() => queryRef.current?.refetch(), requestKey);
+  const { observe, reset } = useCatalogRevalidation(() => queryRef.current?.refetch({ force: true }), requestKey);
 
   const isDefaultView =
     !filters.query?.trim() &&

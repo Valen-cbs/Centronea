@@ -73,6 +73,25 @@ it('preserves a newer persisted catalog when the CDN refresh returns an older ve
   } finally { window.removeEventListener(CATALOG_CHANGED_EVENT, listener); }
 });
 
+it('shows a committed edit from storage while one canonical refresh reconciles the full catalog', async () => {
+  saveCatalogSnapshot(cars, 2, '100', 1200);
+  const updated = { ...cars[0], marca: 'Honda', revision: '101' };
+  invalidateCatalogCaches('101', { vehicleId: updated.id, edit: { entry: updated } });
+  const refresh = Promise.withResolvers<typeof snapshot>();
+  const get = vi.spyOn(api, 'get').mockResolvedValueOnce(snapshot).mockReturnValueOnce(refresh.promise);
+  expect(readCatalogSnapshot()).toBeNull();
+  expect(await fetchAutosRows({ query: 'Honda' })).toMatchObject({ data: [updated], version: '100' });
+  await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  await Promise.resolve();
+  expect((await fetchAutosRows({ query: 'Ford' }))?.data).toEqual([cars[1]]);
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
+  await fetchAutosRows({}, { force: true });
+  refresh.resolve({ ...snapshot, version: '101', data: [updated, cars[1]] });
+  await vi.waitFor(() => expect(readCatalogSnapshot()?.version).toBe('101'));
+  expect(readCatalogSnapshot()).not.toHaveProperty('retainedAfterEdit');
+  expect(get.mock.calls).toEqual([['/api/autos', {}], ['/api/autos', {}]]);
+});
+
 it('preserves a complete snapshot when a legacy response returns a partial page of the same revision', async () => {
   saveCatalogSnapshot(cars, 2, '100', 1200);
   const get = vi.spyOn(api, 'get').mockResolvedValue({ ...snapshot, data: cars.slice(0, 1) });

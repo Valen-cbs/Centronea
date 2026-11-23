@@ -42,8 +42,8 @@ export function getCatalogSnapshotForFilters(filters: CatalogFilters = {}, { all
   return isCompleteCatalog(snapshot) ? selectCatalog(snapshot, filters) : null;
 }
 
-function revalidateSnapshot(version: CatalogVersion | null | undefined) {
-  if (snapshotRefresh || (snapshotRefreshAt && Date.now() - snapshotRefreshAt < 30_000)) return;
+function revalidateSnapshot(version: CatalogVersion | null | undefined, force = false) {
+  if (snapshotRefresh || (!force && snapshotRefreshAt && Date.now() - snapshotRefreshAt < 30_000)) return;
   snapshotRefreshAt = Date.now();
   const startedIn = generation;
   const request = fetchCatalogPage().then(result => {
@@ -92,8 +92,12 @@ async function fetchCatalogPage(filters: InventoryFilters = {}): Promise<Catalog
   if (latest && isCatalogVersionBehind(result?.version, latest.version)) return latest;
   if (isCompleteCatalog(latest) && !isCompleteCatalog(result) &&
       !isCatalogVersionBehind(latest.version, result?.version)) return latest;
+  const retained = readCatalogSnapshot(undefined, { allowStale: true });
+  // Si falló la lectura auxiliar de la revisión después del PUT, tampoco
+  // sustituir la edición confirmada con la misma versión del CDN.
+  if (retained?.retainedAfterEdit && String(result?.version) === String(retained.version)) return null;
   if (result &&
-      !isCatalogVersionBehind(result.version, readCatalogSnapshot()?.version) &&
+      !isCatalogVersionBehind(result.version, retained?.version) &&
       !isCatalogVersionBehind(result.version, getStoredCatalogVersion())) {
     cacheQuery(params, result);
     const keys = Object.keys(params);
@@ -107,12 +111,12 @@ async function fetchCatalogPage(filters: InventoryFilters = {}): Promise<Catalog
   return result;
 }
 
-export async function fetchPublicCatalog(filters: InventoryFilters): Promise<CatalogPage | null> {
+export async function fetchPublicCatalog(filters: InventoryFilters, { force = false } = {}): Promise<CatalogPage | null> {
   const memory = getMemoryCatalog();
   if (isCompleteCatalog(memory)) return selectCatalog(memory, filters);
-  const snapshot = readCatalogSnapshot();
-  if (isCompleteCatalog(snapshot) && !isCatalogVersionBehind(snapshot.version, getStoredCatalogVersion())) {
-    revalidateSnapshot(snapshot.version);
+  const snapshot = readCatalogSnapshot(undefined, { allowStale: true });
+  if (isCompleteCatalog(snapshot) && (snapshot.retainedAfterEdit || !isCatalogVersionBehind(snapshot.version, getStoredCatalogVersion()))) {
+    revalidateSnapshot(snapshot.version, force);
     return selectCatalog(snapshot, filters);
   }
   let catalog = await fetchCatalogPage();

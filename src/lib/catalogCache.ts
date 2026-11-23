@@ -75,7 +75,8 @@ export function readCatalogSnapshot(maxAge = MAX_AGE_MS, { allowStale = false } 
         const older = isCatalogVersionBehind(data.version, latest?.version);
         const newer = isCatalogVersionBehind(latest?.version, data.version);
         if (!latest || newer || (!older && data.timestamp > latest.timestamp)) {
-          latest = { ...data, timestamp: data.timestamp };
+          latest = { ...data, timestamp: data.timestamp,
+            ...('retainedAfterEdit' in data && data.retainedAfterEdit === true ? { retainedAfterEdit: true } : {}) };
         }
       }
     } catch {
@@ -119,6 +120,18 @@ export function clearCatalogSnapshot() {
     } catch {
       /* Optional cleanup */
     }
+  }
+}
+
+/** El recibo confirma una fila. La versión y la antigüedad siguen siendo las del catálogo completo. */
+export function retainCatalogSnapshotAfterEdit(version?: CatalogVersion | null, entry?: PublicVehicleRow) {
+  const snapshot = readCatalogSnapshot(undefined, { allowStale: true });
+  if (!snapshot || (version != null && !isCatalogVersionBehind(snapshot.version, version))) return;
+  const data = entry ? snapshot.data.map(row => String(row.id) === String(entry.id) &&
+    !isCatalogVersionBehind(entry.revision, row.revision) ? { ...row, ...entry } : row) : snapshot.data;
+  const payload = JSON.stringify({ ...snapshot, data, retainedAfterEdit: true });
+  for (const storage of getAvailableStorages()) {
+    try { storage.setItem(KEY, payload); } catch {}
   }
 }
 
