@@ -350,6 +350,30 @@ test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+test('el orden por precio es compacto en escritorio y se puede limpiar aunque sea el único filtro', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const rotation = page.getByRole('button', { name: 'Ordenar por precio: Rotación por precio' });
+  const clear = page.getByRole('button', { name: 'Restablecer filtros' });
+  await expect(rotation).toBeVisible();
+  await expect(rotation).toHaveCSS('white-space', 'nowrap');
+  expect((await rotation.boundingBox())?.width).toBeLessThan(180);
+  expect((await rotation.boundingBox())?.height).toBeLessThanOrEqual(48);
+  await expect(clear).toBeDisabled();
+  await rotation.click();
+  await page.getByRole('menuitemradio', { name: 'Mayor precio', exact: true }).click();
+  await expect(page).toHaveURL(/sortBy=price_desc/);
+  await expect(clear).toBeEnabled();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Ordenar por precio: Mayor precio' })).toBeVisible();
+  await expect(clear).toBeEnabled();
+  await clear.click();
+  await expect(page).toHaveURL(String(baseURL) + '/');
+  await expect(rotation).toBeVisible();
+  await expect(clear).toBeDisabled();
+});
+
 test('usa una consulta canónica y muestra el catálogo guardado durante la revalidación', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
   const catalog = page.locator('#catalogo');

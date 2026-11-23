@@ -1,6 +1,7 @@
 import type { CatalogFilters } from '../types/catalog.js';
 import { RotateCcw } from 'lucide-react';
 import FilterMenu from './FilterMenu.jsx';
+import { CATALOG_ROTATION_SORT, DEFAULT_CATALOG_FILTERS, hasActiveCatalogFilters } from '../lib/catalogFilters.js';
 
 const PRICE_SORT_LABEL = 'Ordenar por precio';
 
@@ -8,7 +9,7 @@ const PRICE_OPTIONS = [
   { value: 'price_desc', label: 'Mayor precio' },
   { value: 'price_asc', label: 'Menor precio' },
   {
-    value: 'mixed',
+    value: CATALOG_ROTATION_SORT,
     label: 'Rotación por precio',
     shortLabel: PRICE_SORT_LABEL,
     description: 'Mezcla rotativa que da más lugar a los vehículos de mayor precio.',
@@ -16,7 +17,7 @@ const PRICE_OPTIONS = [
 ];
 
 const CONDITION_OPTIONS = [
-  { value: 'Todos', label: 'Todos' },
+  { value: DEFAULT_CATALOG_FILTERS.estado, label: 'Todos' },
   { value: 'Nuevo', label: '0km' },
   { value: 'Usado', label: 'Usados' },
 ];
@@ -32,14 +33,12 @@ export default function FiltersBar({
   onEstadoChange,
   onSortChange,
   total = 0,
-  hasActiveFilters,
   onResetFilters,
 }: {
   filters: CatalogFilters;
   onEstadoChange?: (value: string) => void;
   onSortChange?: (value: string) => void;
   total?: number;
-  hasActiveFilters?: boolean;
   onResetFilters?: () => void;
 }) {
   return (
@@ -68,15 +67,15 @@ export default function FiltersBar({
           ))}
         </div>
 
-        <div className="min-w-0 sm:w-[180px]">
-          <FilterMenu value={filters.sortBy} options={PRICE_OPTIONS} onChange={onSortChange} label={PRICE_SORT_LABEL} />
+        <div className="catalog-price-sort min-w-0 sm:w-[180px] lg:w-auto">
+          <FilterMenu value={filters.sortBy || DEFAULT_CATALOG_FILTERS.sortBy} options={PRICE_OPTIONS} onChange={onSortChange} label={PRICE_SORT_LABEL} />
         </div>
           <button
             type="button"
             onClick={onResetFilters}
             aria-label="Restablecer filtros"
             title="Limpiar filtros"
-            disabled={!hasActiveFilters}
+            disabled={!hasActiveCatalogFilters(filters)}
             className="inline-flex min-h-[38px] min-w-[38px] shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-xl text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-600 dark:text-dm-400 dark:hover:bg-white/5 dark:hover:text-white dark:disabled:hover:text-dm-400 sm:min-h-[46px] sm:px-2.5"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

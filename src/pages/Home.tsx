@@ -14,7 +14,7 @@ import { usePageSeo } from '../hooks/usePageSeo.js';
 import { isVehicleType } from '../../shared/vehicleTypes.js';
 import { parsePositiveInteger } from '../lib/carNormalizer.js';
 import { scrollToSection } from '../lib/sectionNavigation.js';
-import { hasActiveCatalogFilters } from '../lib/catalogFilters.js';
+import { CATALOG_ROTATION_SORT, DEFAULT_CATALOG_FILTERS, hasActiveCatalogFilters } from '../lib/catalogFilters.js';
 
 import HeroSection from '../components/HeroSection.jsx';
 
@@ -43,6 +43,8 @@ const HOME_SEO = {
 };
 
 const PUBLIC_SORT_OPTIONS = new Set(['price_desc', 'price_asc']);
+const readPublicSort = (sort: string | null) =>
+  sort && PUBLIC_SORT_OPTIONS.has(sort) ? sort : DEFAULT_CATALOG_FILTERS.sortBy;
 
 // La ficha comparte este turno al volver al catálogo en la misma pestaña.
 let catalogVisitTime = Date.now();
@@ -55,10 +57,10 @@ export default function Home() {
   usePageSeo(HOME_SEO);
 
   const initialQuery = searchParams.get('q') || searchParams.get('query') || '';
-  const initialEstado = searchParams.get('estado') || 'Todos';
+  const initialEstado = searchParams.get('estado') || DEFAULT_CATALOG_FILTERS.estado;
   const requestedType = searchParams.get('tipo');
   const initialTipo = isVehicleType(requestedType) ? requestedType : '';
-  const initialSortBy = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy') ?? '') ? searchParams.get('sortBy') ?? 'mixed' : 'mixed';
+  const initialSortBy = readPublicSort(searchParams.get('sortBy'));
   const initialPage = parsePositiveInteger(searchParams.get('page'), 1, 100000);
 
   const [filters, setFilters] = useState<CatalogFilters>(() => ({
@@ -72,10 +74,10 @@ export default function Home() {
   // Sincronizar hacia atrás/adelante en el historial del navegador
   useEffect(() => {
     const q = searchParams.get('q') || searchParams.get('query') || '';
-    const est = searchParams.get('estado') || 'Todos';
+    const est = searchParams.get('estado') || DEFAULT_CATALOG_FILTERS.estado;
     const requestedType = searchParams.get('tipo');
     const tipo = isVehicleType(requestedType) ? requestedType : '';
-    const sort = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy') ?? '') ? searchParams.get('sortBy') ?? 'mixed' : 'mixed';
+    const sort = readPublicSort(searchParams.get('sortBy'));
     const p = parsePositiveInteger(searchParams.get('page'), 1, 100000);
 
     setFilters((prev) => {
@@ -89,9 +91,9 @@ export default function Home() {
     (nextFilters: CatalogFilters, nextPage: number) => {
       const params = new URLSearchParams();
       if (nextFilters.query?.trim()) params.set('q', nextFilters.query.trim());
-      if (nextFilters.estado && nextFilters.estado !== 'Todos') params.set('estado', nextFilters.estado);
+      if (nextFilters.estado && nextFilters.estado !== DEFAULT_CATALOG_FILTERS.estado) params.set('estado', nextFilters.estado);
       if (nextFilters.tipo_vehiculo) params.set('tipo', nextFilters.tipo_vehiculo);
-      if (nextFilters.sortBy && nextFilters.sortBy !== 'mixed') params.set('sortBy', nextFilters.sortBy);
+      if (nextFilters.sortBy && nextFilters.sortBy !== DEFAULT_CATALOG_FILTERS.sortBy) params.set('sortBy', nextFilters.sortBy);
       if (nextPage && nextPage > 1) params.set('page', String(nextPage));
 
       setSearchParams(params, { replace: true });
@@ -104,7 +106,7 @@ export default function Home() {
   const intervalMs = mix.hours * 3_600_000;
   const [visitTime, setVisitTime] = useState(() => catalogVisitTime);
   useEffect(() => {
-    if (page !== 1 || filters.sortBy !== 'mixed') return;
+    if (page !== 1 || filters.sortBy !== CATALOG_ROTATION_SORT) return;
     let timer: number;
     const refresh = () => {
       catalogVisitTime = Date.now();
@@ -115,7 +117,7 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [page, filters.sortBy, intervalMs]);
   const period = Math.floor(visitTime / intervalMs);
-  const rotation = useMemo(() => filters.sortBy === 'mixed' ? { period, economySlots: mix.economySlots } : undefined,
+  const rotation = useMemo(() => filters.sortBy === CATALOG_ROTATION_SORT ? { period, economySlots: mix.economySlots } : undefined,
     [filters.sortBy, period, mix.economySlots]);
   const databaseFilters = useMemo(
     () => ({ ...filters, rotation, page, pageSize: DEFAULT_PAGE_SIZE }),
@@ -198,7 +200,7 @@ export default function Home() {
     [filters, applyCatalogFilters],
   );
   const handleResetFilters = useCallback(() => {
-    applyCatalogFilters({ query: '', estado: 'Todos', tipo_vehiculo: '', sortBy: 'mixed' });
+    applyCatalogFilters(DEFAULT_CATALOG_FILTERS);
   }, [applyCatalogFilters]);
 
   return (

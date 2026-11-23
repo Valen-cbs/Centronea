@@ -7,7 +7,7 @@ import LoadingGrid from './LoadingGrid.jsx';
 import Pagination from './Pagination.jsx';
 import type { AutoCatalogItem } from '../types/domain.js';
 import type { CatalogFilters } from '../types/catalog.js';
-import { hasActiveCatalogFilters } from '../lib/catalogFilters.js';
+import { DEFAULT_CATALOG_FILTERS, hasActiveCatalogFilters } from '../lib/catalogFilters.js';
 
 interface CatalogSectionProps {
   filters?: CatalogFilters;
@@ -25,7 +25,7 @@ interface CatalogSectionProps {
 
 const CatalogSection = forwardRef<HTMLElement, CatalogSectionProps>(function CatalogSection(
   {
-    filters = { query: '', estado: 'Todos', sortBy: 'mixed' },
+    filters = DEFAULT_CATALOG_FILTERS,
     onEstadoChange,
     onSortChange,
     onResetFilters,
@@ -56,7 +56,6 @@ const CatalogSection = forwardRef<HTMLElement, CatalogSectionProps>(function Cat
         onEstadoChange={onEstadoChange}
         onSortChange={onSortChange}
         total={pagination.total}
-        hasActiveFilters={hasActiveFilters}
         onResetFilters={onResetFilters}
       />
 

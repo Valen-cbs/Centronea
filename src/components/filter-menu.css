@@ -22,3 +22,8 @@
 .dark .filter-menu-trigger[aria-expanded='true'] { border-color: #b68126; }
 @keyframes filter-menu-enter { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .filter-menu *, .filter-menu-panel { animation: none; transition: none; } }
+
+@media (min-width: 1024px) {
+  .catalog-price-sort .filter-menu-trigger { gap: 6px; padding-inline: 8px; white-space: nowrap; }
+  .catalog-price-sort .filter-menu-panel { left: auto; right: 0; transform-origin: top right; }
+}

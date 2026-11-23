@@ -17,7 +17,6 @@ it('ofrece solo estado y precio en el catálogo público', () => {
       onSortChange={onSortChange}
       onResetFilters={onResetFilters}
       total={12}
-      hasActiveFilters={false}
     />,
   );
 
@@ -26,7 +25,7 @@ it('ofrece solo estado y precio en el catálogo público', () => {
   expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: 'Ordenar por precio: Mayor precio' }).getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByRole('combobox')).toBeNull();
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Restablecer filtros' }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Restablecer filtros' }).disabled).toBe(false);
 
   fireEvent.click(screen.getByRole('button', { name: '0km' }));
   fireEvent.click(screen.getByRole('button', { name: 'Ordenar por precio: Mayor precio' }));
@@ -41,7 +40,6 @@ it('ofrece solo estado y precio en el catálogo público', () => {
       onSortChange={onSortChange}
       onResetFilters={onResetFilters}
       total={12}
-      hasActiveFilters
     />,
   );
   expect(screen.getByRole('button', { name: '0km' }).getAttribute('aria-pressed')).toBe('true');
