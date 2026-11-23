@@ -2,8 +2,8 @@ import { api } from '../lib/apiClient.js';
 import { getAdminSession } from '../lib/adminAuth.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { isCompleteCatalog } from '../lib/catalogQuery.js';
-import { getCachedAdminAuto } from './catalogService.js';
-import { fetchAdminInventorySnapshot, getCachedAdminInventory, refreshRetainedAdminAuto } from './adminInventory.js';
+import { isAdminVehicleDetail } from '../lib/catalogPayload.js';
+import { fetchAdminInventorySnapshot, findInventoryAuto, getCachedAdminInventory, refreshRetainedAdminAuto } from './adminInventory.js';
 import { CAR_OWNERS } from '../../shared/carOwners.js';
 import { isSoldVehicle } from '../../shared/vehiclePublication.js';
 import { getCachedAdminData, readAdminData, invalidateAdminData, setCachedAdminData } from './adminDataCache.js';
@@ -74,8 +74,16 @@ export function updateCachedAdminConfig(clave: string, valor: string) {
 
 export function getCachedAdminDetail(id: VehicleId | undefined, revision: VehicleRevision | null = null, options?: CachePeekOptions): AdminVehicleRow | null {
   const key = `detail:${id}`;
-  const detail = getCachedAdminData<AdminVehicleRow>(key, undefined, options);
-  const catalog = id == null ? null : getCachedAdminAuto(id, options);
+  if (id == null) return null;
+  const detail = getCachedAdminData<AdminVehicleRow>(key, isAdminVehicleDetail, options);
+  const inventory = getCachedAdminInventory(options);
+  if (detail && detail.version != null && inventory?.version != null &&
+      isCatalogVersionBehind(detail.version, inventory.version) &&
+      !inventory.data.some(row => String(row.id) === String(id))) {
+    invalidateAdminData(key);
+    return null;
+  }
+  const catalog = findInventoryAuto(inventory, id);
   const cached = !detail || (catalog && isCatalogVersionBehind(detail.revision, catalog.revision)) ? catalog : detail;
   if (cached && revision != null && isCatalogVersionBehind(cached.revision, revision)) {
     invalidateAdminData(key);
@@ -83,20 +91,29 @@ export function getCachedAdminDetail(id: VehicleId | undefined, revision: Vehicl
   }
   return cached;
 }
-export const fetchAdminDetail = async (id: VehicleId | undefined): Promise<AdminVehicleRow> => {
+export const fetchAdminDetail = async (id: VehicleId | undefined, { force = false } = {}): Promise<AdminVehicleRow> => {
   if (!getAdminSession()?.token) throw Object.assign(new Error('No autorizado'), { status: 401 });
   const cached = getCachedAdminDetail(id);
-  if (cached) return cached;
-  if (id != null) {
+  if (cached && !force) return cached;
+  if (!force && id != null) {
     const refreshed = await refreshRetainedAdminAuto(id);
     if (refreshed) return refreshed;
   }
-  return readAdminData(`detail:${id}`, () => api.get<AdminVehicleRow>(`/api/autos/${id}`, {}, { admin: true }));
+  return readAdminData(`detail:${id}`, async () => {
+    const row = await api.get<unknown>(`/api/autos/${id}`, {}, { admin: true });
+    if (!isAdminVehicleDetail(row) || String(row.id) !== String(id)) {
+      throw new Error('La respuesta no contiene la ficha administrativa completa.');
+    }
+    return row;
+  }, { force });
 };
 
 export const getCachedAdminAnalytics = () => getCachedAdminData<AdminAnalytics>('analytics:summary');
 export const fetchAdminAnalytics = () => readAdminData('analytics:summary',
-  () => api.get<AdminAnalytics>('/api/config', { scope: 'admin', view: 'analytics' }), { ttlMs: 120_000 });
+  () => api.get<AdminAnalytics>('/api/config', { scope: 'admin', view: 'analytics' }), {
+    ttlMs: 120_000,
+    accept: report => report.google?.status !== 'unavailable' && report.vercel?.status !== 'unavailable',
+  });
 
 export const fetchAdminAnalyticsDay = (date: string, end = date) => readAdminData(`analytics:day:${date}:${end}`,
   () => api.get<AdminAnalyticsDay>('/api/config', { scope: 'admin', view: 'analytics-day', date,

@@ -272,6 +272,7 @@
 }
 
 .admin-ui .admin-inventory-toolbar .admin-inventory-sort { max-width: none; }
+.admin-ui .admin-inventory-sort .filter-menu-trigger { min-height: 40px; gap: 6px; padding: 5px 9px; border-radius: 9px; }
 .admin-ui .admin-inventory-sort .filter-menu-panel { left: 0; right: auto; transform-origin: top left; }
 @media (max-width: 380px) {
   .admin-ui .admin-inventory-toolbar.has-sort { grid-template-columns: minmax(0, 1fr); }

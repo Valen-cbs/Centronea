@@ -27,8 +27,8 @@ export function safeInventoryReturn(value: unknown) {
 }
 
 export const INVENTORY_SORT_OPTIONS = [
-  { value: 'published_desc', label: 'Última actualización', description: 'Más recientes primero' },
-  { value: 'published_asc', label: 'Última actualización', description: 'Más antiguos primero' },
-  { value: 'created_desc', label: 'Fecha de carga', description: 'Más recientes primero' },
-  { value: 'created_asc', label: 'Fecha de carga', description: 'Más antiguos primero' },
+  { value: 'published_desc', label: 'Última actualización', description: 'Más recientes primero', shortLabel: 'Últimos actualizados' },
+  { value: 'published_asc', label: 'Última actualización', description: 'Más antiguos primero', shortLabel: 'Actualizados hace más tiempo' },
+  { value: 'created_desc', label: 'Fecha de carga', description: 'Más recientes primero', shortLabel: 'Últimos cargados' },
+  { value: 'created_asc', label: 'Fecha de carga', description: 'Más antiguos primero', shortLabel: 'Primeros cargados' },
 ];

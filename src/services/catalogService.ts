@@ -6,8 +6,8 @@ export { clearAdminCatalogCache, fetchAdminAutosRows, getCachedAdminAuto, getCac
 export { getCachedCatalogQuery, getCatalogSnapshotForFilters } from './publicCatalog.js';
 export { clearPhotosCache, fetchAndCachePhotos, fetchAutoPhotosById, getCachedPhotos } from './vehiclePhotos.js';
 
-export function clearCatalogQueryCache() {
-  clearPublicCatalogQueries();
+export function clearCatalogQueryCache(options?: { invalidatePending?: boolean }) {
+  clearPublicCatalogQueries(options);
   clearAdminCatalogCache();
 }
 

@@ -178,6 +178,22 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     }
   });
 
+  it('keeps the preview and lets the visitor retry when the CDN returns another photo revision', async () => {
+    vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);
+    const get = vi.spyOn(catalogService, 'fetchAndCachePhotos')
+      .mockRejectedValue(Object.assign(new Error('Las fotos se están actualizando.'), { code: 'STALE_PHOTO_REVISION' }));
+    render(<MemoryRouter><CarCard auto={{ ...sampleCar, revision: '100', fotos_total: 3 }} /></MemoryRouter>);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' })));
+    expect(screen.getByText('1/3')).toBeDefined();
+    expect(screen.getByText('La galería completa todavía no está disponible.')).toBeDefined();
+    get.mockResolvedValue([...sampleCar.fotos, '/photo3.webp']);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reintentar' })));
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+    expect(screen.getByText('3/3')).toBeDefined();
+    expect(get).toHaveBeenLastCalledWith(sampleCar.id, '100');
+  });
+
   it('does not let an older pending previous-photo request override a later next-photo click', async () => {
     const { promise: pending, resolve: resolvePhotos } = Promise.withResolvers<string[]>();
     const cachedSpy = vi.spyOn(catalogService, 'getCachedPhotos').mockReturnValue(null);

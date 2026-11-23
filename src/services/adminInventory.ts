@@ -2,7 +2,7 @@ import { getAdminSession } from '../lib/adminAuth.js';
 import { isPublishedVehicle, isSoldVehicle } from '../../shared/vehiclePublication.js';
 import { api } from '../lib/apiClient.js';
 import { getStoredCatalogVersion } from '../lib/catalogCache.js';
-import { isCatalogPage } from '../lib/catalogPayload.js';
+import { isAdminVehicleDetail, isCatalogPage } from '../lib/catalogPayload.js';
 import { isCompleteCatalog, selectCatalog } from '../lib/catalogQuery.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { adminReadCache } from './adminDataCache.js';
@@ -22,13 +22,18 @@ interface AdminInventoryDependencies {
 }
 
 export function createAdminInventoryQueries({ cache, readInventory, getKnownVersion }: AdminInventoryDependencies) {
-  const isCurrent = (catalog: Inventory) =>
-    isCompleteCatalog(catalog) && !isCatalogVersionBehind(catalog.version, getKnownVersion());
-  const peek = (options?: CachePeekOptions) => cache.peek(SNAPSHOT_KEY, isCurrent, options);
-  const confirmedSnapshot = (catalog: Inventory): Inventory | null => isCurrent(catalog) ? catalog : null;
+  const isCurrent = (catalog: Inventory) => !isCatalogVersionBehind(catalog.version, getKnownVersion());
+  const peekInventory = (options?: CachePeekOptions) => cache.peek(SNAPSHOT_KEY, isCurrent, options);
+  const confirmedSnapshot = (catalog: Inventory | null): Inventory | null =>
+    isCompleteCatalog(catalog) && isCurrent(catalog) ? catalog : null;
+  const peek = (options?: CachePeekOptions) => confirmedSnapshot(peekInventory(options));
   const snapshot = async ({ force = false } = {}): Promise<Inventory | null> => {
     const catalog = await cache.read(SNAPSHOT_KEY,
-      () => readInventory({ sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' }),
+      async () => {
+        const inventory = await readInventory({ sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' });
+        // Un inventario parcial sólo necesita conservar la revisión y el total.
+        return isCompleteCatalog(inventory) ? inventory : { ...inventory, data: [] };
+      },
       { ttlMs: INVENTORY_TTL_MS, accept: isCurrent, force });
     return confirmedSnapshot(catalog);
   };
@@ -36,10 +41,12 @@ export function createAdminInventoryQueries({ cache, readInventory, getKnownVers
     peek, snapshot,
     joinPending: () => cache.joinPending<Inventory>(SNAPSHOT_KEY)?.then(confirmedSnapshot) ?? null,
     async rows(filters: InventoryFilters = {}, options?: { force?: boolean }) {
-      const catalog = await snapshot(options);
+      const known = peekInventory();
+      const catalog = known && !isCompleteCatalog(known) ? null : await snapshot(options);
       if (catalog) return selectInventory(catalog, filters);
       const params = { ...filters, photos: 'all' };
-      return cache.read(`inventory:section:${JSON.stringify(params)}`, () => readInventory(params), { accept: () => false });
+      return cache.read(`inventory:section:${JSON.stringify(params)}`, () => readInventory(params),
+        { accept: isCurrent, force: options?.force });
     },
     invalidate() {
       cache.invalidate(SNAPSHOT_KEY);
@@ -74,11 +81,9 @@ export async function refreshRetainedAdminAuto(id: VehicleId): Promise<AdminVehi
   return findInventoryAuto(await fetchAdminInventorySnapshot(), id);
 }
 
-function findInventoryAuto(catalog: Inventory | null, id: VehicleId): AdminVehicleRow | null {
+export function findInventoryAuto(catalog: Inventory | null, id: VehicleId): AdminVehicleRow | null {
   const row = catalog?.data.find(car => String(car.id) === String(id));
-  if (!catalog || !row || row.revision == null || !Object.hasOwn(row, 'fotos_historial') ||
-      !Object.hasOwn(row, 'propietario') || !Array.isArray(row.fotos) ||
-      row.fotos.length < Number(row.fotos_total ?? 0)) return null;
+  if (!catalog || !isAdminVehicleDetail(row) || !Array.isArray(row.fotos) || row.revision == null) return null;
   return { ...row, version: catalog.version };
 }
 

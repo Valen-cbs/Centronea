@@ -1,6 +1,6 @@
 import type { CarouselSlots, CarouselVehicle } from '../../lib/carouselRotation.js';
-import { useEffect, useId, useMemo, useState } from 'react';
-import { Search, CheckCircle2, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Search, CheckCircle2, RotateCcw } from 'lucide-react';
 import { formatPrice } from '../../lib/carNormalizer.js';
 import FilterMenu from '../FilterMenu.jsx';
 import Pagination from '../Pagination.jsx';
@@ -46,10 +46,8 @@ export default function CarouselSelectionTab({
   onResetFilters: () => void; hasActiveFilters?: boolean; loading?: boolean;
   filteredAutos?: CarouselVehicle[]; selectedCars?: CarouselVehicle[]; onToggleCar: (car: CarouselVehicle) => void;
 }) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [activeSlot, searchQuery, onlySelected, sortBy]);
-  const filtersId = useId();
   // Mapa de autos asignados a otros ciclos para exclusión mutua
   const otherCycleMap = useMemo(() => {
     const map: Record<string, number | undefined> = {};
@@ -128,10 +126,9 @@ export default function CarouselSelectionTab({
           />
         </div>
 
-        <button type="button" className="admin-mobile-filter-toggle admin-carousel-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{hasActiveFilters && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
 
         {/* Fila 2: Ordenamiento por precio, filtro de marcados y restablecer filtros */}
-        <div id={filtersId} hidden={!filtersOpen} className={'admin-carousel-filter-row' + (filtersOpen ? ' is-open' : '')}>
+        <div className="admin-carousel-filter-row is-open">
           {/* Desplegable de Ordenamiento (por defecto Mayor a menor precio) */}
           <div className="min-w-0">
             <FilterMenu
@@ -160,7 +157,7 @@ export default function CarouselSelectionTab({
                 }`}
               />
               <span className="truncate">
-                <span className="sm:hidden">Marcados ({selectedCars.length})</span>
+                <span className="sm:hidden">Solo marcados ({selectedCars.length})</span>
                 <span className="hidden sm:inline">Solo marcados ({selectedCars.length})</span>
               </span>
             </button>
@@ -178,9 +175,9 @@ export default function CarouselSelectionTab({
                 onClick={onResetFilters}
                 aria-label="Limpiar filtros"
                 title="Limpiar filtros"
-                className="h-10 w-10 rounded-xl flex items-center justify-center border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 text-slate-500 dark:text-dm-400 hover:bg-slate-50 dark:hover:bg-dm-800 transition cursor-pointer shrink-0"
+                className="h-10 px-3 gap-2 rounded-xl flex items-center justify-center border border-slate-200 dark:border-dm-700 bg-white dark:bg-dm-950 text-slate-500 dark:text-dm-400 hover:bg-slate-50 dark:hover:bg-dm-800 transition cursor-pointer shrink-0"
               >
-                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+                Limpiar filtros <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
               </button>
             )}
         </div>}

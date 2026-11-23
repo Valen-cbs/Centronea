@@ -455,12 +455,16 @@ export async function getSitemapCars(): Promise<{ id: string; updated_at: Date |
 }
 
 export async function getCarSummariesByIds(ids: string[]) {
-  if (!ids.length) return [];
-  return getSql()`
-    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,
-      CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos,
-      COALESCE(cardinality(fotos), 0) AS fotos_total,
-      COALESCE(updated_at, fecha_agregacion)::text AS revision
-    FROM autos WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido')
+  const rows = await getSql()`
+    SELECT (SELECT valor FROM configuracion WHERE clave = 'catalog_version') AS version,
+      COALESCE(jsonb_agg(car), '[]'::jsonb) AS cars
+    FROM (
+      SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,
+        CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos,
+        COALESCE(cardinality(fotos), 0) AS fotos_total,
+        COALESCE(updated_at, fecha_agregacion)::text AS revision
+      FROM autos WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido')
+    ) car
   `;
+  return { version: rows[0]?.version as string | null | undefined, cars: (rows[0]?.cars ?? []) as Record<string, unknown>[] };
 }

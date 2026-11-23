@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, forwardRef, useImperativeHandle, lazy, Sus
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
 import { motion, useMotionValue, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
+import { getPhotoSrcSet, getThumbnailUrl } from '../../shared/photoVariants.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 
@@ -65,17 +66,6 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
     const handle = window.setTimeout(preload, 400);
     return () => window.clearTimeout(handle);
   }, []);
-
-  // Precarga contigua de fotos adyacentes en la caché del navegador para transiciones a 0ms
-  useEffect(() => {
-    if (displayPhotos.length <= 1) return;
-    const nextIdx = selectedImage === displayPhotos.length - 1 ? 0 : selectedImage + 1;
-    const prevIdx = selectedImage === 0 ? displayPhotos.length - 1 : selectedImage - 1;
-    [displayPhotos[nextIdx], displayPhotos[prevIdx]].filter(Boolean).forEach((url) => {
-      const img = new Image();
-      img.src = url;
-    });
-  }, [displayPhotos, selectedImage]);
 
   /** @param {number} index @param {number} _direction @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigateTo = (index: number, _direction = 0, method: PhotoNavigationMethod = 'arrow') => {
@@ -208,18 +198,24 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
           style={{ touchAction: 'pan-y' }}
         >
           <motion.div style={{ x: dragX }} className="absolute inset-0">
-            {(displayPhotos.length > 1 ? [-1, 0, 1] : [0]).map((offset) => (
-              <div key={offset} className="absolute inset-0" aria-hidden={offset !== 0}
-                style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }}>
-                <img
-                  src={displayPhotos[(selectedImage + offset + displayPhotos.length) % displayPhotos.length] || activePhoto}
-                  alt={offset === 0 ? `${marca} ${modelo}` : ''}
-                  draggable={false}
-                  className="aspect-[4/3] w-full h-full object-cover select-none"
-                  decoding="async"
-                />
-              </div>
-            ))}
+            {(displayPhotos.length > 1 ? [0, -1, 1] : [0]).map((offset) => {
+              const source = displayPhotos[(selectedImage + offset + displayPhotos.length) % displayPhotos.length] || activePhoto;
+              return (
+                <div key={offset} className="absolute inset-0" aria-hidden={offset !== 0}
+                  style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }}>
+                  <img
+                    src={source}
+                    srcSet={getPhotoSrcSet(source)}
+                    sizes="(min-width: 1600px) 810px, (min-width: 1024px) calc(53.5vw - 47px), (min-width: 640px) calc(100vw - 48px), calc(100vw - 24px)"
+                    fetchPriority={offset === 0 ? 'high' : 'low'}
+                    alt={offset === 0 ? `${marca} ${modelo}` : ''}
+                    draggable={false}
+                    className="aspect-[4/3] w-full h-full object-cover select-none"
+                    decoding="async"
+                  />
+                </div>
+              );
+            })}
           </motion.div>
 
           {/* Badge contador de fotos */}
@@ -288,7 +284,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                     }`}
                   >
                     <img
-                      src={photo}
+                      src={getThumbnailUrl(photo) ?? photo}
                       alt={`${marca} ${modelo} foto ${index + 1}`}
                       className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
                       loading="lazy"

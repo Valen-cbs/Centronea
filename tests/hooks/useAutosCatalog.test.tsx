@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAutosCatalog } from '../../src/hooks/useAutosCatalog.js';
 import { clearCatalogQueryCache, clearPhotosCache, getCachedCatalogQuery } from '../../src/services/catalogService.js';
-import { readCatalogSnapshot, saveCatalogVersion } from '../../src/lib/catalogCache.js';
+import { readCatalogSnapshot, saveCatalogSnapshot, saveCatalogVersion } from '../../src/lib/catalogCache.js';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), invalidateCatalogRequests: vi.fn() }));
 vi.mock('../../src/lib/apiClient.js', () => ({ api: mocks }));
@@ -26,7 +26,7 @@ it('no sella una respuesta CDN vieja con la revisión conocida y revalida usando
   mocks.get.mockResolvedValueOnce(catalog('100')).mockResolvedValueOnce(catalog('100')).mockResolvedValue(catalog('200'));
   const { result } = renderHook(() => useAutosCatalog());
   await act(async () => {});
-  expect(result.current.autos[0].id).toBe('car-100');
+  expect(result.current.autos).toEqual([]);
   expect(getCachedCatalogQuery()).toBeNull();
   expect(readCatalogSnapshot()).toBeNull();
   await act(async () => { await vi.advanceTimersByTimeAsync(239_999); });
@@ -78,6 +78,21 @@ it('una revisión nueva invalida la consulta en memoria antes de mostrar el resu
   expect(getCachedCatalogQuery()).toMatchObject({ version: '200' });
 });
 
+it('mantiene las filas y el total del snapshot vigente mientras el CDN devuelve una revisión vieja', async () => {
+  saveCatalogSnapshot(catalog('200').data, 1, '200');
+  saveCatalogVersion('201');
+  mocks.get.mockResolvedValueOnce({ data: [], total: 0, version: '199' }).mockResolvedValue(catalog('201'));
+  const { result } = renderHook(() => useAutosCatalog());
+  expect(result.current.autos.map(car => car.id)).toEqual(['car-200']);
+  expect(result.current.loading).toBe(false);
+  await act(async () => {});
+  expect(result.current.autos.map(car => car.id)).toEqual(['car-200']);
+  expect(result.current.pagination.total).toBe(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(240_000); });
+  expect(result.current.autos.map(car => car.id)).toEqual(['car-201']);
+  expect(mocks.get.mock.calls).toEqual(Array(2).fill(['/api/autos', {}]));
+});
+
 it('cancela el reintento pendiente al cambiar filtros y al desmontar', async () => {
   saveCatalogVersion('200');
   mocks.get.mockResolvedValueOnce(catalog('100')).mockResolvedValue(catalog('200'));
@@ -93,7 +108,6 @@ it('cancela el reintento pendiente al cambiar filtros y al desmontar', async () 
 });
 
 it('restaura una búsqueda filtrada inmediatamente desde un snapshot completo persistido', async () => {
-  const { saveCatalogSnapshot } = await import('../../src/lib/catalogCache.js');
   saveCatalogSnapshot([{ id: 'ford', marca: 'Ford', fotos: [] }, { id: 'honda', marca: 'Honda', fotos: [] }], 2, '200', 1200);
   mocks.get.mockReturnValue(new Promise(() => {}));
   const { result, unmount } = renderHook(() => useAutosCatalog({ query: 'Honda' }));
@@ -104,7 +118,6 @@ it('restaura una búsqueda filtrada inmediatamente desde un snapshot completo pe
 });
 
 it('restaura también la página y sus metadatos sin esperar la revalidación', async () => {
-  const { saveCatalogSnapshot } = await import('../../src/lib/catalogCache.js');
   const cars = Array.from({ length: 30 }, (_, id) => ({ id: String(id), marca: 'Toyota', fotos: [], precio: 30000 - id }));
   saveCatalogSnapshot(cars, 30, '200', 1200);
   mocks.get.mockReturnValue(new Promise(() => {}));

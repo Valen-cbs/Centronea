@@ -195,13 +195,9 @@ describe('AdminTrashTable Component (Responsive & Retention Invariants)', () => 
   it('despliega los filtros de fechas y vuelve a ocultarlos', () => {
     const onSortChange = vi.fn();
     render(<AdminTrashTable autos={sampleTrashCars} onSortChange={onSortChange} />);
-    expect(screen.queryByRole('group', { name: 'Ordenar papelera' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ordenar papelera: Última actualización' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fecha de carga Más antiguos primero' }));
     expect(onSortChange).toHaveBeenCalledWith('created_asc');
-    fireEvent.click(screen.getByRole('button', { name: 'Ocultar filtros' }));
-    expect(screen.queryByRole('group', { name: 'Ordenar papelera' })).toBeNull();
   });
 
   it('muestra un mensaje de búsqueda cuando no hay resultados en la papelera', () => {

@@ -179,7 +179,7 @@ it('buildCarParsingPrompt genera la plantilla con el estado previo y la cotizaci
 
   expect(prompt).toContain('Toyota Yaris 2022');
   expect(prompt).toContain('1.400');
-  expect(prompt).toContain('"marca": "Toyota"');
+  expect(prompt).toContain('"marca":"Toyota"');
   expect(prompt).toContain('Reglas estrictas para PRECIOS Y MONEDAS');
 });
 

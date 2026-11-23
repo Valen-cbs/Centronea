@@ -50,6 +50,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
+  const [galleryUnavailable, setGalleryUnavailable] = useState(false);
   const navigationRequestRef = useRef(0);
   const photoContextRef = useRef({ source: photoSource });
 
@@ -64,6 +65,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     setCurrentImageIndex(0);
     setIsModalOpen(false);
     setIsLoadingPhotos(false);
+    setGalleryUnavailable(false);
   }, [photoSource, catalogPhotos]);
 
   useEffect(() => () => {
@@ -99,8 +101,13 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     if (context.source !== photoSource) return photos;
     const isCurrent = () => photoContextRef.current === context;
     const applyPhotos = (loaded: string[] | null | undefined) => {
-      if (!isCurrent() || !matchesPhotoPreview(loaded, catalogPhotos, totalPhotos)) return photos;
+      if (!isCurrent()) return photos;
+      if (!matchesPhotoPreview(loaded, catalogPhotos, totalPhotos)) {
+        if (showLoading) setGalleryUnavailable(true);
+        return photos;
+      }
       setPhotoState({ source: photoSource, photos: loaded });
+      setGalleryUnavailable(false);
       return loaded;
     };
     const args: Parameters<typeof fetchAndCachePhotos> = auto.revision == null ? [auto.id] : [auto.id, auto.revision];
@@ -110,7 +117,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     try {
       return applyPhotos(await fetchAndCachePhotos(...args));
     } catch {
-      return photos;
+      return applyPhotos(null);
     } finally {
       if (showLoading && isCurrent()) setIsLoadingPhotos(false);
     }
@@ -166,6 +173,14 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     setActiveIndex(index);
   };
 
+  const galleryFeedback = galleryUnavailable && (
+    <div className="flex flex-wrap items-center gap-x-2 text-xs">
+      <span role="status">La galería completa todavía no está disponible.</span>
+      <button type="button" className="min-h-[38px] touch-manipulation font-medium underline"
+        disabled={isLoadingPhotos} onClick={ensureGalleryPhotos}>Reintentar</button>
+    </div>
+  );
+
   return (
     <>
       <article
@@ -193,6 +208,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
           priority={priority}
           isLoadingPhotos={isLoadingPhotos}
         />
+        {!isModalOpen && galleryUnavailable && <div className="px-3.5">{galleryFeedback}</div>}
 
         <div className="flex flex-1 flex-col p-3.5">
           <div className="flex min-w-0 items-center justify-between gap-3">
@@ -269,6 +285,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
             autoTitle={`${auto.marca} ${auto.modelo}`}
             totalCount={totalPhotos}
             carId={auto.id}
+            feedback={galleryFeedback}
           />
         </Suspense>
       )}

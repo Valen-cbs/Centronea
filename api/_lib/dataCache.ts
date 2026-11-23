@@ -36,7 +36,7 @@ export async function rememberData<Value>(
   namespace: string,
   keyParts: unknown,
   producer: () => Promise<Value> | Value,
-  { ttlSeconds = 60 } = {},
+  { ttlSeconds = 60 }: { ttlSeconds?: number | ((value: Value) => number) } = {},
 ): Promise<Value> {
   const version = getVersion(namespace);
   const identity = `${namespace}:${version}:${compactKey(JSON.stringify(keyParts))}`;
@@ -54,8 +54,10 @@ export async function rememberData<Value>(
       return rememberData(namespace, keyParts, producer, { ttlSeconds });
     }
     const completedAt = Date.now();
+    const lifetime = typeof ttlSeconds === 'function' ? ttlSeconds(value) : ttlSeconds;
+    if (lifetime <= 0) return value;
     pruneLocal(completedAt);
-    const ttlMs = Math.max(1000, Math.min(ttlSeconds * 1000, MAX_LOCAL_TTL_MS));
+    const ttlMs = Math.max(1000, Math.min(lifetime * 1000, MAX_LOCAL_TTL_MS));
     localEntries.set(identity, { value, expiresAt: completedAt + ttlMs });
     return value;
   })();

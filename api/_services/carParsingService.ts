@@ -102,7 +102,7 @@ Sos el Asistente de Inteligencia Artificial de la concesionaria Centronea.
 Tu tarea es ayudar a Miguel (el dueño y administrador) a dar de alta o actualizar la ficha de un vehículo en base a sus instrucciones de voz o texto.
 
 Estado actual de la ficha del vehículo (antes de esta instrucción):
-${JSON.stringify(currentState, null, 2)}
+${JSON.stringify(currentState)}
 
 <admin_instruction>
 ${text}
@@ -321,14 +321,15 @@ export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number,
 
 export async function parseCarInstruction({ text, currentState = {}, rate = null, inputMode }: DraftRequest, signal = AbortSignal.timeout(25000)) {
   const workflow = inputMode === 'voice' ? 'voiceParse' : 'parse';
-  const candidates = await getCandidateModels({ purpose: workflow });
+  const started = performance.now();
+  const suppliedRate = Number(rate);
+  const [candidates, effectiveRate] = await Promise.all([
+    getCandidateModels({ purpose: workflow }),
+    Number.isFinite(suppliedRate) && suppliedRate > 0 ? suppliedRate : getExchangeRate(),
+  ]);
+  const preparationMs = Math.round(performance.now() - started);
   if (candidates.length === 0) {
     throw new HttpError(503, 'Servicio de IA no configurado.');
-  }
-
-  let effectiveRate = Number(rate);
-  if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) {
-    effectiveRate = await getExchangeRate();
   }
 
   const systemPrompt = buildCarParsingPrompt({ text, currentState, effectiveRate });
@@ -367,7 +368,8 @@ export async function parseCarInstruction({ text, currentState = {}, rate = null
           && value != null && value !== '' && String(value) !== String(currentState[field] ?? '')).map(([field]) => field);
         console.info('[Car Draft Metrics]', { proposedChanges: proposedFields.length,
           appliedChanges: changedFields.length, blockedChanges: proposedFields.filter(field => !changedFields.includes(field)).length,
-          model: candidate.name, durationMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
+          model: candidate.name, preparationMs, durationMs: Date.now() - startedAt,
+          totalMs: Math.round(performance.now() - started), attempts: index + 1 });
         extractedData = draft;
         attempt.finish('ok');
         break;

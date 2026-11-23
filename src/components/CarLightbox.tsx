@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { motion, useMotionValue, animate, useReducedMotion } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
+import { getThumbnailUrl } from '../../shared/photoVariants.js';
 
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
 interface LightboxProps {
@@ -229,7 +230,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           {photos.map((photo, index) => <button key={index} type="button" aria-label={`Miniatura ${index + 1}`} aria-current={index === currentIndex ? 'true' : undefined}
             onClick={() => navigate(index, 'thumbnail')}
             className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
-            <img src={photo} alt={`Miniatura ${index + 1}`} draggable={false} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+            <img src={getThumbnailUrl(photo) ?? photo} alt={`Miniatura ${index + 1}`} draggable={false} className="h-full w-full object-cover" loading="lazy" decoding="async" />
           </button>)}
         </div>
         <button type="button" className={control} aria-label="Imagen siguiente" onClick={() => navigate(wrap(currentIndex + 1))}><ChevronRight className="h-5 w-5" /></button>

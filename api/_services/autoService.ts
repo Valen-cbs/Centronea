@@ -38,7 +38,9 @@ export async function getCatalog(query: CatalogQuery & { sortBy: string }, isAdm
 
 export async function getAutoDetail(id: string, isAdmin = false) {
   if (isAdmin) return repository.getAutoById(id, true);
-  return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id));
+  // Una ausencia retenida por instancia ocultaría una republicación confirmada en otra instancia.
+  return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id),
+    { ttlSeconds: row => row ? 60 : 0 });
 }
 
 export const getUnassignedAutos = () => repository.getUnassignedAutos();
@@ -73,7 +75,8 @@ export async function getAutoPhotos(id: string, isAdmin = false) {
 
 export async function getAutoPhotoSnapshot(id: string, isAdmin = false) {
   if (isAdmin) return repository.getAutoPhotoSnapshot(id, true);
-  const snapshot = await rememberData('vehicles', { type: 'photos', id }, () => repository.getAutoPhotoSnapshot(id));
+  const snapshot = await rememberData('vehicles', { type: 'photos', id }, () => repository.getAutoPhotoSnapshot(id),
+    { ttlSeconds: photos => photos ? 60 : 0 });
   return snapshot ? { ...snapshot, fotos: snapshot.fotos.map(publishedPhotoUrl) } : null;
 }
 

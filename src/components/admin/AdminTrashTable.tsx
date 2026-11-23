@@ -1,10 +1,8 @@
 import type { AutoCatalogItem } from '../../types/domain.js';
 import { isSoldVehicle } from '../../../shared/vehiclePublication.js';
 import type { AdminInventoryListProps, VehicleAction } from '../../types/adminInventory.js';
-import { useId, useState } from 'react';
-import FilterMenu from '../FilterMenu.jsx';
-import { INVENTORY_SORT_OPTIONS } from '../../lib/adminInventoryNavigation.js';
-import { RotateCcw, Trash2, Clock, AlertTriangle, SlidersHorizontal } from 'lucide-react';
+import InventoryOrder from './InventoryOrder.jsx';
+import { RotateCcw, Trash2, Clock, AlertTriangle } from 'lucide-react';
 import AdminVehicleSummary from './AdminVehicleSummary.jsx';
 import Pagination from '../Pagination.jsx';
 import SearchBar from '../SearchBar.jsx';
@@ -60,8 +58,6 @@ export default function AdminTrashTable({
   onPermanentDelete?: VehicleAction;
   onEmptyTrash?: () => void;
 }) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filtersId = useId();
   const totalAutos = pagination?.total ?? autos.length;
   const hasSearch = Boolean(searchValue.trim());
   const emptyTitle = hasSearch ? 'No encontramos autos en la papelera' : 'La papelera está vacía';
@@ -82,15 +78,12 @@ export default function AdminTrashTable({
   return (
     <section className="admin-inventory-list">
       <h2 className="sr-only">Papelera</h2>
-      <div className="admin-list-toolbar admin-inventory-toolbar has-sort has-filter-toggle has-tab-count">
+      <div className="admin-list-toolbar admin-inventory-toolbar has-sort has-tab-count">
         {showResultCount && <span className="sr-only">{totalAutos} {totalAutos === 1 ? 'resultado' : 'resultados'}</span>}
         {showSearch && onSearch && <div className="admin-inventory-search">
           <SearchBar id="admin-trash-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" />
         </div>}
-        <button type="button" className="admin-inventory-filter-toggle touch-manipulation" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{sortBy !== 'published_desc' && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
-        <div id={filtersId} hidden={!filtersOpen} className="admin-inventory-sort admin-inventory-filter-panel" role="group" aria-label="Ordenar papelera">
-          <FilterMenu value={sortBy} options={INVENTORY_SORT_OPTIONS} onChange={onSortChange} label="Ordenar papelera" />
-        </div>
+        <InventoryOrder value={sortBy} onChange={onSortChange} label="Ordenar papelera" />
       </div>
       {autos.length === 0 ? (
         <div className="px-5 py-14 text-center">

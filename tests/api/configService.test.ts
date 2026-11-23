@@ -31,12 +31,27 @@ describe('configService (Public projection & Exchange rate)', () => {
   });
 
   describe('getPublicConfig', () => {
+    it('rebuilds the complete projection if the inventory changed after reading config', async () => {
+      const id = '00000000-0000-4000-8000-000000000001';
+      const carousel = JSON.stringify({ initialCars: [{ id }] });
+      mockGetAllConfig.mockResolvedValueOnce({ catalog_version: '40', centronea_carousel_config: carousel, usd_to_ars_rate: '1200' })
+        .mockResolvedValueOnce({ catalog_version: '41', centronea_carousel_config: carousel, usd_to_ars_rate: '1300' });
+      mockGetCarSummaries.mockResolvedValueOnce({ version: '41', cars: [{ id, precio: 45000 }] })
+        .mockResolvedValueOnce({ version: '41', cars: [{ id, precio: 45000 }] });
+
+      const config = await getPublicConfig();
+      expect(config).toMatchObject({ catalog_version: '41', usd_to_ars_rate: '1300' });
+      assert.isDefined(config.centronea_carousel_config);
+      expect(JSON.parse(config.centronea_carousel_config).initialCars).toEqual([{ id, precio: 45000 }]);
+      expect(await getPublicConfig()).toEqual(config);
+      expect(mockGetCarSummaries).toHaveBeenCalledTimes(2);
+    });
     it('drops arbitrary nested carousel settings and internal fields from hydrated cars', async () => {
       const id = '00000000-0000-4000-8000-000000000001';
       mockGetAllConfig.mockResolvedValue({ centronea_carousel_config: JSON.stringify({
         initialCars: [{ id, propietario: 'Miguel' }], cycle1Cars: { secret: 'private' }, internal_notes: 'private',
       }) });
-      mockGetCarSummaries.mockResolvedValue([{ id, marca: 'Ford', propietario: 'Miguel', future_secret: 'private' }]);
+      mockGetCarSummaries.mockResolvedValue({ version: null, cars: [{ id, marca: 'Ford', propietario: 'Miguel', future_secret: 'private' }] });
       const carousel = (await getPublicConfig()).centronea_carousel_config;
       assert.isDefined(carousel);
       const result = JSON.parse(carousel);
@@ -72,7 +87,7 @@ describe('configService (Public projection & Exchange rate)', () => {
           initialCars: [{ id: validUuid }, { id: 'not-a-uuid' }],
         }),
       });
-      mockGetCarSummaries.mockResolvedValue([fakeCarSummary]);
+      mockGetCarSummaries.mockResolvedValue({ version: null, cars: [fakeCarSummary] });
 
       const config = await getPublicConfig();
       assert.isDefined(config.centronea_carousel_config);
@@ -96,7 +111,7 @@ describe('configService (Public projection & Exchange rate)', () => {
           cycle3Cars: [{ id: 'not-a-valid-uuid' }],
         }),
       });
-      mockGetCarSummaries.mockResolvedValue([car1, car2]);
+      mockGetCarSummaries.mockResolvedValue({ version: null, cars: [car1, car2] });
 
       const config = await getPublicConfig();
       assert.isDefined(config.centronea_carousel_config);
@@ -122,7 +137,7 @@ describe('configService (Public projection & Exchange rate)', () => {
           cycle2Cars: [{ id: uuid2 }],
         }),
       });
-      mockGetCarSummaries.mockResolvedValue([car1, car2]);
+      mockGetCarSummaries.mockResolvedValue({ version: null, cars: [car1, car2] });
 
       const config = await getPublicConfig();
       assert.isDefined(config.centronea_carousel_config);

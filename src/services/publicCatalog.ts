@@ -14,10 +14,11 @@ let generation = 0;
 let snapshotRefresh: Promise<void> | null = null;
 let snapshotRefreshAt = 0;
 
-export function clearPublicCatalogQueries() {
+export function clearPublicCatalogQueries({ invalidatePending = true } = {}) {
+  queryCache.invalidate();
+  if (!invalidatePending) return;
   generation++;
   api.invalidateCatalogRequests();
-  queryCache.invalidate();
   snapshotRefresh = null;
   snapshotRefreshAt = 0;
 }
@@ -31,12 +32,13 @@ function cacheQuery(filters: CatalogFilters, data: CatalogPage) {
 }
 
 function getMemoryCatalog() {
-  return getCachedCatalogQuery({}) || getCachedCatalogQuery({ pageSize: 100 });
+  const catalog = getCachedCatalogQuery({});
+  return isCompleteCatalog(catalog) ? catalog : getCachedCatalogQuery({ pageSize: 100 });
 }
 
 /** Render inmediato de cualquier filtro, con todo el stock disponible. */
-export function getCatalogSnapshotForFilters(filters: CatalogFilters = {}): CatalogPage | null {
-  const snapshot = getMemoryCatalog() || readCatalogSnapshot();
+export function getCatalogSnapshotForFilters(filters: CatalogFilters = {}, { allowStale = false } = {}): CatalogPage | null {
+  const snapshot = getMemoryCatalog() || readCatalogSnapshot(undefined, { allowStale });
   return isCompleteCatalog(snapshot) ? selectCatalog(snapshot, filters) : null;
 }
 
@@ -48,7 +50,6 @@ function revalidateSnapshot(version: CatalogVersion | null | undefined) {
     if (startedIn !== generation || !isCompleteCatalog(result) ||
         isCatalogVersionBehind(result.version, version) ||
         isCatalogVersionBehind(result.version, getStoredCatalogVersion())) return;
-    saveCatalogVersion(result.version, { notify: false });
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(CATALOG_CHANGED_EVENT, {
       detail: { version: result.version, refreshed: true },
     }));
@@ -87,8 +88,10 @@ async function fetchCatalogPage(filters: InventoryFilters = {}): Promise<Catalog
       result = response;
     }
   }
-  const newer = getCachedCatalogQuery(params);
-  if (newer && isCatalogVersionBehind(result?.version, newer.version)) return newer;
+  const latest = getCachedCatalogQuery(params);
+  if (latest && isCatalogVersionBehind(result?.version, latest.version)) return latest;
+  if (isCompleteCatalog(latest) && !isCompleteCatalog(result) &&
+      !isCatalogVersionBehind(latest.version, result?.version)) return latest;
   if (result &&
       !isCatalogVersionBehind(result.version, readCatalogSnapshot()?.version) &&
       !isCatalogVersionBehind(result.version, getStoredCatalogVersion())) {
@@ -96,8 +99,9 @@ async function fetchCatalogPage(filters: InventoryFilters = {}): Promise<Catalog
     const keys = Object.keys(params);
     const completeDefault = keys.every(key => key === 'pageSize') && isCompleteCatalog(result);
     if (completeDefault) cacheQuery({}, result);
-    if (!keys.length || completeDefault) {
+    if (completeDefault) {
       saveCatalogSnapshot(result.data, result.total, result.version ?? null, result.exchangeRate ?? null);
+      saveCatalogVersion(result.version, { notify: false });
     }
   }
   return result;
@@ -107,7 +111,7 @@ export async function fetchPublicCatalog(filters: InventoryFilters): Promise<Cat
   const memory = getMemoryCatalog();
   if (isCompleteCatalog(memory)) return selectCatalog(memory, filters);
   const snapshot = readCatalogSnapshot();
-  if (isCompleteCatalog(snapshot)) {
+  if (isCompleteCatalog(snapshot) && !isCatalogVersionBehind(snapshot.version, getStoredCatalogVersion())) {
     revalidateSnapshot(snapshot.version);
     return selectCatalog(snapshot, filters);
   }

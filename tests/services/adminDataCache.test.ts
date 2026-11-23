@@ -1,16 +1,48 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, afterEach, assert, expect, it, vi } from 'vitest';
 import { api } from '../../src/lib/apiClient.js';
-import { invalidateAdminData, readAdminData, getCachedAdminData } from '../../src/services/adminDataCache.js';
+import { invalidateAdminData, readAdminData, getCachedAdminData, setCachedAdminData } from '../../src/services/adminDataCache.js';
 import { fetchAdminOverview, fetchAdminConfig, fetchAdminDetail, fetchAdminAnalytics,
-  fetchAdminAnalyticsDay, updateCachedAdminConfig } from '../../src/services/adminDataService.js';
+  fetchAdminAnalyticsDay, getCachedAdminDetail, updateCachedAdminConfig } from '../../src/services/adminDataService.js';
+import { fetchAdminAutosRows } from '../../src/services/adminInventory.js';
 
 const session = (token: string) => sessionStorage.setItem('centronea_admin_session', JSON.stringify({ token }));
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); invalidateAdminData(); session('first'); });
 afterEach(() => vi.restoreAllMocks());
 
+it('rejects a public projection as private detail and drops old details absent from a newer full inventory', async () => {
+  const row = { id: 'one', revision: '100', version: '100', fotos: [] };
+  const privateRow = { ...row, fotos_historial: {}, propietario: null };
+  const get = vi.spyOn(api, 'get').mockResolvedValueOnce(row).mockResolvedValueOnce(privateRow);
+  await expect(fetchAdminDetail('one')).rejects.toThrow('ficha administrativa completa');
+  expect(getCachedAdminDetail('one')).toBeNull();
+  await expect(fetchAdminDetail('one')).resolves.toEqual(privateRow);
+  expect(getCachedAdminDetail('one')).toEqual(privateRow);
+
+  setCachedAdminData('inventory:snapshot', { data: [], total: 0, version: '101' });
+  expect(getCachedAdminDetail('one')).toBeNull();
+  expect(getCachedAdminData('detail:one')).toBeNull();
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('reads the 100-row probe just once while a private inventory is partial and caches its sections', async () => {
+  const data = Array.from({ length: 100 }, (_, index) => ({ id: index + 1 }));
+  const section = { data: data.slice(0, 1), total: 1, version: '5' };
+  const get = vi.spyOn(api, 'get').mockResolvedValueOnce({ data, total: 101, version: '5' }).mockResolvedValue(section);
+  await expect(fetchAdminAutosRows()).resolves.toEqual(section);
+  await expect(fetchAdminAutosRows({ sold: 'only' })).resolves.toEqual(section);
+  await expect(fetchAdminAutosRows()).resolves.toEqual(section);
+  expect(get.mock.calls).toEqual([
+    ['/api/autos', { sortBy: 'price_desc', pageSize: 100, photos: 'all', inventory: 'all' }],
+    ['/api/autos', { photos: 'all' }],
+    ['/api/autos', { sold: 'only', photos: 'all' }],
+  ]);
+});
+
 it('reuses private reads across screens without writing their data to browser storage', async () => {
-  const get = vi.spyOn(api, 'get').mockResolvedValue({ total: 1, published: 1, sold: 0, trash: 0, owners: { PrivateOwner: 1 } });
+  const get = vi.spyOn(api, 'get').mockImplementation(async path => path === '/api/autos/one'
+    ? { id: 'one', fotos: [], fotos_historial: {}, propietario: null }
+    : { total: 1, published: 1, sold: 0, trash: 0, owners: { PrivateOwner: 1 } });
   const reads = [fetchAdminOverview, fetchAdminConfig, () => fetchAdminDetail('one'), fetchAdminAnalytics,
     () => fetchAdminAnalyticsDay('2026-11-15')];
   for (const read of reads) { await read(); await read(); }

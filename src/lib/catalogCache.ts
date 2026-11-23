@@ -55,28 +55,34 @@ export function saveCatalogVersion(version: CatalogVersion | null | undefined, {
   }
 }
 
-export function readCatalogSnapshot(maxAge = MAX_AGE_MS): PublicCatalogSnapshot | null {
+export function readCatalogSnapshot(maxAge = MAX_AGE_MS, { allowStale = false } = {}): PublicCatalogSnapshot | null {
   const storages = getAvailableStorages();
-  const currentVersion = getStoredCatalogVersion();
+  const currentVersion = allowStale ? null : getStoredCatalogVersion();
+  let latest: PublicCatalogSnapshot | null = null;
   for (const storage of storages) {
     try {
       const raw = storage.getItem(KEY);
       if (!raw) continue;
       const data: unknown = JSON.parse(raw);
       if (
-        isCatalogPage(data) && 'timestamp' in data && typeof data.timestamp === 'number' &&
+        isCatalogPage(data) && data.data.length === data.total &&
+        'timestamp' in data && typeof data.timestamp === 'number' &&
         (!maxAge || Date.now() - data.timestamp < maxAge)
       ) {
         if (data.version && isCatalogVersionBehind(data.version, currentVersion)) {
           continue;
         }
-        return { ...data, timestamp: data.timestamp };
+        const older = isCatalogVersionBehind(data.version, latest?.version);
+        const newer = isCatalogVersionBehind(latest?.version, data.version);
+        if (!latest || newer || (!older && data.timestamp > latest.timestamp)) {
+          latest = { ...data, timestamp: data.timestamp };
+        }
       }
     } catch {
       // Ignorar entradas corruptas y probar el siguiente almacenamiento
     }
   }
-  return null;
+  return latest;
 }
 
 export function saveCatalogSnapshot(
@@ -85,7 +91,7 @@ export function saveCatalogSnapshot(
   version: CatalogVersion | null = null,
   exchangeRate: NumericInput = null,
 ) {
-  if (!Array.isArray(data) || !Number.isFinite(total)) return;
+  if (!Array.isArray(data) || data.length !== total) return;
   // Una respuesta vieja del CDN no puede convertirse en nueva por conocer la
   // revisión de /config. El snapshot conserva únicamente su versión de origen.
   if (isCatalogVersionBehind(version, getStoredCatalogVersion())) return;
@@ -96,7 +102,8 @@ export function saveCatalogSnapshot(
       const raw = storage.getItem(KEY);
       let previous: unknown = null;
       try { if (raw) previous = JSON.parse(raw); } catch {}
-      if (isCatalogPage(previous) && previous.version && isCatalogVersionBehind(version, previous.version)) continue;
+      if (isCatalogPage(previous) && previous.data.length === previous.total &&
+          isCatalogVersionBehind(version, previous.version)) continue;
       storage.setItem(KEY, payload);
     } catch {
       /* Manejo silencioso en caso de quota excedida o storage deshabilitado */
@@ -119,8 +126,10 @@ export function clearCatalogSnapshot() {
 // Caché de detalle de vehículo individual (memoria + sessionStorage)
 // -------------------------------------------------------------
 interface DetailEntry {
-  row: PublicVehicleRow;
+  row: PublicVehicleRow | null;
   timestamp: number;
+  version?: CatalogVersion | null;
+  revision?: VehicleRevision | null;
 }
 
 const detailMemoryCache = new Map<string, DetailEntry>();
@@ -128,62 +137,89 @@ const DETAIL_TTL_MS = 300_000;
 const DETAIL_PREFIX = 'centronea_auto_detail_';
 const MAX_DETAILS = 100;
 
-export function clearAutoDetailCache(id?: VehicleId | null) {
+export function clearAutoDetailCache(id?: VehicleId | null, { keepUnavailable = false } = {}) {
   if (id != null) {
+    if (keepUnavailable && readDetailEntry(String(id))?.row === null) return;
     detailMemoryCache.delete(String(id));
     try { sessionStorage.removeItem(`${DETAIL_PREFIX}${id}`); } catch {}
     return;
   }
-  detailMemoryCache.clear();
+  for (const [key, entry] of detailMemoryCache) {
+    if (!keepUnavailable || entry.row !== null) detailMemoryCache.delete(key);
+  }
   if (typeof window !== 'undefined') {
     try {
       Object.keys(sessionStorage).forEach((key) => {
-        if (key.startsWith(DETAIL_PREFIX)) sessionStorage.removeItem(key);
+        if (key.startsWith(DETAIL_PREFIX) &&
+            (!keepUnavailable || readDetailEntry(key.slice(DETAIL_PREFIX.length))?.row !== null)) sessionStorage.removeItem(key);
       });
     } catch {}
   }
 }
 
-export function getCachedDetail(targetId: VehicleId | null | undefined, revision?: VehicleRevision | null): PublicVehicleRow | null {
-  if (!targetId) return null;
-  const strId = String(targetId);
-  let entry = detailMemoryCache.get(strId);
+function readDetailEntry(id: string): DetailEntry | undefined {
+  let entry = detailMemoryCache.get(id);
   try {
     if (!entry) {
-      const raw = sessionStorage.getItem(`${DETAIL_PREFIX}${strId}`);
+      const raw = sessionStorage.getItem(`${DETAIL_PREFIX}${id}`);
       const stored: unknown = raw ? JSON.parse(raw) : null;
-      if (typeof stored === 'object' && stored !== null && 'row' in stored && isVehicleRow(stored.row) &&
+      if (typeof stored === 'object' && stored !== null && 'row' in stored &&
+          (stored.row === null || (isVehicleRow(stored.row) && String(stored.row.id) === id)) &&
           'timestamp' in stored && typeof stored.timestamp === 'number') {
-        entry = { row: stored.row, timestamp: stored.timestamp };
+        entry = stored as DetailEntry;
       }
     }
   } catch {}
-  if (entry?.row && String(entry.row.id) === strId &&
-      Date.now() - entry.timestamp < DETAIL_TTL_MS) {
+  if (entry && Date.now() - entry.timestamp < DETAIL_TTL_MS) return entry;
+  if (entry) clearAutoDetailCache(id);
+}
+
+export function getCachedDetail(targetId: VehicleId | null | undefined, revision?: VehicleRevision | null): PublicVehicleRow | null {
+  if (targetId == null) return null;
+  const id = String(targetId);
+  const entry = readDetailEntry(id);
+  if (entry?.row) {
     if (revision == null || String(entry.row.revision) === String(revision)) {
-      detailMemoryCache.set(strId, entry);
+      detailMemoryCache.set(id, entry);
       return entry.row;
     }
     // Una tarjeta anterior al detalle cacheado no invalida la ficha vigente.
     if (isCatalogVersionBehind(revision, entry.row.revision)) return null;
+    clearAutoDetailCache(id);
   }
-  detailMemoryCache.delete(strId);
-  try { sessionStorage.removeItem(`${DETAIL_PREFIX}${strId}`); } catch {}
   return null;
 }
 
+export function isPublicDetailUnavailable(id: VehicleId, row: PublicVehicleRow) {
+  const entry = readDetailEntry(String(id));
+  if (entry?.row !== null) return false;
+  return entry.revision != null ? !isCatalogVersionBehind(entry.revision, row.revision)
+    : !isCatalogVersionBehind(entry.version, row.version);
+}
+
+export function markPublicDetailUnavailable(id: VehicleId, version?: CatalogVersion | null, revision?: VehicleRevision | null) {
+  const previous = readDetailEntry(String(id));
+  storeDetailEntry(String(id), {
+    row: null, timestamp: Date.now(),
+    version: isCatalogVersionBehind(version, previous?.version) ? previous?.version : version,
+    revision: isCatalogVersionBehind(revision, previous?.revision) ? previous?.revision : revision,
+  });
+}
+
 export function saveCachedDetail(targetId: VehicleId | null | undefined, row: PublicVehicleRow | null | undefined) {
-  if (!targetId || !row) return;
-  const strId = String(targetId);
-  const entry = { row, timestamp: Date.now() };
-  detailMemoryCache.set(strId, entry);
+  if (targetId == null || !row || String(row.id) !== String(targetId) || isPublicDetailUnavailable(targetId, row)) return;
+  storeDetailEntry(String(targetId), { row, timestamp: Date.now() });
+}
+
+function storeDetailEntry(id: string, entry: DetailEntry) {
+  detailMemoryCache.set(id, entry);
   const oldest = detailMemoryCache.keys().next().value;
   if (detailMemoryCache.size > MAX_DETAILS && oldest !== undefined) {
     detailMemoryCache.delete(oldest);
     try { sessionStorage.removeItem(`${DETAIL_PREFIX}${oldest}`); } catch {}
   }
   try {
-    sessionStorage.setItem(`${DETAIL_PREFIX}${strId}`, JSON.stringify(entry));
+    sessionStorage.setItem(`${DETAIL_PREFIX}${id}`, JSON.stringify(entry));
   } catch {}
 }
 

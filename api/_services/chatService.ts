@@ -47,6 +47,20 @@ export function sanitizeUserMessage(content: string) {
 type ChatContext = Awaited<ReturnType<typeof getAgentContext>>;
 type ChatOptions = Pick<ChatCommand, 'sessionId' | 'currentCarId' | 'inputMode'> & { signal?: AbortSignal };
 
+const unavailableUntil = new Map<string, number>();
+
+function rememberUnavailable(model: string, error: unknown) {
+  if (error && typeof error === 'object' && 'statusCode' in error &&
+      (error.statusCode === 429 || error.statusCode === 503)) {
+    unavailableUntil.set(model, Date.now() + 10_000);
+  }
+}
+
+function closeCandidate(iterator?: AsyncIterator<string>) {
+  // Una cancelación del proveedor puede quedar pendiente si el stream dejó de responder.
+  void Promise.resolve().then(() => iterator?.return?.()).catch(() => {});
+}
+
 export async function processChatStream(messages: ChatCommand['messages'], options: ChatOptions = {}) {
   const startedAt = Date.now();
   let availableCars: ChatContext['availableCars'];
@@ -94,7 +108,13 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
   let firstChunk = '';
 
   const requestSignal = options.signal || AbortSignal.timeout(45000);
-  for (const [index, candidate] of candidates.entries()) {
+  const now = Date.now();
+  for (const [model, until] of unavailableUntil) {
+    if (until <= now) unavailableUntil.delete(model);
+  }
+  const available = candidates.filter(candidate => !unavailableUntil.has(candidate.name));
+  const ordered = [...available, ...candidates.filter(candidate => unavailableUntil.has(candidate.name))];
+  for (const [index, candidate] of ordered.entries()) {
     requestSignal.throwIfAborted();
     const candidateController = new AbortController();
     const candidateSignal = AbortSignal.any([requestSignal, candidateController.signal]);
@@ -122,10 +142,11 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
 
       // Si el stream terminó sin emitir texto (error 429, 503 o cuota agotada), pasar al siguiente modelo
       if (first.done || !first.value) {
+        rememberUnavailable(candidate.name, providerError);
         attempt.finish(providerError ? 'error' : 'invalid', providerError);
         console.warn(`[Chat Fallback] Modelo ${candidate.name} no devolvió tokens, probando siguiente...`);
         candidateController.abort();
-        await iter.return?.();
+        closeCandidate(iter);
         continue;
       }
 
@@ -147,12 +168,13 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
       };
       successfulModelName = candidate.name;
       console.info('[CentroAI Latency]', { model: candidate.name, contextMs,
-        firstTextMs: Date.now() - startedAt, attempts: candidates.indexOf(candidate) + 1 });
+        firstTextMs: Date.now() - startedAt, attempts: index + 1, deferredCandidates: candidates.length - available.length });
       break;
     } catch (candidateError) {
+      if (!requestSignal.aborted) rememberUnavailable(candidate.name, providerError ?? candidateError);
       attempt.finish(requestSignal.aborted ? 'aborted' : candidateSignal.aborted ? 'timeout' : 'error', providerError ?? candidateError);
       candidateController.abort();
-      try { await iter?.return?.(); } catch {}
+      closeCandidate(iter);
       requestSignal.throwIfAborted();
       const message = candidateError instanceof Error ? candidateError.message : String(candidateError);
       console.warn(`[Chat Fallback] Modelo ${candidate.name} no disponible (${message}), probando siguiente...`);

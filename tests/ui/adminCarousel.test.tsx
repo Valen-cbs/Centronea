@@ -226,7 +226,6 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(onSearchChange).toHaveBeenCalledWith('Hilux');
 
     // Desplegable de Ordenamiento (por defecto mayor a menor precio)
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ordenar vehículos: Mayor precio' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Menor precio' }));
     expect(onSortChange).toHaveBeenCalledWith('price_asc');
@@ -391,16 +390,12 @@ describe('AdminCarousel View & Filter Features', () => {
 
   it('despliega los filtros con un menú consistente y conserva precio descendente por defecto', () => {
     const { container } = renderAdminCarousel();
-    expect(screen.queryByRole('button', { name: 'Ordenar vehículos: Mayor precio' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar filtros' }));
     const order = screen.getByRole('button', { name: 'Ordenar vehículos: Mayor precio' });
     fireEvent.click(order);
     expect(screen.getByRole('menuitemradio', { name: 'Mayor precio' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(4);
     fireEvent.click(order);
     expect(screen.getByRole('button', { name: /marcados/i })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Ocultar filtros' }));
-    expect(screen.queryByRole('button', { name: 'Ordenar vehículos: Mayor precio' })).toBeNull();
 
     // Las pestañas superiores poseen flex-1 para equilibrarse en móviles
     const tabButtons = container.querySelectorAll('div.border-b button');

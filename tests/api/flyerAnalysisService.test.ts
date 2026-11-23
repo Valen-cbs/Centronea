@@ -132,8 +132,9 @@ describe('flyerAnalysisService - Analizador de Flyers de Financiación con Gemin
     const summary = await scanCarForFinancing(autoId, fotos);
 
     expect(summary).toBe('• Entrega mínima: $ 25.680.000');
-    // Verificamos que SOLO descargó la última foto (índice 2)
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Se analiza la última foto y se permite una sola descarga anticipada.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(deps.generateText).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
       'https://r2.centronea.com/autos/flyer_final.jpg',
       expect.anything(),
@@ -177,7 +178,8 @@ describe('flyerAnalysisService - Analizador de Flyers de Financiación con Gemin
     const summary = await scanCarForFinancing(autoId, fotos);
 
     expect(summary).toBe('• 24 cuotas fijas');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(deps.generateText).toHaveBeenCalledTimes(2);
     expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://r2.centronea.com/autos/baul_sin_texto.jpg', expect.anything());
     expect(fetchMock).toHaveBeenNthCalledWith(2, 'https://r2.centronea.com/autos/flyer_penultimo.jpg', expect.anything());
     expect(deps.complete).toHaveBeenCalledWith(autoId, fotos, '• 24 cuotas fijas', { id: 1, attempts: 1 }, fotos[1]);
@@ -361,7 +363,7 @@ describe('barrido completo y recuperación de fotos de financiación', () => {
     mockImages();
     deps.record.mockResolvedValueOnce(false);
     await expect(scanCarForFinancing('car', ['one', 'two', 'three'])).rejects.toThrow('reemplazado');
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(deps.generateText).toHaveBeenCalledTimes(1);
     expect(deps.complete).not.toHaveBeenCalled();
   });

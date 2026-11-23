@@ -9,7 +9,6 @@ import VehicleTypeFilters from '../components/VehicleTypeFilters.jsx';
 import { useAutosCatalog } from '../hooks/useAutosCatalog.js';
 import { useHeroCarousel } from '../hooks/useHeroCarousel.js';
 import { usePageSeo } from '../hooks/usePageSeo.js';
-import { readCatalogSnapshot } from '../lib/catalogCache.js';
 import { isVehicleType } from '../../shared/vehicleTypes.js';
 import { parsePositiveInteger } from '../lib/carNormalizer.js';
 import { scrollToSection } from '../lib/sectionNavigation.js';
@@ -64,7 +63,6 @@ export default function Home() {
     sortBy: initialSortBy,
   }));
   const [page, setPage] = useState(initialPage);
-  const [unfilteredHeroSnapshot] = useState(() => readCatalogSnapshot()?.data || []);
 
   // Sincronizar hacia atrás/adelante en el historial del navegador
   useEffect(() => {
@@ -101,7 +99,7 @@ export default function Home() {
     [filters, page],
   );
 
-  const { autos, loading, isNavigating, error, pagination, refetch } = useAutosCatalog(databaseFilters);
+  const { autos, dataVersion, loading, isNavigating, error, pagination, refetch } = useAutosCatalog(databaseFilters);
 
   const pageOutOfRange = !loading && !isNavigating && !error &&
     pagination.page === page && page > pagination.totalPages;
@@ -112,10 +110,12 @@ export default function Home() {
   }, [pageOutOfRange, pagination.totalPages, filters, updateUrlParams]);
 
   // Carrusel dinámico: selección inicial de Miguel + rotación cada 6 horas con los próximos más caros
-  const heroNeedsUnfiltered = hasActiveCatalogFilters(filters);
+  const heroNeedsUnfiltered = page !== 1 || hasActiveCatalogFilters(filters);
+  const useCatalogForHero = !heroNeedsUnfiltered && !isNavigating && !error;
   const { heroCars } = useHeroCarousel({
-    autos: heroNeedsUnfiltered ? unfilteredHeroSnapshot : autos,
-    totalAutos: heroNeedsUnfiltered ? 0 : pagination.total,
+    autos: useCatalogForHero ? autos : undefined,
+    totalAutos: useCatalogForHero ? pagination.total : 0,
+    version: useCatalogForHero ? dataVersion : undefined,
     forceUnfiltered: heroNeedsUnfiltered,
   });
 

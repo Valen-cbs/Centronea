@@ -1,10 +1,11 @@
-import type { PublicVehicleRow } from '../types/catalog.js';
+import type { CatalogPage, CatalogVersion, PublicVehicleRow } from '../types/catalog.js';
 import type { CarouselConfig } from '../contexts/ConfigContext.jsx';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { fetchAutosRows } from '../services/catalogService.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
-import { readCatalogSnapshot } from '../lib/catalogCache.js';
-import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
+import { getStoredCatalogVersion, readCatalogSnapshot } from '../lib/catalogCache.js';
+import { isCompleteCatalog } from '../lib/catalogQuery.js';
+import { isCatalogVersionBehind, latestCatalogVersion } from '../lib/catalogRevision.js';
 import { useCatalogRevalidation } from './useCatalogRevalidation.js';
 import {
   buildCarouselCycles,
@@ -14,23 +15,31 @@ import {
 } from '../lib/carouselRotation.js';
 
 const STORAGE_KEY = 'centronea_carousel_config';
-export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, forceUnfiltered = false }: { autos?: PublicVehicleRow[]; totalAutos?: number; forceUnfiltered?: boolean } = {}) {
+const EMPTY_CARS: PublicVehicleRow[] = [];
+
+function preferCatalog(current: CatalogPage | null, candidate: CatalogPage | null): CatalogPage | null {
+  if (!candidate || isCatalogVersionBehind(candidate.version, current?.version)) return current;
+  if (!current || isCatalogVersionBehind(current.version, candidate.version) ||
+      (!isCompleteCatalog(current) && (isCompleteCatalog(candidate) || candidate.data.length > current.data.length))) return candidate;
+  return current;
+}
+
+export function useHeroCarousel({ autos = EMPTY_CARS, totalAutos = 0, version, forceUnfiltered = false }: {
+  autos?: PublicVehicleRow[]; totalAutos?: number; version?: CatalogVersion | null; forceUnfiltered?: boolean;
+} = {}) {
   const { carouselConfig: contextConfig, usdToArsRate, configReady, catalogVersion } = useConfig();
-  const loadedVersionRef = useRef(catalogVersion);
-  const catalogTotalRef = useRef<number | null>(null);
+  const expectedVersion = latestCatalogVersion(getStoredCatalogVersion(), catalogVersion);
   const [refreshAttempt, setRefreshAttempt] = useState(0);
   const consumedAttemptRef = useRef(0);
-  const { observe, reset } = useCatalogRevalidation(
+  const { observe } = useCatalogRevalidation(
     () => setRefreshAttempt(attempt => attempt + 1),
-    `hero:${catalogVersion ?? ''}`,
+    `hero:${expectedVersion ?? ''}`,
   );
-  
-  const [topCatalogCars, setTopCatalogCars] = useState(() => {
-    if (Array.isArray(initialCatalog) && initialCatalog.length >= 20) return initialCatalog;
-    const snap = readCatalogSnapshot()?.data;
-    if (Array.isArray(snap) && snap.length > 0) return snap;
-    return Array.isArray(initialCatalog) ? initialCatalog : [];
-  });
+  const viewCatalog = useMemo(() => !forceUnfiltered && (autos.length || version != null)
+    ? { data: autos, total: totalAutos || autos.length, version } : null, [autos, totalAutos, version, forceUnfiltered]);
+  const [catalog, setCatalog] = useState(() => preferCatalog(readCatalogSnapshot(undefined, { allowStale: true }), viewCatalog));
+  const topCatalogCars = catalog?.data ?? EMPTY_CARS;
+  const catalogComplete = isCompleteCatalog(catalog);
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [localConfig] = useState<CarouselConfig | null>(() => {
     try {
@@ -66,20 +75,15 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     });
   }, [activeConfig, currentTime]);
 
-  // Sincronizar catálogo inicial tan pronto useAutosCatalog lo entregue
   useEffect(() => {
-    if (Array.isArray(initialCatalog) && initialCatalog.length > 0) {
-      setTopCatalogCars((prev) => (prev.length <= initialCatalog.length || (totalAutos > 0 && totalAutos < prev.length) ? initialCatalog : prev));
-    }
-  }, [initialCatalog, totalAutos]);
+    setCatalog(previous => preferCatalog(previous, viewCatalog));
+  }, [viewCatalog]);
 
   // El catálogo completo permite retirar selecciones vendidas sin confundirlas con una página parcial.
   useEffect(() => {
     if (!configReady) return;
-    const versionChanged = isCatalogVersionBehind(loadedVersionRef.current, catalogVersion);
-    const knownTotal = catalogTotalRef.current ?? (!forceUnfiltered && totalAutos > 0 ? totalAutos : null);
     const retryRequested = consumedAttemptRef.current !== refreshAttempt;
-    if (!retryRequested && !versionChanged && (knownTotal === null ? topCatalogCars.length >= 25 : topCatalogCars.length >= knownTotal)) return;
+    if (!retryRequested && catalogComplete && !isCatalogVersionBehind(catalog?.version, expectedVersion)) return;
     consumedAttemptRef.current = refreshAttempt;
 
     let active = true;
@@ -89,18 +93,10 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
     const timer = setTimeout(async () => {
       try {
         const result = await fetchAutosRows({ pageSize: 100, sortBy: 'price_desc' });
-        if (active && Array.isArray(result?.data)) {
-          const expectedVersion = isCatalogVersionBehind(catalogVersion, loadedVersionRef.current)
-            ? loadedVersionRef.current : catalogVersion;
-          if (isCatalogVersionBehind(result.version, expectedVersion)) {
-            observe(result.version, expectedVersion);
-            return;
-          }
-          reset();
-          loadedVersionRef.current = result.version ?? null;
-          catalogTotalRef.current = Number.isFinite(result.total) ? result.total : null;
-          setTopCatalogCars(result.data);
-        }
+        if (!active) return;
+        const minimum = latestCatalogVersion(getStoredCatalogVersion(), expectedVersion, catalog?.version);
+        observe(result?.version, minimum);
+        if (!isCatalogVersionBehind(result?.version, minimum)) setCatalog(previous => preferCatalog(previous, result));
       } catch (error) {
         console.warn('[useHeroCarousel] No se pudo actualizar el catálogo secundario:', error);
       }
@@ -110,11 +106,9 @@ export function useHeroCarousel({ autos: initialCatalog = [], totalAutos = 0, fo
       active = false;
       clearTimeout(timer);
     };
-  }, [configReady, forceUnfiltered, topCatalogCars.length, totalAutos, activeCycleInfo.activeCycleIndex, catalogVersion, refreshAttempt, observe, reset]);
+  }, [configReady, forceUnfiltered, topCatalogCars.length, catalogComplete, catalog?.version, activeCycleInfo.activeCycleIndex, expectedVersion, refreshAttempt, observe]);
 
   // Construir los 4 ciclos dinámicos
-  const knownCatalogTotal = catalogTotalRef.current ?? (!forceUnfiltered && totalAutos > 0 ? totalAutos : null);
-  const catalogComplete = knownCatalogTotal !== null && topCatalogCars.length >= knownCatalogTotal;
   const cycles = useMemo(() => {
     return buildCarouselCycles({
       catalogCars: topCatalogCars,

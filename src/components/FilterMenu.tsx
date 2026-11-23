@@ -4,7 +4,7 @@ import './filter-menu.css';
 
 interface FilterMenuProps {
   value?: string;
-  options: readonly { value: string; label: string; description?: string }[];
+  options: readonly { value: string; label: string; description?: string; shortLabel?: string }[];
   onChange?: (value: string) => void;
   label?: string;
 }
@@ -34,7 +34,7 @@ export default function FilterMenu({ value, options, onChange, label = 'Ordenar 
       }
     }}>
       <ArrowUpDown size={16} aria-hidden="true" />
-      <span>{selected.label}{selected.description && <small>{selected.description}</small>}</span>
+      <span>{selected.shortLabel ?? selected.label}{!selected.shortLabel && selected.description && <small>{selected.description}</small>}</span>
       <ChevronDown size={15} className="filter-menu-chevron" aria-hidden="true" />
     </button>
     {open && <div id={id} role="menu" aria-label={label} className="filter-menu-panel">

@@ -90,3 +90,19 @@ it('loads the unfiltered stock instead of treating a filtered total as the whole
   const ids = result.current.cycles.flatMap(cycle => cycle.cars.map(car => car.id));
   expect(new Set(ids).size).toBe(20);
 });
+
+it('keeps the refreshed unfiltered stock when the filters change and a previous snapshot has the same size', async () => {
+  saveCatalogSnapshot(cars, cars.length, '1');
+  const fresh = cars.map(car => ({ ...car, id: `new-${car.id}` }));
+  const { rerender, result } = renderHook(props => useHeroCarousel(props), {
+    initialProps: { autos: cars, totalAutos: cars.length, version: '1', forceUnfiltered: false },
+  });
+  mocks.config.catalogVersion = '2';
+  mocks.fetch.mockResolvedValue({ data: fresh, total: fresh.length, version: '2' });
+  rerender();
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  rerender({ autos: cars, totalAutos: cars.length, version: '1', forceUnfiltered: true });
+  expect(result.current.cycles.flatMap(cycle => cycle.cars).every(car => String(car.id).startsWith('new-'))).toBe(true);
+  expect(result.current.cycles.map(cycle => cycle.cars.length)).toEqual([5, 5, 5, 5]);
+  expect(mocks.fetch).toHaveBeenCalledOnce();
+});

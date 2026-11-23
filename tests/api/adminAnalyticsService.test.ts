@@ -2,7 +2,7 @@ import { requireTestValue } from '../helpers/requireTestValue.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportPKCS8, generateKeyPair, jwtVerify } from 'jose';
 import { getAdminAnalytics, getAdminAnalyticsDay } from '../../api/_services/adminAnalyticsService.js';
-import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
+import { invalidateData, resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 
 const names = vi.hoisted(() => vi.fn());
 vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAnalyticsVehicleNames: names }));
@@ -44,7 +44,8 @@ describe('admin analytics integrations', () => {
     expect(url.searchParams.get('by')).toBe('environment');
     expect(url.searchParams.get('teamId')).toBe('team_test');
     expect(url.searchParams.get('until')).toBe('2026-10-14T23:59:59.999Z');
-    await getAdminAnalytics();
+    vi.advanceTimersByTime(30_000);
+    expect((await getAdminAnalytics()).fetchedAt).toBe(result.fetchedAt);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(result)).not.toContain('private-vercel-token');
   });
@@ -115,6 +116,20 @@ describe('admin analytics integrations', () => {
     const result = await getAdminAnalyticsDay('2026-10-14');
     expect(result).toMatchObject({ status: 'connected', routes: [{ name: route, visitors: 4, pageviews: 12 }] });
     warning.mockRestore();
+  });
+
+  it('renames a vehicle in cached metrics after inventory changes without requesting metrics again', async () => {
+    vi.stubEnv('VERCEL_ANALYTICS_TOKEN', 'token');
+    vi.stubEnv('VERCEL_ANALYTICS_PROJECT_ID', 'project');
+    const id = 'ce96e0ba-b9f2-4ee0-a704-8269d7ac67a4';
+    names.mockResolvedValueOnce([{ id, marca: 'Ford', modelo: 'Anterior' }])
+      .mockResolvedValueOnce([{ id, marca: 'Ford', modelo: 'Corregido' }]);
+    fetchMock.mockImplementation(async url => reply({ data: new URL(url).searchParams.get('by') === 'requestPath'
+      ? [{ requestPath: `/auto/${id}`, visitors: 4, pageviews: 12 }] : [] }));
+    expect(await getAdminAnalyticsDay('2026-10-14')).toMatchObject({ routes: [{ vehicleLabel: 'Ford Anterior' }] });
+    invalidateData('vehicles');
+    expect(await getAdminAnalyticsDay('2026-10-14')).toMatchObject({ routes: [{ vehicleLabel: 'Ford Corregido' }] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it.each(['not-a-date', '2026-99-99', '2026-08-31'])('rejects invalid or out-of-period daily queries (%s)', async day => {

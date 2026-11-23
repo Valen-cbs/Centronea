@@ -51,6 +51,19 @@ it('reads inventory again on the next conversation request', async () => {
   expect(deps.cars).toHaveBeenCalledTimes(2);
 });
 
+it('starts the next model without waiting for the failed stream to close', async () => {
+  const close = vi.fn(() => new Promise(() => {}));
+  deps.streamText.mockReturnValueOnce({ textStream: {
+    [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true }), return: close }),
+  } }).mockReturnValueOnce({ textStream: (async function* () { yield 'Hola'; })() });
+
+  const result = await processChatStream(messages);
+
+  expect(result.firstChunk).toBe('Hola');
+  expect(close).toHaveBeenCalledOnce();
+  await result.iterator.return?.();
+});
+
 it('includes the complete available stock in prompt inventory so AI knows every car', async () => {
   const allCars = Array.from({ length: 40 }, (_, i) => ({
     id: `car-${i}`,

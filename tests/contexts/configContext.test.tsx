@@ -118,7 +118,7 @@ describe('ConfigContext & WhatsApp Dynamic Integration', () => {
     });
   });
 
-  it('purga los snapshots y cachés locales cuando detecta una versión más nueva en catalog_version', async () => {
+  it('retiene el snapshot de arranque mientras invalida otras cachés al detectar una revisión nueva', async () => {
     vi.spyOn(catalogCache, 'getStoredCatalogVersion').mockReturnValue('100');
     const spyClearSnapshot = vi.spyOn(catalogCache, 'clearCatalogSnapshot');
     const spyClearDetail = vi.spyOn(catalogCache, 'clearAutoDetailCache');
@@ -140,7 +140,7 @@ describe('ConfigContext & WhatsApp Dynamic Integration', () => {
       expect(screen.getByTestId('status').textContent).toBe('ready');
     });
 
-    expect(spyClearSnapshot).toHaveBeenCalled();
+    expect(spyClearSnapshot).not.toHaveBeenCalled();
     expect(spyClearDetail).toHaveBeenCalled();
     expect(spyClearQuery).toHaveBeenCalled();
     expect(spyClearPhotos).toHaveBeenCalled();

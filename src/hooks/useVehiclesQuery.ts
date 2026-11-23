@@ -14,7 +14,8 @@ interface VehiclesQuery {
   defaultSortBy?: string;
   initialSnapshot?: CatalogPage | null;
   isDefaultView?: boolean;
-  onDataFetched?: ((result: CatalogPage | null) => void) | null;
+  /** El consumidor puede rechazar la respuesta antes de publicar sus filas y totales. */
+  onDataFetched?: ((result: CatalogPage | null) => boolean | void) | null;
   enabled?: boolean;
   readCachedSnapshot?: ((filters: InventoryFilters) => CatalogPage | null) | null;
   readRetainedSnapshot?: ((filters: InventoryFilters) => CatalogPage | null) | null;
@@ -44,6 +45,7 @@ export function useVehiclesQuery({
   const [autos, setAutos] = useState<AutoCatalogItem[]>(() =>
     startingSnapshot?.data ? startingSnapshot.data.map(row => normalizeAutoRow(row)) : []
   );
+  const [dataVersion, setDataVersion] = useState(startingSnapshot?.version);
   autosLengthRef.current = autos.length;
   autosRef.current = autos;
 
@@ -97,12 +99,14 @@ export function useVehiclesQuery({
     const sectionChanged = previous.trash !== queryFilters.trash || previous.sold !== queryFilters.sold;
     if (cached) {
       setAutos(cached.data.map(row => normalizeAutoRow(row)));
+      setDataVersion(cached.version);
       setPagination(catalogPagination(cached.total, queryFilters));
       setLoading(false);
       setIsNavigating(false);
       setError('');
     } else if (sectionChanged) {
       setAutos([]);
+      setDataVersion(undefined);
       setPagination(catalogPagination(0, queryFilters));
       setLoading(enabled);
       setIsNavigating(false);
@@ -125,6 +129,7 @@ export function useVehiclesQuery({
     const cached = readCachedSnapshot?.(queryFilters);
     if (cached && !force) {
       setAutos(cached.data.map(row => normalizeAutoRow(row)));
+      setDataVersion(cached.version);
       setPagination(catalogPagination(cached.total, queryFilters));
       setLoading(false);
       setIsNavigating(false);
@@ -136,6 +141,7 @@ export function useVehiclesQuery({
     const retained = cached ?? readRetainedSnapshot?.(queryFilters);
     if (retained) {
       setAutos(retained.data.map(row => normalizeAutoRow(row)));
+      setDataVersion(retained.version);
       setPagination(catalogPagination(retained.total, queryFilters));
       setLoading(false);
     } else if (autosLengthRef.current === 0) {
@@ -150,14 +156,15 @@ export function useVehiclesQuery({
     try {
       const result = force ? await fetcher(queryFilters, { force: true }) : await fetcher(queryFilters);
       if (requestVersion !== requestVersionRef.current) return;
+      if (onDataFetched?.(result) === false) {
+        if (!retained && autosLengthRef.current === 0) setError('El catálogo se está actualizando. Probá de nuevo en unos instantes.');
+        return;
+      }
 
       const normalizedList = (result?.data || []).map(row => normalizeAutoRow(row));
       setAutos(normalizedList);
+      setDataVersion(result?.version);
       setPagination(catalogPagination(result?.total ?? 0, queryFilters));
-
-      if (onDataFetched) {
-        onDataFetched(result);
-      }
     } catch (fetchError) {
       if (requestVersion !== requestVersionRef.current) return;
       const message = fetchError instanceof Error ? fetchError.message : '';
@@ -195,6 +202,7 @@ export function useVehiclesQuery({
 
   return {
     autos,
+    dataVersion,
     loading,
     isNavigating,
     error,

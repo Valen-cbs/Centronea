@@ -14,6 +14,7 @@ import * as adminAuth from '../../src/lib/adminAuth.js';
 import * as catalogCache from '../../src/lib/catalogCache.js';
 import * as catalogService from '../../src/services/catalogService.js';
 import { invalidateAdminData } from '../../src/services/adminDataCache.js';
+import { notifyAdminInventoryChange } from '../../src/services/adminInventoryEvents.js';
 
 vi.mock('../../src/lib/apiClient.js', () => ({
   api: {
@@ -210,6 +211,7 @@ describe('useAutoDetail Hook', () => {
     const freshDbCar = {
       ...cachedCar,
       color: 'Negro',
+      fotos: [], fotos_historial: {}, propietario: null,
     };
 
     vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue({ timestamp: Date.now(), total: 1, data: [cachedCar] });
@@ -241,6 +243,42 @@ describe('useAutoDetail Hook', () => {
     expect(api.get).toHaveBeenCalledExactlyOnceWith('/api/autos/123');
   });
 
+  it('hides a cached vehicle on revisit after a 404 and accepts its newer republication', async () => {
+    const car = { id: '123', marca: 'Toyota', revision: '100', version: '100', fotos: [] };
+    catalogCache.saveCachedDetail('123', car);
+    vi.spyOn(catalogCache, 'readCatalogSnapshot').mockReturnValue({ data: [car], total: 1, version: '100', timestamp: Date.now() });
+    vi.mocked(api.get).mockRejectedValueOnce(Object.assign(new Error('Vehículo no encontrado.'), { status: 404 }))
+      .mockResolvedValueOnce(car).mockResolvedValueOnce({ ...car, revision: '102', version: '102' });
+    const first = renderHook(() => useAutoDetail('123'), { wrapper });
+    expect(first.result.current.auto?.marca).toBe('Toyota');
+    await waitFor(() => expect(first.result.current.auto).toBeNull());
+    first.unmount();
+
+    const second = renderHook(() => useAutoDetail('123'), { wrapper });
+    expect(second.result.current.auto).toBeNull();
+    await waitFor(() => expect(second.result.current.loading).toBe(false));
+    expect(second.result.current.auto).toBeNull();
+    await act(async () => second.result.current.refetch());
+    expect(second.result.current.auto?.revision).toBe('102');
+  });
+
+  it('defers admin refreshes while the editor has a draft and fetches the private detail when it becomes clean', async () => {
+    vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin' });
+    const car = { id: '123', marca: 'Toyota', revision: '100', version: '100', fotos: [], fotos_historial: {}, propietario: null };
+    vi.mocked(api.get).mockResolvedValueOnce(car).mockResolvedValueOnce({ ...car, revision: '101', version: '101' });
+    let paused = true;
+    const shouldRevalidate = () => !paused;
+    const { result, rerender } = renderHook(({ paused: revalidationPaused }) =>
+      useAutoDetail('123', { admin: true, shouldRevalidate, revalidationPaused }), { wrapper, initialProps: { paused } });
+    await waitFor(() => expect(result.current.auto?.revision).toBe('100'));
+    act(() => notifyAdminInventoryChange('update', '123'));
+    expect(api.get).toHaveBeenCalledOnce();
+    paused = false;
+    rerender({ paused });
+    await waitFor(() => expect(result.current.auto?.revision).toBe('101'));
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
   it('reuses a complete private detail on reopening without persisting it in public storage', async () => {
     vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin' });
     vi.mocked(api.get).mockResolvedValue({ id: '123', marca: 'Toyota', propietario: 'Miguel', fotos_historial: {}, fotos: [] });
@@ -265,7 +303,7 @@ describe('useAutoDetail Hook', () => {
     expect(result.current.auto?.marca).toBe('Toyota');
     expect(result.current.loading).toBe(true);
     await waitFor(() => expect(api.get).toHaveBeenCalledOnce());
-    await act(async () => resolve({ ...seed, propietario: 'Miguel' }));
+    await act(async () => resolve({ ...seed, propietario: 'Miguel', fotos_historial: {} }));
     expect(result.current.loading).toBe(false);
     expect(requireTestValue(result.current.auto, "result.current.auto").propietario).toBe('Miguel');
   });
@@ -449,7 +487,7 @@ describe('useAutoDetail Hook', () => {
 
     it('does not revalidate administrator details in response to public invalidations', async () => {
       vi.spyOn(adminAuth, 'getAdminSession').mockReturnValue({ token: 'admin-token' });
-      vi.mocked(api.get).mockResolvedValue({ ...car, sold_at: '2026-10-26T12:00:00Z' });
+      vi.mocked(api.get).mockResolvedValue({ ...car, fotos: fullPhotos, sold_at: '2026-10-26T12:00:00Z', fotos_historial: {}, propietario: null });
       const { result } = renderHook(() => useAutoDetail('123', { admin: true }), { wrapper });
       await waitFor(() => expect(result.current.loading).toBe(false));
 

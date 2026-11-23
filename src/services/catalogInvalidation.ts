@@ -12,9 +12,9 @@ export function invalidateCatalogCaches(version?: CatalogVersion | null, {
   snapshot = true, pricingOnly = false, vehicleId = null,
 }: { snapshot?: boolean; pricingOnly?: boolean; vehicleId?: VehicleId | null } = {}) {
   if (snapshot) clearCatalogSnapshot();
-  clearCatalogQueryCache();
+  clearCatalogQueryCache({ invalidatePending: snapshot });
   if (!pricingOnly) {
-    clearAutoDetailCache(vehicleId);
+    clearAutoDetailCache(vehicleId, { keepUnavailable: !snapshot });
     clearPhotosCache(vehicleId, false);
     invalidateAdminData(vehicleId == null ? 'detail:' : `detail:${vehicleId}`);
     invalidateAdminData('inventory:');

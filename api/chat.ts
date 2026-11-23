@@ -10,6 +10,10 @@ export const config = { maxDuration: 60 };
 export default createRouter({
   POST: apiHandler({ body: chatRequestSchema, rateLimit: 'chat' }, async (req, res) => {
     const { messages, sessionId, currentCarId, inputMode } = req.body;
+    const started = performance.now();
+    const workflow = inputMode === 'voice' ? 'voiceChat' : 'chat';
+    let firstTextMs: number | undefined;
+    let completedMs: number | undefined;
     const connection = createResponseStream(res, 45000);
     const { signal } = connection;
     let iterator: AsyncIterator<string> | undefined;
@@ -32,11 +36,13 @@ export default createRouter({
         signal.throwIfAborted();
         fullResponseText += chunk;
         await connection.write(chunk);
+        firstTextMs ??= Math.round(performance.now() - started);
         const next = await iterator.next();
         if (next.done) break;
         chunk = next.value;
       }
       res.end();
+      completedMs = Math.round(performance.now() - started);
       const { riskFlag, reason } = auditResponseIntegrity(fullResponseText, result.availableCars);
       const log = logChatInteraction({ ip: getClientIp(req), sessionId,
         userMessage: messages.at(-1)?.content, aiResponse: fullResponseText,
@@ -56,6 +62,10 @@ export default createRouter({
         res.end('\n\n[La respuesta se interrumpió. Por favor reintentá tu consulta.]');
       }
     } finally {
+      console.info('[CentroAI Chat Request Latency]', {
+        workflow, firstTextMs, totalMs: completedMs ?? Math.round(performance.now() - started),
+        completed: completedMs !== undefined,
+      });
       connection.abort();
       try { await iterator?.return?.(); } catch { /* La conexión puede estar cerrada. */ }
       connection.dispose();

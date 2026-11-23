@@ -112,7 +112,9 @@ async function mockFleet(page: Page, origin: string) {
       }
       if (request.method() === 'GET') {
         if (isAdmin) detailReads.push(url.pathname);
-        return route.fulfill({ json: rows[0] });
+        return route.fulfill({ json: { ...rows[0], version,
+          ...(isAdmin ? { propietario: null, propietario_entidad: null, fotos_historial: {} } : {}),
+        } });
       }
     }
     if (url.pathname === `/api/autos/${vehicleId}/fotos`) {
@@ -143,6 +145,53 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL('/admin');
 }
+
+test('la ficha móvil descarga las variantes livianas sin anticipar los originales', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const origin = String(baseURL);
+  await mockFleet(page, origin);
+  const photos = [1, 2, 3].map(index =>
+    origin + '/autos/uploads/foto-20000000-0000-4000-8000-00000000000' + index + '-full.webp');
+  const requests: string[] = [];
+  await page.route('**/autos/uploads/*.webp', route => {
+    requests.push(route.request().url());
+    return route.fulfill({ contentType: 'image/png', body: fixturePhoto });
+  });
+  await page.route('**/api/autos/' + vehicleId, route => route.fulfill({ json: {
+    id: vehicleId, marca: 'Ford', modelo: 'Prueba con variantes', estado: 'Usado',
+    fotos: photos, fotos_total: photos.length, version: '1', revision: '1',
+  } }));
+
+  await page.goto('/auto/' + vehicleId);
+  const mainPhoto = page.getByRole('img', { name: 'Ford Prueba con variantes', exact: true });
+  await expect(mainPhoto).toBeVisible();
+  await expect.poll(() => mainPhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toBe(photos[0].replace('-full.', '-thumb.'));
+  await expect.poll(() => photos.every(photo => requests.includes(photo.replace('-full.', '-thumb.')))).toBe(true);
+  expect(requests.filter(url => url.endsWith('-full.webp'))).toEqual([]);
+});
+
+test('centra las acciones del inventario en móviles', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  await login(page);
+  await page.goto('/admin/vehiculos');
+  const row = page.locator('.admin-table-mobile .admin-compact-row').first();
+  const buttons = row.locator('.admin-vehicle-actions button');
+  await expect(buttons).toHaveText(['Editar', 'Marcar vendido', 'Eliminar']);
+  for (const width of [320, 390, 420]) {
+    await page.setViewportSize({ width, height: 844 });
+    const card = await row.boundingBox();
+    const bounds = await buttons.evaluateAll(elements => elements.map(button => button.getBoundingClientRect().toJSON()));
+    expect(card).toBeTruthy();
+    const left = bounds[0].left - card!.x;
+    const right = card!.x + card!.width - bounds[2].right;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+    for (const button of bounds) {
+      expect(button.top).toBe(bounds[0].top);
+      expect(button.height).toBeGreaterThanOrEqual(38);
+    }
+  }
+});
 
 test('permite cambiar un perfil, probarlo y restaurarlo desde CentroAI en móvil', async ({ page, baseURL }) => {
   await mockFleet(page, String(baseURL));
@@ -230,7 +279,8 @@ test('usa una consulta canónica y muestra el catálogo guardado durante la reva
   await vehicle.click();
   await expect(page).toHaveURL(`/auto/${vehicleId}`);
   await expect(page.getByRole('heading', { name: 'Prueba 1', exact: true })).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Ford Prueba 1' })).toBeVisible();
+  const detail = page.getByRole('region', { name: 'Ficha del vehículo' });
+  await expect(detail.getByRole('img', { name: 'Ford Prueba 1', exact: true })).toBeVisible();
 });
 
 test('abre y vuelve a abrir la asignación de propietarios con una sola lectura privada', async ({ page, baseURL }) => {

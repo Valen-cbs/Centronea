@@ -1,13 +1,10 @@
 import type { AutoCatalogItem } from '../../types/domain.js';
 import type { AdminInventoryListProps, VehicleAction } from '../../types/adminInventory.js';
-import { useId, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
 import AdminVehicleSummary from './AdminVehicleSummary.jsx';
 import Pagination from '../Pagination.jsx';
 import SearchBar from '../SearchBar.jsx';
 import AdminCarActions from './AdminCarActions.jsx';
-import FilterMenu from '../FilterMenu.jsx';
-import { INVENTORY_SORT_OPTIONS } from '../../lib/adminInventoryNavigation.js';
+import InventoryOrder from './InventoryOrder.jsx';
 
 function SoldDate({ value }: { value?: string | null }) {
   const date = value ? new Date(value) : null;
@@ -33,8 +30,6 @@ export default function AdminTable({
   onUnmarkSold?: VehicleAction;
   isSold?: boolean;
 }) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filtersId = useId();
   const sortLabel = isSold ? 'Ordenar vendidos' : 'Ordenar publicados';
   const totalAutos = pagination?.total ?? autos.length;
   const hasSearch = Boolean(searchValue.trim());
@@ -46,7 +41,7 @@ export default function AdminTable({
   const actions = (auto: AutoCatalogItem) => <AdminCarActions auto={auto} onEdit={onEdit} onDelete={onDelete} onMarkSold={onMarkSold} onUnmarkSold={onUnmarkSold} isSold={isSold} disabled={loading || Boolean(saving)} />;
   return (
     <section className="admin-inventory-list">
-      <div className={`admin-list-toolbar admin-inventory-toolbar has-sort has-filter-toggle${showResultCount ? "" : " has-tab-count"}`}>
+      <div className={`admin-list-toolbar admin-inventory-toolbar has-sort${showResultCount ? "" : " has-tab-count"}`}>
         {!showResultCount && <h2 className="sr-only">{title}</h2>}
         {showResultCount && <div className="admin-list-title">
           <div>
@@ -57,10 +52,7 @@ export default function AdminTable({
           </div>
         </div>}
         {showSearch && <div className="admin-inventory-search"><SearchBar id="admin-auto-search" value={searchValue} onSearch={onSearch} label="Buscar autos" placeholderMobile="Buscar autos" placeholder="Buscar por marca, modelo, año..." variant="admin" /></div>}
-        <button type="button" className="admin-inventory-filter-toggle touch-manipulation" aria-expanded={filtersOpen} aria-controls={filtersId} aria-label={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'} onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal aria-hidden="true" /><span>Filtros</span>{sortBy !== 'published_desc' && <span className="admin-filter-active" aria-label="Filtros activos" />}</button>
-        <div id={filtersId} hidden={!filtersOpen} className="admin-inventory-sort admin-inventory-filter-panel" role="group" aria-label={sortLabel}>
-          <FilterMenu value={sortBy} options={INVENTORY_SORT_OPTIONS} onChange={onSortChange} label={sortLabel} />
-        </div>
+        <InventoryOrder value={sortBy} onChange={onSortChange} label={sortLabel} />
       </div>
       {autos.length === 0 ? (
         <div className="px-6 py-14 text-center">

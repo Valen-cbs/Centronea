@@ -73,6 +73,25 @@ it('preserves a newer persisted catalog when the CDN refresh returns an older ve
   } finally { window.removeEventListener(CATALOG_CHANGED_EVENT, listener); }
 });
 
+it('preserves a complete snapshot when a legacy response returns a partial page of the same revision', async () => {
+  saveCatalogSnapshot(cars, 2, '100', 1200);
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ ...snapshot, data: cars.slice(0, 1) });
+  await fetchAutosRows();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(readCatalogSnapshot()?.data).toEqual(cars);
+  expect((await fetchAutosRows({ query: 'Ford' }))?.data.map(car => car.id)).toEqual(['two']);
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
+});
+
+it('chooses the newest complete browser copy, even when it was only saved in session storage', () => {
+  saveCatalogSnapshot(cars, 2, '100');
+  const key = 'centronea_default_catalog_cache_v3';
+  sessionStorage.setItem(key, JSON.stringify({ ...snapshot, version: '101', timestamp: Date.now() }));
+  expect(readCatalogSnapshot()?.version).toBe('101');
+  sessionStorage.setItem(key, JSON.stringify({ ...snapshot, data: cars.slice(0, 1), version: '102', timestamp: Date.now() }));
+  expect(readCatalogSnapshot()?.version).toBe('100');
+});
+
 it('uses a full public detail as the photo cache and still rejects a different revision', async () => {
   saveCachedDetail('one', cars[0]);
   const get = vi.spyOn(api, 'get').mockResolvedValue({ fotos: ['new'], revision: '200' });

@@ -185,7 +185,7 @@ export function ConfigProvider({ children }: PropsWithChildren) {
           const storedVersion = getStoredCatalogVersion();
           const incomingVersion = String(data.catalog_version);
           if (storedVersion && String(storedVersion) !== incomingVersion) {
-            invalidateCatalogCaches(incomingVersion);
+            invalidateCatalogCaches(incomingVersion, { snapshot: false });
             setCatalogVersion(incomingVersion);
           } else if (!storedVersion) {
             saveCatalogVersion(incomingVersion);

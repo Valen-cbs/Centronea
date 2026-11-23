@@ -20,7 +20,9 @@ export default createRouter({
       try {
         await verifyToken(req);
         isAdmin = true;
-      } catch {}
+      } catch {
+        throw new HttpError(401, 'No autorizado');
+      }
     }
 
     if (!isAdmin) await enforceRateLimit(req, res, 'catalogRead');

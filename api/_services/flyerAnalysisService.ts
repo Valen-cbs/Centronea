@@ -139,24 +139,38 @@ export async function analyzeImageForFlyer(
 async function analyzeCarPhotos(fotos: string[], job: FlyerReservation, signal: AbortSignal, progress: { checked: number }) {
   const checked = new Set(job.checked_urls || []);
   const candidates = new Set(job.candidate_urls || fotos);
-  for (const photoUrl of [...new Set(fotos)].reverse()) {
-    if (!photoUrl || !candidates.has(photoUrl) || checked.has(photoUrl)) continue;
-    signal.throwIfAborted();
-    const image = await fetchImageBuffer(photoUrl, signal).catch((error: unknown) => {
-      if (error instanceof IneligibleFlyerImageError) return null;
-      throw error;
-    });
-    if (image) {
-      const analysis = await analyzeImageForFlyer(image.buffer, image.mimeType, { signal });
-      if (analysis.isFlyer) return { summary: analysis.summary, photoUrl };
-      if (analysis.error) throw new Error(analysis.error);
+  const remaining = [...new Set(fotos)].reverse().filter(url => url && candidates.has(url) && !checked.has(url));
+  const downloads = new AbortController();
+  const downloadSignal = AbortSignal.any([signal, downloads.signal]);
+  const download = (url: string) => fetchImageBuffer(url, downloadSignal).then(
+    image => ({ image, failed: false as const }),
+    (error: unknown) => error instanceof IneligibleFlyerImageError
+      ? { image: null, failed: false as const }
+      : { error, failed: true as const },
+  );
+  let pending = remaining[0] ? download(remaining[0]) : undefined;
+  try {
+    for (const [index, photoUrl] of remaining.entries()) {
+      signal.throwIfAborted();
+      const result = await (pending ?? download(photoUrl));
+      signal.throwIfAborted();
+      if (result.failed) throw result.error;
+      const image = result.image;
+      const next = remaining[index + 1];
+      pending = next ? download(next) : undefined;
+      if (image) {
+        const analysis = await analyzeImageForFlyer(image.buffer, image.mimeType, { signal });
+        if (analysis.isFlyer) return { summary: analysis.summary, photoUrl };
+        if (analysis.error) throw new Error(analysis.error);
+      }
+      // Los descartes y los resultados negativos se reutilizan tras un reintento.
+      if (await recordNonFinancingPhoto(job, photoUrl) === false) {
+        throw new Error('El análisis fue reemplazado por otra edición.');
+      }
+      progress.checked++;
     }
-    // Los descartes y los resultados negativos se reutilizan tras un reintento.
-    if (await recordNonFinancingPhoto(job, photoUrl) === false) {
-      throw new Error('El análisis fue reemplazado por otra edición.');
-    }
-    checked.add(photoUrl);
-    progress.checked++;
+  } finally {
+    downloads.abort();
   }
   const { financiacion_detalle: summary, financiacion_foto_url: photoUrl } = job;
   return summary && photoUrl && fotos.includes(photoUrl)
@@ -169,6 +183,7 @@ export async function scanCarForFinancing(
   { signal = AbortSignal.timeout(FLYER_SCAN_BUDGET_MS) }: { signal?: AbortSignal } = {},
 ) {
   if (!autoId || !Array.isArray(fotos)) return null;
+  const started = performance.now();
   let job: FlyerReservation | null | undefined = claimedJob;
   const progress = { checked: 0 };
   try {
@@ -182,8 +197,12 @@ export async function scanCarForFinancing(
     const { summary, photoUrl } = await analyzeCarPhotos(photos, job, signal, progress);
     signal.throwIfAborted();
     const applied = await completeFlyerAnalysis(autoId, photos, summary, job, photoUrl);
+    console.info('[CentroAI Vision Latency]', {
+      totalMs: Math.round(performance.now() - started), rejectedPhotos: progress.checked, found: Boolean(photoUrl), applied,
+    });
     if (applied && (summary !== (job.financiacion_detalle ?? null) || photoUrl !== (job.financiacion_foto_url ?? null))) {
       invalidateData('vehicles');
+      invalidateData('config');
     }
     return applied ? summary : null;
   } catch (error) {

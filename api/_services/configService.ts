@@ -17,7 +17,15 @@ export async function getPublicConfig() {
 }
 
 async function buildPublicConfig() {
-  const all = await getAllConfig();
+  // Si el catálogo cambió entre las dos lecturas, descartar la proyección completa.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const config = await projectPublicConfig(await getAllConfig());
+    if (config) return config;
+  }
+  throw new HttpError(503, 'La configuración se está actualizando. Reintentá en unos instantes.');
+}
+
+async function projectPublicConfig(all: Awaited<ReturnType<typeof getAllConfig>>) {
   const publicConfig = Object.fromEntries(PUBLIC_KEYS.filter(key => Object.hasOwn(all, key)).map(key => [key, all[key]]));
   if (publicConfig.centronea_carousel_config) {
     let raw: unknown;
@@ -49,8 +57,9 @@ async function buildPublicConfig() {
       }
     }
 
-    const currentCars = allIds.size > 0 ? await getCarSummariesByIds([...allIds]) : [];
-    const carMap = new Map(currentCars.map(car => [car.id, toPublicAuto(Array.isArray(car.fotos)
+    const snapshot = allIds.size ? await getCarSummariesByIds([...allIds]) : null;
+    if (snapshot && (snapshot.version ?? null) !== (publicConfig.catalog_version ?? null)) return null;
+    const carMap = new Map(snapshot?.cars.map(car => [car.id, toPublicAuto(Array.isArray(car.fotos)
       ? { ...car, fotos: car.fotos.map(publishedPhotoUrl) } : car)]));
 
     for (const [key, ids] of Object.entries(extractedMap)) {

@@ -182,26 +182,28 @@ export async function getAdminAnalyticsDay(day: unknown, end: unknown = day): Pr
   const token = process.env.VERCEL_ANALYTICS_TOKEN;
   if (!token || !project) return { status: 'not_configured' };
 
-  return rememberData<AdminAnalyticsDay>('admin-analytics-day', { day, end, routeLimit: 100 }, async () => {
+  const metrics = await rememberData('admin-analytics-day', { day, end, routeLimit: 100 }, async () => {
     const [routes, countries] = await Promise.all([
       vercelDayQuery(day, end, 'requestPath', project, token),
       vercelDayQuery(day, end, 'country', project, token),
     ]);
     return {
-      status: 'connected', day,
-      routes: await labelVehicleRoutes(analyticsBreakdown(routes.data, 'requestPath', 100)),
+      routes: analyticsBreakdown(routes.data, 'requestPath', 100),
       countries: analyticsBreakdown(countries.data, 'country'),
     };
   }, { ttlSeconds: 120 });
+  return { status: 'connected', day, routes: await labelVehicleRoutes(metrics.routes), countries: metrics.countries };
 }
 
 export async function getAdminAnalytics(): Promise<AdminAnalytics> {
   const period = reportingPeriod();
   const load = (provider: 'google' | 'vercel', producer: (period: ReportingPeriod) => Promise<AnalyticsReport>) =>
-    rememberData<AnalyticsReport>('admin-analytics', { provider, ...period }, async () => {
-      try { return await producer(period); }
-      catch { return { status: 'unavailable' }; }
-    }, { ttlSeconds: 120 });
+    rememberData('admin-analytics', { provider, ...period }, async () => {
+      const report = await producer(period).catch((): AnalyticsReport => ({ status: 'unavailable' }));
+      return { report, fetchedAt: Date.now() };
+    }, { ttlSeconds: ({ report }) => report.status === 'unavailable' ? 15 : 120 });
   const [google, vercel] = await Promise.all([load('google', googleReport), load('vercel', vercelReport)]);
-  return { period, google, vercel, fetchedAt: new Date().toISOString() };
+  const connected = [google, vercel].filter(value => value.report.status === 'connected');
+  const oldest = Math.min(...(connected.length ? connected : [google, vercel]).map(value => value.fetchedAt));
+  return { period, google: google.report, vercel: vercel.report, fetchedAt: new Date(oldest).toISOString() };
 }

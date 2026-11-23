@@ -26,38 +26,46 @@ export class GeminiTranscriptionProvider implements TranscriptionProvider {
     if (audioBuffer.length < 2000) return '';
     const workflow = context === 'admin' ? 'adminDictation' : 'chatDictation';
     const verbatim = context === 'admin';
-    const policy = await getRuntimeAiPolicy();
+    const started = performance.now();
     const total = AbortSignal.timeout(16_000);
+    const policy = await getRuntimeAiPolicy();
+    const preparationMs = Math.round(performance.now() - started);
     let index = 0;
     let uncertainText = '';
-    for (const model of modelsFor(workflow, policy)) {
-      const key = getProviderKey(model.provider);
-      if (total.aborted) break;
-      if (!key) continue;
-      const signal = AbortSignal.any([total, AbortSignal.timeout(model.provider === 'groq' ? 5000 : 6000)]);
-      const attempt = beginAiAttempt(workflow, `${model.provider}:${model.id}`, ++index);
-      try {
-        const result = await transcribeWithModel(model, key, { audioBuffer, mimeType, prompt, signal, verbatim });
-        attempt.usage(result.usage);
-        attempt.finish('ok', undefined, result.seconds);
-        const text = result.text.trim().replace(/^["']|["']$/g, '').trim();
-        if (isEmptyTranscript(text) || /^\[inaudible\][.\s]*$/i.test(text) ||
-            (model.provider === 'groq' && /^(?:gracias|subt[ií]tulos)[.!]*$/i.test(text))) {
-          return uncertainText;
+    try {
+      for (const model of modelsFor(workflow, policy)) {
+        const key = getProviderKey(model.provider);
+        if (total.aborted) break;
+        if (!key) continue;
+        const signal = AbortSignal.any([total, AbortSignal.timeout(model.provider === 'groq' ? 5000 : 6000)]);
+        const attempt = beginAiAttempt(workflow, `${model.provider}:${model.id}`, ++index);
+        try {
+          const result = await transcribeWithModel(model, key, { audioBuffer, mimeType, prompt, signal, verbatim });
+          attempt.usage(result.usage);
+          attempt.finish('ok', undefined, result.seconds);
+          const text = result.text.trim().replace(/^["']|["']$/g, '').trim();
+          if (isEmptyTranscript(text) || /^\[inaudible\][.\s]*$/i.test(text) ||
+              (model.provider === 'groq' && /^(?:gracias|subt[ií]tulos)[.!]*$/i.test(text))) {
+            return uncertainText;
+          }
+          if (verbatim && result.uncertain) {
+            uncertainText ||= text;
+            continue;
+          }
+          return text;
+        } catch (error) {
+          attempt.finish(signal.aborted ? 'timeout' : 'error', error);
         }
-        if (verbatim && result.uncertain) {
-          uncertainText ||= text;
-          continue;
-        }
-        return text;
-      } catch (error) {
-        attempt.finish(signal.aborted ? 'timeout' : 'error', error);
       }
+      // No describir como "ocupado" una falla real de proveedor: el usuario
+      // necesita saber que el audio no pudo transcribirse y puede reintentar.
+      if (uncertainText) return uncertainText;
+      throw new HttpError(503, 'No pudimos transcribir el audio. Reintentá en unos segundos.');
+    } finally {
+      console.info('[CentroAI Dictation Latency]', {
+        workflow, preparationMs, totalMs: Math.round(performance.now() - started), attempts: index,
+      });
     }
-    // No describir como "ocupado" una falla real de proveedor: el usuario
-    // necesita saber que el audio no pudo transcribirse y puede reintentar.
-    if (uncertainText) return uncertainText;
-    throw new HttpError(503, 'No pudimos transcribir el audio. Reintentá en unos segundos.');
   }
 }
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseOptionalNumber } from '../lib/carNormalizer.js';
 import { fetchAutosRows, getCachedCatalogQuery, getCatalogSnapshotForFilters } from '../services/catalogService.js';
 import { readCatalogSnapshot, getStoredCatalogVersion, CATALOG_CHANGED_EVENT } from '../lib/catalogCache.js';
-import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
+import { isCatalogVersionBehind, latestCatalogVersion } from '../lib/catalogRevision.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useCatalogRevalidation } from './useCatalogRevalidation.js';
 import { useConfig } from '../contexts/ConfigContext.jsx';
@@ -12,10 +12,13 @@ import type { CatalogPage, CatalogVersion, CatalogVersionChange, InventoryFilter
 /** Muestra el snapshot inmediatamente y revalida con la URL pública limpia. */
 export function useAutosCatalog(filters: InventoryFilters = {}) {
   const { catalogVersion } = useConfig() || {};
-  const activeVersion = getStoredCatalogVersion() || catalogVersion;
+  const activeVersion = latestCatalogVersion(getStoredCatalogVersion(), catalogVersion);
+  const knownVersion = useRef(activeVersion);
+  knownVersion.current = activeVersion;
   const requestKey = JSON.stringify(filters);
   const queryRef = useRef<ReturnType<typeof useVehiclesQuery> | null>(null);
   const fetchedRevision = useRef<{ received: boolean; version: CatalogVersion | null }>({ received: false, version: null });
+  const acceptedRevision = useRef<CatalogVersion | null>(null);
   const { observe, reset } = useCatalogRevalidation(() => queryRef.current?.refetch(), requestKey);
 
   const isDefaultView =
@@ -38,9 +41,16 @@ export function useAutosCatalog(filters: InventoryFilters = {}) {
 
   const handleDataFetched = useCallback((result: CatalogPage | null) => {
     fetchedRevision.current = { received: true, version: result?.version ?? null };
-    // El servicio persiste sólo la versión que vino junto con los datos.
-    observe(result?.version, getStoredCatalogVersion());
+    const expected = latestCatalogVersion(getStoredCatalogVersion(), knownVersion.current, acceptedRevision.current);
+    observe(result?.version, expected);
+    if (isCatalogVersionBehind(result?.version, expected)) return false;
+    acceptedRevision.current = result?.version ?? null;
   }, [observe]);
+
+  const readRetainedSnapshot = useCallback((query: InventoryFilters) => {
+    const retained = getCatalogSnapshotForFilters(query, { allowStale: true });
+    return isCatalogVersionBehind(retained?.version, acceptedRevision.current) ? null : retained;
+  }, []);
 
   const queryResult = useVehiclesQuery({
     filters,
@@ -49,18 +59,20 @@ export function useAutosCatalog(filters: InventoryFilters = {}) {
     initialSnapshot,
     isDefaultView,
     onDataFetched: handleDataFetched,
+    readRetainedSnapshot,
   });
+  if (!isCatalogVersionBehind(queryResult.dataVersion, acceptedRevision.current)) {
+    acceptedRevision.current = queryResult.dataVersion ?? null;
+  }
   queryRef.current = queryResult;
   const { refetch } = queryResult;
   const lastKnownVersion = useRef<CatalogVersion | null | undefined>(activeVersion);
 
   useEffect(() => {
     if (!activeVersion || activeVersion === lastKnownVersion.current) return;
-    const hadVersion = lastKnownVersion.current != null;
     lastKnownVersion.current = activeVersion;
     // Si /config termina primero, el fetch inicial ya verificará esta versión.
-    if (hadVersion || (fetchedRevision.current.received &&
-        isCatalogVersionBehind(fetchedRevision.current.version, activeVersion))) {
+    if (fetchedRevision.current.received && isCatalogVersionBehind(fetchedRevision.current.version, activeVersion)) {
       reset();
       refetch();
     }

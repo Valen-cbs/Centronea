@@ -54,12 +54,13 @@ it('revalidates retained private rows on focus and groups repeated focus events'
 it('refreshes only the matching private detail from another tab and respects the draft guard', async () => {
   let draftDirty = false;
   const shouldRevalidate = () => !draftDirty;
-  const get = vi.spyOn(api, 'get').mockResolvedValue({ id: 'one', modelo: 'Inicial', revision: '100' });
+  const detail = { id: 'one', fotos: [], fotos_historial: {}, propietario: null };
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ ...detail, modelo: 'Inicial', revision: '100' });
   const { result } = renderHook(() => useAutoDetail('one', { admin: true, shouldRevalidate }), {
     wrapper: ({ children }) => <TestRouter initialEntries={['/admin/editar/one']}>{children}</TestRouter>,
   });
   await waitFor(() => expect(result.current.auto?.modelo).toBe('Inicial'));
-  get.mockResolvedValue({ id: 'one', modelo: 'Actualizado', revision: '200' });
+  get.mockResolvedValue({ ...detail, modelo: 'Actualizado', revision: '200' });
   const notifyTab = async (id: string) => act(async () => {
     window.dispatchEvent(new StorageEvent('storage', {
       key: 'centronea_admin_inventory_change', newValue: JSON.stringify({ action: 'update', id }),

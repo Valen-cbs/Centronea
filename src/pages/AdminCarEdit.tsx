@@ -28,12 +28,12 @@ export default function AdminCarEdit() {
     setFormDirty(dirty);
   }, []);
   const savingFromThisPage = useRef(false);
-  const shouldRevalidate = useCallback(() => !savingFromThisPage.current && !dirtyForm.current, []);
-  const { auto, loading, error, refetch } = useAutoDetail(id, { admin: true, shouldRevalidate });
-  const waitingForRevision = (loading || Boolean(error)) && auto?.revision == null;
   const workKey = vehicleWorkKey(id);
   const work = useAdminVehicleWork(id);
   const saving = work?.status === 'pending';
+  const shouldRevalidate = useCallback(() => !savingFromThisPage.current && !dirtyForm.current, []);
+  const { auto, loading, error, refetch } = useAutoDetail(id, { admin: true, shouldRevalidate, revalidationPaused: saving || formDirty });
+  const waitingForRevision = (loading || Boolean(error)) && auto?.revision == null;
   const retained = work?.status === 'failed' && work.work.kind === 'form' ? work : undefined;
   const activeLocation = useRef<string | null>(null);
   useLayoutEffect(() => {

@@ -381,7 +381,7 @@ describe('HTTP contracts through services and repository', () => {
 it('resolves carousel selections from current rows and drops deleted selections', async () => {
   const removed = '00000000-0000-4000-8000-000000000002';
   sql.mockResolvedValueOnce([{ clave: 'centronea_carousel_config', valor: JSON.stringify({ initialCars: [{id,precio:1},{id:removed,precio:2}] }) }])
-    .mockResolvedValueOnce([{...car,id,precio:30000}]);
+    .mockResolvedValueOnce([{ version: null, cars: [{ ...car, id, precio: 30000 }] }]);
   const result = await call(config);
   const serialized = result.body.centronea_carousel_config;
   if (typeof serialized !== 'string') throw new Error('El carrusel debe enviarse como JSON serializado');
@@ -528,6 +528,24 @@ describe('sold vehicles and archive transitions', () => {
     expect(admin.body.fotos).toEqual(car.fotos);
     expect(admin.headers['Cache-Control']).toContain('no-store');
     expect((await call(detail, { query: { id, fotosOnly: '1' } })).statusCode).toBe(404);
+  });
+
+  it('rejects an invalid administrator credential before loading public vehicle details', async () => {
+    const headers = { authorization: 'Bearer invalid-token' };
+    for (const query of [{ id }, { id, fotosOnly: '1' }]) {
+      const result = await call(detail, { query, headers });
+      expect(result.statusCode).toBe(401);
+      expect(result.headers['Vercel-CDN-Cache-Control']).toBe('no-store');
+    }
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it('does not retain a negative origin lookup after the vehicle is published', async () => {
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...car, id, revision: '200', version: '200' }]);
+    expect((await call(detail, { query: { id } })).statusCode).toBe(404);
+    expect((await call(detail, { query: { id } })).body).toMatchObject({ id, revision: '200' });
+    expect((await call(detail, { query: { id } })).statusCode).toBe(200);
+    expect(sql).toHaveBeenCalledTimes(2);
   });
 
   it.each(['false', '0'])('interprets fotosOnly=%s as a detail read', async fotosOnly => {

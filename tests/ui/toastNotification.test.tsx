@@ -31,10 +31,8 @@ describe('Unified Toast Notification System', () => {
     const toastElement = screen.getByRole('status');
     expect(toastElement).toBeDefined();
 
-    // Verificación de posición: parte superior (top-4 en móvil, top-5 en desktop), no inferior
-    expect(toastElement.className).toContain('top-4');
-    expect(toastElement.className).toContain('sm:top-5');
-    expect(toastElement.className).not.toContain('bottom-');
+    expect(toastElement.className).toContain('pointer-events-none');
+    expect(toastElement.style.top).toContain('--notice-offset');
 
     // Verificación de mensaje conciso
     expect(screen.getByText('Auto cargado correctamente')).toBeDefined();
