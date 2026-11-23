@@ -1,5 +1,31 @@
-import { expect, it } from 'vitest';
-import { FULL_CROP, cropDimensions, fitCrop, moveCrop } from '../../src/lib/photoEditor.js';
+import { expect, it, vi } from 'vitest';
+import { FULL_CROP, cropDimensions, fitCrop, loadPhotoPreview, moveCrop } from '../../src/lib/photoEditor.js';
+
+vi.mock('../../src/lib/photoDisplayUrl.js', async importOriginal => {
+  const module = await importOriginal<typeof import('../../src/lib/photoDisplayUrl.js')>();
+  return { ...module, photoDisplayUrl: module.createPhotoDisplayUrl('https://photos.example', ['https://legacy.example/vehicles']) };
+});
+
+it('abre el recorte de una foto histórica por el dominio vigente sin exigir CORS a la vista previa', async () => {
+  class PreviewImage {
+    crossOrigin = null;
+    src = '';
+    onload?: () => void;
+
+    constructor() {
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+
+  vi.stubGlobal('Image', PreviewImage);
+  try {
+    const preview = await loadPhotoPreview('https://legacy.example/vehicles/autos/photo.webp');
+    expect(preview.src).toBe('https://photos.example/autos/photo.webp');
+    expect(preview.crossOrigin).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it('centra un recorte cuadrado sobre fotos horizontales y verticales', () => {
   expect(fitCrop(1, 1600, 1200)).toEqual({ x: .125, y: 0, width: .75, height: 1 });

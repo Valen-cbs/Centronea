@@ -9,6 +9,9 @@
 
 ## 1. Reglas Permanentes e Inviolables de UI y Código
 
+### Regla permanente de configuración
+- Usar la fuente de configuración o de datos existente para todo valor que pueda variar por entorno o por decisión de negocio. Se prohíbe fijar en el código dominios actuales o anteriores, URLs de servicios, buckets, identificadores de despliegue, credenciales y valores de negocio configurables, incluso como fallback. Leer la habilidad [Configuración sin hardcodeo](.agents/skills/centronea-no-hardcoding/SKILL.md) al escribir o revisar código.
+
 ### Regla 1: PROHIBIDO Placeholders con Ejemplos en Vehículos
 - **NUNCA** agregar `placeholder` con ejemplos aclaratorios (como `"Ej: Toyota"`, `"Ej: Corolla"`, `"Ej: 2022"`, `"Ej: 21000"`, `"0 si es nuevo"`, etc.) en ningún formulario de vehículos (`CarFieldsGrid`, `AutoForm`, `AdminAICreator`, formularios de tasación, etc.).
 - Los inputs deben ser limpios, sobrios y sin textos explicativos por defecto. El usuario lo ha ordenado expresamente.
@@ -177,6 +180,7 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
 ## 7. Arquitectura de Código, Módulos y Pruebas Unitarias
 
 ### Principios SOLID / GRASP en el Repositorio
+- Aplicar los cinco principios SOLID al diseñar, modificar, revisar y corregir código. Leer la habilidad [SOLID y patrones de diseño](.agents/skills/centronea-solid-patterns/SKILL.md). Revisar en especial la dirección de las dependencias, los contratos que comparten los consumidores y los puntos de extensión. Reutilizar los patrones del proyecto según el problema que resuelven.
 - `src/services/catalogService.js`: Concentra las consultas HTTP y la caché de catálogo.
 - `src/hooks/useAutosCatalog.js`: Mantiene el estado React y previene condiciones de carrera (respuestas desordenadas).
 - `src/lib/carNormalizer.js`: Fuente única de verdad para normalización de autos, kilometrajes y precios (reemplaza definitivamente al extinto `priceUtils.js`).

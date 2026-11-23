@@ -52,7 +52,7 @@ function decodeImage(src: string, editable = true): Promise<HTMLImageElement> {
 }
 
 // La vista del recorte reutiliza la foto visible, sin esperar CORS ni al servidor.
-export const loadPhotoPreview = (src: string) => decodeImage(src, false);
+export const loadPhotoPreview = (src: string) => decodeImage(photoDisplayUrl(src), false);
 
 export async function loadEditableImage(src: string) {
   try { return await decodeImage(photoDisplayUrl(src)); }
