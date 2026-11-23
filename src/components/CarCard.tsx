@@ -1,4 +1,4 @@
-import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { catalogPhotoUrl } from '../lib/photoDisplayUrl.js';
 import type { SyntheticEvent } from 'react';
 import type { AutoCatalogItem } from '../types/domain.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
@@ -13,7 +13,6 @@ import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
-import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 const EMPTY_PHOTOS: string[] = [];
@@ -85,16 +84,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     const nextIndex = activeIndex === photos.length - 1 ? 0 : activeIndex + 1;
     const prevIndex = activeIndex === 0 ? photos.length - 1 : activeIndex - 1;
     const targets = [photos[nextIndex], photos[prevIndex]].filter(Boolean);
-    targets.forEach((source) => {
-      const url = photoDisplayUrl(source);
-      const img = new Image();
-      const srcSet = getPhotoSrcSet(url);
-      if (srcSet) {
-        img.srcset = srcSet;
-        img.sizes = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw';
-      }
-      img.src = url;
-    });
+    for (const source of new Set(targets)) new Image().src = catalogPhotoUrl(source);
   }, [photos, activeIndex, priority]);
 
   const loadGalleryPhotos = useCallback(async (showLoading = false) => {

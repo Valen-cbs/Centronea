@@ -38,7 +38,6 @@ export default function AdminVehicleGallery({ auto, onClose, onPhotosSaved }: {
       .then(updated => {
         setSavedPhotos({ revision: auto.revision, photos: updated });
         onPhotosSaved?.(auto.id, updated);
-        showToast('Recorte guardado correctamente', 'success');
       })
       .catch(err => {
         if (!(err instanceof VehicleSessionChanged)) {
@@ -50,6 +49,5 @@ export default function AdminVehicleGallery({ auto, onClose, onPhotosSaved }: {
     onApply={apply} onRestore={() => {}} onClose={() => setEditing(false)} />
     : <CarLightbox isOpen onClose={onClose} photos={visiblePhotos} currentIndex={index} onNavigate={setIndex}
       onEdit={work?.status === 'pending' ? null : () => setEditing(true)} autoTitle={`${auto.marca} ${auto.modelo}`}
-      feedback={pendingCrop ? <p role="status">Guardando recorte… Podés cerrar la galería.</p>
-        : error ? <p role="alert" className="text-rose-300">{error}</p> : null} />;
+      feedback={error ? <p role="alert" className="text-rose-300">{error}</p> : null} />;
 }

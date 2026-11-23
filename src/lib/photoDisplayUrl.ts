@@ -1,4 +1,5 @@
 import { findPhotoBase, parsePhotoBase } from '../../shared/photoBase.js';
+import { getThumbnailUrl } from '../../shared/photoVariants.js';
 
 export function createPhotoDisplayUrl(primary?: string, aliases: readonly string[] = []) {
   const base = primary?.trim() ? parsePhotoBase(primary) : null;
@@ -31,3 +32,8 @@ export const photoDisplayUrl = createPhotoDisplayUrl(
   import.meta.env.VITE_R2_PUBLIC_URL,
   import.meta.env.VITE_R2_LEGACY_PUBLIC_URLS as unknown as string[] | undefined,
 );
+
+export function catalogPhotoUrl(source: string) {
+  const url = photoDisplayUrl(source);
+  return getThumbnailUrl(url) ?? url;
+}

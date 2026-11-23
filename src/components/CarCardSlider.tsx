@@ -1,9 +1,8 @@
-import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { catalogPhotoUrl } from '../lib/photoDisplayUrl.js';
 import type { MouseEvent, SyntheticEvent, TouchEvent } from 'react';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useRef, useEffect, useState } from 'react';
-import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
 /**
  * Componente para manejar la presentación visual, swipe táctil interactivo a 120fps
@@ -292,20 +291,17 @@ export default function CarCardSlider({
             }}
           >
             {availablePhotos.map((photoSource, idx) => {
-              const imgSrc = photoDisplayUrl(photoSource);
               const shouldLoad = idx === 0 || idx === safeActiveIndex || (hasInteracted && Math.abs(idx - safeActiveIndex) <= 1) || (priority && idx <= 1);
               return (
                 <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
                   {shouldLoad ? (
                     <img
-                      src={imgSrc}
-                      srcSet={getPhotoSrcSet(imgSrc)}
+                      src={catalogPhotoUrl(photoSource ?? '') || undefined}
                       alt={`${marca} ${modelo} ${idx + 1}`}
                       width={640}
                       height={400}
                       draggable={false}
                       onDragStart={(e) => e.preventDefault()}
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
                       className="h-full w-full object-cover aspect-[16/10] pointer-events-none"
                       loading={priority || hasInteracted ? 'eager' : 'lazy'}
                       fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
@@ -320,12 +316,10 @@ export default function CarCardSlider({
           </div>
         ) : (
           <img
-            src={photoDisplayUrl(availablePhotos[0] || photo || '') || undefined}
-            srcSet={getPhotoSrcSet(photoDisplayUrl(availablePhotos[0] || photo || ''))}
+            src={catalogPhotoUrl(availablePhotos[0] || photo || '') || undefined}
             alt={`${marca} ${modelo}`}
             width={640}
             height={400}
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
             className="aspect-[16/10] w-full object-cover pointer-events-none"
             loading={priority || hasInteracted ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}

@@ -130,6 +130,7 @@ async function mockFleet(page: Page, origin: string) {
     delaySave: (gate: Promise<void>) => { saveGate = gate; },
     rejectSave: (message: string) => { saveError = message; },
     confirmCrops: () => { confirmCrop = true; },
+    setCover: (index: number, url: string) => { rows[index].fotos = [url]; },
     addExistingPhoto: () => {
       rows[0].fotos.push(alternatePhoto);
       rows[0].fotos_total = rows[0].fotos.length;
@@ -168,6 +169,37 @@ test('la ficha móvil descarga las variantes livianas sin anticipar los original
   await expect.poll(() => mainPhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toBe(photos[0].replace('-full.', '-thumb.'));
   await expect.poll(() => photos.every(photo => requests.includes(photo.replace('-full.', '-thumb.')))).toBe(true);
   expect(requests.filter(url => url.endsWith('-full.webp'))).toEqual([]);
+});
+
+test('al paginar en un celular de alta densidad la tarjeta descarga la miniatura', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    const fleet = await mockFleet(page, String(baseURL));
+    const photoPath = (index: number) => `/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
+    const thumbnails = new Map(Array.from({ length: 24 }, (_, index) => {
+      const source = `${baseURL}${photoPath(index)}`;
+      fleet.setCover(index, `${source}-full.webp`);
+      return [`Ford Prueba ${index + 1}`, `${source}-thumb.webp`];
+    }));
+    await page.route('**/autos/uploads/*.webp', route => route.fulfill({ contentType: 'image/png', body: fixturePhoto }));
+
+    await page.goto('/');
+    const catalog = page.locator('#catalogo');
+    const cover = catalog.getByRole('img', { name: /^Ford Prueba/ }).first();
+    await expect(cover).toBeVisible();
+    const firstPageCover = await cover.getAttribute('alt');
+    await catalog.getByRole('button', { name: 'Siguiente', exact: true }).click();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(cover).toBeVisible();
+    await expect(cover).not.toHaveAttribute('alt', firstPageCover ?? '');
+    const expected = thumbnails.get(await cover.getAttribute('alt') ?? '');
+    expect(expected).toBeDefined();
+    await expect.poll(() => cover.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '')).toBe(expected);
+    expect(fleet.catalogReads).toEqual(['/api/autos']);
+  } finally {
+    await context.close();
+  }
 });
 
 test('centra las acciones del inventario en móviles', async ({ page, baseURL }) => {
@@ -491,10 +523,11 @@ test('muestra el recorte pendiente en la galería y restaura la foto si el servi
     await editor.getByRole('button', { name: 'Aplicar' }).click();
     await expect(editor).toBeHidden();
     const gallery = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
-    await expect(gallery.getByText(/Guardando recorte/)).toBeVisible();
     await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
     await expect(gallery.getByRole('button', { name: 'Cerrar galería' })).toBeEnabled();
     await expect.poll(() => fleet.crops.length).toBe(1);
+    await expect(gallery.getByRole('status')).toHaveCount(0);
+    await expect(gallery.getByRole('alert')).toHaveCount(0);
     expect(fleet.crops[0]).toEqual({ index: 0, originalUrl: fleet.originalPhoto, url: fleet.uploadedPhoto });
   } finally {
     finish();
@@ -505,7 +538,7 @@ test('muestra el recorte pendiente en la galería y restaura la foto si el servi
   await expect(gallery.getByRole('button', { name: 'Recortar imagen' })).toBeEnabled();
 });
 
-test('muestra el recorte confirmado si la galería se reabre durante el guardado', async ({ page, baseURL }) => {
+test('permite cerrar y reabrir la galería mientras se confirma el recorte en silencio', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
   await login(page);
   await page.getByRole('button', { name: 'Ir a autos', exact: true }).click();
@@ -525,13 +558,16 @@ test('muestra el recorte confirmado si la galería se reabre durante el guardado
   fleet.delayInventory(new Promise<void>(resolve => { finishList = resolve; }));
   try {
     await editor.getByRole('button', { name: 'Aplicar' }).click();
-    await expect(gallery.getByText(/Guardando recorte/)).toBeVisible();
+    await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
+    await expect.poll(() => fleet.crops.length).toBe(1);
+    await expect(gallery.getByRole('status')).toHaveCount(0);
     await gallery.getByRole('button', { name: 'Cerrar galería' }).click();
+    await expect(filter).toBeEnabled();
     await openGallery.click();
     await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
     finishSave();
-    await expect(page.getByText('Recorte guardado correctamente')).toBeVisible();
     await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', fleet.uploadedPhoto);
+    await expect(page.getByText('Recorte guardado correctamente')).toHaveCount(0);
   } finally {
     finishSave();
     finishList();
