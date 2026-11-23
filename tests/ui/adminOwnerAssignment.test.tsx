@@ -20,7 +20,10 @@ beforeEach(() => {
   mocks.fetch.mockResolvedValue([first, second]);
   mocks.assign.mockResolvedValue({ ok: true });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 it('muestra el primer vehículo en el primer render al abrir con caché', () => {
   mocks.peek.mockReturnValue([first, second]);
@@ -162,18 +165,24 @@ it('avanza hacia la izquierda y retrocede hacia la derecha entre tres pendientes
   mocks.fetch.mockResolvedValue([first, second, { ...first, id: 'three', modelo: 'Hilux' }]);
   render(<AdminOwnersChart owners={{ 'Sin asignar': 3 }} />);
   fireEvent.click(await open());
-  const swipe = (name: string, x: number) => {
-    const sheet = requireTestValue(screen.getByRole('heading', { name }).closest('[data-swipable]'), 'vehicle sheet');
+  const swipe = async (name: string, x: number) => {
+    const sheet = requireTestValue(screen.getByRole('heading', { name }).closest<HTMLElement>('[data-swipable]'), 'vehicle sheet');
+    const animation = Promise.withResolvers<void>();
+    const animate = vi.spyOn(sheet, 'animate').mockReturnValue({ finished: animation.promise, cancel: vi.fn() } as unknown as Animation);
     fireEvent.pointerDown(sheet, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
     fireEvent.pointerMove(sheet, { pointerId: 1, clientX: x, clientY: 100 });
     fireEvent.pointerUp(sheet, { pointerId: 1, clientX: x, clientY: 100 });
+    expect(animate).toHaveBeenCalledOnce();
+    expect(sheet.dataset.swipable).toBe('false');
+    await act(async () => animation.resolve());
+    animate.mockRestore();
   };
-  swipe('Toyota Corolla', 10);
-  await screen.findByRole('heading', { name: 'Ford Focus' });
-  swipe('Ford Focus', 190);
-  await screen.findByRole('heading', { name: 'Toyota Corolla' });
+  await swipe('Toyota Corolla', 10);
+  expect(screen.getByRole('heading', { name: 'Ford Focus' })).toBeDefined();
+  await swipe('Ford Focus', 190);
+  expect(screen.getByRole('heading', { name: 'Toyota Corolla' })).toBeDefined();
   expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Miguel' }).checked).toBe(true);
-  swipe('Toyota Corolla', 190);
-  expect(await screen.findByRole('heading', { name: 'Toyota Hilux' })).toBeDefined();
+  await swipe('Toyota Corolla', 190);
+  expect(screen.getByRole('heading', { name: 'Toyota Hilux' })).toBeDefined();
   expect(mocks.assign).not.toHaveBeenCalled();
 });

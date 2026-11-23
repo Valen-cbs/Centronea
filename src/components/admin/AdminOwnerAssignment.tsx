@@ -1,7 +1,7 @@
 import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
 import type { FormEvent, PointerEvent } from 'react';
 import type { CarOwner } from '../../../shared/carOwners.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, CarFront, Check, Loader2, X } from 'lucide-react';
 import { CAR_OWNERS, isCarOwner } from '../../../shared/carOwners.js';
 import { assignCarOwner, fetchUnassignedCars, getCachedUnassignedCars } from '../../services/carService.js';
@@ -90,7 +90,8 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
     }
   }), [actions]);
 
-  useEffect(() => {
+  // Limpiar el gesto de la ficha saliente antes de recibir eventos en la nueva.
+  useLayoutEffect(() => {
     if (carId != null) firstOwnerRef.current?.focus({ preventScroll: true });
     return () => {
       gesture.current = null;
