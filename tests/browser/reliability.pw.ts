@@ -257,7 +257,7 @@ test('usa una consulta canónica y muestra el catálogo guardado durante la reva
   const fleet = await mockFleet(page, String(baseURL));
   const catalog = page.locator('#catalogo');
   const vehicle = catalog.locator(`a[href="/auto/${vehicleId}"]`).first();
-  await page.goto('/');
+  await page.goto('/?sortBy=price_desc');
   await expect(vehicle).toBeVisible();
   expect(fleet.catalogReads).toEqual(['/api/autos']);
 
@@ -351,7 +351,7 @@ test('usa la última lectura privada al volver al admin y abre propietarios dura
 test('abre el carrusel con el inventario retenido y comparte la actualización en curso', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
   await login(page);
-  const carousel = page.getByRole('button', { name: /Carrusel de portada/ });
+  const carousel = page.getByRole('button', { name: 'Carrusel de portada Destacados y ciclos' });
   await expect(page.getByRole('button', { name: 'Asignar propietarios' })).toBeVisible();
   let finish = () => {};
   fleet.delayInventory(new Promise<void>(resolve => { finish = resolve; }));
@@ -787,3 +787,58 @@ function navigatorLabel(native: boolean) {
   return native ? 'edita con una sola transcripción aunque el navegador ofrezca Web Speech'
     : 'carga con una sola transcripción si el navegador carece de Web Speech';
 }
+
+test('guarda el cupo económico y rota el catálogo sin repetir páginas', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  let mix: string | undefined;
+  await page.route('**/api/config', route => {
+    if (route.request().method() === 'PUT') {
+      const { clave, valor } = route.request().postDataJSON();
+      expect(clave).toBe('catalog_mix');
+      mix = valor;
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: { catalog_mix: mix, usd_to_ars_rate: '1500', catalog_version: '1' } });
+  });
+  await login(page);
+  await page.getByRole('button', { name: 'Carrusel de portada Destacados y ciclos' }).click();
+  await page.getByRole('button', { name: 'Rotación del catálogo' }).click();
+  await expect(page).toHaveURL('/admin/carrusel');
+  await expect(page.getByRole('heading', { name: 'Primera página', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  await page.getByRole('button', { name: '4 de 12', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Posiciones en la primera página' }).locator('.is-economy')).toHaveText([
+    /3 · Económico/, /6 · Económico/, /9 · Económico/, /12 · Económico/,
+  ]);
+  await page.getByRole('button', { name: '1 hora', exact: true }).click();
+  await page.getByRole('button', { name: 'Cronograma', exact: true }).click();
+  await page.getByRole('button', { name: 'Rotación del catálogo' }).click();
+  await expect(page.getByRole('button', { name: '1 hora', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Volver al panel' }).click();
+  const confirmation = page.getByRole('dialog', { name: '¿Guardar antes de salir?' });
+  await expect(confirmation).toBeVisible();
+  expect(mix).toBeUndefined();
+  await confirmation.getByRole('button', { name: 'Continuar editando' }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect.poll(() => mix && JSON.parse(mix)).toEqual({ hours: 1, economySlots: 4 });
+  await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toBeDisabled();
+  await page.clock.setFixedTime(new Date('2026-11-22T12:01:00Z'));
+  await page.goto('/');
+  const links = page.locator('#catalogo').getByRole('link', { name: /^Ver detalle de/ });
+  const names = () => links.evaluateAll(items => items.map(item => item.getAttribute('aria-label') ?? ''));
+  const economicCount = async () => (await names()).filter(name => Number(name.split(' ').at(-1)) > 12).length;
+  await expect(page.getByRole('button', { name: 'Ordenar por precio: Automático' })).toBeVisible();
+  await expect.poll(economicCount).toBe(4);
+  const first = await names();
+  expect(first).toHaveLength(12);
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect.poll(async () => new Set([...first, ...await names()]).size).toBe(24);
+  await page.getByRole('button', { name: 'Anterior', exact: true }).click();
+  await expect.poll(names).toEqual(first);
+  expect(fleet.catalogReads.length).toBeLessThanOrEqual(1);
+  await page.clock.setFixedTime(new Date('2026-11-22T13:01:00Z'));
+  await page.reload();
+  await expect.poll(economicCount).toBe(4);
+  expect(await names()).not.toEqual(first);
+});

@@ -67,7 +67,7 @@ export default createRouter({
     // El stock completo cabe holgadamente en una respuesta. Una URL compartida
     // por todos los visitantes evita consultas por cada filtro y cada página.
     const started = performance.now();
-    const result = await getCatalog(canonicalCatalog ? { ...query, pageSize: 100 } : query, isAdmin);
+    const result = await getCatalog(canonicalCatalog ? { ...query, completePublicCatalog: true } : query, isAdmin);
     if (isAdmin) res.setHeader('Server-Timing', `inventory-read;dur=${Math.round(performance.now() - started)}`);
     if (!isAdmin && !legacyRate) {
       const q = query;

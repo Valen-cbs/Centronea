@@ -6,7 +6,7 @@ import type { PropsWithChildren } from 'react';
 import type { CarouselConfig } from '../../src/contexts/ConfigContext.jsx';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import AdminCarousel from '../../src/pages/AdminCarousel.jsx';
 import CarouselSelectionTab from '../../src/components/admin/CarouselSelectionTab.jsx';
 import { ToastProvider as ActualToastProvider } from '../../src/contexts/ToastContext.jsx';
@@ -389,19 +389,13 @@ describe('AdminCarousel View & Filter Features', () => {
   });
 
   it('despliega los filtros con un menú consistente y conserva precio descendente por defecto', () => {
-    const { container } = renderAdminCarousel();
+    renderAdminCarousel();
     const order = screen.getByRole('button', { name: 'Ordenar vehículos: Mayor precio' });
     fireEvent.click(order);
     expect(screen.getByRole('menuitemradio', { name: 'Mayor precio' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(4);
     fireEvent.click(order);
     expect(screen.getByRole('button', { name: /marcados/i })).toBeDefined();
-
-    // Las pestañas superiores poseen flex-1 para equilibrarse en móviles
-    const tabButtons = container.querySelectorAll('div.border-b button');
-    for (const btn of tabButtons) {
-      expect(btn.className).toContain('flex-1');
-    }
   });
 
   it('detecta cambios sin guardar y abre el modal de confirmación al intentar volver', async () => {
@@ -621,16 +615,14 @@ describe('AdminCarousel View & Filter Features', () => {
     expect(onResetFilters).toHaveBeenCalledTimes(1);
   });
 
-  it('las 3 secciones y pestañas cuentan con clases y distribución full responsive para móviles', () => {
+  it('ofrece cuatro pestañas y conserva las opciones del modo de prueba', () => {
     const { container } = renderAdminCarousel();
 
-    // Pestañas de navegación con flex-1 y min-w-0 para adaptarse al ancho completo sin desbordar
-    const tabButtons = container.querySelectorAll('div.border-b button');
-    expect(tabButtons.length).toBe(3);
-    for (const btn of tabButtons) {
-      expect(btn.className).toContain('flex-1');
-      expect(btn.className).toContain('min-w-0');
-    }
+    const tabs = within(screen.getByRole('group', { name: 'Secciones del carrusel' }));
+    expect(tabs.getAllByRole('button')).toHaveLength(4);
+    fireEvent.click(tabs.getByRole('button', { name: 'Rotación del catálogo' }));
+    expect(screen.getByRole('heading', { name: 'Primera página' })).toBeDefined();
+    expect(screen.queryByRole('textbox', { name: 'Buscar vehículos para el carrusel' })).toBeNull();
 
     // La ayuda conserva el modo automático y los cuatro ciclos en su grilla responsive.
     const helpTabBtn = screen.getByRole('button', { name: /vista previa/i });

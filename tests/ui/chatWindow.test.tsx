@@ -143,7 +143,7 @@ describe('ChatWindow Component (Integration with active car context)', () => {
       controller.enqueue(new TextEncoder().encode('Tenemos varios autos disponibles.'));
     });
     await waitFor(() => expect(screen.queryByText('CentroAI está escribiendo')).toBeNull());
-    expect(screen.getByText('Tenemos varios autos disponibles.')).toBeDefined();
+    expect(await screen.findByText('Tenemos varios autos disponibles.')).toBeDefined();
     expect(screen.queryByRole('status')).toBeNull();
     unmount();
   });

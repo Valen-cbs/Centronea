@@ -1,3 +1,4 @@
+import { MIX_CONFIG_KEY } from '../../shared/catalogMix.ts';
 import { getCarSummariesByIds } from '../_repositories/autosRepository.ts';
 import { carIdSchema } from '../../shared/carSchemas.ts';
 import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.ts';
@@ -11,7 +12,7 @@ const PUBLIC_CAROUSEL_KEYS = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3
   'savedAt', 'intervalHours', 'resetHours', 'maxCycles', 'carsPerCycle',
   'peakHourStart', 'peakHourEnd', 'cycleOverride'];
 
-const PUBLIC_KEYS = ['usd_to_ars_rate', 'centronea_carousel_config', 'whatsapp_phone', 'catalog_version'];
+const PUBLIC_KEYS = [MIX_CONFIG_KEY, 'usd_to_ars_rate', 'centronea_carousel_config', 'whatsapp_phone', 'catalog_version'];
 export async function getPublicConfig() {
   return rememberData('config', { type: 'public' }, buildPublicConfig, { ttlSeconds: 30 });
 }

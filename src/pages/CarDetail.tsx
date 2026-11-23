@@ -1,3 +1,4 @@
+import './CarDetail.css';
 import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -147,7 +148,7 @@ export default function CarDetail() {
   const effectiveTotalPhotos = auto.fotos_total || displayPhotos.length;
 
   return (
-    <div className="section-shell !max-w-[1600px] !px-2.5 xs:!px-3 sm:!px-6 lg:!px-8 space-y-3.5 sm:space-y-4">
+    <div className="section-shell car-detail-shell !px-2.5 xs:!px-3 sm:!px-6 lg:!px-8 space-y-3.5 sm:space-y-4">
       <nav aria-label="Navegación del vehículo">
         <Link
           aria-label="Volver al catálogo"
@@ -159,7 +160,7 @@ export default function CarDetail() {
           <span>Volver al catálogo</span>
         </Link>
       </nav>
-      <section aria-label="Ficha del vehículo" className="!mt-1 grid min-w-0 items-start gap-4 sm:!mt-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-6">
+      <section aria-label="Ficha del vehículo" className="!mt-1 car-detail-overview sm:!mt-2">
         {/* Gallery */}
         <div className="min-w-0">
           <CarDetailGallery
@@ -173,21 +174,21 @@ export default function CarDetail() {
         </div>
 
         {/* Details Sidebar */}
-        <aside aria-label="Información del vehículo" className="min-w-0 space-y-4">
-          <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-dm-800 dark:bg-dm-900 sm:p-5">
+        <aside aria-label="Información del vehículo" className="min-w-0 px-3 lg:px-0">
+          <div className="flex min-w-0 flex-col gap-3.5">
             {/* Encabezado: Marca, Modelo y Atributos */}
             <div className="space-y-2.5 sm:space-y-3">
               <div className="space-y-0.5">
                 <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-accent-600 dark:text-accent-400">
                   {auto.marca}
                 </p>
-                <h1 className="break-words text-2xl font-bold leading-tight tracking-tight text-slate-900 dark:text-white xs:text-3xl sm:text-[2rem] xl:text-4xl">
+                <h1 className="break-words text-2xl font-bold leading-tight tracking-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white xs:text-3xl sm:text-[2rem]">
                   {auto.modelo}
                 </h1>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-dm-300 sm:text-[13px]">
-                <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1.5 dark:bg-dm-800">
+                <span className="inline-flex items-center py-1.5">
                   {auto.estado === 'Nuevo' ? '0km' : auto.estado}
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-1 py-1.5">
@@ -202,7 +203,7 @@ export default function CarDetail() {
             </div>
 
             {/* Precio publicado */}
-            <div className="rounded-xl border border-accent-200/70 bg-accent-50/70 px-4 py-3 dark:border-accent-500/20 dark:bg-accent-500/10">
+            <div className="py-1">
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent-700 dark:text-accent-400">
                 Precio publicado
               </p>
@@ -217,7 +218,7 @@ export default function CarDetail() {
             </div>
 
             {/* Acciones principales */}
-            <div className="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <div className="car-detail-actions">
               <WhatsAppButton auto={auto} className="min-h-11 touch-manipulation" />
               <ShareCarButton auto={auto} className="min-h-11 touch-manipulation" />
             </div>
@@ -227,7 +228,7 @@ export default function CarDetail() {
               <h2 id="vehicle-specs-heading" className="text-sm font-semibold text-slate-900 dark:text-white">
                 Detalles del vehículo
               </h2>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+              <dl className="grid grid-cols-2 items-start gap-x-3 gap-y-3">
                 <VehicleDetail
                   icon={Fuel}
                   label="Combustible"
@@ -253,16 +254,17 @@ export default function CarDetail() {
                 />
               </dl>
             </section>
-            </div>
-            <section aria-labelledby="vehicle-description-heading" className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-dm-800 dark:bg-dm-900 sm:p-5">
-              <h2 id="vehicle-description-heading" className="text-sm font-semibold text-slate-900 dark:text-white">
-                Descripción
-              </h2>
-              <p className="whitespace-pre-line break-words text-sm leading-6 text-slate-600 [overflow-wrap:anywhere] dark:text-dm-200 sm:text-[15px]">
-                {auto.descripcion?.trim() || 'Este vehículo no tiene una descripción cargada por el momento.'}
-              </p>
-            </section>
-          </aside>
+          </div>
+        </aside>
+      </section>
+
+      <section aria-labelledby="vehicle-description-heading" className="min-w-0 space-y-2 border-t border-slate-200 pt-4 dark:border-dm-800 sm:pt-6">
+        <h2 id="vehicle-description-heading" className="text-sm font-semibold text-slate-900 dark:text-white">
+          Descripción
+        </h2>
+        <p className="whitespace-pre-line break-words text-sm leading-6 text-slate-600 [overflow-wrap:anywhere] dark:text-dm-200 sm:text-[15px]">
+          {auto.descripcion?.trim() || 'Este vehículo no tiene una descripción cargada por el momento.'}
+        </p>
       </section>
     </div>
   );

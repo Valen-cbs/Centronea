@@ -80,6 +80,26 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     expect(writes).toHaveBeenCalledTimes(2);
   });
 
+  it('muestra una respuesta recibida de golpe por partes y conserva el texto completo', async () => {
+    const answer = 'Hay vehículos disponibles para coordinar una visita. '.repeat(8).trim();
+    vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(answer));
+    const { result } = renderHook(() => useChatAgent(true));
+
+    act(() => { void result.current.handleSendMessage('¿Qué opciones hay?'); });
+
+    await waitFor(() => {
+      const visible = result.current.messages.at(-1)?.content ?? '';
+      expect(visible.length).toBeGreaterThan(0);
+      expect(visible.length).toBeLessThan(answer.length);
+      expect(answer.startsWith(visible)).toBe(true);
+      expect(result.current.isLoading).toBe(true);
+    });
+    await waitFor(() => {
+      expect(result.current.messages.at(-1)?.content).toBe(answer);
+      expect(result.current.isLoading).toBe(false);
+    }, { timeout: 2000 });
+  });
+
   it('resets chat to INITIAL_MESSAGE when resetChat is invoked', () => {
     const { result } = renderHook(() => useChatAgent(true));
 

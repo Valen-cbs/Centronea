@@ -59,6 +59,7 @@ export function useVehiclesQuery({
 
   const queryFilters = useMemo(
     () => ({
+      ...(filters.rotation ? { rotation: filters.rotation } : {}),
       query: filters.query?.trim() ?? '',
       estado: filters.estado ?? 'Todos',
       ...(filters.tipo_vehiculo ? { tipo_vehiculo: filters.tipo_vehiculo } : {}),
@@ -73,6 +74,7 @@ export function useVehiclesQuery({
       ...(filters.sold ? { sold: filters.sold } : {}),
     }),
     [
+      filters.rotation,
       filters.currency,
       filters.estado,
       filters.tipo_vehiculo,

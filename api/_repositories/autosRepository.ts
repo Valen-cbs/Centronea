@@ -29,6 +29,7 @@ const normalizeSearchSql = (expression: string) =>
 export type CreateVehicle = z.output<typeof autoCreateSchema>;
 export type UpdateVehicle = z.output<typeof autoUpdateSchema>;
 export type CatalogQuery = Partial<Omit<AutoQuery, 'sortBy' | 'tipo_vehiculo' | 'minPrice' | 'maxPrice'>> & {
+  completePublicCatalog?: boolean;
   sortBy?: string;
   tipo_vehiculo?: string | null;
   minPrice?: number | null;
@@ -143,7 +144,7 @@ export async function getAnalyticsVehicleNames(ids?: string[]): Promise<VehicleI
 
 // Una única relación filtrada alimenta filas y total, también fuera de rango.
 export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_vehiculo = null, sortBy = 'price_desc', page = 1,
-  pageSize = DEFAULT_PAGE_SIZE, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude', inventory = undefined }: CatalogQuery, isAdmin = false): Promise<CatalogRows> {
+  pageSize = DEFAULT_PAGE_SIZE, completePublicCatalog = false, minPrice = null, maxPrice = null, currency = 'USD', trash = 'exclude', sold = 'exclude', inventory = undefined }: CatalogQuery, isAdmin = false): Promise<CatalogRows> {
   const sql = getSql();
   const { textTokens, isAuto, isManual } = extractSearchCriteria(query);
   const state = estado === 'Todos' ? null : estado;
@@ -231,7 +232,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
             ELSE COALESCE(precio, precio_ars / NULLIF(catalog_exchange_rate, 0)) END <= ${maxPrice}::numeric)
     ), paged AS (
       SELECT * FROM filtered ORDER BY ${sql.unsafe(orderBy)}
-      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+      LIMIT ${completePublicCatalog && !isAdmin ? null : pageSize} OFFSET ${(page - 1) * pageSize}
     )
     SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
       COALESCE((SELECT jsonb_agg(to_jsonb(paged) - CASE WHEN ${isAdmin} THEN ARRAY[]::text[] ELSE ARRAY['fecha_agregacion', 'updated_at'] END

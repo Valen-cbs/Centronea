@@ -1,3 +1,4 @@
+import { mixCatalog } from './catalogMix.js';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.js';
 import { extractSearchCriteria, normalizeCatalogText } from '../../shared/catalogSearch.js';
 import { parseOptionalNumber, parsePositiveInteger } from './carNormalizer.js';
@@ -36,7 +37,7 @@ export function selectCatalog<Row extends AdminVehicleRow>(
   };
   const min = parseOptionalNumber(filters.minPrice), max = parseOptionalNumber(filters.maxPrice);
   const searchesText = textTokens.length > 0 || isAuto || isManual;
-  const data = snapshot.data.filter(car => {
+  let data = snapshot.data.filter(car => {
     if (filters.estado && filters.estado !== 'Todos' && car.estado !== filters.estado) return false;
     if (filters.tipo_vehiculo && car.tipo_vehiculo !== filters.tipo_vehiculo) return false;
     if (searchesText) {
@@ -58,12 +59,15 @@ export function selectCatalog<Row extends AdminVehicleRow>(
   const archive = admin && !/^(created|published)_/.test(sort)
     ? filters.trash === 'only' ? 'deleted_at' : filters.sold === 'only' ? 'sold_at' : null : null;
   const ascending = !archive && sort.endsWith('_asc');
+  const priceArs = (car: Row) => parseOptionalNumber(car.precio_ars) ?? (rate > 0 && car.precio != null ? Number(car.precio) * rate : null);
   const orderValue = (car: Row) => archive ? timestampValue(car[archive]) : sort.startsWith('price_')
-    ? parseOptionalNumber(car.precio_ars) ?? (rate > 0 && car.precio != null ? Number(car.precio) * rate : null)
+    ? priceArs(car)
     : sort.startsWith('year_') ? parseOptionalNumber(car.anio)
       : timestampValue(sort.startsWith('created_') ? car.fecha_agregacion : car.updated_at || car.revision || car.fecha_agregacion);
   // Un snapshot antiguo sin cotización conserva el orden calculado por SQL.
-  if (archive || !sort.startsWith('price_') || rate > 0) {
+  if (!admin && sort === 'mixed' && filters.rotation) {
+    data = mixCatalog(data, priceArs, filters.rotation.period, filters.rotation.economySlots);
+  } else if (archive || !sort.startsWith('price_') || rate > 0) {
     const orderValues = new Map(data.map(car => [car, orderValue(car)]));
     const tieDirection = ascending && /^(created|published)_/.test(sort) ? -1 : 1;
     data.sort((a, b) => {

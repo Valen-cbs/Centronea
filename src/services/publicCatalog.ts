@@ -64,7 +64,7 @@ async function fetchCatalogPage(filters: InventoryFilters = {}): Promise<Catalog
   if (filters.query?.trim()) params.query = filters.query.trim();
   if (filters.estado && filters.estado !== 'Todos') params.estado = filters.estado;
   if (filters.tipo_vehiculo) params.tipo_vehiculo = filters.tipo_vehiculo;
-  if (filters.sortBy && filters.sortBy !== 'price_desc') params.sortBy = filters.sortBy;
+  if (filters.sortBy && filters.sortBy !== 'price_desc' && filters.sortBy !== 'mixed') params.sortBy = filters.sortBy;
   if (filters.page && Number(filters.page) !== 1) params.page = filters.page;
   if (filters.pageSize && Number(filters.pageSize) !== DEFAULT_PAGE_SIZE) params.pageSize = filters.pageSize;
   if (filters.minPrice != null) params.minPrice = filters.minPrice;

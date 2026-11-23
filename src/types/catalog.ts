@@ -40,6 +40,7 @@ export interface AdminVehicleRow extends PublicVehicleRow {
 }
 
 export interface CatalogFilters {
+  rotation?: { period: number; economySlots: number };
   query?: string;
   estado?: string;
   tipo_vehiculo?: string;

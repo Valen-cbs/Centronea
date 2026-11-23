@@ -55,7 +55,6 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
     ? totalPhotos
     : displayPhotos.length;
   const hasMultiplePhotos = effectiveTotalPhotos > 1;
-  const isScrollable = effectiveTotalPhotos > 4;
 
   // Precarga silenciosa en tiempo ocioso del visor Lightbox para apertura instantánea (0ms)
   useEffect(() => {
@@ -193,7 +192,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
           onPointerUp={handlePointerEnd}
           onPointerCancel={(event) => handlePointerEnd(event, true)}
           onLostPointerCapture={(event) => handlePointerEnd(event, true)}
-          className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 dark:border-dm-800 bg-white dark:bg-dm-950 shadow-sm select-none scroll-mt-24 touch-pan-y aspect-[4/3] w-full ${
+          className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 dark:border-dm-800 car-detail-photo bg-slate-100 dark:bg-dm-950 select-none scroll-mt-24 touch-pan-y w-full ${
             hasMultiplePhotos ? 'md:cursor-grab md:active:cursor-grabbing' : ''
           }`}
           style={{ touchAction: 'pan-y' }}
@@ -207,11 +206,11 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                   <img
                     src={source}
                     srcSet={getPhotoSrcSet(source)}
-                    sizes="(min-width: 1600px) 810px, (min-width: 1024px) calc(53.5vw - 47px), (min-width: 640px) calc(100vw - 48px), calc(100vw - 24px)"
+                    sizes="(min-width: 1220px) 583px, (min-width: 1024px) calc(52vw - 52px), (min-width: 640px) calc(100vw - 48px), (min-width: 475px) calc(100vw - 24px), calc(100vw - 20px)"
                     fetchPriority={offset === 0 ? 'high' : 'low'}
                     alt={offset === 0 ? `${marca} ${modelo}` : ''}
                     draggable={false}
-                    className="aspect-[4/3] w-full h-full object-cover select-none"
+                    className="w-full h-full object-contain select-none"
                     decoding="async"
                   />
                 </div>
@@ -221,8 +220,8 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
 
           {/* Badge contador de fotos */}
           {hasMultiplePhotos && (
-            <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/40 backdrop-blur-md border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90 shadow-sm pointer-events-none z-10">
-              <ImageIcon className="h-3 w-3" />
+            <div className="absolute right-2.5 top-2.5 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/25 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md [text-shadow:0_1px_2px_#0008] pointer-events-none z-10">
+              <ImageIcon aria-hidden="true" className="size-2.5" />
               {selectedImage + 1}/{effectiveTotalPhotos}
             </div>
           )}
@@ -234,17 +233,17 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                 type="button"
                 onClick={(e) => handlePrev(e, 'arrow')}
                 aria-label="Foto anterior"
-                className="gallery-control left-1.5 sm:left-2.5 !z-20 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
+                className="car-detail-arrow left-0.5 sm:left-1.5 transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 cursor-pointer"
               >
-                <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
+                <ChevronLeft className="pointer-events-none relative size-3.5 drop-shadow-sm" />
               </button>
               <button
                 type="button"
                 onClick={(e) => handleNext(e, 'arrow')}
                 aria-label="Foto siguiente"
-                className="gallery-control right-1.5 sm:right-2.5 !z-20 transition-all duration-200 md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
+                className="car-detail-arrow right-0.5 sm:right-1.5 transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 cursor-pointer"
               >
-                <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none" />
+                <ChevronRight className="pointer-events-none relative size-3.5 drop-shadow-sm" />
               </button>
             </>
           )}
@@ -257,12 +256,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
               ref={mobileContainerRef}
               role="region"
               aria-label="Miniaturas de fotos"
-              className={
-                isScrollable
-                  ? 'relative flex gap-1.5 sm:gap-3 overflow-x-auto scroll-smooth py-0.5 no-scrollbar touch-pan-x'
-                  : 'grid grid-cols-4 gap-1.5 sm:gap-3'
-              }
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              className="relative flex gap-2 overflow-x-auto overscroll-x-contain px-0.5 py-1 scroll-smooth no-scrollbar"
             >
               {displayPhotos.map((photo, index) => {
                 const isSelected = selectedImage === index;
@@ -274,13 +268,10 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                     type="button"
                     onClick={(e) => handleThumbnailClick(index, e)}
                     aria-label={`Ver foto ${index + 1} de ${effectiveTotalPhotos}`}
-                    className={`group/thumb relative overflow-hidden rounded-lg sm:rounded-xl border bg-white dark:bg-dm-950 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
-                      isScrollable
-                        ? 'shrink-0 w-[calc((100%-1.125rem)/4)] sm:w-[calc((100%-2.25rem)/4)]'
-                        : 'w-full'
-                    } ${
+                    aria-current={isSelected ? true : undefined}
+                    className={`group/thumb relative overflow-hidden car-detail-thumbnail rounded-lg border bg-white dark:bg-dm-950 shadow-sm transition-opacity cursor-pointer ${
                       isSelected
-                        ? 'border-accent-500 ring-2 sm:ring-4 ring-accent-500/20 dark:border-accent-400 opacity-100'
+                        ? 'border-accent-500 ring-2 ring-accent-500/20 dark:border-accent-400 opacity-100'
                         : 'border-slate-200 dark:border-dm-800 opacity-70 hover:opacity-100'
                     }`}
                   >

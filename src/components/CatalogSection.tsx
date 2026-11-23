@@ -25,7 +25,7 @@ interface CatalogSectionProps {
 
 const CatalogSection = forwardRef<HTMLElement, CatalogSectionProps>(function CatalogSection(
   {
-    filters = { query: '', estado: 'Todos', sortBy: 'price_desc' },
+    filters = { query: '', estado: 'Todos', sortBy: 'mixed' },
     onEstadoChange,
     onSortChange,
     onResetFilters,

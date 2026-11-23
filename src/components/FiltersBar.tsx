@@ -5,6 +5,7 @@ import FilterMenu from './FilterMenu.jsx';
 const PRICE_OPTIONS = [
   { value: 'price_desc', label: 'Mayor precio' },
   { value: 'price_asc', label: 'Menor precio' },
+  { value: 'mixed', label: 'Automático' },
 ];
 
 const CONDITION_OPTIONS = [

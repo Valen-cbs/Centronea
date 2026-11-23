@@ -61,17 +61,12 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isStreamingRef = useRef(false);
-  const rafIdRef = useRef<number | null>(null);
 
   // Delegación de desplazamiento del DOM a useChatScroll (SOLID: SRP)
   const {
     messagesContainerRef,
-    showScrollBottom,
-    setShowScrollBottom,
     isAutoScrollActiveRef,
-    scrollToBottom,
     handleScroll,
-    handleUserWheelOrTouch,
   } = useChatScroll({
     isOpen,
     messages,
@@ -84,9 +79,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     return () => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
-      }
-      if (rafIdRef.current) {
-        cancelAnimationFrame(rafIdRef.current);
       }
     };
   }, []);
@@ -103,10 +95,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
-    }
-    if (rafIdRef.current) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
     }
 
     // 2. Parar estado de carga inmediatamente
@@ -133,10 +121,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
-    if (rafIdRef.current) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -145,7 +129,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     setErrorFallback(false);
     isStreamingRef.current = false;
     isAutoScrollActiveRef.current = true;
-    setShowScrollBottom(false);
 
     const assistantMsgId = `asst-${Date.now()}`;
     const assistantMsg: ChatMessage = { id: assistantMsgId, role: 'assistant', content: '' };
@@ -166,37 +149,37 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       });
       if (controller.signal.aborted) return;
 
-      let streamedText = '';
-      let lastRenderedText = '';
+      let received = '';
+      let displayedLength = 0;
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const revealInterval = 32;
       isStreamingRef.current = true;
 
-      // Throttle de renderizado vía requestAnimationFrame:
-      // Agrupa micro-fragmentos HTTP por cuadro de animación (60/120 FPS)
-      // para no saturar el ciclo de render de React y permitir que el scroll sea fluido.
-      const scheduleUpdate = () => {
-        if (rafIdRef.current) return;
-        rafIdRef.current = requestAnimationFrame(() => {
-          rafIdRef.current = null;
-          if (controller.signal.aborted) return;
-          if (streamedText !== lastRenderedText) {
-            lastRenderedText = streamedText;
-            setMessages((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m))
-            );
-          }
-        });
+      const reveal = () => {
+        if (controller.signal.aborted || displayedLength === received.length) return;
+        const pending = received.length - displayedLength;
+        // Una ráfaga grande se muestra por tandas. La velocidad aumenta si se acumula texto.
+        const step = reducedMotion ? pending : Math.max(10, Math.ceil(pending / 12));
+        let end = Math.min(received.length, displayedLength + step);
+        if (/[\uD800-\uDBFF]/.test(received.charAt(end - 1)) && end < received.length) end++;
+        displayedLength = end;
+        const content = received.slice(0, end);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantMsgId ? { ...m, content } : m))
+        );
       };
 
-      for await (const chunk of readTextStream(response, controller.signal)) {
-        streamedText += chunk;
-        scheduleUpdate();
-      }
-
-      // Aseguramos que la totalidad del texto quede persistida en el estado final
-      if (!controller.signal.aborted) {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m))
-        );
+      const timer = setInterval(reveal, revealInterval);
+      try {
+        for await (const chunk of readTextStream(response, controller.signal)) {
+          received += chunk;
+          if (!displayedLength || reducedMotion) reveal();
+        }
+        while (!controller.signal.aborted && displayedLength < received.length) {
+          await new Promise<void>((resolve) => setTimeout(resolve, revealInterval));
+        }
+      } finally {
+        clearInterval(timer);
       }
     } catch (err) {
       if (controller.signal.aborted || (typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError')) {
@@ -217,16 +200,12 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       );
     } finally {
       if (abortControllerRef.current === controller) {
-        if (rafIdRef.current) {
-          cancelAnimationFrame(rafIdRef.current);
-          rafIdRef.current = null;
-        }
         abortControllerRef.current = null;
         setIsLoading(false);
         isStreamingRef.current = false;
       }
     }
-  }, [setShowScrollBottom, isAutoScrollActiveRef]);
+  }, [isAutoScrollActiveRef]);
 
   const handleSendMessage = useCallback(async (textToSend = '', inputMode?: 'voice') => {
     const isDirectText = typeof textToSend === 'string' && textToSend.trim() !== '';
@@ -239,11 +218,10 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
 
     setInput('');
     isAutoScrollActiveRef.current = true;
-    setShowScrollBottom(false);
 
     const userMsg: ChatMessage = { id: `user-${Date.now()}`, role: 'user', content: text };
     await streamAssistantResponse([...messages, userMsg], inputMode);
-  }, [input, isLoading, messages, setShowScrollBottom, streamAssistantResponse, isAutoScrollActiveRef]);
+  }, [input, isLoading, messages, streamAssistantResponse, isAutoScrollActiveRef]);
 
   const regenerateLastResponse = useCallback(async () => {
     if (isLoading || messages.length < 2) return;
@@ -259,12 +237,11 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     if (lastUserIndex === -1) return;
 
     isAutoScrollActiveRef.current = true;
-    setShowScrollBottom(false);
 
     // Descartar la última respuesta del asistente y re-ejecutar desde el último mensaje de usuario
     const historyUntilUser = messages.slice(0, lastUserIndex + 1);
     await streamAssistantResponse(historyUntilUser);
-  }, [isLoading, messages, setShowScrollBottom, streamAssistantResponse, isAutoScrollActiveRef]);
+  }, [isLoading, messages, streamAssistantResponse, isAutoScrollActiveRef]);
 
   const resetChat = useCallback(() => {
     // Detener y abortar inmediatamente cualquier prompt o streaming en vuelo
@@ -272,14 +249,9 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-    if (rafIdRef.current) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
     setIsLoading(false);
     isStreamingRef.current = false;
     isAutoScrollActiveRef.current = true;
-    setShowScrollBottom(false);
     setErrorFallback(false);
     clearChatSessionMessages();
     setMessages([
@@ -290,7 +262,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       },
     ]);
     setInput('');
-  }, [setShowScrollBottom, isAutoScrollActiveRef]);
+  }, [isAutoScrollActiveRef]);
 
   return {
     messages,
@@ -302,10 +274,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     messagesContainerRef,
     messagesEndRef,
     inputRef,
-    showScrollBottom,
-    scrollToBottom,
     handleScroll,
-    handleUserWheelOrTouch,
     handleSendMessage,
     regenerateLastResponse,
     resetChat,

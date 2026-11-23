@@ -1,3 +1,5 @@
+import { useConfig } from '../contexts/ConfigContext.jsx';
+import { MIX_CONFIG_KEY, readCatalogMix } from '../../shared/catalogMix.js';
 import type { CatalogFilters } from '../types/catalog.js';
 import { DEFAULT_PAGE_SIZE, MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -42,6 +44,9 @@ const HOME_SEO = {
 
 const PUBLIC_SORT_OPTIONS = new Set(['price_desc', 'price_asc']);
 
+// La ficha comparte este turno al volver al catálogo en la misma pestaña.
+let catalogVisitTime = Date.now();
+
 export default function Home() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,7 +58,7 @@ export default function Home() {
   const initialEstado = searchParams.get('estado') || 'Todos';
   const requestedType = searchParams.get('tipo');
   const initialTipo = isVehicleType(requestedType) ? requestedType : '';
-  const initialSortBy = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy') ?? '') ? searchParams.get('sortBy') ?? 'price_desc' : 'price_desc';
+  const initialSortBy = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy') ?? '') ? searchParams.get('sortBy') ?? 'mixed' : 'mixed';
   const initialPage = parsePositiveInteger(searchParams.get('page'), 1, 100000);
 
   const [filters, setFilters] = useState<CatalogFilters>(() => ({
@@ -70,7 +75,7 @@ export default function Home() {
     const est = searchParams.get('estado') || 'Todos';
     const requestedType = searchParams.get('tipo');
     const tipo = isVehicleType(requestedType) ? requestedType : '';
-    const sort = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy') ?? '') ? searchParams.get('sortBy') ?? 'price_desc' : 'price_desc';
+    const sort = PUBLIC_SORT_OPTIONS.has(searchParams.get('sortBy') ?? '') ? searchParams.get('sortBy') ?? 'mixed' : 'mixed';
     const p = parsePositiveInteger(searchParams.get('page'), 1, 100000);
 
     setFilters((prev) => {
@@ -86,7 +91,7 @@ export default function Home() {
       if (nextFilters.query?.trim()) params.set('q', nextFilters.query.trim());
       if (nextFilters.estado && nextFilters.estado !== 'Todos') params.set('estado', nextFilters.estado);
       if (nextFilters.tipo_vehiculo) params.set('tipo', nextFilters.tipo_vehiculo);
-      if (nextFilters.sortBy && nextFilters.sortBy !== 'price_desc') params.set('sortBy', nextFilters.sortBy);
+      if (nextFilters.sortBy && nextFilters.sortBy !== 'mixed') params.set('sortBy', nextFilters.sortBy);
       if (nextPage && nextPage > 1) params.set('page', String(nextPage));
 
       setSearchParams(params, { replace: true });
@@ -94,9 +99,27 @@ export default function Home() {
     [setSearchParams],
   );
 
+  const { configMap } = useConfig();
+  const mix = readCatalogMix(configMap?.[MIX_CONFIG_KEY]);
+  const intervalMs = mix.hours * 3_600_000;
+  const [visitTime, setVisitTime] = useState(() => catalogVisitTime);
+  useEffect(() => {
+    if (page !== 1 || filters.sortBy !== 'mixed') return;
+    let timer: number;
+    const refresh = () => {
+      catalogVisitTime = Date.now();
+      setVisitTime(catalogVisitTime);
+      timer = window.setTimeout(refresh, intervalMs - catalogVisitTime % intervalMs);
+    };
+    refresh();
+    return () => window.clearTimeout(timer);
+  }, [page, filters.sortBy, intervalMs]);
+  const period = Math.floor(visitTime / intervalMs);
+  const rotation = useMemo(() => filters.sortBy === 'mixed' ? { period, economySlots: mix.economySlots } : undefined,
+    [filters.sortBy, period, mix.economySlots]);
   const databaseFilters = useMemo(
-    () => ({ ...filters, page, pageSize: DEFAULT_PAGE_SIZE }),
-    [filters, page],
+    () => ({ ...filters, rotation, page, pageSize: DEFAULT_PAGE_SIZE }),
+    [filters, rotation, page],
   );
 
   const { autos, dataVersion, loading, isNavigating, error, pagination, refetch } = useAutosCatalog(databaseFilters);
@@ -175,7 +198,7 @@ export default function Home() {
     [filters, applyCatalogFilters],
   );
   const handleResetFilters = useCallback(() => {
-    applyCatalogFilters({ query: '', estado: 'Todos', tipo_vehiculo: '', sortBy: 'price_desc' });
+    applyCatalogFilters({ query: '', estado: 'Todos', tipo_vehiculo: '', sortBy: 'mixed' });
   }, [applyCatalogFilters]);
 
   return (

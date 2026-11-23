@@ -378,10 +378,13 @@ export function formatTimeRemaining(ms: number) {
 export function shuffleCarsByHour<Car>(cars: readonly Car[] = [], timestamp = Date.now()) {
   if (!Array.isArray(cars) || cars.length <= 1) return cars || [];
 
-  const hourSeed = Math.floor(timestamp / (3600 * 1000));
+  return shuffleWithSeed(cars, Math.floor(timestamp / (3600 * 1000)));
+}
+
+export function shuffleWithSeed<Car>(cars: readonly Car[], seedValue: number) {
 
   // Generador pseudo-aleatorio lineal (LCG) determinista con semilla horaria
-  let seed = (hourSeed ^ 0x9e3779b9) >>> 0;
+  let seed = (seedValue ^ 0x9e3779b9) >>> 0;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;

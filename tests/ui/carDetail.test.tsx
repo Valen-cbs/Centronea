@@ -4,7 +4,7 @@
 import { normalizeAutoRow } from '../../src/lib/carNormalizer.js';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import CarDetail from '../../src/pages/CarDetail.jsx';
 import * as autoDetailHook from '../../src/hooks/useAutoDetail.js';
@@ -260,7 +260,7 @@ describe('CarDetail Page Component', () => {
     expect(galleryRegion.className).toContain('overflow-x-auto');
   });
 
-  it('renderiza estructura de grid estático sin scroll cuando fotos_total <= 4', () => {
+  it('presenta las tres fotos en una tira compacta y señala la seleccionada', () => {
     const threePhotoCar = {
       id: '00000000-0000-4000-8000-000000000005',
       marca: 'Fiat',
@@ -297,10 +297,11 @@ describe('CarDetail Page Component', () => {
     // Debe decir 1/3
     expect(screen.getByText('1/3')).toBeDefined();
 
-    // Las miniaturas mantienen el mismo ancho independientemente de la cantidad de fotos.
     const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
-    expect(galleryRegion.className).toContain('grid-cols-4');
-    expect(galleryRegion.className).not.toContain('overflow-x-auto');
+    const thumbnails = within(galleryRegion).getAllByRole('button');
+    expect(thumbnails).toHaveLength(3);
+    expect(thumbnails[0].getAttribute('aria-current')).toBe('true');
+    expect(thumbnails[1].hasAttribute('aria-current')).toBe(false);
   });
 
   it('soporta de forma defensiva vehículos con fotos_total null o indefinido usando displayPhotos.length', () => {
@@ -337,7 +338,7 @@ describe('CarDetail Page Component', () => {
 
     expect(screen.getByText('1/2')).toBeDefined();
     const galleryRegion = screen.getByRole('region', { name: /miniaturas de fotos/i });
-    expect(galleryRegion.className).toContain('grid-cols-4');
+    expect(within(galleryRegion).getAllByRole('button')).toHaveLength(2);
   });
 
   it('renderiza correctamente las especificaciones técnicas en la grilla 2x2', () => {
@@ -383,6 +384,11 @@ describe('CarDetail Page Component', () => {
     expect(screen.getByText('Blanco')).toBeDefined();
     expect(screen.getByText(/ubicación/i)).toBeDefined();
     expect(screen.getByText('Resistencia, Chaco')).toBeDefined();
+
+    const overview = screen.getByRole('region', { name: 'Ficha del vehículo' });
+    const description = screen.getByRole('region', { name: 'Descripción' });
+    expect(overview.nextElementSibling).toBe(description);
+    expect(description.textContent).toContain('Excelente camioneta.');
   });
 
   it('muestra completas las especificaciones largas sin truncarlas', () => {

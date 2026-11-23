@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import type { BeforeSendEvent } from '@vercel/analytics/react';
 import { Analytics } from '@vercel/analytics/react';
 import MainLayout from './layouts/MainLayout.jsx';
-import ProtectedRoute from './components/ProtectedRoute.jsx';
+
 import PageLoader from './components/PageLoader.jsx';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { fetchAutosRows } from './services/catalogService.js';
@@ -19,6 +19,7 @@ if (typeof window !== 'undefined' && window.location.pathname === '/') {
 const homePromise = import('./pages/Home.jsx');
 const Home = lazy(() => homePromise);
 const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));
+const ProtectedRoute = lazy(() => import('./components/ProtectedRoute.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
 const AdminActivity = lazy(() => loadAdminPage('activity'));
 const AdminPanel = lazy(() => loadAdminPage('panel'));
@@ -85,6 +86,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/admin/catalogo" element={<Navigate to="/admin/carrusel?tab=catalogo" replace />} />
         <Route
           path="/admin/asesor"
           element={

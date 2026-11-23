@@ -59,6 +59,28 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
       expect(setIsOpen).toHaveBeenCalledWith(false);
     });
 
+    it('agrupa fichas consecutivas y conserva sus datos y enlaces', () => {
+      const close = vi.fn();
+      const reply = [
+        'Acá van dos opciones.',
+        '- [Peugeot 208](/auto/208) - USD 14.650 / ARS $23.000.000 (40.000 km)',
+        '',
+        '2. **[Renault Duster](/auto/duster)** — **ARS $21.500.000** (106.000 km)',
+        '¿Querés ver alguno?',
+      ].join('\n');
+      render(<MemoryRouter>{renderMessageContent(reply, close)}</MemoryRouter>);
+
+      const list = screen.getByRole('list', { name: 'Vehículos del catálogo' });
+      expect(list.children).toHaveLength(2);
+      expect(list.textContent).toContain('USD 14.650 / ARS $23.000.000 (40.000 km)');
+      expect(screen.getByText('ARS $21.500.000').tagName).toBe('STRONG');
+      expect(screen.getByText('¿Querés ver alguno?')).toBeDefined();
+      const link = screen.getByRole('link', { name: 'Renault Duster' });
+      expect(link.getAttribute('href')).toBe('/auto/duster');
+      fireEvent.click(link);
+      expect(close).toHaveBeenCalledWith(false);
+    });
+
     it('renders WhatsApp link as MiguelWhatsAppButton', () => {
       render(
         <MemoryRouter>

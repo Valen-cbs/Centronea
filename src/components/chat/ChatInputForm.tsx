@@ -71,7 +71,7 @@ export default function ChatInputForm({
             : (placeholder || 'Mensaje…')
         }
         disabled={isLoading || isVoiceProcessing}
-        className={`chat-input flex-1 min-w-0 bg-[#f5f5f7] dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 rounded-full px-4 text-base h-11 outline-none border border-zinc-200/80 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-500 disabled:opacity-50 transition-colors touch-manipulation ${
+        className={`chat-input flex-1 min-w-0 bg-[#f5f5f7] dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 rounded-xl px-3 text-base h-11 outline-none border border-zinc-200/80 dark:border-zinc-800 focus:border-zinc-400 dark:focus:border-zinc-500 disabled:opacity-50 transition-colors touch-manipulation ${
           isListening ? 'border-rose-400/50' : ''
         }`}
       />

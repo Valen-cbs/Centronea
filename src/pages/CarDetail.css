@@ -1,0 +1,46 @@
+.section-shell.car-detail-shell {
+  max-width: 1220px;
+}
+
+.car-detail-overview {
+  @apply grid min-w-0 items-start gap-[18px] pb-4 lg:gap-9 lg:pb-6;
+}
+
+.car-detail-photo {
+  height: clamp(190px, 53vw, 310px);
+}
+
+.car-detail-thumbnail {
+  flex: 0 0 62px;
+}
+
+.car-detail-actions {
+  @apply grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2;
+}
+
+@screen lg {
+  .car-detail-overview {
+    grid-template-columns: minmax(0, 13fr) minmax(0, 12fr);
+  }
+
+  .car-detail-photo {
+    height: clamp(350px, 34vw, 400px);
+  }
+}
+
+.car-detail-arrow {
+  @apply absolute top-1/2 z-20 grid size-11 -translate-y-1/2 place-items-center rounded-full text-white touch-manipulation;
+}
+
+.car-detail-arrow::before {
+  @apply pointer-events-none absolute size-6 rounded-full bg-black/25 backdrop-blur-md transition-colors content-[''];
+}
+
+.car-detail-arrow:hover::before,
+.car-detail-arrow:focus-visible::before {
+  @apply bg-black/45;
+}
+
+.car-detail-arrow:focus-visible {
+  @apply outline-none ring-2 ring-inset ring-white/90;
+}

@@ -1,3 +1,4 @@
+import { MIX_CONFIG_KEY, DEFAULT_MIX } from '../../shared/catalogMix.js';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/apiClient.js';
 import { MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
@@ -34,6 +35,7 @@ export interface CarouselConfig {
 }
 
 interface PublicConfig {
+  [MIX_CONFIG_KEY]?: string;
   usd_to_ars_rate?: NumericInput;
   centronea_carousel_config?: string | CarouselConfig | null;
   whatsapp_phone?: string | null;
@@ -47,6 +49,7 @@ interface ConfigContextValue {
   configMap: PublicConfig;
   configReady: boolean;
   catalogVersion: CatalogVersion | null;
+  updateCatalogMix(value: typeof DEFAULT_MIX): Promise<void>;
   refreshConfig(): Promise<void>;
   updateCarouselConfig(config: CarouselConfig): Promise<void>;
   updateUsdToArsRate(value: NumericInput, version?: CatalogVersion | null): void;
@@ -59,6 +62,7 @@ const ConfigContext = createContext<ConfigContextValue>({
   configMap: {},
   configReady: false,
   catalogVersion: null,
+  updateCatalogMix: () => Promise.resolve(),
   refreshConfig: () => Promise.resolve(),
   updateCarouselConfig: (_config) => Promise.resolve(),
   updateUsdToArsRate: (_value, _version = null) => {},
@@ -218,6 +222,14 @@ export function ConfigProvider({ children }: PropsWithChildren) {
     } catch {}
   }, []);
 
+  const updateCatalogMix = useCallback(async (settings: typeof DEFAULT_MIX) => {
+    const valor = JSON.stringify(settings);
+    await api.put('/api/config', { clave: MIX_CONFIG_KEY, valor });
+    mutationGenerationRef.current += 1;
+    setConfigMap(current => ({ ...current, [MIX_CONFIG_KEY]: valor }));
+    updateCachedAdminConfig(MIX_CONFIG_KEY, valor);
+  }, []);
+
   const updateUsdToArsRate = useCallback((value: NumericInput, version: CatalogVersion | null = null) => {
     const rate = Number(value);
     if (!Number.isFinite(rate) || rate <= 0) return;
@@ -257,8 +269,8 @@ export function ConfigProvider({ children }: PropsWithChildren) {
     : (configMap?.catalog_version || catalogVersion || getStoredCatalogVersion());
 
   const value = React.useMemo(
-    () => ({ usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, catalogVersion: effectiveCatalogVersion, refreshConfig, updateCarouselConfig, updateUsdToArsRate }),
-    [usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, effectiveCatalogVersion, refreshConfig, updateCarouselConfig, updateUsdToArsRate]
+    () => ({ usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, catalogVersion: effectiveCatalogVersion, refreshConfig, updateCatalogMix, updateCarouselConfig, updateUsdToArsRate }),
+    [usdToArsRate, carouselConfig, whatsappPhone, configMap, configReady, effectiveCatalogVersion, refreshConfig, updateCatalogMix, updateCarouselConfig, updateUsdToArsRate]
   );
 
   return (

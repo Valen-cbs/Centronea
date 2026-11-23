@@ -5,8 +5,7 @@ import {
   Maximize2, 
   Minimize2, 
   RotateCcw, 
-  AlertCircle, 
-  ArrowDown 
+  AlertCircle
 } from 'lucide-react';
 import './chat-window.css';
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
@@ -43,10 +42,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
     messagesContainerRef,
     messagesEndRef,
     inputRef,
-    showScrollBottom,
-    scrollToBottom,
     handleScroll,
-    handleUserWheelOrTouch,
     handleSendMessage,
     regenerateLastResponse,
     resetChat,
@@ -164,12 +160,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
               layout: { duration: prefersReducedMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] },
               default: { duration: prefersReducedMotion ? 0 : 0.18, ease: 'easeOut' },
             }}
-            style={{ borderRadius: isExpanded ? 0 : 28 }}
-            className={`centroai-chat fixed z-50 bg-white dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 shadow-2xl overflow-hidden overscroll-contain pointer-events-auto ${
-              isExpanded
-                ? 'inset-0 w-full'
-                : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-2 sm:right-5 left-2 sm:left-auto w-auto sm:w-[400px]'
-            }`}
+            className="centroai-chat fixed z-50 overflow-hidden overscroll-contain border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950"
           >
             {/* La corrección de escala mantiene el texto y los controles sin deformaciones. */}
             <motion.div
@@ -238,9 +229,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
                 <div
                   ref={messagesContainerRef}
                   onScroll={handleScroll}
-                  onWheel={handleUserWheelOrTouch}
-                  onTouchMove={handleUserWheelOrTouch}
-                  className="centroai-messages flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto overscroll-contain touch-pan-y space-y-5 bg-[#f5f5f7] dark:bg-zinc-950 text-sm"
+                  className="centroai-messages flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto overscroll-contain touch-pan-y space-y-4 bg-zinc-50/70 dark:bg-zinc-950 text-sm"
                 >
                   {messages.map((m, idx) => (
                     <ChatMessageItem
@@ -260,11 +249,11 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
                   {/* Indicador de escribiendo con estilo CentroAI */}
                   {isWaitingForResponse && (
                     <div role="status" aria-live="polite" className="flex items-center justify-start">
-                      <div className="bg-white dark:bg-zinc-900 rounded-[20px] rounded-bl-md px-4 py-3 flex items-center gap-1.5">
+                      <div className="centroai-typing flex min-h-8 items-center gap-1.5 px-1">
                         <span className="sr-only">CentroAI está escribiendo</span>
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400 motion-safe:animate-bounce" />
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400 motion-safe:animate-bounce [animation-delay:0.15s]" />
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400 motion-safe:animate-bounce [animation-delay:0.3s]" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
                       </div>
                     </div>
                   )}
@@ -288,28 +277,6 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
                   <div ref={messagesEndRef} className="!mt-0" />
                 </div>
 
-                {/* Botón flotante para descender cuando el usuario sube a leer */}
-                <AnimatePresence>
-                  {showScrollBottom && (
-                    <motion.button
-                      type="button"
-                      initial={{ opacity: 0, y: 10, scale: 0.9 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.9 }}
-                      transition={{ duration: 0.15 }}
-                      onClick={() => scrollToBottom(true)}
-                      className="absolute bottom-3 right-4 z-20 flex min-h-[38px] items-center gap-1.5 px-3 py-2 rounded-full bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-100 shadow-md border border-zinc-200 dark:border-zinc-700 text-xs transition-colors active:scale-95 cursor-pointer touch-manipulation"
-                      aria-label="Ir al último mensaje"
-                      title="Ir al último mensaje"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                      <span className="font-medium">Último mensaje</span>
-                      {isLoading && (
-                        <span className="w-2 h-2 rounded-full bg-accent-400 animate-ping" />
-                      )}
-                    </motion.button>
-                  )}
-                </AnimatePresence>
               </div>
 
               {/* Visualizador de estado cuando está escuchando o procesando audio con Gemini */}

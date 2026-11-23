@@ -38,8 +38,8 @@ describe('catalogFilters - Lógica y Contratos de Filtrado y Ordenamiento del Ca
   });
 
   it('detecta correctamente si hay filtros activos en la UI con hasActiveCatalogFilters', () => {
-    expect(hasActiveCatalogFilters({ query: '', estado: 'Todos', sortBy: 'price_desc' })).toBe(false);
-    expect(hasActiveCatalogFilters({ query: '   ', estado: 'Todos', sortBy: 'price_desc' })).toBe(false);
+    expect(hasActiveCatalogFilters({ query: '', estado: 'Todos', sortBy: 'mixed' })).toBe(false);
+    expect(hasActiveCatalogFilters({ query: '   ', estado: 'Todos', sortBy: 'mixed' })).toBe(false);
     expect(hasActiveCatalogFilters({ query: 'Toyota', estado: 'Todos', sortBy: 'price_desc' })).toBe(true);
     expect(hasActiveCatalogFilters({ query: '', estado: 'Nuevo', sortBy: 'price_desc' })).toBe(true);
     expect(hasActiveCatalogFilters({ query: '', estado: 'Todos', sortBy: 'year_desc' })).toBe(true);

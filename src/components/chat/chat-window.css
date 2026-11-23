@@ -3,6 +3,8 @@
   --chat-height: 520px;
   --chat-bottom-gap: max(0.5rem, env(safe-area-inset-bottom, 0px));
   --chat-top-limit: calc(max(var(--chat-header-bottom, 76px), env(safe-area-inset-top, 0px)) + 16px);
+  inset: auto 0.5rem var(--chat-bottom-gap);
+  border-radius: 20px;
   height: min(var(--chat-height), calc(100dvh - var(--chat-top-limit) - var(--chat-bottom-gap)));
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -19,12 +21,50 @@
   .centroai-chat {
     --chat-height: 560px;
     --chat-bottom-gap: max(1.25rem, env(safe-area-inset-bottom, 0px));
+    width: 400px;
+    inset-inline: auto 1.25rem;
+  }
+
+  .centroai-chat[data-expanded='true'] {
+    --chat-height: 700px;
+    width: min(680px, calc(100vw - 2.5rem));
   }
 }
-.centroai-chat[data-expanded='true'] {
-  height: 100dvh;
-  border: 0;
+
+@media (max-width: 639px) {
+  .centroai-chat[data-expanded='true'] {
+    inset: 0;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+
+  .centroai-chat[data-expanded='true'] .centroai-chat-content > div:first-child {
+    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  }
 }
-.centroai-chat[data-expanded='true'] .centroai-chat-content > div:first-child {
-  padding-top: max(1rem, env(safe-area-inset-top, 0px));
+
+@media (prefers-reduced-motion: no-preference) {
+  .centroai-typing span[aria-hidden] {
+    animation: centroai-typing 1.1s ease-in-out infinite alternate;
+  }
+
+  .centroai-typing span[aria-hidden]:nth-child(3) { animation-delay: 0.15s; }
+  .centroai-typing span[aria-hidden]:nth-child(4) { animation-delay: 0.3s; }
+}
+
+@keyframes centroai-typing {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .centroai-vehicle-row {
+    animation: centroai-vehicle-enter 150ms ease-out;
+  }
+}
+
+@keyframes centroai-vehicle-enter {
+  from { opacity: 0.65; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
 }
