@@ -1,19 +1,13 @@
 import type { CatalogFilters } from '../types/catalog.js';
 import { RotateCcw } from 'lucide-react';
 import FilterMenu from './FilterMenu.jsx';
-import { CATALOG_ROTATION_SORT, DEFAULT_CATALOG_FILTERS, hasActiveCatalogFilters } from '../lib/catalogFilters.js';
+import { DEFAULT_CATALOG_FILTERS, hasActiveCatalogFilters } from '../lib/catalogFilters.js';
 
 const PRICE_SORT_LABEL = 'Ordenar por precio';
 
 const PRICE_OPTIONS = [
   { value: 'price_desc', label: 'Mayor precio' },
   { value: 'price_asc', label: 'Menor precio' },
-  {
-    value: CATALOG_ROTATION_SORT,
-    label: 'Rotación por precio',
-    shortLabel: PRICE_SORT_LABEL,
-    description: 'Mezcla rotativa que da más lugar a los vehículos de mayor precio.',
-  },
 ];
 
 const CONDITION_OPTIONS = [

@@ -14,7 +14,7 @@ export default function FilterMenu({ value, options, onChange, label = 'Ordenar 
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const selected = options.find(option => option.value === value) || options[0];
+  const selected = options.find(option => option.value === value);
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: PointerEvent) => { if (!(event.target instanceof Node) || !root.current?.contains(event.target)) setOpen(false); };
@@ -27,14 +27,14 @@ export default function FilterMenu({ value, options, onChange, label = 'Ordenar 
   }} onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus({ preventScroll: true }); }
   }}>
-    <button ref={trigger} type="button" className="filter-menu-trigger touch-manipulation" aria-label={`${label}: ${selected.label}`} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)} onKeyDown={event => {
+    <button ref={trigger} type="button" className="filter-menu-trigger touch-manipulation" aria-label={selected ? `${label}: ${selected.label}` : label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)} onKeyDown={event => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault(); setOpen(true);
         requestAnimationFrame(() => focusOption(event.key === 'ArrowUp' ? options.length - 1 : 0));
       }
     }}>
       <ArrowUpDown size={16} aria-hidden="true" />
-      <span>{selected.shortLabel ?? selected.label}{!selected.shortLabel && selected.description && <small>{selected.description}</small>}</span>
+      <span>{selected?.shortLabel ?? selected?.label ?? label}{!selected?.shortLabel && selected?.description && <small>{selected.description}</small>}</span>
       <ChevronDown size={15} className="filter-menu-chevron" aria-hidden="true" />
     </button>
     {open && <div id={id} role="menu" aria-label={label} className="filter-menu-panel">

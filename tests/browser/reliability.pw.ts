@@ -354,14 +354,16 @@ test('el orden por precio es compacto en escritorio y se puede limpiar aunque se
   await mockFleet(page, String(baseURL));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const rotation = page.getByRole('button', { name: 'Ordenar por precio: Rotación por precio' });
+  const defaultOrder = page.getByRole('button', { name: 'Ordenar por precio', exact: true });
   const clear = page.getByRole('button', { name: 'Restablecer filtros' });
-  await expect(rotation).toBeVisible();
-  await expect(rotation).toHaveCSS('white-space', 'nowrap');
-  expect((await rotation.boundingBox())?.width).toBeLessThan(180);
-  expect((await rotation.boundingBox())?.height).toBeLessThanOrEqual(48);
+  await expect(defaultOrder).toBeVisible();
+  await expect(defaultOrder).toHaveCSS('white-space', 'nowrap');
+  expect((await defaultOrder.boundingBox())?.width).toBeLessThan(180);
+  expect((await defaultOrder.boundingBox())?.height).toBeLessThanOrEqual(48);
   await expect(clear).toBeDisabled();
-  await rotation.click();
+  await defaultOrder.click();
+  const priceOptions = page.getByRole('menu', { name: 'Ordenar por precio' }).getByRole('menuitemradio');
+  await expect(priceOptions).toHaveText(['Mayor precio', 'Menor precio']);
   await page.getByRole('menuitemradio', { name: 'Mayor precio', exact: true }).click();
   await expect(page).toHaveURL(/sortBy=price_desc/);
   await expect(clear).toBeEnabled();
@@ -370,7 +372,7 @@ test('el orden por precio es compacto en escritorio y se puede limpiar aunque se
   await expect(clear).toBeEnabled();
   await clear.click();
   await expect(page).toHaveURL(String(baseURL) + '/');
-  await expect(rotation).toBeVisible();
+  await expect(defaultOrder).toBeVisible();
   await expect(clear).toBeDisabled();
 });
 
@@ -952,7 +954,7 @@ test('guarda el cupo económico y rota el catálogo sin repetir páginas', async
   const links = page.locator('#catalogo').getByRole('link', { name: /^Ver detalle de/ });
   const names = () => links.evaluateAll(items => items.map(item => item.getAttribute('aria-label') ?? ''));
   const economicCount = async () => (await names()).filter(name => Number(name.split(' ').at(-1)) > 12).length;
-  await expect(page.getByRole('button', { name: 'Ordenar por precio: Rotación por precio' })).toHaveText('Ordenar por precio');
+  await expect(page.getByRole('button', { name: 'Ordenar por precio', exact: true })).toHaveText('Ordenar por precio');
   await expect.poll(economicCount).toBe(4);
   const first = await names();
   expect(first).toHaveLength(12);
