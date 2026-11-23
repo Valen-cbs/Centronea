@@ -11,6 +11,7 @@ vi.mock('../../api/_lib/dataCache.js', () => ({
   invalidateData: vi.fn(),
   resetDataCacheForTests: vi.fn(),
 }));
+import { AVAILABLE_STOCK_QUESTION } from '../../shared/chatLimits.js';
 import { processChatStream } from '../../api/_services/chatService.js';
 const messages: Parameters<typeof processChatStream>[0] = [{ role: 'user', content: 'Hola' }];
 beforeEach(() => {
@@ -88,3 +89,28 @@ it('includes the complete available stock in prompt inventory so AI knows every 
 
 });
 
+
+it('answers the stock shortcut from the catalog without waiting for the guide or a model', async () => {
+  deps.cars.mockResolvedValue([
+    { id: 'sample', marca: 'Muestra', modelo: 'Demo', precio_ars: 1000, precio: null },
+    { id: 'auto-1', marca: 'Ford', modelo: 'Ranger', anio: 2024, precio_ars: 24_000_000, precio: null, kilometros: 35_000 },
+  ]);
+  const result = await processChatStream([{ role: 'user', content: AVAILABLE_STOCK_QUESTION }]);
+  expect(result.firstChunk).toContain('[Ford Ranger 2024](/auto/auto-1) - USD 16.000 / ARS $24.000.000 (35.000 km)');
+  expect(result.firstChunk).not.toContain('/auto/sample');
+  expect(result.successfulModelName).toBe('catalog:stock');
+  expect((await result.iterator.next()).done).toBe(true);
+  expect(deps.config).not.toHaveBeenCalled();
+  expect(deps.models).not.toHaveBeenCalled();
+  expect(deps.streamText).not.toHaveBeenCalled();
+});
+
+it('keeps conversation context when the stock question follows another turn', async () => {
+  deps.streamText.mockReturnValueOnce({ textStream: (async function* () { yield 'Opciones según tu presupuesto'; })() });
+  const context = [...messages, { role: 'assistant', content: '¿Qué presupuesto tenés?' },
+    { role: 'user', content: AVAILABLE_STOCK_QUESTION }] satisfies typeof messages;
+  const result = await processChatStream(context);
+  expect(result.successfulModelName).toBe('first');
+  expect(deps.streamText).toHaveBeenCalledWith(expect.objectContaining({ messages: context }));
+  await result.iterator.return?.();
+});

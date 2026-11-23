@@ -35,11 +35,12 @@ beforeEach(() => { vi.resetAllMocks(); mocks.log.mockResolvedValue(undefined); }
 it('keeps chat headers, chunk order, final logging and iterator cleanup', async () => {
   const iterator = { next: vi.fn().mockResolvedValueOnce({ value: ' mundo', done: false }).mockResolvedValueOnce({ done: true }),
     return: vi.fn().mockResolvedValue({ done: true }) };
-  mocks.chat.mockResolvedValue({ firstChunk: 'Hola', iterator, availableCars: [], successfulModelName: 'test-model' });
+  mocks.chat.mockResolvedValue({ firstChunk: 'Hola', iterator, availableCars: [], successfulModelName: 'test-model', contextMs: 12 });
   const res = response();
   await invokeApiRoute(chat, request, res);
   expect(res.chunks).toEqual(['Hola', ' mundo']);
   expect(res.headers['Content-Type']).toBe('text/plain; charset=utf-8');
+  expect(res.headers['Server-Timing']).toMatch(/^chat-first-text;dur=\d+, chat-context;dur=12$/);
   expect(res.headers['Cache-Control']).toBe('no-store, no-transform');
   expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ aiResponse: 'Hola mundo', sessionId: 'test' }));
   expect(iterator.return).toHaveBeenCalledOnce();

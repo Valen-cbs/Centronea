@@ -14,13 +14,15 @@ import type { RefObject } from 'react';
  * @param {RefObject<HTMLElement | null>} params.containerRef - Ref al contenedor principal de la ventana de chat
  * @param {RefObject<HTMLElement | null>} [params.scrollableRef] - Ref al elemento interno con scroll (lista de mensajes)
  * @param {boolean} params.isActive - Indica si el chat está abierto
+ * @param {boolean} [params.nativeScrolling] - Usar el overscroll de CSS para el contenedor.
  * @param {boolean} [params.isExpanded] - Indica si la ventana está en pantalla agrandada
  */
-export function useScrollIsolation({ containerRef, scrollableRef, isActive, isExpanded = true }: {
+export function useScrollIsolation({ containerRef, scrollableRef, isActive, isExpanded = true, nativeScrolling = false }: {
   containerRef: RefObject<HTMLElement | null>;
   scrollableRef?: RefObject<HTMLElement | null>;
   isActive: boolean;
   isExpanded?: boolean;
+  nativeScrolling?: boolean;
 }) {
   // 1. Bloqueo estricto del scroll del fondo (catálogo) cuando el chat está agrandado
   useEffect(() => {
@@ -30,17 +32,17 @@ export function useScrollIsolation({ containerRef, scrollableRef, isActive, isEx
     const originalTouchAction = document.body.style.touchAction;
 
     document.body.style.overflow = 'hidden';
-    document.body.style.touchAction = 'none';
+    if (!nativeScrolling) document.body.style.touchAction = 'none';
 
     return () => {
       document.body.style.overflow = originalOverflow;
       document.body.style.touchAction = originalTouchAction;
     };
-  }, [isActive, isExpanded]);
+  }, [isActive, isExpanded, nativeScrolling]);
 
   // 2. Intercepción no pasiva de rueda y touchmove para anular el encadenamiento de scroll (scroll chaining)
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || nativeScrolling) return;
 
     const container = containerRef?.current;
     if (!container) return;
@@ -114,5 +116,5 @@ export function useScrollIsolation({ containerRef, scrollableRef, isActive, isEx
       container.removeEventListener('touchstart', handleTouchStart);
       container.removeEventListener('touchmove', handleTouchMove);
     };
-  }, [isActive, isExpanded, containerRef, scrollableRef]);
+  }, [isActive, isExpanded, nativeScrolling, containerRef, scrollableRef]);
 }

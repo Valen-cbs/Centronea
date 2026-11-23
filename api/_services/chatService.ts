@@ -1,5 +1,5 @@
 import { getExchangeRate } from './configService.ts';
-import { CHAT_CONTEXT_MESSAGES } from '../../shared/chatLimits.ts';
+import { AVAILABLE_STOCK_QUESTION, CHAT_CONTEXT_MESSAGES } from '../../shared/chatLimits.ts';
 import { withAbort } from '../_lib/abort.ts';
 import { rememberData } from '../_lib/dataCache.ts';
 import { streamText } from 'ai';
@@ -11,6 +11,7 @@ import type { ChatAuditRecord } from '../_repositories/chatLogsRepository.ts';
 import type { ChatCommand } from '../_schemas/chatSchemas.ts';
 import { getCandidateModels } from './aiModelRegistry.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
+import { buildStockReply } from '../_lib/chatStockReply.ts';
 
 export class ChatServiceError extends Error {
   readonly status: number;
@@ -23,28 +24,30 @@ export class ChatServiceError extends Error {
   }
 }
 
-async function getAgentContext() {
-  const [rate, businessGuide, cars] = await Promise.all([
+async function getAgentInventory() {
+  const [rate, cars] = await Promise.all([
     getExchangeRate(),
-    rememberData('config', { type: 'agent-guide' },
-      () => getConfigValue('agent_business_guide', null), { ttlSeconds: 120 }),
     rememberData('vehicles', { type: 'agent-cars' },
       () => getAllAvailableCarsForAgent(), { ttlSeconds: 120 }),
   ]);
-  const availableCars = cars.map(car => ({
+  return cars.map(car => ({
     ...car,
     precio_usd: car.precio !== null ? Number(car.precio) : car.precio_ars !== null ? Math.round(Number(car.precio_ars) / rate) : null,
     precio_ars: car.precio_ars !== null ? Number(car.precio_ars) : car.precio !== null ? Math.round(Number(car.precio) * rate) : null,
     foto_url: car.foto_principal,
   }));
-  return { availableCars, businessGuide };
+}
+
+function getBusinessGuide() {
+  return rememberData('config', { type: 'agent-guide' },
+    () => getConfigValue('agent_business_guide', null), { ttlSeconds: 120 });
 }
 
 export function sanitizeUserMessage(content: string) {
   return sanitizePromptText(content).trim();
 }
 
-type ChatContext = Awaited<ReturnType<typeof getAgentContext>>;
+type AgentInventory = Awaited<ReturnType<typeof getAgentInventory>>;
 type ChatOptions = Pick<ChatCommand, 'sessionId' | 'currentCarId' | 'inputMode'> & { signal?: AbortSignal };
 
 const unavailableUntil = new Map<string, number>();
@@ -63,17 +66,31 @@ function closeCandidate(iterator?: AsyncIterator<string>) {
 
 export async function processChatStream(messages: ChatCommand['messages'], options: ChatOptions = {}) {
   const startedAt = Date.now();
-  let availableCars: ChatContext['availableCars'];
-  let businessGuide: ChatContext['businessGuide'];
+  const requestSignal = options.signal || AbortSignal.timeout(45_000);
+  requestSignal.throwIfAborted();
+  const inventory = getAgentInventory();
+  let availableCars: AgentInventory;
+  let businessGuide: Awaited<ReturnType<typeof getBusinessGuide>>;
   const workflow = options.inputMode === 'voice' ? 'voiceChat' : 'chat';
   let candidates: Awaited<ReturnType<typeof getCandidateModels>>;
 
   try {
-    const [context, routed] = await Promise.all([getAgentContext(), getCandidateModels({ purpose: workflow })]);
-    candidates = routed;
-    availableCars = context.availableCars;
-    businessGuide = context.businessGuide;
+    if (!options.currentCarId && messages.length === 1 && messages[0].role === 'user' &&
+        messages[0].content.trim() === AVAILABLE_STOCK_QUESTION) {
+      const stock = await withAbort(inventory, requestSignal);
+      const reply = buildStockReply(stock);
+      if (reply) {
+        const iterator: AsyncIterator<string> = { next: async () => ({ done: true, value: undefined }) };
+        return { iterator, firstChunk: reply, successfulModelName: 'catalog:stock', availableCars: stock, contextMs: Date.now() - startedAt };
+      }
+    }
+
+    [availableCars, businessGuide, candidates] = await withAbort(
+      Promise.all([inventory, getBusinessGuide(), getCandidateModels({ purpose: workflow })]),
+      requestSignal,
+    );
   } catch (dbError) {
+    requestSignal.throwIfAborted();
     console.error('[Chat API] Error al obtener datos de DB:', dbError);
     throw new ChatServiceError(503, 'No pude verificar el inventario. Reintentá en unos instantes.', true);
   }
@@ -107,7 +124,6 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
   let iterator: AsyncIterator<string> | null = null;
   let firstChunk = '';
 
-  const requestSignal = options.signal || AbortSignal.timeout(45000);
   const now = Date.now();
   for (const [model, until] of unavailableUntil) {
     if (until <= now) unavailableUntil.delete(model);
@@ -191,7 +207,8 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
     iterator,
     firstChunk,
     successfulModelName,
-    availableCars
+    availableCars,
+    contextMs,
   };
 }
 

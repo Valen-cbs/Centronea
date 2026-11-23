@@ -2,10 +2,17 @@ import type { CatalogFilters } from '../types/catalog.js';
 import { RotateCcw } from 'lucide-react';
 import FilterMenu from './FilterMenu.jsx';
 
+const PRICE_SORT_LABEL = 'Ordenar por precio';
+
 const PRICE_OPTIONS = [
   { value: 'price_desc', label: 'Mayor precio' },
   { value: 'price_asc', label: 'Menor precio' },
-  { value: 'mixed', label: 'Automático' },
+  {
+    value: 'mixed',
+    label: 'Rotación por precio',
+    shortLabel: PRICE_SORT_LABEL,
+    description: 'Mezcla rotativa que da más lugar a los vehículos de mayor precio.',
+  },
 ];
 
 const CONDITION_OPTIONS = [
@@ -62,7 +69,7 @@ export default function FiltersBar({
         </div>
 
         <div className="min-w-0 sm:w-[180px]">
-          <FilterMenu value={filters.sortBy} options={PRICE_OPTIONS} onChange={onSortChange} label="Ordenar por precio" />
+          <FilterMenu value={filters.sortBy} options={PRICE_OPTIONS} onChange={onSortChange} label={PRICE_SORT_LABEL} />
         </div>
           <button
             type="button"

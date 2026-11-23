@@ -12,6 +12,9 @@ import {
 import { generateContextualGreeting } from '../lib/activeCarContext.js';
 import { MAX_CHAT_MESSAGE_LENGTH } from '../../shared/chatLimits.js';
 
+const REVEAL_INTERVAL_MS = 32;
+const MAX_REVEAL_TAIL_FRAMES = 6;
+
 const messageLimitLabel = new Intl.NumberFormat('es-AR').format(MAX_CHAT_MESSAGE_LENGTH);
 
 export const INITIAL_MESSAGE: ChatMessage = {
@@ -60,7 +63,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const isStreamingRef = useRef(false);
 
   // Delegación de desplazamiento del DOM a useChatScroll (SOLID: SRP)
   const {
@@ -71,7 +73,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     isOpen,
     messages,
     isLoading,
-    isStreaming: isStreamingRef,
   });
 
   // Cancelar cualquier petición y streaming al desmontar el componente
@@ -99,7 +100,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
 
     // 2. Parar estado de carga inmediatamente
     setIsLoading(false);
-    isStreamingRef.current = false;
 
     // 3. Si el último mensaje es del asistente sin contenido (estaba "pensando"), removerlo
     setMessages((prev) => {
@@ -127,7 +127,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
 
     setIsLoading(true);
     setErrorFallback(false);
-    isStreamingRef.current = false;
     isAutoScrollActiveRef.current = true;
 
     const assistantMsgId = `asst-${Date.now()}`;
@@ -152,14 +151,12 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       let received = '';
       let displayedLength = 0;
       const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      const revealInterval = 32;
-      isStreamingRef.current = true;
 
-      const reveal = () => {
+      const reveal = (frames = 12) => {
         if (controller.signal.aborted || displayedLength === received.length) return;
         const pending = received.length - displayedLength;
         // Una ráfaga grande se muestra por tandas. La velocidad aumenta si se acumula texto.
-        const step = reducedMotion ? pending : Math.max(10, Math.ceil(pending / 12));
+        const step = reducedMotion ? pending : Math.max(10, Math.ceil(pending / frames));
         let end = Math.min(received.length, displayedLength + step);
         if (/[\uD800-\uDBFF]/.test(received.charAt(end - 1)) && end < received.length) end++;
         displayedLength = end;
@@ -169,17 +166,20 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
         );
       };
 
-      const timer = setInterval(reveal, revealInterval);
+      const timer = setInterval(() => reveal(), REVEAL_INTERVAL_MS);
       try {
         for await (const chunk of readTextStream(response, controller.signal)) {
           received += chunk;
           if (!displayedLength || reducedMotion) reveal();
         }
-        while (!controller.signal.aborted && displayedLength < received.length) {
-          await new Promise<void>((resolve) => setTimeout(resolve, revealInterval));
-        }
       } finally {
         clearInterval(timer);
+      }
+
+      // Al terminar el stream, repartir lo pendiente en un máximo de seis actualizaciones.
+      for (let frames = MAX_REVEAL_TAIL_FRAMES; !controller.signal.aborted && displayedLength < received.length && frames > 0; frames--) {
+        await new Promise<void>(resolve => setTimeout(resolve, REVEAL_INTERVAL_MS));
+        reveal(frames);
       }
     } catch (err) {
       if (controller.signal.aborted || (typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError')) {
@@ -202,7 +202,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
         setIsLoading(false);
-        isStreamingRef.current = false;
       }
     }
   }, [isAutoScrollActiveRef]);
@@ -250,7 +249,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       abortControllerRef.current = null;
     }
     setIsLoading(false);
-    isStreamingRef.current = false;
     isAutoScrollActiveRef.current = true;
     setErrorFallback(false);
     clearChatSessionMessages();

@@ -29,6 +29,9 @@ export default createRouter({
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store, no-transform');
       res.setHeader('X-Accel-Buffering', 'no');
+      const timing = [`chat-first-text;dur=${Math.round(performance.now() - started)}`];
+      if (result.contextMs !== undefined) timing.push(`chat-context;dur=${result.contextMs}`);
+      res.setHeader('Server-Timing', timing.join(', '));
       res.flushHeaders?.();
       let fullResponseText = '';
       let chunk = result.firstChunk;

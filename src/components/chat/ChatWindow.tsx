@@ -79,6 +79,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
     scrollableRef: messagesContainerRef,
     isActive: isOpen,
     isExpanded,
+    nativeScrolling: true,
   });
 
   const [isVoiceErrorDismissed, setIsVoiceErrorDismissed] = useState(false);

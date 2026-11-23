@@ -10,7 +10,11 @@
   -webkit-font-smoothing: antialiased;
   box-shadow: 0 24px 80px -20px rgb(0 0 0 / 22%), 0 4px 16px rgb(0 0 0 / 4%);
 }
-.centroai-messages { scrollbar-width: thin; scrollbar-color: #a1a1aa transparent; }
+.centroai-messages {
+  scrollbar-width: thin;
+  scrollbar-color: #a1a1aa transparent;
+  overflow-anchor: none;
+}
 .centroai-chat button:focus-visible,
 .centroai-chat a:focus-visible {
   outline: 2px solid #a1a1aa;

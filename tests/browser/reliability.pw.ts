@@ -827,7 +827,7 @@ test('guarda el cupo económico y rota el catálogo sin repetir páginas', async
   const links = page.locator('#catalogo').getByRole('link', { name: /^Ver detalle de/ });
   const names = () => links.evaluateAll(items => items.map(item => item.getAttribute('aria-label') ?? ''));
   const economicCount = async () => (await names()).filter(name => Number(name.split(' ').at(-1)) > 12).length;
-  await expect(page.getByRole('button', { name: 'Ordenar por precio: Automático' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ordenar por precio: Rotación por precio' })).toHaveText('Ordenar por precio');
   await expect.poll(economicCount).toBe(4);
   const first = await names();
   expect(first).toHaveLength(12);
@@ -841,4 +841,56 @@ test('guarda el cupo económico y rota el catálogo sin repetir páginas', async
   await page.reload();
   await expect.poll(economicCount).toBe(4);
   expect(await names()).not.toEqual(first);
+});
+
+// Reproduce una entrega grande en una sola ráfaga, seguida de revisiones manuales del historial.
+test('CentroAI sigue una respuesta larga con fluidez y respeta el scroll manual', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  const answer = Array.from({ length: 24 }, (_, index) =>
+    `Opción ${index + 1}. Podés consultar el año, el kilometraje y los detalles publicados en la ficha.`).join('\n\n');
+  await page.route('**/api/chat', route => route.fulfill({ contentType: 'text/plain; charset=utf-8', body: answer }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Abrir asistente virtual CentroAI' }).click();
+  const chat = page.getByRole('region', { name: 'Conversación con CentroAI' });
+  const messages = chat.locator('.centroai-messages');
+  const pageTop = await page.evaluate(() => window.scrollY);
+  const samples = messages.evaluate(element => new Promise<number[]>(resolve => {
+    const positions: number[] = [];
+    const start = performance.now();
+    const sample = () => {
+      positions.push(element.scrollTop);
+      if (performance.now() - start >= 1400) resolve(positions);
+      else requestAnimationFrame(sample);
+    };
+    sample();
+  }));
+  await chat.getByRole('button', { name: 'Ver autos en stock' }).click();
+  await expect(chat.getByText(/Opción 24\./)).toBeVisible();
+  const positions = await samples;
+  const movement = (positions.at(-1) ?? 0) - positions[0];
+  const forwardSteps = positions.slice(1).map((top, index) => top - positions[index]).filter(step => step > 1);
+  expect(movement).toBeGreaterThan(100);
+  expect(forwardSteps.length).toBeGreaterThan(8);
+  expect(Math.max(...forwardSteps)).toBeLessThan(movement / 2);
+  await expect.poll(() => messages.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(1);
+
+  const input = chat.getByRole('textbox', { name: 'Mensaje para CentroAI' });
+  await input.fill('Compará los vehículos');
+  await input.press('Enter');
+  await expect(chat.getByText(/Opción 24\./)).toHaveCount(2);
+  // Incluso si el texto ya llegó, la animación aún puede estar acercándose al final.
+  await messages.hover();
+  await page.mouse.wheel(0, -420);
+  const endDistance = () => messages.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight);
+  await expect.poll(endDistance).toBeGreaterThan(240);
+  await expect.poll(async () => {
+    const before = await endDistance();
+    const after = await messages.evaluate(async element => {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      return element.scrollHeight - element.scrollTop - element.clientHeight;
+    });
+    return Math.abs(after - before);
+  }).toBeLessThanOrEqual(1);
+  expect(await endDistance()).toBeGreaterThan(240);
+  expect(await page.evaluate(() => window.scrollY)).toBe(pageTop);
 });

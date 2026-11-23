@@ -100,6 +100,23 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     }, { timeout: 2000 });
   });
 
+  it('termina de revelar una respuesta larga en seis tandas luego del último fragmento', async () => {
+    const answer = 'Quedan varias opciones. '.repeat(80);
+    vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(answer));
+    const { result } = renderHook(() => useChatAgent(true));
+    vi.useFakeTimers();
+    try {
+      await act(async () => { void result.current.handleSendMessage('Consulta larga'); });
+      expect(result.current.messages.at(-1)?.content.length).toBeLessThan(answer.length);
+      expect(result.current.isLoading).toBe(true);
+      await act(async () => { await vi.advanceTimersByTimeAsync(192); });
+      expect(result.current.messages.at(-1)?.content).toBe(answer);
+      expect(result.current.isLoading).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('resets chat to INITIAL_MESSAGE when resetChat is invoked', () => {
     const { result } = renderHook(() => useChatAgent(true));
 

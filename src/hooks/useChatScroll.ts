@@ -1,92 +1,81 @@
-import { useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useRef, useLayoutEffect, useCallback } from 'react';
 
-/**
- * useChatScroll - Hook de Control de Desplazamiento y Scroll del Chat (SOLID: SRP).
- * 
- * Responsabilidad Única: Gestionar la posición de scroll, auto-desplazamiento suave/instantáneo,
- * y detección de scroll manual del usuario.
- * 
- * @param {Object} params
- * @param {boolean} params.isOpen - Estado de visibilidad de la ventana del chat.
- * @param {Array} params.messages - Lista de mensajes actual.
- * @param {boolean} params.isLoading - Estado de carga del agente.
- * @param {boolean|import('react').MutableRefObject<boolean>} [params.isStreaming] - Si está recibiendo streaming activo.
- * @returns {Object}
- */
-export function useChatScroll({ isOpen, messages, isLoading, isStreaming = false }: {
+const FOLLOW_TIME_MS = 80;
+const BOTTOM_THRESHOLD_PX = 24;
+
+/** Sigue el final de la conversación mientras el usuario esté leyendo los mensajes nuevos. */
+export function useChatScroll({ isOpen, messages, isLoading }: {
   isOpen: boolean;
   messages: readonly { id?: string }[];
   isLoading: boolean;
-  isStreaming?: boolean | { current: boolean };
 }) {
-  
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const isAutoScrollActiveRef = useRef(true);
-  const prevIsOpenRef = useRef(isOpen);
+  const frame = useRef<number | null>(null);
+  const lastTop = useRef(0);
+  const wasOpen = useRef(false);
   const isWelcomeOnly = messages.length === 1 && messages[0]?.id === 'init-1';
 
-  const getIsStreaming = useCallback(() => {
-    if (typeof isStreaming === 'boolean') return isStreaming;
-    if (isStreaming && typeof isStreaming === 'object' && 'current' in isStreaming) {
-      return Boolean(isStreaming.current);
-    }
-    return false;
-  }, [isStreaming]);
+  const stopFollowing = useCallback(() => {
+    if (frame.current !== null) window.cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }, []);
 
   const handleScroll = useCallback(() => {
     const container = messagesContainerRef.current;
     if (!container) return;
+    const top = container.scrollTop;
+    const previous = lastTop.current;
+    if (Math.abs(top - previous) < 1) return;
+    lastTop.current = top;
+    const distance = container.scrollHeight - top - container.clientHeight;
+    // La rueda, el gesto táctil y la barra de desplazamiento tienen prioridad.
+    isAutoScrollActiveRef.current = distance <= (top < previous ? 1 : BOTTOM_THRESHOLD_PX);
+    if (!isAutoScrollActiveRef.current) stopFollowing();
+  }, [stopFollowing]);
 
-    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
-    isAutoScrollActiveRef.current = distanceFromBottom <= 70;
-  }, []);
+  useLayoutEffect(() => stopFollowing, [isOpen, stopFollowing]);
 
-  // Al abrir, mostrar la bienvenida completa o el final de una conversación existente.
-  useEffect(() => {
-    const wasOpen = prevIsOpenRef.current;
-    prevIsOpenRef.current = isOpen;
-    if (!isOpen || wasOpen) return;
-
-    isAutoScrollActiveRef.current = true;
-    const positionOnOpen = () => {
-      const container = messagesContainerRef.current;
-      if (container) container.scrollTop = isWelcomeOnly ? 0 : container.scrollHeight;
-    };
-    positionOnOpen();
-    const timer = setTimeout(positionOnOpen, 50);
-    return () => clearTimeout(timer);
-  }, [isOpen, isWelcomeOnly]);
-
-  // Auto-scroll sincronizado con las mutaciones del DOM antes de pintar
   useLayoutEffect(() => {
-    if (!isOpen) return;
+    const opening = isOpen && !wasOpen.current;
+    wasOpen.current = isOpen;
     const container = messagesContainerRef.current;
-    if (!container) return;
+    if (!isOpen || !container) return;
 
-    if (isWelcomeOnly) {
-      container.scrollTop = 0;
+    if (opening || isWelcomeOnly) {
+      stopFollowing();
+      isAutoScrollActiveRef.current = true;
+      container.scrollTop = isWelcomeOnly ? 0 : container.scrollHeight;
+      lastTop.current = container.scrollTop;
       return;
     }
+    if (!isAutoScrollActiveRef.current || frame.current !== null) return;
 
-    if (isAutoScrollActiveRef.current) {
-      if (getIsStreaming()) {
-        // Fijación instantánea al fondo durante streaming continuo:
-        // Evita que cada nuevo chunk aborte la animación previa de 'smooth',
-        // eliminando por completo el efecto de tironeo o lag.
-        container.scrollTop = container.scrollHeight;
-      } else {
-        // Scroll fluido únicamente para eventos discretos (ej: envío de mensaje del usuario)
-        container.scrollTo({
-          top: container.scrollHeight,
-          behavior: 'smooth',
-        });
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let lastFrameTime: number | undefined;
+    const followBottom = (time: number) => {
+      frame.current = null;
+      if (!isAutoScrollActiveRef.current) return;
+
+      const bottom = Math.max(0, container.scrollHeight - container.clientHeight);
+      const top = container.scrollTop;
+      const remaining = bottom - top;
+      if (remaining <= 1 || reducedMotion) {
+        container.scrollTop = bottom;
+        lastTop.current = container.scrollTop;
+        return;
       }
-    }
-  }, [messages, isLoading, isOpen, getIsStreaming, isWelcomeOnly]);
 
-  return {
-    messagesContainerRef,
-    isAutoScrollActiveRef,
-    handleScroll,
-  };
+      // Una sola animación sigue el alto actual aunque se agreguen varios fragmentos.
+      const elapsed = lastFrameTime === undefined ? 16 : Math.min(32, time - lastFrameTime);
+      lastFrameTime = time;
+      const step = Math.max(1, remaining * (1 - Math.exp(-elapsed / FOLLOW_TIME_MS)));
+      container.scrollTop = Math.min(bottom, top + step);
+      lastTop.current = container.scrollTop;
+      frame.current = window.requestAnimationFrame(followBottom);
+    };
+    frame.current = window.requestAnimationFrame(followBottom);
+  }, [messages, isLoading, isOpen, isWelcomeOnly, stopFollowing]);
+
+  return { messagesContainerRef, isAutoScrollActiveRef, handleScroll };
 }

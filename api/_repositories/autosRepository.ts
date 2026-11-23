@@ -437,6 +437,11 @@ export async function getReferencedPhotos(urls: string[]): Promise<string[]> {
 
 interface AgentStockRow {
   id: string;
+  marca: string | null;
+  modelo: string | null;
+  anio: number | null;
+  kilometros: number | null;
+  estado: string | null;
   precio: number | string | null;
   precio_ars: number | string | null;
   foto_principal: string | null;

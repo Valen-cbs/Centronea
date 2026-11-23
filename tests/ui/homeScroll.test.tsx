@@ -77,7 +77,7 @@ describe('Home Page - Catalog Filters Section Navigation', () => {
 
     expect(screen.getByRole('button', { name: 'Mostrar todos los vehículos; quitar filtro Motos' }).getAttribute('aria-pressed')).toBe('true');
     expectCatalogNavigation(() => fireEvent.click(screen.getByRole('button', { name: '0km' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Ordenar por precio: Automático' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar por precio: Rotación por precio' }));
     expectCatalogNavigation(() => fireEvent.click(screen.getByRole('menuitemradio', { name: 'Menor precio' })));
     const search = screen.getByRole('textbox', { name: 'Buscar vehículos' });
     fireEvent.change(search, { target: { value: 'Toyota' } });
@@ -91,7 +91,7 @@ describe('Home Page - Catalog Filters Section Navigation', () => {
 
     expect(scrollToSpy).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Ordenar por precio: Automático' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Ordenar por precio: Rotación por precio' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Mostrar Motos' }).getAttribute('aria-pressed')).toBe('false');
   });
 });
