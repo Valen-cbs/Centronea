@@ -26,7 +26,8 @@ it('no sella una respuesta CDN vieja con la revisión conocida y revalida usando
   mocks.get.mockResolvedValueOnce(catalog('100')).mockResolvedValueOnce(catalog('100')).mockResolvedValue(catalog('200'));
   const { result } = renderHook(() => useAutosCatalog());
   await act(async () => {});
-  expect(result.current.autos).toEqual([]);
+  expect(result.current.autos.map(car => car.id)).toEqual(['car-100']);
+  expect(result.current.error).toBe('');
   expect(getCachedCatalogQuery()).toBeNull();
   expect(readCatalogSnapshot()).toBeNull();
   await act(async () => { await vi.advanceTimersByTimeAsync(239_999); });

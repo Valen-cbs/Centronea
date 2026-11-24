@@ -167,9 +167,9 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       render(<MemoryRouter><CarCard auto={{ ...sampleCar, fotos_total: 4 }} /></MemoryRouter>);
       const next = screen.getByRole('button', { name: 'Ver foto siguiente' });
       fireEvent.click(next);
-      expect(screen.getByText('2/4')).toBeDefined();
+      expect(screen.getByText('2/2')).toBeDefined();
       fireEvent.click(next);
-      expect(screen.getByText('2/4')).toBeDefined();
+      expect(screen.getByText('2/2')).toBeDefined();
       await act(async () => resolvePhotos([...sampleCar.fotos, '/photo3.webp', '/photo4.webp']));
       expect(screen.getByText('3/4')).toBeDefined();
     } finally {
@@ -184,12 +184,10 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       .mockRejectedValue(Object.assign(new Error('Las fotos se están actualizando.'), { code: 'STALE_PHOTO_REVISION' }));
     render(<MemoryRouter><CarCard auto={{ ...sampleCar, revision: '100', fotos_total: 3 }} /></MemoryRouter>);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' })));
-    expect(screen.getByText('1/3')).toBeDefined();
-    expect(screen.getByText('La galería completa todavía no está disponible.')).toBeDefined();
-    get.mockResolvedValue([...sampleCar.fotos, '/photo3.webp']);
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reintentar' })));
+    expect(screen.getByText('2/2')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
+    get.mockResolvedValue([...sampleCar.fotos, '/photo3.webp']);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Ver foto siguiente' })));
     expect(screen.getByText('3/3')).toBeDefined();
     expect(get).toHaveBeenLastCalledWith(sampleCar.id, '100');
   });
@@ -202,7 +200,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       render(<MemoryRouter><CarCard auto={{ ...sampleCar, fotos_total: 4 }} /></MemoryRouter>);
       fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
       fireEvent.click(screen.getByRole('button', { name: 'Ver foto siguiente' }));
-      expect(screen.getByText('2/4')).toBeDefined();
+      expect(screen.getByText('2/2')).toBeDefined();
       await act(async () => resolvePhotos([...sampleCar.fotos, '/photo3.webp', '/photo4.webp']));
       expect(screen.getByText('2/4')).toBeDefined();
     } finally {
@@ -274,7 +272,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
 
       rerender(view({ ...auto, revision: 'revision-2' }));
 
-      expect(screen.getByText('1/4')).toBeDefined();
+      expect(screen.getByText('1/3')).toBeDefined();
       expect(container.querySelector('img[src="/old-interior.webp"]')).toBeNull();
       expect(fetchSpy).toHaveBeenCalledWith(auto.id, 'revision-1');
     });

@@ -1,3 +1,4 @@
+import { invalidateByTag, waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.ts';
 import { isPublishedVehicle } from '../../shared/vehiclePublication.ts';
 import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto } from '../_services/autoService.ts';
@@ -10,6 +11,13 @@ export const config = { maxDuration: 300 };
 
 const privateReadCache = 'no-store, no-cache, must-revalidate, max-age=0';
 const privateWriteCache = 'no-store, no-cache, must-revalidate';
+
+function refreshPublicVehicle(id: string) {
+  if (process.env.VERCEL !== '1') return;
+  waitUntil(invalidateByTag(['public-catalog', `public-auto-${id}`]).catch(error => {
+    console.warn('No se pudo revalidar el catálogo en el CDN', error);
+  }));
+}
 
 export default createRouter({
   // GET: Obtener detalle del auto o solo fotos
@@ -26,6 +34,8 @@ export default createRouter({
     }
 
     if (!isAdmin) await enforceRateLimit(req, res, 'catalogRead');
+
+    if (!isAdmin) res.setHeader('Vercel-Cache-Tag', `public-auto-${id}`);
 
     if (fotosOnly) {
       const snapshot = await getAutoPhotoSnapshot(id, isAdmin);
@@ -50,8 +60,11 @@ export default createRouter({
     switch (action) {
       case 'assign-owner':
         return res.json(await assignAutoOwner(id, autoOwnerAssignmentSchema.parse(req.body)));
-      case 'update-photo':
-        return res.json(await updateAutoPhoto(id, autoPhotoUpdateSchema.parse(req.body)));
+      case 'update-photo': {
+        const receipt = await updateAutoPhoto(id, autoPhotoUpdateSchema.parse(req.body));
+        refreshPublicVehicle(id);
+        return res.json(receipt);
+      }
       case 'restore':
         return res.json(await restoreAuto(id));
       case 'sell':
@@ -74,6 +87,7 @@ export default createRouter({
       throw new HttpError(400, 'Revisión de vehículo inválida.');
     }
     const receipt = await withServerTiming(res, 'vehicle-save', measure => updateAuto(id, req.body, revision, measure));
+    refreshPublicVehicle(id);
     return res.json(receipt);
   }),
 

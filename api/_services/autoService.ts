@@ -32,7 +32,7 @@ export async function getCatalog(query: CatalogQuery & { sortBy: string }, isAdm
     return { ...result, exchangeRate: validRate ? rate : null };
   };
   const catalog = isAdmin ? await load()
-    : await rememberData('vehicles', { type: 'catalog', query }, load, { ttlSeconds: 90 });
+    : await rememberData('vehicles', { type: 'catalog', query }, load, { ttlSeconds: process.env.VERCEL === '1' ? 0 : 90 });
   return isAdmin ? catalog : { ...catalog, data: catalog.data.map(toPublicAuto) };
 }
 
@@ -40,7 +40,7 @@ export async function getAutoDetail(id: string, isAdmin = false) {
   if (isAdmin) return repository.getAutoById(id, true);
   // Una ausencia retenida por instancia ocultaría una republicación confirmada en otra instancia.
   return rememberData('vehicles', { type: 'detail', id }, () => repository.getAutoById(id),
-    { ttlSeconds: row => row ? 60 : 0 });
+    { ttlSeconds: row => row && process.env.VERCEL !== '1' ? 60 : 0 });
 }
 
 export const getUnassignedAutos = () => repository.getUnassignedAutos();
@@ -76,7 +76,7 @@ export async function getAutoPhotos(id: string, isAdmin = false) {
 export async function getAutoPhotoSnapshot(id: string, isAdmin = false) {
   if (isAdmin) return repository.getAutoPhotoSnapshot(id, true);
   const snapshot = await rememberData('vehicles', { type: 'photos', id }, () => repository.getAutoPhotoSnapshot(id),
-    { ttlSeconds: photos => photos ? 60 : 0 });
+    { ttlSeconds: photos => photos && process.env.VERCEL !== '1' ? 60 : 0 });
   return snapshot ? { ...snapshot, fotos: snapshot.fotos.map(publishedPhotoUrl) } : null;
 }
 

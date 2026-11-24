@@ -8,8 +8,6 @@ import type { AssignOwnerCommand, OwnerAssignmentRow, PhotoReplacementRow, Repla
 import type { CleanupJobId } from './mediaCleanupRepository.ts';
 export { parseSearchTokens } from '../../shared/catalogSearch.ts';
 
-const CATALOG_PHOTO_PREVIEW_SIZE = 3;
-
 const ORDER_BY: Record<AutoQuery['sortBy'], string> & Partial<Record<string, string>> = {
   // Los registros históricos pueden no tener updated_at. En ese caso, su
   // fecha de carga representa la última actividad conocida y los mantiene
@@ -152,7 +150,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
   const { textTokens, isAuto, isManual } = extractSearchCriteria(query);
   const state = estado === 'Todos' ? null : estado;
   const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad'
-    : `fotos[1:${CATALOG_PHOTO_PREVIEW_SIZE}] AS fotos`;
+    : 'fotos';
   const needCorpus = textTokens.length > 0 || isAuto || isManual;
   const availabilityCondition = isAdmin && inventory === 'all' ? 'TRUE'
     : isAdmin && trash === 'only'
@@ -311,7 +309,7 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
             'combustible', autos.combustible, 'transmision', autos.transmision, 'ubicacion', autos.ubicacion,
             'anio', autos.anio, 'kilometros', autos.kilometros, 'precio', autos.precio, 'precio_ars', autos.precio_ars,
             'descripcion', autos.descripcion, 'estado', autos.estado, 'tipo_vehiculo', autos.tipo_vehiculo,
-            'fotos', autos.fotos[1:${CATALOG_PHOTO_PREVIEW_SIZE}], 'fotos_total', COALESCE(cardinality(autos.fotos), 0),
+            'fotos', autos.fotos, 'fotos_total', COALESCE(cardinality(autos.fotos), 0),
             'revision', COALESCE(autos.updated_at, autos.fecha_agregacion)::text)
         END AS catalog_entry
     ), removed AS (

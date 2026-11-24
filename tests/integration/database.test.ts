@@ -220,14 +220,17 @@ it('acepta una sola edición concurrente con la revisión de origen y difiere el
   const id = await createCar();
   const revision = (await getAutoById(id, true))?.revision;
   if (!revision) throw new Error('La fila de prueba debe tener una revisión');
+  const fotos = ['cover', 'front', 'rear', 'edited-1', 'edited-2', 'edited-3'];
   const fields = { ...vehicleDefaults, marca: 'Toyota', modelo: 'Corolla', anio: 2020, kilometros: 100,
-    precio: 100, precio_ars: null, descripcion: '', estado: 'Usado' as const, fotos: ['new-photo'] };
+    precio: 100, precio_ars: null, descripcion: '', estado: 'Usado' as const, fotos };
   const operations = await Promise.all([updateAuto(id, fields, revision), updateAuto(id, fields, revision)]);
   expect(operations.filter(Boolean)).toHaveLength(1);
   expect(operations.find(Boolean)?.catalog_entry).toMatchObject({
-    id, marca: 'Toyota', modelo: 'Corolla', precio: 100, fotos: ['new-photo'], fotos_total: 1,
+    id, marca: 'Toyota', modelo: 'Corolla', precio: 100, fotos, fotos_total: 6,
     revision: (await getAutoById(id, true))?.revision,
   });
+  const catalog = await getPaginatedCatalog({ completePublicCatalog: true });
+  expect(catalog.data.find(car => car.id === id)?.fotos).toEqual(fotos);
   const { rows } = await pool.query('SELECT urls, next_attempt_at > now() + interval \'48 hours\' AS deferred FROM media_cleanup_jobs');
   expect(rows).toEqual([{ urls: ['old-photo'], deferred: true }]);
   expect(await claimMediaCleanupJobs(25)).toEqual([]);

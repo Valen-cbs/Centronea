@@ -158,10 +158,7 @@ export function useVehiclesQuery({
     try {
       const result = force ? await fetcher(queryFilters, { force: true }) : await fetcher(queryFilters);
       if (requestVersion !== requestVersionRef.current) return;
-      if (onDataFetched?.(result) === false) {
-        if (!retained && autosLengthRef.current === 0) setError('El catálogo se está actualizando. Probá de nuevo en unos instantes.');
-        return;
-      }
+      if (onDataFetched?.(result) === false) return;
 
       const normalizedList = (result?.data || []).map(row => normalizeAutoRow(row));
       setAutos(normalizedList);

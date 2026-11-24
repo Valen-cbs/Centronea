@@ -44,6 +44,6 @@ export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit, 
   }
 
   assertSession?.();
-  applyVehicleMutationEffects(result.version, 'update', id);
+  applyVehicleMutationEffects(result.version, 'update', id, {});
   return result.fotos;
 }

@@ -75,6 +75,7 @@ export default createRouter({
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
         (!q.pageSize || q.pageSize === DEFAULT_PAGE_SIZE) && q.minPrice == null && q.maxPrice == null &&
         (!q.trash || q.trash === 'exclude') && (!q.sold || q.sold === 'exclude');
+      res.setHeader('Vercel-Cache-Tag', 'public-catalog');
       const sMaxAge = isDefault ? 120 : 60;
       res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=86400`);
     }

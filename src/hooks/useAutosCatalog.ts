@@ -43,7 +43,7 @@ export function useAutosCatalog(filters: InventoryFilters = {}) {
     fetchedRevision.current = { received: true, version: result?.version ?? null };
     const expected = latestCatalogVersion(getStoredCatalogVersion(), knownVersion.current, acceptedRevision.current);
     observe(result?.version, expected);
-    if (isCatalogVersionBehind(result?.version, expected)) return false;
+    if (isCatalogVersionBehind(result?.version, acceptedRevision.current)) return false;
     acceptedRevision.current = result?.version ?? null;
   }, [observe]);
 
@@ -94,5 +94,5 @@ export function useAutosCatalog(filters: InventoryFilters = {}) {
     return () => window.removeEventListener(CATALOG_CHANGED_EVENT, handleVersionEvent);
   }, [refetch, reset]);
 
-  return queryResult;
+  return { ...queryResult, error: queryResult.autos.length ? '' : queryResult.error };
 }
