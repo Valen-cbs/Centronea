@@ -24,6 +24,9 @@ import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepo
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
 import { defaultAiPolicy } from '../../shared/aiPolicy.js';
 import { migrate } from '../../scripts/migrate.mts';
+import { listLegacyVehiclePhotos, relocateVehiclePhotoReferences } from '../../api/_repositories/photoRelocationRepository.js';
+import { relocateLegacyVehiclePhotos } from '../../api/_services/photoRelocationService.js';
+import * as storageService from '../../api/_services/storageService.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error('TEST_DATABASE_URL es obligatoria para test:database. Usá una base de pruebas.');
@@ -46,6 +49,28 @@ function testSql(connection: Pick<Pool, 'query'>): TestSql {
     }, '');
     return (await connection.query(query, parameters)).rows;
   }, { unsafe: (text: string) => ({ [raw]: text }) });
+}
+
+function transactionalTestSql(connection: PoolClient) {
+  const sql = testSql(connection);
+  const query = (...args: Parameters<TestSql>) => ({
+    then: (...continuations: Parameters<Promise<unknown[]>['then']>) => sql(...args).then(...continuations),
+  });
+  return Object.assign(query as TestSql, {
+    unsafe: sql.unsafe,
+    async transaction(statements: PromiseLike<unknown[]>[]) {
+      await connection.query('BEGIN');
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement);
+        await connection.query('COMMIT');
+        return results;
+      } catch (error) {
+        await connection.query('ROLLBACK');
+        throw error;
+      }
+    },
+  });
 }
 
 beforeAll(async () => {
@@ -215,6 +240,62 @@ it('permite una revisión de catálogo diaria y reutiliza el resultado guardado'
 async function createCar(photos = ['old-photo']) {
   return (await pool.query<{ id: string }>('INSERT INTO autos (marca, modelo, anio, fotos) VALUES ($1,$2,2020,$3) RETURNING id', ['Toyota', 'Corolla', photos])).rows[0].id;
 }
+
+it('reubica fotos e historial sin perder financiación y difiere el retiro de las URLs anteriores', async () => {
+  const cover = 'https://photos.example/autos/uploads/foto-00000000-0000-4000-8000-000000000001-full.webp';
+  const previous = cover.replace('000000000001', '000000000002');
+  const second = 'https://other.example/photo.webp';
+  const savedAt = '2026-11-15T12:00:00.000Z';
+  const id = await createCar([cover, second]);
+  await pool.query('UPDATE autos SET fotos_historial = $2, financiacion_detalle = $3, financiacion_foto_url = $4 WHERE id = $1',
+    [id, { [cover]: [{ url: previous, savedAt }] }, 'Cuotas vigentes', cover]);
+  await pool.query("UPDATE flyer_analysis_jobs SET status = 'completed', processed_at = now(), checked_urls = $2 WHERE auto_id = $1",
+    [id, [cover, second]]);
+  const [before] = await listLegacyVehiclePhotos();
+  const moved = cover.replace('/uploads/', `/${id}/`);
+  const movedPrevious = previous.replace('/uploads/', `/${id}/`);
+  const after = {
+    fotos: [moved, second],
+    fotos_historial: { [moved]: [{ url: movedPrevious, savedAt }] },
+    financiacion_foto_url: moved,
+  };
+  const replacements = new Map([[cover, moved], [previous, movedPrevious]]);
+  const connection = await pool.connect();
+  const copy = vi.spyOn(storageService, 'copyStoredPhotoPair').mockResolvedValue(undefined);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.stubEnv('R2_PUBLIC_URL', 'https://photos.example');
+  vi.stubEnv('R2_LEGACY_PUBLIC_URLS', '');
+  try {
+    await connection.query(`SET ROLE ${restrictedRole}`);
+    runtime.sql = transactionalTestSql(connection);
+    copy.mockRejectedValue(new Error('No se pudo copiar la miniatura.'));
+    expect(await relocateLegacyVehiclePhotos()).toMatchObject({ movedIds: [], failures: 2 });
+    expect(await getAutoById(id, true)).toMatchObject({ fotos: [cover, second] });
+    expect((await connection.query('SELECT count(*)::int AS count FROM media_cleanup_jobs')).rows).toEqual([{ count: 0 }]);
+    copy.mockReset().mockResolvedValue(undefined);
+    expect(await relocateLegacyVehiclePhotos()).toMatchObject({ movedIds: [id], failures: 0 });
+    expect(copy.mock.calls.map(([source, target]) => [source, target])).toEqual(
+      [...replacements].map(pair => pair.map(url => new URL(url).pathname.slice(1))),
+    );
+    expect(await relocateVehiclePhotoReferences(before, after, replacements, AbortSignal.timeout(5000))).toBe(false);
+  } finally {
+    copy.mockRestore();
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+    runtime.sql = testSql(pool);
+    try { await connection.query('RESET ROLE'); } finally { connection.release(); }
+  }
+  expect(await getAutoById(id, true)).toMatchObject({
+    fotos: after.fotos, fotos_historial: after.fotos_historial, financiacion_detalle: 'Cuotas vigentes',
+  });
+  expect((await pool.query('SELECT financiacion_foto_url FROM autos WHERE id = $1', [id])).rows).toEqual([{ financiacion_foto_url: moved }]);
+  expect(await listLegacyVehiclePhotos()).toEqual([]);
+  const jobs = await pool.query('SELECT status, checked_urls FROM flyer_analysis_jobs WHERE auto_id = $1 ORDER BY id DESC LIMIT 1', [id]);
+  expect(jobs.rows).toEqual([{ status: 'completed', checked_urls: [moved, second] }]);
+  const cleanup = await pool.query("SELECT urls, next_attempt_at > now() + interval '48 hours' AS deferred FROM media_cleanup_jobs");
+  expect(cleanup.rows).toEqual([{ urls: [cover, previous], deferred: true }]);
+  expect(await claimMediaCleanupJobs(10)).toEqual([]);
+});
 
 it('acepta una sola edición concurrente con la revisión de origen y difiere el borrado de sus fotos', async () => {
   const id = await createCar();

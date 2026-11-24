@@ -1,7 +1,7 @@
 import { createApiResponse, invokeApiRoute, type TestRequest } from '../helpers/http.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ catalog: vi.fn(), purge: vi.fn(), flyers: vi.fn(), pruneUsage: vi.fn(), weeklyReview: vi.fn(), waitUntil: vi.fn() }));
+const mocks = vi.hoisted(() => ({ catalog: vi.fn(), purge: vi.fn(), flyers: vi.fn(), pruneUsage: vi.fn(), weeklyReview: vi.fn(), relocate: vi.fn(), invalidate: vi.fn(), waitUntil: vi.fn() }));
 vi.mock('../../api/_services/autoService.js', () => ({
   getCatalog: mocks.catalog,
   purgeExpiredTrash: mocks.purge,
@@ -11,7 +11,8 @@ vi.mock('../../api/_services/autoService.js', () => ({
 vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ processPendingFlyerJobs: mocks.flyers }));
 vi.mock('../../api/_repositories/aiOperationsRepository.js', () => ({ pruneAiUsage: mocks.pruneUsage }));
 vi.mock('../../api/_services/aiCatalogService.js', () => ({ runWeeklyCatalogReview: mocks.weeklyReview }));
-vi.mock('@vercel/functions', () => ({ waitUntil: mocks.waitUntil }));
+vi.mock('../../api/_services/photoRelocationService.js', () => ({ relocateLegacyVehiclePhotos: mocks.relocate }));
+vi.mock('@vercel/functions', () => ({ waitUntil: mocks.waitUntil, invalidateByTag: mocks.invalidate }));
 import handler from '../../api/autos.js';
 
 const secret = 'independent-daily-maintenance-secret';
@@ -27,6 +28,7 @@ beforeEach(() => {
   mocks.flyers.mockResolvedValue({ processed: 0 });
   mocks.pruneUsage.mockResolvedValue(undefined);
   mocks.weeklyReview.mockResolvedValue(undefined);
+  mocks.relocate.mockResolvedValue({ movedIds: [], failures: 0, timedOut: false });
   mocks.catalog.mockResolvedValue({ total: 0, data: [] });
   vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -50,6 +52,15 @@ describe('authenticated daily maintenance', () => {
     expect(mocks.purge).not.toHaveBeenCalled();
     expect(mocks.catalog).not.toHaveBeenCalled();
     expect(mocks.flyers).not.toHaveBeenCalled();
+    expect(mocks.relocate).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the public catalog and only the updated detail pages after relocating photos', async () => {
+    vi.stubEnv('VERCEL', '1');
+    mocks.relocate.mockResolvedValueOnce({ movedIds: ['one'], failures: 0, timedOut: false });
+    expect((await call({ headers: { authorization } })).statusCode).toBe(200);
+    await mocks.waitUntil.mock.calls[0][0];
+    expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith(['public-catalog', 'public-auto-one']);
   });
 
   it('fails closed when the deployment has no CRON_SECRET', async () => {

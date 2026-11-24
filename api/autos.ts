@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.ts';
-import { waitUntil } from '@vercel/functions';
+import { invalidateByTag, waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler } from './_lib/apiHandler.ts';
 import { getCatalog, getUnassignedAutos, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.ts';
 import { processPendingFlyerJobs } from './_services/flyerAnalysisService.ts';
@@ -12,6 +13,7 @@ import { withServerTiming } from './_lib/serverTiming.ts';
 import { pruneChatLogs } from './_repositories/chatLogsRepository.ts';
 import { pruneAiUsage } from './_repositories/aiOperationsRepository.ts';
 import { runWeeklyCatalogReview } from './_services/aiCatalogService.ts';
+import { relocateLegacyVehiclePhotos } from './_services/photoRelocationService.ts';
 
 export const config = { maxDuration: 300 };
 
@@ -49,7 +51,17 @@ export default createRouter({
           console.warn('[maintenance] No se completó el mantenimiento de IA.');
         }
       });
-      try { waitUntil(Promise.all([flyers, chatRetention, aiMaintenance])); } catch { /* El servidor local deja completar la promesa. */ }
+      const photoRelocation = relocateLegacyVehiclePhotos().then(async ({ movedIds, failures, timedOut }) => {
+        if (movedIds.length || failures || timedOut) {
+          console.info('[maintenance] Reubicación de fotos:', { moved: movedIds.length, failures, timedOut });
+        }
+        if (movedIds.length && process.env.VERCEL === '1') {
+          await invalidateByTag(['public-catalog', ...movedIds.map(id => `public-auto-${id}`)]);
+        }
+      }).catch(error => {
+        console.error('[maintenance] No se completó la reubicación de fotos:', error instanceof Error ? error.name : 'unknown');
+      });
+      try { waitUntil(Promise.all([flyers, chatRetention, aiMaintenance, photoRelocation])); } catch { /* El servidor local deja completar la promesa. */ }
       console.info('[maintenance] Papelera depurada:', { retentionDays: 30, purged: purge.purged });
       return res.json(purge);
     }
@@ -87,6 +99,9 @@ export default createRouter({
   }),
   POST: apiHandler({ auth: true }, async (req, res) => {
     const action = req.query?.action;
+    if (action === 'allocate-id') {
+      return res.json({ id: randomUUID() });
+    }
     if (action === 'empty-trash') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.json(await emptyTrash());

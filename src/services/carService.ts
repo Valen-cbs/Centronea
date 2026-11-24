@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod';
 import { api } from '../lib/apiClient.js';
-import { carFieldsSchema } from '../../shared/carSchemas.js';
+import { carFieldsSchema, carIdSchema } from '../../shared/carSchemas.js';
 import { MAX_CAR_PHOTOS } from '../../shared/constants.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
@@ -46,10 +46,10 @@ export interface SaveCarInput {
 
 export type VehicleSaveProgress = PhotoUploadProgress | { phase: 'saving-vehicle' };
 
-export async function saveCar({ id, expectedRevision, creation, values, existingPhotos = [], newFiles = [], onProgress, assertSession }: SaveCarInput) {
+export async function saveCar({ id, expectedRevision, creation = {}, values, existingPhotos = [], newFiles = [], onProgress, assertSession }: SaveCarInput) {
   assertSession?.();
-  const pending = !id ? creation?.pending : undefined;
-  const fields = creation ? JSON.stringify(values) : '';
+  const pending = !id ? creation.pending : undefined;
+  const fields = !id ? JSON.stringify(values) : '';
   if (pending) {
     if (fields !== pending.fields || newFiles.length !== pending.files.length || newFiles.some((file, i) => file !== pending.files[i])) {
       throw new Error('La publicación anterior no se pudo confirmar. Revisá el inventario antes de enviar un borrador distinto.');
@@ -64,10 +64,14 @@ export async function saveCar({ id, expectedRevision, creation, values, existing
     ...newFiles.map(file => ({ pendingFile: file, history: file.history || [] }))];
   const files = [...new Set(photos.flatMap(photo => [photo.pendingFile,
     ...(photo.history || []).map(revision => revision.file)]).filter((file): file is File => Boolean(file)))];
-  const uploadedUrls = assertSession ? await uploadCarImages(files, id, onProgress, assertSession)
+  // El alta usa el mismo UUID para el prefijo de R2 y la clave de idempotencia.
+  const creationId = id ? undefined : globalThis.crypto?.randomUUID?.()
+    ?? carIdSchema.parse((await api.post<{ id: string }>('/api/autos?action=allocate-id')).id);
+  const photoOwnerId = id || creationId;
+  const uploadedUrls = assertSession ? await uploadCarImages(files, photoOwnerId, onProgress, assertSession)
     : onProgress
-    ? await uploadCarImages(files, id, onProgress)
-    : await uploadCarImages(files, id);
+    ? await uploadCarImages(files, photoOwnerId, onProgress)
+    : await uploadCarImages(files, photoOwnerId);
   const uploaded = new Map(files.map((file, index) => [file, uploadedUrls[index]]));
   const resolveUrl = (photo: VehiclePhotoRevision) => photo.file ? uploaded.get(photo.file) : photo.url;
   let payload: CarPayload;
@@ -82,8 +86,8 @@ export async function saveCar({ id, expectedRevision, creation, values, existing
     await compensateUpload(uploadedUrls, error);
     throw error;
   }
-  if (!id && creation && typeof globalThis.crypto?.randomUUID === 'function') {
-    creation.pending = { id: globalThis.crypto.randomUUID(), fields, files: [...newFiles], payload, uploadedUrls };
+  if (creationId) {
+    creation.pending = { id: creationId, fields, files: [...newFiles], payload, uploadedUrls };
   }
   return submitVehicle(payload, uploadedUrls, { id, expectedRevision, creation, onProgress, assertSession });
 }

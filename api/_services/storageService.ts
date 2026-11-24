@@ -1,5 +1,5 @@
 import { HttpError } from '../_lib/httpError.ts';
-import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, CopyObjectCommand } from '@aws-sdk/client-s3';
 import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.ts';
 import { getThumbnailKey } from '../../shared/photoVariants.ts';
 import { MAX_EDITABLE_IMAGE_BYTES } from '../../shared/mediaTransport.ts';
@@ -39,6 +39,47 @@ function getR2Client() {
 
 export function resetR2ClientForTests() {
   cachedR2Client = null;
+}
+
+/** Copia un par inmutable y verifica ambas variantes antes de publicar su destino. */
+export async function copyStoredPhotoPair(source: string, target: string, abortSignal: AbortSignal) {
+  const bucket = process.env.R2_BUCKET_NAME;
+  const sourceThumbnail = getThumbnailKey(source);
+  const targetThumbnail = getThumbnailKey(target);
+  if (!bucket || !sourceThumbnail || !targetThumbnail) throw new Error('No se pudo validar el par de fotos.');
+  const r2 = getR2Client();
+  const head = (key: string) => r2.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), { abortSignal });
+
+  await Promise.all([[source, target], [sourceThumbnail, targetThumbnail]].map(async ([from, to]) => {
+    const original = await head(from);
+    if (!original.ETag || !original.ContentLength || !original.ContentType?.startsWith('image/')) {
+      throw new Error('No se pudo verificar la foto de origen.');
+    }
+    const current = await head(to).catch(error => {
+      if (error?.$metadata?.httpStatusCode === 404) return null;
+      throw error;
+    });
+    if (!current) {
+      const copy = new CopyObjectCommand({
+        Bucket: bucket, Key: to, CopySource: [bucket, ...from.split('/')].map(encodeURIComponent).join('/'),
+        CopySourceIfMatch: original.ETag,
+      });
+      copy.middlewareStack.add(next => async args => {
+        const request = args.request as { headers: Record<string, string> };
+        request.headers['cf-copy-destination-if-none-match'] = '*';
+        return next(args);
+      }, { step: 'build' });
+      await r2.send(copy, { abortSignal }).catch(error => {
+        // Otra instancia pudo completar el mismo destino. Verificarlo igual.
+        if (error?.$metadata?.httpStatusCode !== 412) throw error;
+      });
+    }
+    const copied = current ?? await head(to);
+    if (copied.ETag !== original.ETag || copied.ContentLength !== original.ContentLength ||
+        copied.ContentType !== original.ContentType || copied.CacheControl !== original.CacheControl) {
+      throw new Error('La copia de la foto no coincide con el origen.');
+    }
+  }));
 }
 
 // Lectura administrativa para editar sin depender del CORS del dominio público.

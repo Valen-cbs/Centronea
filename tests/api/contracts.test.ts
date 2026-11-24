@@ -169,6 +169,14 @@ describe('HTTP contracts through services and repository', () => {
     }
     expect(sql).not.toHaveBeenCalled();
   });
+  it('allocates a vehicle UUID for an authenticated upload without writing inventory', async () => {
+    const request = { method: 'POST', query: { action: 'allocate-id' } };
+    expect((await call(autos, request)).statusCode).toBe(401);
+    const result = await call(autos, { ...request, auth: true });
+    expect(result.statusCode).toBe(200);
+    expect(result.body.id).toMatch(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
+    expect(sql).not.toHaveBeenCalled();
+  });
   it.each([
     { handler: autos, request: { method: 'POST', headers: { 'idempotency-key': id } }, status: 201, write: 'INSERT INTO autos' },
     { handler: detail, request: { method: 'PUT', query: { id }, headers: { 'x-vehicle-revision': 'old' } }, status: 200, write: 'UPDATE autos' },

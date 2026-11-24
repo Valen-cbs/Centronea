@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DeleteObjectsCommandInput, GetObjectCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
+import type { CopyObjectCommandInput, DeleteObjectsCommandInput, GetObjectCommandInput, HeadObjectCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
 const { send, enqueue } = vi.hoisted(() => ({ send: vi.fn(), enqueue: vi.fn() }));
 vi.mock('../../api/_repositories/mediaCleanupRepository.js', () => ({ enqueueMediaCleanup: enqueue }));
 vi.mock('@aws-sdk/client-s3', () => ({
   S3Client: class { send = send; },
   GetObjectCommand: class { constructor(readonly input: GetObjectCommandInput) {} },
+  HeadObjectCommand: class { constructor(readonly input: HeadObjectCommandInput) {} },
+  CopyObjectCommand: class {
+    middlewareStack = { add: vi.fn() };
+    constructor(readonly input: CopyObjectCommandInput) {}
+  },
   PutObjectCommand: class { constructor(readonly input: PutObjectCommandInput) {} },
   DeleteObjectsCommand: class { constructor(readonly input: DeleteObjectsCommandInput) {} },
 }));
-import { readImageForEditing, deleteImagesFromR2, uploadImage, uploadImagePair, resetR2ClientForTests } from '../../api/_services/storageService.js';
+import { readImageForEditing, deleteImagesFromR2, uploadImage, uploadImagePair, resetR2ClientForTests, copyStoredPhotoPair } from '../../api/_services/storageService.js';
 beforeEach(() => { resetR2ClientForTests(); enqueue.mockReset().mockResolvedValue(1); send.mockReset().mockResolvedValue({}); for(const key of ['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET_NAME']) vi.stubEnv(key,'test'); vi.stubEnv('R2_PUBLIC_URL','https://photos.example'); });
 afterEach(() => { resetR2ClientForTests(); vi.unstubAllEnvs(); });
 it('lee para edición sólo objetos propios sin descargar URLs arbitrarias', async () => {
@@ -64,6 +69,29 @@ const fullKey = 'autos/uploads/foto-00000000-0000-4000-8000-000000000001-full.we
 const thumbnailKey = fullKey.replace('-full.', '-thumb.');
 const image = { buffer: Buffer.from('full'), mimeType: 'image/webp' };
 const thumbnail = { buffer: Buffer.from('thumb'), mimeType: 'image/webp' };
+
+it('verifies each copy and reuses a matching target when a relocation is retried', async () => {
+  const target = fullKey.replace('/uploads/', '/00000000-0000-4000-8000-000000000002/');
+  const attributes = { ETag: '"image-content"', ContentLength: 4, ContentType: 'image/webp' };
+  const objects = new Map([[fullKey, attributes], [thumbnailKey, attributes]]);
+  send.mockImplementation(async ({ input }) => {
+    if (input.CopySource) {
+      objects.set(input.Key, objects.get(input.CopySource.slice('test/'.length))!);
+      return {};
+    }
+    if (!objects.has(input.Key)) throw Object.assign(new Error('missing'), { $metadata: { httpStatusCode: 404 } });
+    return objects.get(input.Key);
+  });
+  const signal = AbortSignal.timeout(5000);
+  await copyStoredPhotoPair(fullKey, target, signal);
+  expect(send.mock.calls.filter(([cmd]) => cmd.input.CopySource)).toHaveLength(2);
+  expect(objects.get(target.replace('-full.', '-thumb.'))).toEqual(attributes);
+  send.mockClear();
+  await copyStoredPhotoPair(fullKey, target, signal);
+  expect(send.mock.calls.filter(([cmd]) => cmd.input.CopySource)).toHaveLength(0);
+  objects.set(target.replace('-full.', '-thumb.'), { ...attributes, ETag: '"different-content"' });
+  await expect(copyStoredPhotoPair(fullKey, target, signal)).rejects.toThrow('no coincide');
+});
 
 it('uploads both immutable variants before returning the original URL', async () => {
   await expect(uploadImagePair(image, thumbnail, fullKey)).resolves.toBe(`https://photos.example/${fullKey}`);

@@ -20,7 +20,8 @@ it('guarda las ediciones y sus versiones anteriores sin mover la portada', async
     { url: 'blob:current', pendingFile: current, history: [{ file: original, savedAt }] },
     { url: 'https://photos.example/autos/second.webp', history: [] },
   ] });
-  expect(deps.upload).toHaveBeenCalledWith([current, original], undefined);
+  const publicationId = deps.api.post.mock.calls[0][2].headers['Idempotency-Key'];
+  expect(deps.upload).toHaveBeenCalledWith([current, original], publicationId);
   expect(deps.api.post.mock.calls[0][1]).toMatchObject({
     fotos: ['https://photos.example/autos/current.webp', 'https://photos.example/autos/second.webp'],
     fotos_historial: { 'https://photos.example/autos/current.webp': [{ url: 'https://photos.example/autos/original.webp', savedAt }] },
@@ -56,6 +57,7 @@ it('reintenta una publicación incierta con la misma clave y las fotos ya subida
   expect(deps.upload).toHaveBeenCalledOnce();
   expect(deps.remove).not.toHaveBeenCalled();
   expect(deps.api.post.mock.calls[0][2].headers['Idempotency-Key']).toEqual(expect.any(String));
+  expect(deps.upload.mock.calls[0][1]).toBe(deps.api.post.mock.calls[0][2].headers['Idempotency-Key']);
   expect(deps.api.post.mock.calls.every(call => JSON.stringify(call) === JSON.stringify(deps.api.post.mock.calls[0]))).toBe(true);
   expect(creation.pending).toBeUndefined();
 });
@@ -80,16 +82,24 @@ it.each([
   ['update', {}],
 ])('returns a confirmed %s when browser crypto is %j', async (action, browserCrypto) => {
   vi.stubGlobal('crypto', browserCrypto);
-  const response = { ...accepted, id: 'one' };
-  const method = action === 'update' ? 'put' : 'post';
-  deps.api[method].mockResolvedValue(response);
+  const id = '00000000-0000-4000-8000-000000000001';
+  const response = { ...accepted, id };
+  if (action === 'create') deps.api.post.mockResolvedValueOnce({ id }).mockResolvedValueOnce(response);
+  else deps.api.put.mockResolvedValueOnce(response);
   const listener = vi.fn();
   window.addEventListener('centronea:admin-inventory-changed', listener);
   try {
-    await expect(saveCar({ ...input, ...(action === 'update' ? { id: 'one' } : {}) })).resolves.toEqual(response);
-    expect(deps.api[method]).toHaveBeenCalledOnce();
+    await expect(saveCar({ ...input, ...(action === 'update' ? { id } : {}) })).resolves.toEqual(response);
+    expect(deps.upload).toHaveBeenCalledExactlyOnceWith(input.newFiles, id);
+    if (action === 'create') {
+      expect(deps.api.post).toHaveBeenNthCalledWith(1, '/api/autos?action=allocate-id');
+      expect(deps.api.post).toHaveBeenNthCalledWith(2, '/api/autos', expect.any(Object), { headers: { 'Idempotency-Key': id } });
+    } else {
+      expect(deps.api.post).not.toHaveBeenCalled();
+      expect(deps.api.put).toHaveBeenCalledOnce();
+    }
     expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.calls[0][0].detail).toMatchObject({ action, id: 'one', nonce: expect.any(String) });
+    expect(listener.mock.calls[0][0].detail).toMatchObject({ action, id, nonce: expect.any(String) });
     expect(deps.remove).not.toHaveBeenCalled();
   } finally {
     window.removeEventListener('centronea:admin-inventory-changed', listener);
