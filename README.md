@@ -120,7 +120,7 @@ Usá `MIGRATION_DATABASE_URL` con la conexión del propietario del esquema. `npm
 
 En una base existente que ya tiene el historial hasta la migración 014, ejecutá primero `npm run migrate -- --baseline`. El comando verifica columnas y triggers de esa instalación y registra el historial. Luego ejecutá `npm run migrate` para aplicar la 015, que incorpora la reserva de trabajos de limpieza de fotos. Si el esquema quedó en una versión intermedia, revisá primero el estado en una copia de la base. Aplicá las migraciones y, si usás el rol restringido, actualizá sus concesiones antes de desplegar. [Permisos del rol de aplicación](docs/security-runtime-role.sql)
 
-Vercel comprueba en modo de solo lectura el esquema de la migración 016 y los permisos del rol configurado en `DATABASE_URL` antes de compilar. Si falta la migración o sus permisos, la compilación se detiene. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
+Antes de publicar, Vercel verifica la migración 016 y los permisos de `DATABASE_URL`. Si faltan en Production y esa conexión tiene permisos de propietario, el despliegue puede aplicar las migraciones 015 y 016 pendientes en una sola transacción. Para registrar una instalación previa verifica primero el esquema de la versión 014. Con un rol restringido corresponde aplicar las migraciones con `MIGRATION_DATABASE_URL` antes de desplegar. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
 
 ### OCR de financiación y stock en memoria
 

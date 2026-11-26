@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node --experimental-strip-types scripts/check-admin-operation-schema.mts && npm run build",
+  "buildCommand": "npm run build && node --experimental-strip-types scripts/check-admin-operation-schema.mts --prepare-production",
   "regions": ["gru1"],
   "crons": [
     {

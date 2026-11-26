@@ -1,5 +1,8 @@
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { neon } from '@neondatabase/serverless';
+import type { Client } from '@neondatabase/serverless';
+import { migrateAdminOperations } from './migrate.mts';
 
 export const adminOperationSchemaQuery = `
   WITH relations AS (
@@ -24,21 +27,50 @@ export const adminOperationSchemaQuery = `
   ) AS ready FROM relations
 `;
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+async function checkSchema(databaseUrl: string) {
   try {
-    const databaseUrl = process.env.DATABASE_URL;
-    if (!databaseUrl) throw new Error('DATABASE_URL ausente');
     const [state] = await neon(databaseUrl).query(adminOperationSchemaQuery, [], {
       fetchOptions: { signal: AbortSignal.timeout(15_000) },
     });
-    if (state?.ready !== true) {
-      console.error('El esquema o los permisos de la migración 016 no están disponibles en la base de este despliegue.');
-      process.exitCode = 1;
-    } else {
-      console.info('Esquema y permisos de operaciones administrativas verificados.');
-    }
+    return state?.ready === true;
   } catch {
-    console.error('No se pudo comprobar la migración 016 con DATABASE_URL.');
+    throw new Error('No se pudo comprobar la migración 016 con DATABASE_URL.');
+  }
+}
+
+async function prepareProductionSchema(databaseUrl: string) {
+  const { Client: PgClient } = createRequire(import.meta.url)('pg') as { Client: typeof Client };
+  const client = new PgClient({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
+  try {
+    await client.connect();
+  } catch {
+    throw new Error('No se pudo abrir la conexión PostgreSQL para la migración 016. El esquema no se modificó.');
+  }
+  try {
+    const applied = await migrateAdminOperations(client, async () => {
+      const { rows: [state] } = await client.query<{ ready: boolean }>(adminOperationSchemaQuery);
+      return state?.ready === true;
+    });
+    for (const name of applied) console.info(`Migración aplicada en producción: ${name}`);
+  } finally {
+    await client.end();
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  try {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) throw new Error('DATABASE_URL no está configurada en este despliegue.');
+    let ready = await checkSchema(databaseUrl);
+    if (!ready && process.env.VERCEL_ENV === 'production' && process.argv.includes('--prepare-production')) {
+      await prepareProductionSchema(databaseUrl);
+      ready = await checkSchema(databaseUrl);
+    }
+    if (!ready) throw new Error('El esquema o los permisos de la migración 016 no están disponibles en la base de este despliegue.');
+    console.info('Esquema y permisos de operaciones administrativas verificados.');
+  } catch (error) {
+    if (error instanceof Error && !('code' in error)) console.error(error.message);
+    else console.error('PostgreSQL rechazó la preparación de la migración 016.');
     process.exitCode = 1;
   }
 }

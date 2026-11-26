@@ -26,7 +26,7 @@ import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, m
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
 import { defaultAiPolicy } from '../../shared/aiPolicy.js';
-import { migrate } from '../../scripts/migrate.mts';
+import { migrate, migrateAdminOperations } from '../../scripts/migrate.mts';
 import { listLegacyVehiclePhotos, relocateVehiclePhotoReferences } from '../../api/_repositories/photoRelocationRepository.js';
 import { relocateLegacyVehiclePhotos } from '../../api/_services/photoRelocationService.js';
 import * as storageService from '../../api/_services/storageService.js';
@@ -168,6 +168,40 @@ it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
     } finally {
       try { await other.query('RESET search_path'); } finally { other.release(); }
     }
+  });
+});
+
+it('prepara el despliegue sobre el esquema previo y revierte todo si la comprobación final falla', async () => {
+  await inMigrationSchema(async (connection, name) => {
+    await migrate(connection);
+    await connection.query(`
+      DROP TABLE centronea_schema_migrations, admin_operation_receipts;
+      ALTER TABLE autos DROP COLUMN edit_revision;
+      ALTER TABLE configuracion DROP COLUMN revision;
+      ALTER TABLE media_cleanup_jobs DROP COLUMN lease_until;
+      DROP TRIGGER trg_autos_edit_revision ON autos;
+      DROP TRIGGER trg_config_edit_revision ON configuracion;
+      INSERT INTO autos (marca, modelo, anio, kilometros) VALUES ('Ford', 'Focus', 2019, 1000);
+      INSERT INTO configuracion (clave, valor) VALUES ('usd_to_ars_rate', '1500');
+      GRANT USAGE ON SCHEMA ${name} TO ${restrictedRole}
+    `);
+    const ready = async () => (await connection.query(adminOperationSchemaQuery)).rows[0]?.ready === true;
+
+    await connection.query(`SET ROLE ${restrictedRole}`);
+    try {
+      await expect(migrateAdminOperations(connection, ready)).rejects.toThrow('propietario del esquema');
+    } finally {
+      await connection.query('RESET ROLE');
+    }
+    await expect(migrateAdminOperations(connection, async () => false)).rejects.toThrow('siguen incompletos');
+    expect((await connection.query("SELECT to_regclass('centronea_schema_migrations') AS history")).rows).toEqual([{ history: null }]);
+    expect(await ready()).toBe(false);
+
+    expect(await migrateAdminOperations(connection, ready)).toEqual(['015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql']);
+    expect(await migrateAdminOperations(connection, ready)).toEqual([]);
+    expect(await migrate(connection)).toEqual([]);
+    expect((await connection.query('SELECT marca, modelo FROM autos')).rows).toEqual([{ marca: 'Ford', modelo: 'Focus' }]);
+    expect((await connection.query("SELECT valor FROM configuracion WHERE clave = 'usd_to_ars_rate'")).rows).toEqual([{ valor: '1500' }]);
   });
 });
 
