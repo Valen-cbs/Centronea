@@ -12,24 +12,32 @@ import { normalizeAutoRow } from '../../src/lib/carNormalizer.js';
 import { adminWork } from '../../src/services/adminWork.js';
 import type { AutoCatalogItem } from '../../src/types/domain.js';
 
-const { savePhoto } = vi.hoisted(() => ({
+const { savePhoto, restorePhoto } = vi.hoisted(() => ({
   savePhoto: vi.fn<typeof import('../../src/services/vehicleCommands.js').commitCarPhoto>(),
+  restorePhoto: vi.fn<typeof import('../../src/services/vehicleCommands.js').restoreCarPhoto>(),
 }));
 vi.mock('../../src/services/vehicleCommands.js', async importOriginal => ({
   ...await importOriginal<typeof import('../../src/services/vehicleCommands.js')>(),
   commitCarPhoto: savePhoto,
+  restoreCarPhoto: restorePhoto,
 }));
 beforeEach(() => {
+  savePhoto.mockReset();
+  restorePhoto.mockReset();
   sessionStorage.setItem('centronea_admin_session', JSON.stringify({ token: crypto.randomUUID(), username: crypto.randomUUID() }));
   adminWork.syncSession();
 });
 vi.mock('../../src/components/admin/PhotoEditor.jsx', () => ({
-  default: ({ onApply, onClose }: React.ComponentProps<typeof PhotoEditor>) => (
+  default: ({ onApply, onRestoreOriginal, onClose }: React.ComponentProps<typeof PhotoEditor>) => (
     <div role="dialog" aria-label="Editor">
       <button onClick={async () => {
         await onApply(new File(['crop'], 'crop.webp', { type: 'image/webp' }));
         onClose();
       }}>Guardar foto</button>
+      {onRestoreOriginal && <button onClick={async () => {
+        await onRestoreOriginal();
+        onClose();
+      }}>Restablecer original</button>}
     </div>
   ),
 }));
@@ -84,5 +92,28 @@ describe('vehicle galleries across inventory states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar página' }));
     expect(screen.queryByRole('button', { name: 'Ver fotos de Toyota Corolla' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Galería' })).toBeDefined();
+  });
+  it('restaura la primera versión y deja navegar mientras espera un recorte pendiente', async () => {
+    const original = '/original.webp';
+    let confirmCrop!: (receipt: Awaited<ReturnType<typeof savePhoto>>) => void;
+    let confirmRestore!: (receipt: Awaited<ReturnType<typeof restorePhoto>>) => void;
+    savePhoto.mockImplementationOnce(() => new Promise(resolve => { confirmCrop = resolve; }));
+    restorePhoto.mockImplementationOnce(() => new Promise(resolve => { confirmRestore = resolve; }));
+    render(<AdminVehicleGallery auto={{ ...car, fotos_historial: {
+      '/cover.webp': [{ url: original, savedAt: '2026-01-01' }, { url: '/earlier.webp', savedAt: '2026-01-02' }],
+    } }} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Editar foto' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar foto' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar foto' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restablecer original' }));
+    await waitFor(() => expect(screen.getByAltText('Foto actual').getAttribute('src')).toBe(original));
+    expect(restorePhoto).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByAltText('Foto actual').getAttribute('src')).toBe('/interior.webp');
+    confirmCrop({ ok: true, version: '2', fotos: ['/cropped.webp', '/interior.webp'] });
+    await waitFor(() => expect(restorePhoto).toHaveBeenCalledWith(
+      { id: car.id, index: 0, originalUrl: '/cropped.webp', url: original }, expect.any(Function), expect.any(String)));
+    confirmRestore({ ok: true, version: '3', fotos: [original, '/interior.webp'], photoHistory: [] });
+    await waitFor(() => expect(adminWork.snapshot().at(-1)?.status).toBe('confirmed'));
   });
 });

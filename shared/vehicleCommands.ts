@@ -8,6 +8,7 @@ export const autoPhotoUpdateSchema = z.object({
   originalUrl: photoUrlSchema,
   url: photoUrlSchema,
 }).strict();
+const photoHistorySchema = z.array(z.object({ url: photoUrlSchema, savedAt: z.string() }));
 
 export const autoOwnerAssignmentSchema = z.object({
   propietario: z.enum(CAR_OWNERS),
@@ -23,7 +24,7 @@ export type ReplacePhotoCommand = z.output<typeof autoPhotoUpdateSchema>;
 export type AssignOwnerBody = z.input<typeof autoOwnerAssignmentSchema>;
 export type AssignOwnerCommand = z.output<typeof autoOwnerAssignmentSchema>;
 
-export type PhotoReplacementRow = { id: string; fotos: string[]; edit_revision?: string };
+export type PhotoReplacementRow = { id: string; fotos: string[]; edit_revision?: string; photo_history?: z.output<typeof photoHistorySchema> };
 export type OwnerAssignmentRow = AssignOwnerCommand & { id: string };
 
 const mutationReceiptSchema = z.object({
@@ -54,7 +55,7 @@ export const vehicleSectionReceiptSchema = mutationReceiptSchema.extend({
 });
 export const permanentDeleteReceiptSchema = mutationReceiptSchema.extend({ id: z.string().min(1), cleanupPending: z.boolean() });
 export const emptyTrashReceiptSchema = mutationReceiptSchema.extend({ count: z.number().int().nonnegative() });
-export const replacePhotoReceiptSchema = mutationReceiptSchema.extend({ fotos: z.array(photoUrlSchema) });
+export const replacePhotoReceiptSchema = mutationReceiptSchema.extend({ fotos: z.array(photoUrlSchema), photoHistory: photoHistorySchema.optional().catch(undefined) });
 export const assignOwnerReceiptSchema = mutationReceiptSchema.extend({
   id: z.string().min(1), propietario: z.enum(CAR_OWNERS), propietario_entidad: z.string().nullable(),
 });

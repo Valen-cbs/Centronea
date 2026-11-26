@@ -21,7 +21,7 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { assignAutoOwner, createAutoOnce, deleteAuto, emptyTrash, getAutoById, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
+import { assignAutoOwner, createAutoOnce, deleteAuto, emptyTrash, getAutoById, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, restoreAutoPhoto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, markMediaCleanupFailed } from '../../api/_repositories/mediaCleanupRepository.js';
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
@@ -798,6 +798,31 @@ it('confirma edición, historial y recibo una sola vez ante dos envíos simultá
     expect(await getAutoById(id, true)).toMatchObject({ fotos_historial: { cropped: [{ url: 'original' }] } });
     await expect(updateAutoPhoto(id, image, { ...operation, fingerprint: 'different' })).rejects.toMatchObject({ status: 409 });
     expect((await pool.query('SELECT count(*)::int AS count FROM admin_operation_receipts')).rows[0].count).toBe(1);
+  } finally {
+    runtime.sql = testSql(pool);
+  }
+});
+
+it('restablece solo el original de la posición y confirma una sola limpieza al reintentar', async () => {
+  const id = await createCar(['original', 'interior']);
+  await updateAutoPhoto(id, { index: 0, originalUrl: 'original', url: 'first-crop' });
+  await updateAutoPhoto(id, { index: 0, originalUrl: 'first-crop', url: 'second-crop' });
+  const photo = { index: 0, originalUrl: 'second-crop', url: 'original' };
+  const operation = { id: randomUUID(), fingerprint: 'restore-photo' };
+  runtime.sql = neonTransactionOnPostgres();
+  try {
+    for (const invalid of [{ ...photo, originalUrl: 'first-crop' }, { ...photo, url: 'first-crop' }, { ...photo, index: 1 }]) {
+      expect(await restoreAutoPhoto(id, invalid, { ...operation })).toBeNull();
+    }
+    const [first, replay] = await Promise.all([
+      restoreAutoPhoto(id, photo, { ...operation }), restoreAutoPhoto(id, photo, { ...operation }),
+    ]);
+    expect(first).toMatchObject({ fotos: ['original', 'interior'], edit_revision: '3', photo_history: [] });
+    expect(replay).toEqual(first);
+    expect(await getAutoById(id, true)).toMatchObject({ fotos_historial: {} });
+    expect(await getReferencedPhotos(['original', 'first-crop', 'second-crop'])).toEqual(['original']);
+    const { rows } = await pool.query("SELECT urls, next_attempt_at > now() + interval '48 hours' AS deferred FROM media_cleanup_jobs");
+    expect(rows).toEqual([{ urls: expect.arrayContaining(['first-crop', 'second-crop']), deferred: true }]);
   } finally {
     runtime.sql = testSql(pool);
   }

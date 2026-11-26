@@ -3,7 +3,7 @@ import { readAdminOperation } from '../_lib/adminOperation.ts';
 import { invalidateByTag, waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.ts';
 import { isPublishedVehicle } from '../../shared/vehiclePublication.ts';
-import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto } from '../_services/autoService.ts';
+import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto, restoreAutoPhoto } from '../_services/autoService.ts';
 import { autoUpdateSchema, autoIdQuerySchema, autoReadQuerySchema, autoActionQuerySchema, autoRepublishSchema, autoOwnerAssignmentSchema, autoPhotoUpdateSchema } from '../_schemas/autoSchemas.ts';
 import { verifyToken } from '../_lib/auth.ts';
 import { enforceRateLimit } from '../_lib/rateLimiter.ts';
@@ -70,8 +70,10 @@ export default createRouter({
     switch (action) {
       case 'assign-owner':
         return res.json(await assignAutoOwner(id, autoOwnerAssignmentSchema.parse(req.body), operation));
-      case 'update-photo': {
-        const receipt = await updateAutoPhoto(id, autoPhotoUpdateSchema.parse(req.body), operation);
+      case 'update-photo':
+      case 'restore-photo': {
+        const changePhoto = action === 'restore-photo' ? restoreAutoPhoto : updateAutoPhoto;
+        const receipt = await changePhoto(id, autoPhotoUpdateSchema.parse(req.body), operation);
         refreshPublicVehicle(id);
         return res.json(receipt);
       }

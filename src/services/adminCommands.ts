@@ -1,5 +1,5 @@
 import type { CarState } from '../../shared/vehiclePublication.js';
-import type { AssignOwnerBody, MutationReceipt, TrashTarget } from '../../shared/vehicleCommands.js';
+import type { AssignOwnerBody, MutationReceipt, ReplacePhotoBody, ReplacePhotoReceipt, TrashTarget } from '../../shared/vehicleCommands.js';
 import type { AutoCatalogItem } from '../types/domain.js';
 import type { VehicleId } from '../types/catalog.js';
 import { existingPhotoDraftId, type EditableVehiclePhoto, type UploadPhotoFile } from '../types/vehiclePhotos.js';
@@ -34,9 +34,13 @@ export const vehicleKey = (id: VehicleId) => `vehicle:${id}`;
 export const rateKey = 'config:usd_to_ars_rate';
 export type VehicleMove = 'trash' | 'restore' | 'sell' | 'unsell' | 'permanent-delete';
 
-export type AdminCommand = WorkCommand & (
+export type AdminPhotoCommand =
   | { kind: 'crop'; photo: Omit<PhotoEdit, 'file'> & { file?: File }; source?: string }
-  | { kind: 'save'; draft: VehicleDraft; vehicleId: string; base?: AutoCatalogItem; crops?: { id: string; index: number }[] }
+  | { kind: 'restore-photo'; photo: ReplacePhotoBody & { id: VehicleId }; source?: string };
+
+export type AdminCommand = WorkCommand & (
+  | AdminPhotoCommand
+  | { kind: 'save'; draft: VehicleDraft; vehicleId: string; base?: AutoCatalogItem; crops?: { id: string; index: number; restored?: boolean }[] }
   | { kind: 'move'; auto: AutoCatalogItem; action: VehicleMove; condition?: CarState; trashSource?: string }
   | { kind: 'assign-owner'; id: VehicleId; owner: AssignOwnerBody['propietario']; entity: string }
   | { kind: 'empty-trash'; targets: (TrashTarget & { source?: string })[] }
@@ -45,6 +49,7 @@ export type AdminCommand = WorkCommand & (
 
 export interface AdminReceipt extends MutationReceipt {
   fotos?: string[];
+  photoHistory?: ReplacePhotoReceipt['photoHistory'];
   value?: number;
   revision?: string;
   deletedAt?: string;
@@ -60,6 +65,7 @@ export function createAdminCommandExecutor(dependencies: {
   crop(photo: PhotoEdit, assertSession: () => void, operation: {
     id: string; url?: string; stage(url: string): Promise<void>;
   }): Promise<AdminReceipt>;
+  restorePhoto(photo: ReplacePhotoBody & { id: VehicleId }, assertSession: () => void, operationId: string): Promise<AdminReceipt>;
   assignOwner(id: VehicleId, owner: AssignOwnerBody['propietario'], entity: string, operationId: string): Promise<AdminReceipt>;
   moves: Record<VehicleMove, (reference: { id: VehicleId; republishCondition?: CarState; deletedAt?: string }, operationId: string) => Promise<AdminReceipt>>;
   emptyTrash(operationId: string, targets: TrashTarget[]): Promise<AdminReceipt>;
@@ -68,9 +74,11 @@ export function createAdminCommandExecutor(dependencies: {
   return async ({ id, command, preparation }: AdminWorkEntry, controls: Controls): Promise<AdminReceipt> => {
     controls.assertSession();
     switch (command.kind) {
-      case 'crop': {
+      case 'crop':
+      case 'restore-photo': {
         const originalUrl = command.source ? controls.previous(command.source)?.fotos?.[command.photo.index] : command.photo.originalUrl;
         if (!originalUrl) throw new Error('No se pudo identificar la versión anterior de la foto.');
+        if (command.kind === 'restore-photo') return dependencies.restorePhoto({ ...command.photo, originalUrl }, controls.assertSession, id);
         if (!command.photo.file) throw new Error('No se encontró el archivo del recorte.');
         return dependencies.crop({ ...command.photo, file: command.photo.file, originalUrl }, controls.assertSession, {
           id, url: preparation?.kind === 'photo' ? preparation.url : undefined,
@@ -81,7 +89,7 @@ export function createAdminCommandExecutor(dependencies: {
         const draft = fromVehicleDraft(command.draft);
         const base = [...(command.base?.fotos ?? [])];
         const slotIds = base.map(existingPhotoDraftId);
-        for (const { id: cropId, index } of command.crops ?? []) {
+        for (const { id: cropId, index, restored } of command.crops ?? []) {
           const crop = controls.previous(cropId);
           const revision = draft.expectedRevision;
           if (!crop?.editRevision || !crop.fotos || typeof revision !== 'string' || !revision.startsWith('edit:') ||
@@ -91,10 +99,13 @@ export function createAdminCommandExecutor(dependencies: {
           draft.existingPhotos = draft.existingPhotos.map(photo => {
             const url = crop.fotos?.[index];
             if (photo.id !== slotIds[index] || !url || url === photo.url) return photo;
+            if (restored && (photo.pendingFile || photo.url !== base[index])) {
+              throw new Error('Se restableció una foto que editaste en la ficha. Revisá la galería antes de volver a guardar.');
+            }
             const savedAt = new Date().toISOString();
             if (photo.pendingFile) return { ...photo, history: [...photo.history, { url, savedAt }] };
             if (photo.url !== base[index]) return photo;
-            return { ...photo, url, history: [...photo.history, { url: photo.url, savedAt }] };
+            return { ...photo, url, history: crop.photoHistory ?? (restored ? [] : [...photo.history, { url: photo.url, savedAt }]) };
           });
           base[index] = crop.fotos[index];
           draft.expectedRevision = `edit:${crop.editRevision}`;

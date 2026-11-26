@@ -45,10 +45,11 @@ export default function AdminCarEdit() {
     const revision = typeof input.expectedRevision === 'string' && input.expectedRevision.startsWith('edit:')
       ? input.expectedRevision.slice(5) : null;
     const crops = work.flatMap(entry => {
-      if (entry.command.kind !== 'crop' || !entry.command.keys.includes(key) || entry.status === 'failed') return [];
+      if ((entry.command.kind !== 'crop' && entry.command.kind !== 'restore-photo') ||
+          !entry.command.keys.includes(key) || entry.status === 'failed') return [];
       const relevant = entry.status === 'pending' || (revision != null && entry.receipt?.editRevision &&
         compareCatalogVersions(entry.receipt.editRevision, revision) > 0);
-      return relevant ? [{ id: entry.id, index: entry.command.photo.index }] : [];
+      return relevant ? [{ id: entry.id, index: entry.command.photo.index, restored: entry.command.kind === 'restore-photo' }] : [];
     });
     await adminWork.enqueue({
       kind: 'save', draft: toVehicleDraft(input), vehicleId: id, base: auto ?? undefined,

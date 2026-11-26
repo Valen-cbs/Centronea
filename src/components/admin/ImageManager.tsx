@@ -37,7 +37,7 @@ interface ImageManagerProps {
   onRemoveExistingPhoto: (photo: EditableVehiclePhoto) => void;
   onReorderExistingPhotos?: (photos: EditableVehiclePhoto[]) => void;
   onEditPhoto?: (id: string, file: File, isNew: boolean) => void;
-  onRestorePhoto?: (id: string, isNew: boolean) => void;
+  onRestorePhoto?: (id: string, isNew: boolean, target?: 'original') => void;
   disabled?: boolean;
 }
 
@@ -539,7 +539,8 @@ export default function ImageManager({
       {selectedPhoto && !disabled && <>
         {editing ? <PhotoEditor key={`${selectedPhoto.isNew}:${selectedPhoto.id}`} photo={selectedPhoto.photo}
           onApply={file => onEditPhoto?.(selectedPhoto.id, file, selectedPhoto.isNew)}
-          onRestore={() => onRestorePhoto?.(selectedPhoto.id, selectedPhoto.isNew)}
+          onRestore={onRestorePhoto && (() => onRestorePhoto(selectedPhoto.id, selectedPhoto.isNew))}
+          onRestoreOriginal={onRestorePhoto && (() => onRestorePhoto(selectedPhoto.id, selectedPhoto.isNew, 'original'))}
           onClose={() => setEditing(false)} />
           : <CarLightbox isOpen onClose={closePreview} photos={galleryUrls} currentIndex={selectedIndex}
             onNavigate={index => {

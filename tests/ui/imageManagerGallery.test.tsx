@@ -84,7 +84,7 @@ it('cancels back to the same viewer, restores its history and handles Escape one
   await screen.findByRole('dialog', { name: 'Galería de Fotos del vehículo' });
   fireEvent.click(screen.getByRole('button', { name: 'Recortar imagen' }));
   await screen.findByAltText('Imagen para recortar');
-  fireEvent.click(screen.getByRole('button', { name: 'Restaurar versión anterior' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restablecer original' }));
   await screen.findByRole('dialog', { name: 'Galería de Fotos del vehículo' });
   expect(screen.getByAltText('Fotos del vehículo').getAttribute('src')).toBe(originals[0]);
   fireEvent.click(screen.getByRole('button', { name: 'Recortar imagen' }));

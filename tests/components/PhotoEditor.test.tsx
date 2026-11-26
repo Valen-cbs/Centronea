@@ -30,6 +30,15 @@ it('sólo ofrece restaurar dentro del editor cuando hay una versión anterior', 
   expect(props.onClose).toHaveBeenCalledOnce();
   expect(props.onApply).not.toHaveBeenCalled();
 });
+it('mantiene abierto el editor si no puede encolar la restauración', async () => {
+  const onRestoreOriginal = vi.fn().mockRejectedValueOnce(new Error('No se pudo registrar el cambio.'));
+  const props = open({ quiet: true, onRestoreOriginal, photo: { ...photo, history: [{ url: photo.url, savedAt: '2026-01-01' }] } });
+  await screen.findByAltText('Imagen para recortar');
+  fireEvent.click(screen.getByRole('button', { name: 'Restablecer original' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo registrar el cambio.');
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(onRestoreOriginal).toHaveBeenCalledOnce();
+});
 it('cancelar descarta el recorte sin aplicar cambios al formulario', async () => {
   const props = open();
   await screen.findByAltText('Imagen para recortar');

@@ -153,21 +153,22 @@ export function useCarPhotosState(initialPhotos: ExistingPhotoInput[] = [], init
     }
   }, []);
 
-  const handleRestorePhoto = useCallback((id: string, isNew = false) => {
+  const handleRestorePhoto = useCallback((id: string, isNew = false, target?: 'original') => {
+    const original = target === 'original';
     if (isNew) {
       setNewFiles(previous => previous.map(photo => {
-        const revision = photo.history?.at(-1);
+        const revision = photo.history?.at(original ? 0 : -1);
         if (photo.id !== id || !photo.history || !revision) return photo;
         // No mutar una versión que aún puede estar en uso por el editor.
         const restored = new File([revision.file], revision.file.name, { type: revision.file.type });
-        Object.assign(restored, { id: photo.id, preview: revision.url, history: photo.history.slice(0, -1) });
+        Object.assign(restored, { id: photo.id, preview: revision.url, history: photo.history.slice(0, original ? 0 : -1) });
         return restored;
       }));
     } else {
       setExistingPhotos(previous => previous.map(photo => {
-        const revision = photo.history.at(-1);
+        const revision = photo.history.at(original ? 0 : -1);
         if (photo.id !== id || !revision) return photo;
-        return { ...photo, url: revision.url, pendingFile: revision.file, history: photo.history.slice(0, -1) };
+        return { ...photo, url: revision.url, pendingFile: revision.file, history: photo.history.slice(0, original ? 0 : -1) };
       }));
     }
   }, []);

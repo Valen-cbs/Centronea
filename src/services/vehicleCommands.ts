@@ -34,6 +34,16 @@ export async function saveCarPhoto(photo: PhotoEdit, assertSession?: () => void)
   return (await commitCarPhoto(photo, assertSession)).fotos;
 }
 
+export async function restoreCarPhoto({ id, ...body }: ReplacePhotoBody & { id: VehicleId },
+  assertSession: () => void, operationId: string): Promise<ReplacePhotoReceipt> {
+  assertSession();
+  const result = parseVehicleWriteReceipt(replacePhotoReceiptSchema,
+    await api.post(`/api/autos/${id}?action=restore-photo`, body, { headers: { 'X-Admin-Operation': operationId } }));
+  assertSession();
+  applyVehicleMutationEffects(result.version, 'update', id, {});
+  return result;
+}
+
 export async function commitCarPhoto({ id, index, originalUrl, file }: PhotoEdit, assertSession?: () => void, operation?: {
   id: string; url?: string; stage(url: string): Promise<void>;
 }): Promise<ReplacePhotoReceipt> {

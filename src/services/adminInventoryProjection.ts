@@ -4,6 +4,7 @@ import type { AdminVehicleRow, CatalogPage } from '../types/catalog.js';
 import type { AdminWorkEntry } from './adminCommands.js';
 import { compareCatalogVersions } from '../lib/catalogRevision.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
+import { projectAdminPhotoChange } from './adminPhotoProjection.js';
 
 export function projectAdminInventory(base: CatalogPage<AdminVehicleRow>, work: readonly AdminWorkEntry[],
   previews: ReadonlyMap<File, string> = new Map()): CatalogPage<AdminVehicleRow> {
@@ -40,15 +41,21 @@ export function projectAdminInventory(base: CatalogPage<AdminVehicleRow>, work: 
         changed = true;
         break;
       }
-      case 'crop': {
+      case 'crop':
+      case 'restore-photo': {
         const key = String(command.photo.id);
         const current = rows.get(key);
         if (!current) continue;
         const fotos = [...normalizeCarPhotos(current.fotos)];
-        const url = receipt?.fotos?.[command.photo.index] ?? (command.photo.file && previews.get(command.photo.file));
-        if (!url || fotos[command.photo.index] == null) continue;
-        fotos[command.photo.index] = url;
-        rows.set(key, { ...current, fotos, updated_at: date });
+        const currentUrl = fotos[command.photo.index];
+        if (!currentUrl) continue;
+        const change = projectAdminPhotoChange(command, receipt, currentUrl, current.fotos_historial ?? {}, date, previews);
+        if (!change) continue;
+        fotos[command.photo.index] = change.url;
+        const history = { ...current.fotos_historial };
+        if (!fotos.includes(currentUrl)) delete history[currentUrl];
+        if (change.revisions.length) history[change.url] = change.revisions;
+        rows.set(key, { ...current, fotos, fotos_historial: history, updated_at: date });
         changed = true;
         break;
       }

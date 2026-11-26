@@ -15,7 +15,7 @@ import { requiresRepublishCondition, type CarState } from '../../shared/vehicleP
 import { getPhotoReferenceAliases, publishedPhotoUrl } from '../_lib/r2PhotoUrls.ts';
 import type {
   AssignOwnerCommand, AssignOwnerReceipt, EmptyTrashReceipt, MutationReceipt, PermanentDeleteReceipt,
-  ReplacePhotoCommand, ReplacePhotoReceipt, VehicleDeleteReceipt, VehicleSaveReceipt,
+  PhotoReplacementRow, ReplacePhotoCommand, ReplacePhotoReceipt, VehicleDeleteReceipt, VehicleSaveReceipt,
 } from '../../shared/vehicleCommands.ts';
 export function toPublicAuto<Auto extends { fotos?: string[] | null }>(auto: Auto) {
   const publicAuto = projectPublicAuto(auto);
@@ -49,6 +49,14 @@ export const getUnassignedAutos = () => repository.getUnassignedAutos();
 
 export async function updateAutoPhoto(id: string, data: ReplacePhotoCommand, operation?: AdminOperation): Promise<ReplacePhotoReceipt> {
   const updated = await (operation ? repository.updateAutoPhoto(id, data, operation) : repository.updateAutoPhoto(id, data));
+  return confirmPhotoChange(id, updated, operation);
+}
+
+export async function restoreAutoPhoto(id: string, data: ReplacePhotoCommand, operation?: AdminOperation): Promise<ReplacePhotoReceipt> {
+  return confirmPhotoChange(id, await repository.restoreAutoPhoto(id, data, operation), operation);
+}
+
+async function confirmPhotoChange(id: string, updated: PhotoReplacementRow | null, operation?: AdminOperation): Promise<ReplacePhotoReceipt> {
   if (!updated) {
     if (!await repository.getAutoById(id, true)) throw new HttpError(404, 'Vehículo no encontrado');
     throw new HttpError(409, 'La foto cambió. Cerrá la galería y volvé a intentarlo.');
@@ -57,7 +65,8 @@ export async function updateAutoPhoto(id: string, data: ReplacePhotoCommand, ope
   if (operation?.version) invalidateData('config');
   const version = operation?.version ?? await readCommittedCatalogVersion();
   if (!operation?.replayed) dispatchBackgroundFlyerScan(id, updated.fotos);
-  return { ok: true, fotos: updated.fotos, version, ...(updated.edit_revision ? { editRevision: updated.edit_revision } : {}) };
+  return { ok: true, fotos: updated.fotos, version, ...(updated.edit_revision ? { editRevision: updated.edit_revision } : {}),
+    ...(updated.photo_history ? { photoHistory: updated.photo_history } : {}) };
 }
 
 export async function assignAutoOwner(id: string, data: AssignOwnerCommand, operation?: AdminOperation): Promise<AssignOwnerReceipt> {

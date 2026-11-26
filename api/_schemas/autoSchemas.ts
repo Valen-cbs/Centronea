@@ -13,7 +13,7 @@ export const autoReadQuerySchema = z.object({
   action: z.literal('fotos').optional(),
 }).transform(({ id, fotosOnly, action }) => ({ id, fotosOnly: fotosOnly || action === 'fotos' }));
 export const autoActionQuerySchema = autoIdQuerySchema.extend({
-  action: z.enum(['assign-owner', 'update-photo', 'restore', 'sell', 'unsell', 'permanent-delete'], { error: 'Acción no válida' }),
+  action: z.enum(['assign-owner', 'update-photo', 'restore-photo', 'restore', 'sell', 'unsell', 'permanent-delete'], { error: 'Acción no válida' }),
 });
 export const autoRepublishSchema = z.strictObject({ estado: z.enum(CAR_STATES).optional() });
 export const autoQuerySchema = z.object({

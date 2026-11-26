@@ -8,10 +8,15 @@ import { useDialogFocus } from '../../hooks/useDialogFocus.js';
 import { FULL_CROP, cropDimensions, fitCrop, loadEditableImage, loadPhotoPreview, moveCrop, renderPhotoEdit } from '../../lib/photoEditor.js';
 import './photo-editor.css';
 
-export default function PhotoEditor({ photo, onApply, onRestore, onClose, quiet = false }: {
+type RestorePhoto = () => void | Promise<unknown>;
+
+export default function PhotoEditor({ photo, onApply, onRestore, onRestoreOriginal, onClose, quiet = false }: {
   photo: { preview?: string; url?: string; history?: VehiclePhotoRevision[] };
   quiet?: boolean;
-  onApply: (file: File) => void | Promise<unknown>; onRestore: () => void; onClose: () => void;
+  onApply: (file: File) => void | Promise<unknown>;
+  onRestore?: RestorePhoto;
+  onRestoreOriginal?: RestorePhoto;
+  onClose: () => void;
 }) {
   const editorRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -108,6 +113,26 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose, quiet 
     }
   };
 
+  const restore = async (action: RestorePhoto) => {
+    if (applyingRef.current) return;
+    applyingRef.current = true;
+    setError('');
+    try {
+      const pending = action();
+      if (pending) {
+        setApplyStatus('Restableciendo imagen…');
+        await pending;
+      }
+      onClose();
+    } catch (error) {
+      setError((error instanceof Error && error.message) || 'No se pudo restablecer la imagen. Volvé a intentarlo.');
+    } finally {
+      applyingRef.current = false;
+      setApplyStatus('');
+    }
+  };
+
+  const revisionCount = photo.history?.length ?? 0;
   const endDrag = () => { dragRef.current = null; setAdjusting(false); };
 
   return createPortal(
@@ -115,8 +140,8 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose, quiet 
         <header className="photo-editor-header">
           <div className="photo-editor-heading">
             <h2 id={titleId}><Crop size={16} aria-hidden="true" />Recortar imagen</h2>
-            {!!photo.history?.length && <button type="button" className="photo-editor-restore" disabled={busy}
-              aria-label="Restaurar versión anterior" title="Restaurar versión anterior" onClick={() => { onRestore(); onClose(); }}>
+            {onRestore && revisionCount > (onRestoreOriginal ? 1 : 0) && <button type="button" className="photo-editor-restore" disabled={busy}
+              aria-label="Restaurar versión anterior" title="Restaurar versión anterior" onClick={() => restore(onRestore)}>
               <RotateCcw size={17} aria-hidden="true" />
             </button>}
           </div>
@@ -155,6 +180,8 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose, quiet 
               }}>{label}</button>
             )}
           </fieldset>
+          {onRestoreOriginal && revisionCount > 0 && <button type="button" className="photo-editor-restore photo-editor-restore-text"
+            disabled={busy} onClick={() => restore(onRestoreOriginal)}><RotateCcw size={16} aria-hidden="true" />Restablecer original</button>}
         </div>
       </section>
     , document.body);

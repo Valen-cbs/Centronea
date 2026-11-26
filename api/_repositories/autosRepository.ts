@@ -124,8 +124,39 @@ export async function updateAutoPhoto(
           jsonb_build_array(jsonb_build_object('url', ${originalUrl}::text, 'savedAt', ${new Date().toISOString()}::text))),
       updated_at = CURRENT_TIMESTAMP
     WHERE id = ${id} AND fotos[${index + 1}] = ${originalUrl} AND ${guard}
-    RETURNING id, fotos, edit_revision::text AS edit_revision
+    RETURNING id, fotos, edit_revision::text AS edit_revision, fotos_historial -> ${url}::text AS photo_history
   `);
+  return (rows[0] as PhotoReplacementRow | undefined) ?? null;
+}
+
+export async function restoreAutoPhoto(
+  id: string, { index, originalUrl, url }: ReplacePhotoCommand, operation?: AdminOperation,
+): Promise<PhotoReplacementRow | null> {
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
+    WITH previous AS (
+      SELECT fotos, fotos_historial FROM autos
+      WHERE id = ${id} AND fotos[${index + 1}] = ${originalUrl} AND ${guard}
+        AND fotos_historial -> ${originalUrl}::text -> 0 ->> 'url' = ${url}
+        AND ${originalUrl}::text <> ${url}::text
+      FOR UPDATE
+    ), restored AS (
+      UPDATE autos SET fotos[${index + 1}] = ${url},
+        fotos_historial = CASE WHEN cardinality(array_positions(previous.fotos, ${originalUrl})) > 1
+          THEN previous.fotos_historial ELSE previous.fotos_historial - ${originalUrl} END,
+        updated_at = CURRENT_TIMESTAMP
+      FROM previous WHERE autos.id = ${id}
+      RETURNING autos.id, autos.fotos, autos.fotos_historial, autos.edit_revision::text AS edit_revision
+    ), removed AS (
+      SELECT unnest(auto_photo_urls(previous.fotos, previous.fotos_historial)) AS url FROM previous
+      EXCEPT SELECT unnest(auto_photo_urls(restored.fotos, restored.fotos_historial)) AS url FROM restored
+    ), queued AS (
+      INSERT INTO media_cleanup_jobs (urls, next_attempt_at)
+      SELECT array_agg(url), now() + interval '49 hours' FROM removed HAVING count(*) > 0
+    ), result AS (
+      SELECT id, fotos, edit_revision, COALESCE(fotos_historial -> ${url}::text, '[]'::jsonb) AS photo_history FROM restored
+    )
+    ${sql.unsafe(operation ? '' : 'SELECT * FROM result')}
+  `, true);
   return (rows[0] as PhotoReplacementRow | undefined) ?? null;
 }
 

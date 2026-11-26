@@ -3,11 +3,12 @@ import { exchangeRateReceiptSchema, EXCHANGE_RATE_KEY } from '../../shared/excha
 import { api } from '../lib/apiClient.js';
 import { parseVehicleWriteReceipt } from './vehicleMutationEffects.js';
 import { deleteCar, emptyTrashCars, markCarSold, permanentlyDeleteCar, restoreCar, saveCar, unmarkCarSold } from './carService.js';
-import { assignCarOwner, commitCarPhoto } from './vehicleCommands.js';
+import { assignCarOwner, commitCarPhoto, restoreCarPhoto } from './vehicleCommands.js';
 
 export const executeAdminCommand = createAdminCommandExecutor({
   save: saveCar,
   crop: commitCarPhoto,
+  restorePhoto: restoreCarPhoto,
   assignOwner: assignCarOwner,
   moves: { trash: deleteCar, restore: restoreCar, sell: markCarSold, unsell: unmarkCarSold, 'permanent-delete': permanentlyDeleteCar },
   emptyTrash: emptyTrashCars,
