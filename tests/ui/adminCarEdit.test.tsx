@@ -9,7 +9,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { normalizeAutoRow } from '../../src/lib/carNormalizer.js';
 import AdminCarEdit from '../../src/pages/AdminCarEdit.jsx';
-import * as carService from '../../src/services/carService.js';
+import { adminWork } from '../../src/services/adminWork.js';
 import * as autoDetailHook from '../../src/hooks/useAutoDetail.js';
 import * as authHook from '../../src/hooks/useAdminAuth.js';
 
@@ -203,14 +203,14 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/admin/vehiculos', { state: { inventoryScroll: undefined } });
   });
 
-  it('guarda los cambios y navega al inventario con toast de confirmación', async () => {
+  it('encola los cambios y navega al inventario en silencio', async () => {
     vi.spyOn(autoDetailHook, 'useAutoDetail').mockReturnValue({
       auto: mockCar,
       refetch: vi.fn(),
       loading: false,
       error: '',
     });
-    vi.spyOn(carService, 'saveCar').mockResolvedValue({ ok: true, version: null });
+    const enqueue = vi.spyOn(adminWork, 'enqueue').mockResolvedValueOnce('queued');
 
     render(
       <MemoryRouter initialEntries={['/admin/editar/car-123']}>
@@ -224,8 +224,8 @@ describe('AdminCarEdit View - Pantalla Dedicada de Edición', () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(carService.saveCar).toHaveBeenCalled();
-      expect(mockShowToast).toHaveBeenCalledWith('Cambios guardados correctamente', 'success');
+      expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'save', vehicleId: 'car-123' }));
+      expect(mockShowToast).not.toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith('/admin/vehiculos', { state: { inventoryScroll: undefined } });
     });
   });

@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { trashTargetsSchema } from '../shared/vehicleCommands.ts';
+import { readAdminOperation } from './_lib/adminOperation.ts';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.ts';
 import { invalidateByTag, waitUntil } from '@vercel/functions';
@@ -104,7 +107,10 @@ export default createRouter({
     }
     if (action === 'empty-trash') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      return res.json(await emptyTrash());
+      const targets = req.body == null ? undefined : z.object({ targets: trashTargetsSchema }).strict().parse(req.body).targets;
+      const operation = readAdminOperation(req.headers['x-admin-operation'], 'empty-trash', targets);
+      if (operation && !targets) throw new HttpError(400, 'Falta el conjunto confirmado de vehículos.');
+      return res.json(await emptyTrash(targets, operation));
     }
     if (action === 'purge-expired') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -114,7 +120,9 @@ export default createRouter({
     const body = autoCreateSchema.parse(req.body);
     const idempotencyKey = req.headers['idempotency-key'];
     const requestId = idempotencyKey === undefined ? undefined : carIdSchema.parse(idempotencyKey);
-    const receipt = await withServerTiming(res, 'vehicle-save', measure => createAuto(body, requestId, measure));
+    const operation = readAdminOperation(req.headers['x-admin-operation'], 'create', [requestId, body]);
+    if (operation && !requestId) throw new HttpError(400, 'Falta el identificador del vehículo.');
+    const receipt = await withServerTiming(res, 'vehicle-save', measure => createAuto(body, requestId, measure, operation));
     return res.status(201).json(receipt);
   }),
 });

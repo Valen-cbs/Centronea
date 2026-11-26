@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAdminSession, isAdminAuthenticated, loginAdmin, logoutAdmin } from '../lib/adminAuth.js';
-import { useToast } from '../contexts/ToastContext.jsx';
-import { adminVehicleWork } from '../services/adminVehicleWork.js';
 
 export function useAdminAuth() {
-  const { showToast } = useToast();
   const [session, setSession] = useState(() => getAdminSession());
 
   useEffect(() => {
@@ -32,10 +29,6 @@ export function useAdminAuth() {
   };
 
   const logout = (redirectTo = '/') => {
-    if (adminVehicleWork.hasPending()) {
-      showToast('Esperá la confirmación del guardado para cerrar sesión.', 'info');
-      return;
-    }
     logoutAdmin();
     setSession(null);
     if (redirectTo && typeof window !== 'undefined') {

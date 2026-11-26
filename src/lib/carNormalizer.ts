@@ -157,6 +157,7 @@ export function normalizeAutoRow(row: AdminVehicleRow | null | undefined): AutoC
     fotos_total: fotosTotal,
     hasMultiplePhotos: fotosTotal > 1,
     primaryPhoto: fotos[0],
+    ...(typeof row.edit_revision === 'string' ? { edit_revision: row.edit_revision } : {}),
     ...(row.revision != null ? { revision: String(row.revision) } : {}),
     ...(row.version != null ? { version: String(row.version) } : {}),
     ...(Object.hasOwn(row, 'deleted_at') ? { deleted_at: row.deleted_at || null } : {}),

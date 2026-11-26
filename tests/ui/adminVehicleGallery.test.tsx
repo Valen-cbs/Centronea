@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import AdminTable from '../../src/components/admin/AdminTable.jsx';
 import AdminTrashTable from '../../src/components/admin/AdminTrashTable.jsx';
@@ -9,12 +9,20 @@ import AdminVehicleGallery from '../../src/components/admin/AdminVehicleGallery.
 import type PhotoEditor from '../../src/components/admin/PhotoEditor.jsx';
 import type CarLightbox from '../../src/components/CarLightbox.jsx';
 import { normalizeAutoRow } from '../../src/lib/carNormalizer.js';
+import { adminWork } from '../../src/services/adminWork.js';
 import type { AutoCatalogItem } from '../../src/types/domain.js';
 
 const { savePhoto } = vi.hoisted(() => ({
-  savePhoto: vi.fn<typeof import('../../src/services/carService.js').saveCarPhoto>(),
+  savePhoto: vi.fn<typeof import('../../src/services/vehicleCommands.js').commitCarPhoto>(),
 }));
-vi.mock('../../src/services/carService.js', () => ({ saveCarPhoto: savePhoto }));
+vi.mock('../../src/services/vehicleCommands.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/services/vehicleCommands.js')>(),
+  commitCarPhoto: savePhoto,
+}));
+beforeEach(() => {
+  sessionStorage.setItem('centronea_admin_session', JSON.stringify({ token: crypto.randomUUID(), username: crypto.randomUUID() }));
+  adminWork.syncSession();
+});
 vi.mock('../../src/components/admin/PhotoEditor.jsx', () => ({
   default: ({ onApply, onClose }: React.ComponentProps<typeof PhotoEditor>) => (
     <div role="dialog" aria-label="Editor">
@@ -53,7 +61,7 @@ describe('vehicle galleries across inventory states', () => {
     expect(mutation).not.toHaveBeenCalled();
   });
   it('muestra la foto guardada al instante y descarta esa copia cuando llega una revisión más nueva', async () => {
-    savePhoto.mockResolvedValueOnce(['/cropped.webp', '/interior.webp']);
+    savePhoto.mockResolvedValueOnce({ ok: true, version: '2', fotos: ['/cropped.webp', '/interior.webp'] });
     const { rerender } = render(<AdminVehicleThumbnail auto={{ ...car, revision: 'one' }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Ver fotos de Toyota Corolla' }));
     fireEvent.click(screen.getByRole('button', { name: 'Editar foto' }));

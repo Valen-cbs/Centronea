@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryReadCache } from '../../src/lib/memoryReadCache.js';
 import { createAdminInventoryQueries } from '../../src/services/adminInventory.js';
-import { createAdminVehicleWork, vehicleWorkKey, VehicleSessionChanged } from '../../src/services/adminVehicleWork.js';
+import { createWorkQueue, type WorkEntry } from '../../src/services/adminWorkQueue.js';
+import { createBrowserWorkStore } from '../../src/services/adminWorkStore.js';
 import * as adminAuth from '../../src/lib/adminAuth.js';
 import { getCachedAdminData, setCachedAdminData } from '../../src/services/adminDataCache.js';
 import type { AdminReadCache } from '../../src/services/adminDataCache.js';
@@ -69,41 +70,64 @@ describe('inventario privado', () => {
 });
 
 describe('escrituras en segundo plano', () => {
-  const photo = { id: 'one', index: 0, originalUrl: '/old.webp', file: new File(['fixture'], 'crop.webp') };
-  const crop = { kind: 'crop', photo } as const;
-  const key = vehicleWorkKey(photo.id);
+  type Command = { keys: string[]; value: string; after?: string[] };
+  type Receipt = { result: string };
+  type Preparation = { url: string };
 
-  it('reserva sólo la ficha afectada y mantiene el archivo para recuperarse de un error', async () => {
-    const work = createAdminVehicleWork(() => 'first');
-    const pending = deferred<string[]>();
-    const save = work.run(key, crop, () => pending.promise);
-    expect(work.hasPending()).toBe(true);
-    expect(work.get(key)?.status).toBe('pending');
-    await expect(work.run(key, crop, () => Promise.resolve([]))).rejects.toThrow('Ya hay un cambio');
-    await expect(work.run(vehicleWorkKey('another'), crop, () => Promise.resolve(['ok']))).resolves.toEqual(['ok']);
-    pending.reject(new Error('conflicto'));
-    await expect(save).rejects.toThrow('conflicto');
-    expect(work.get(key)).toEqual({ status: 'failed', work: crop, error: 'conflicto' });
-    expect(work.hasPending()).toBe(false);
-    work.discard(key);
-    expect(work.get(key)).toBeUndefined();
+  it('ordena trabajos de la misma unidad y deja avanzar otras unidades', async () => {
+    const stop = deferred<void>();
+    const executed: string[] = [];
+    let seq = 0;
+    const work = createWorkQueue<Command, Receipt, Preparation>({
+      store: createBrowserWorkStore<WorkEntry<Command, Receipt, Preparation>>(),
+      session: () => ({ account: 'admin', stamp: 'same' }),
+      newId: () => String(++seq),
+      retryable: () => false,
+      async execute(entry, { previous }) {
+        executed.push(entry.command.value);
+        if (entry.command.value === 'first') await stop.promise;
+        if (entry.command.value === 'second') expect(previous('1')).toEqual({ result: 'first' });
+        return { result: entry.command.value };
+      },
+    });
+    await work.enqueue({ keys: ['auto-1'], value: 'first' });
+    await work.enqueue({ keys: ['auto-1'], value: 'second', after: ['1'] });
+    await work.enqueue({ keys: ['auto-2'], value: 'independent' });
+    await vi.waitFor(() => expect(executed).toEqual(['first', 'independent']));
+    stop.resolve();
+    await vi.waitFor(() => expect(work.snapshot().every(entry => entry.status === 'confirmed')).toBe(true));
+    expect(executed).toEqual(['first', 'independent', 'second']);
   });
 
-  it('impide que una operación de la sesión anterior envíe el siguiente archivo', async () => {
-    let session = 'first';
-    const work = createAdminVehicleWork(() => session);
-    const pause = deferred<void>();
+  it('retoma la misma operación y sus archivos preparados tras un cambio de sesión', async () => {
+    const stop = deferred<void>();
+    let stamp: string | null = 'first';
     const upload = vi.fn();
-    const run = work.run(key, crop, async ({ assertSession }) => {
-      await pause.promise;
-      assertSession();
-      upload();
+    const store = createBrowserWorkStore<WorkEntry<Command, Receipt, Preparation>>();
+    const work = createWorkQueue<Command, Receipt, Preparation>({
+      store,
+      session: () => stamp ? { account: 'admin', stamp } : null,
+      newId: () => 'same-operation',
+      retryable: () => false,
+      async execute(entry, { assertSession, stage }) {
+        if (!entry.preparation) {
+          upload();
+          await stage({ url: 'already-uploaded' });
+          await stop.promise;
+        }
+        assertSession();
+        return { result: 'ok' };
+      },
     });
-    session = 'second';
-    pause.resolve();
-    await expect(run).rejects.toBeInstanceOf(VehicleSessionChanged);
-    expect(upload).not.toHaveBeenCalled();
-    expect(work.get(key)).toBeUndefined();
+    const id = await work.enqueue({ keys: ['vehicle'], value: 'photo' });
+    await vi.waitFor(async () => expect((await store.get('admin', id))?.preparation?.url).toBe('already-uploaded'));
+    stamp = null;
+    work.syncSession();
+    stop.resolve();
+    stamp = 'second';
+    work.syncSession();
+    await vi.waitFor(() => expect(work.snapshot()[0]).toMatchObject({ id, status: 'confirmed' }));
+    expect(upload).toHaveBeenCalledOnce();
   });
 });
 

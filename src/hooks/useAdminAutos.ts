@@ -1,7 +1,17 @@
+import { CATALOG_CHANGED_EVENT } from '../lib/catalogCache.js';
+import { compareCatalogVersions } from '../lib/catalogRevision.js';
+import { adminWork } from '../services/adminWork.js';
+import { getCachedAdminInventory, selectInventory } from '../services/adminInventory.js';
+import { projectAdminInventory } from '../services/adminInventoryProjection.js';
+import { useAdminWork } from './useAdminWork.js';
+import { useWorkPhotoPreviews } from './useWorkPhotoPreviews.js';
+import { normalizeAutoRow } from '../lib/carNormalizer.js';
+import { catalogPagination } from '../lib/catalogPagination.js';
+import type { CatalogPage, AdminVehicleRow } from '../types/catalog.js';
 import { fetchAdminAutosRows, getCachedAdminCatalog, clearAdminCatalogCache } from '../services/catalogService.js';
 import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useAutosMutations } from './useAutosMutations.js';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
 import type { InventoryFilters } from '../types/catalog.js';
 
@@ -48,11 +58,51 @@ export function useAdminInventoryRows(filters: InventoryFilters = {}, { enabled 
       }
       // El emisor invalida la escritura antes de notificar. Reusar la lectura
       // compartida también si otra vista ya comenzó la revalidación.
-      void fetchRows();
+      void fetchRows({ quiet: true });
     });
   }, [enabled, filters.trash, filters.sold, fetchRows, removeAutos]);
 
-  return { ...query, refetch };
+  useEffect(() => {
+    if (!enabled) return;
+    const reprice = (event: Event) => {
+      if ((event as CustomEvent<{ pricingOnly?: boolean }>).detail?.pricingOnly) void fetchRows({ quiet: true });
+    };
+    window.addEventListener(CATALOG_CHANGED_EVENT, reprice);
+    return () => window.removeEventListener(CATALOG_CHANGED_EVENT, reprice);
+  }, [enabled, fetchRows]);
+
+  const work = useAdminWork();
+  const previews = useWorkPhotoPreviews(work);
+  const base = useRef<CatalogPage<AdminVehicleRow> | null>(null);
+  const latest = enabled ? getCachedAdminInventory({ allowStale: true }) : null;
+  if (latest && (!base.current || latest.version !== base.current.version)) base.current = latest;
+  const retained = base.current;
+  const projection = useMemo(() => retained && projectAdminInventory(retained, work, previews), [retained, work, previews]);
+  useEffect(() => {
+    if (latest?.version == null) return;
+    const ids = work.filter(entry => entry.status === 'confirmed' && entry.command.kind !== 'rate' &&
+      entry.receipt?.version && compareCatalogVersions(latest.version, entry.receipt.version) >= 0).slice(0, -30).map(entry => entry.id);
+    if (ids.length) void adminWork.forgetConfirmed(ids).catch(() => {});
+  }, [latest?.version, work]);
+  let projected = enabled && projection && projection !== retained
+    ? selectInventory(projection, { ...filters, sortBy: filters.sortBy ?? 'published_desc' })
+    : null;
+  if (enabled && !retained && !query.loading && work.length) {
+    const page = { data: query.autos, total: query.autos.length, version: query.dataVersion };
+    const editedPage = projectAdminInventory(page, work, previews);
+    if (editedPage !== page) {
+      const selected = selectInventory(editedPage, { ...filters, page: 1, sortBy: filters.sortBy ?? 'published_desc' });
+      projected = { ...selected, total: Math.max(0, query.pagination.total + selected.total - query.autos.length) };
+    }
+  }
+  return {
+    ...query,
+    ...(projected ? { autos: projected.data.flatMap(row => { const auto = normalizeAutoRow(row); return auto ? [auto] : []; }), loading: false, isNavigating: false,
+      pagination: catalogPagination(projected.total, query.pagination) } : {}),
+    completeInventory: projection,
+    confirmedInventory: retained,
+    refetch,
+  };
 }
 
 export function useAdminAutos(filters: InventoryFilters = {}, options = {}) {

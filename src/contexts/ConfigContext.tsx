@@ -37,6 +37,7 @@ export interface CarouselConfig {
 interface PublicConfig {
   [MIX_CONFIG_KEY]?: string;
   usd_to_ars_rate?: NumericInput;
+  usd_to_ars_revision?: string;
   centronea_carousel_config?: string | CarouselConfig | null;
   whatsapp_phone?: string | null;
   catalog_version?: CatalogVersion | null;
@@ -52,7 +53,7 @@ interface ConfigContextValue {
   updateCatalogMix(value: typeof DEFAULT_MIX): Promise<void>;
   refreshConfig(): Promise<void>;
   updateCarouselConfig(config: CarouselConfig): Promise<void>;
-  updateUsdToArsRate(value: NumericInput, version?: CatalogVersion | null): void;
+  updateUsdToArsRate(value: NumericInput, version?: CatalogVersion | null, revision?: string): void;
 }
 
 const ConfigContext = createContext<ConfigContextValue>({
@@ -230,12 +231,13 @@ export function ConfigProvider({ children }: PropsWithChildren) {
     updateCachedAdminConfig(MIX_CONFIG_KEY, valor);
   }, []);
 
-  const updateUsdToArsRate = useCallback((value: NumericInput, version: CatalogVersion | null = null) => {
+  const updateUsdToArsRate = useCallback((value: NumericInput, version: CatalogVersion | null = null, revision?: string) => {
     const rate = Number(value);
     if (!Number.isFinite(rate) || rate <= 0) return;
     mutationGenerationRef.current += 1;
     applyRate(rate);
-    setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate) }));
+    setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate),
+      ...(revision ? { usd_to_ars_revision: revision } : {}) }));
     updateCachedAdminConfig('usd_to_ars_rate', String(rate));
     invalidateCatalogCaches(version, { pricingOnly: true });
   }, [applyRate]);

@@ -8,8 +8,9 @@ import { useDialogFocus } from '../../hooks/useDialogFocus.js';
 import { FULL_CROP, cropDimensions, fitCrop, loadEditableImage, loadPhotoPreview, moveCrop, renderPhotoEdit } from '../../lib/photoEditor.js';
 import './photo-editor.css';
 
-export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
+export default function PhotoEditor({ photo, onApply, onRestore, onClose, quiet = false }: {
   photo: { preview?: string; url?: string; history?: VehiclePhotoRevision[] };
+  quiet?: boolean;
   onApply: (file: File) => void | Promise<unknown>; onRestore: () => void; onClose: () => void;
 }) {
   const editorRef = useRef<HTMLElement>(null);
@@ -20,6 +21,7 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
   const dragRef = useRef<{ x: number; y: number; crop: PhotoCrop; handle: string; bounds: DOMRect } | null>(null);
   const applyingRef = useRef(false);
   const preparedCropRef = useRef<{ src: string; crop: PhotoCrop; file: File } | null>(null);
+  const editableSource = useRef<{ src: string; image: Promise<HTMLImageElement | null> } | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [crop, setCrop] = useState(FULL_CROP);
   const [aspect, setAspect] = useState('');
@@ -37,6 +39,11 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
       .catch(() => { if (active) setError('No se pudo abrir la imagen. Volvé a intentarlo.'); });
     return () => { active = false; };
   }, [src]);
+
+  useEffect(() => {
+    if (!quiet || /^(blob:|data:)/.test(src)) return;
+    editableSource.current = { src, image: loadEditableImage(src).catch(() => null) };
+  }, [quiet, src]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -84,7 +91,8 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
     try {
       let prepared = preparedCropRef.current;
       if (!prepared || prepared.src !== src || prepared.crop !== crop) {
-        const editable = /^(blob:|data:)/.test(src) ? image : await loadEditableImage(src);
+        const warmed = editableSource.current?.src === src ? await editableSource.current.image : null;
+        const editable = /^(blob:|data:)/.test(src) ? image : warmed ?? await loadEditableImage(src);
         const file = await renderPhotoEdit(editable, crop, dimensions);
         prepared = { src, crop, file };
         preparedCropRef.current = prepared;
@@ -114,7 +122,7 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
           </div>
           <div className="photo-editor-actions">
             <button ref={cancelRef} type="button" className="photo-editor-cancel" disabled={busy} onClick={onClose}>Cancelar</button>
-            <button type="button" className="photo-editor-apply" aria-label="Aplicar" disabled={!hasChanges || busy} onClick={apply}>{busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : 'Aplicar'}</button>
+            <button type="button" className="photo-editor-apply" aria-label="Aplicar" disabled={!hasChanges || busy} onClick={apply}>{busy && !quiet ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : 'Aplicar'}</button>
           </div>
         </header>
           <div ref={stageRef} className="photo-editor-stage" aria-busy={!image && !error}>
@@ -136,7 +144,7 @@ export default function PhotoEditor({ photo, onApply, onRestore, onClose }: {
           </div>
         <div className="photo-editor-toolbar">
           {error && <p role="alert" className="photo-editor-error">{error}</p>}
-          {applyStatus && <p role="status" className="text-xs text-center">{applyStatus}</p>}
+          {applyStatus && !quiet && <p role="status" className="text-xs text-center">{applyStatus}</p>}
           <fieldset disabled={!image || busy} className="photo-editor-ratios">
             <legend className="sr-only">Proporción</legend>
             {[['', 'Libre'], ['1.3333333333333333', '4:3'], ['1.7777777777777777', '16:9'], ['1', '1:1'], ['0.75', '3:4']].map(([value, label]) =>

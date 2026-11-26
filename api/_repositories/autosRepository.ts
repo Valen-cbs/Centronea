@@ -1,3 +1,5 @@
+import type { TrashTarget } from '../../shared/vehicleCommands.ts';
+import { writeAdminOperation, type AdminOperation } from './adminOperationRepository.ts';
 import { getSql } from '../_lib/db.ts';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.ts';
 import { extractSearchCriteria } from '../../shared/catalogSearch.ts';
@@ -56,6 +58,7 @@ interface VehicleStatus {
 }
 
 interface VehicleDetail extends VehicleIdentity, VehicleStatus {
+  edit_revision?: string;
   fotos: string[] | null;
   kilometros: number | string | null;
   precio: number | string | null;
@@ -67,6 +70,7 @@ interface VehicleDetail extends VehicleIdentity, VehicleStatus {
 }
 
 interface InventoryUpdateRow {
+  edit_revision?: string;
   id: string;
   catalog_entry: VehicleCatalogEntry | null;
   cleanup_job_id: CleanupJobId | null;
@@ -110,29 +114,29 @@ export async function getUnassignedAutos() {
 }
 
 export async function updateAutoPhoto(
-  id: string, { index, originalUrl, url }: ReplacePhotoCommand,
+  id: string, { index, originalUrl, url }: ReplacePhotoCommand, operation?: AdminOperation,
 ): Promise<PhotoReplacementRow | null> {
-  const rows = await getSql()`
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     UPDATE autos SET fotos[${index + 1}] = ${url},
       fotos_historial = (CASE WHEN cardinality(array_positions(fotos, ${originalUrl})) > 1
         THEN fotos_historial ELSE fotos_historial - ${originalUrl} END) ||
         jsonb_build_object(${url}::text, COALESCE(fotos_historial -> ${originalUrl}, '[]'::jsonb) ||
           jsonb_build_array(jsonb_build_object('url', ${originalUrl}::text, 'savedAt', ${new Date().toISOString()}::text))),
       updated_at = CURRENT_TIMESTAMP
-    WHERE id = ${id} AND fotos[${index + 1}] = ${originalUrl}
-    RETURNING id, fotos
-  `;
+    WHERE id = ${id} AND fotos[${index + 1}] = ${originalUrl} AND ${guard}
+    RETURNING id, fotos, edit_revision::text AS edit_revision
+  `);
   return (rows[0] as PhotoReplacementRow | undefined) ?? null;
 }
 
 export async function assignAutoOwner(
-  id: string, { propietario, propietario_entidad }: AssignOwnerCommand,
+  id: string, { propietario, propietario_entidad }: AssignOwnerCommand, operation?: AdminOperation,
 ): Promise<OwnerAssignmentRow | null> {
-  const rows = await getSql()`
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     UPDATE autos SET propietario = ${propietario}, propietario_entidad = ${propietario_entidad}, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ${id} AND propietario IS NULL
+    WHERE id = ${id} AND propietario IS NULL AND ${guard}
     RETURNING id, propietario, propietario_entidad
-  `;
+  `);
   return (rows[0] as OwnerAssignmentRow | undefined) ?? null;
 }
 
@@ -149,7 +153,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
   const sql = getSql();
   const { textTokens, isAuto, isManual } = extractSearchCriteria(query);
   const state = estado === 'Todos' ? null : estado;
-  const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad'
+  const projection = isAdmin ? 'fotos, fotos_historial, propietario, propietario_entidad, edit_revision::text AS edit_revision'
     : 'fotos';
   const needCorpus = textTokens.length > 0 || isAuto || isManual;
   const availabilityCondition = isAdmin && inventory === 'all' ? 'TRUE'
@@ -251,7 +255,7 @@ export async function getAutoById(id: string, includeArchived = false): Promise<
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, deleted_at, sold_at,
-      ${sql.unsafe(includeArchived ? 'fotos_historial, propietario, propietario_entidad,' : '')}
+      ${sql.unsafe(includeArchived ? 'fotos_historial, propietario, propietario_entidad, edit_revision::text AS edit_revision,' : '')}
       COALESCE(updated_at, fecha_agregacion)::text AS revision,
       COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
     FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
@@ -259,13 +263,13 @@ export async function getAutoById(id: string, includeArchived = false): Promise<
   return (rows[0] as VehicleDetail | undefined) ?? null;
 }
 
-async function insertAuto({ marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, fotos_historial = {}, financiacion_detalle = null, propietario = null, propietario_entidad = null }: CreateVehicle, requestId: string | null): Promise<string | null> {
-  const rows = await getSql()`
+async function insertAuto({ marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo = 'auto', fotos, fotos_historial = {}, financiacion_detalle = null, propietario = null, propietario_entidad = null }: CreateVehicle, requestId: string | null, operation?: AdminOperation): Promise<string | null> {
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     INSERT INTO autos (id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad, updated_at)
-    VALUES (COALESCE(${requestId}::uuid, gen_random_uuid()), ${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${JSON.stringify(fotos_historial)}::jsonb, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP)
+    SELECT COALESCE(${requestId}::uuid, gen_random_uuid()), ${marca}, ${modelo}, ${color || null}, ${combustible || null}, ${transmision || null}, ${ubicacion || 'Resistencia, Chaco'}, ${anio}, ${kilometros}, ${precio}, ${precio_ars}, ${descripcion}, ${estado}, ${tipo_vehiculo}, ${fotos}, ${JSON.stringify(fotos_historial)}::jsonb, ${financiacion_detalle || null}, ${propietario}, ${propietario === 'Otra entidad' ? propietario_entidad : null}, CURRENT_TIMESTAMP WHERE ${guard}
     ON CONFLICT (id) DO NOTHING
     RETURNING id
-  `;
+  `);
   return rows[0]?.id ?? null;
 }
 
@@ -275,16 +279,17 @@ export async function createAuto(data: CreateVehicle): Promise<string> {
   return id;
 }
 
-export const createAutoOnce = (data: CreateVehicle, requestId: string) => insertAuto(data, requestId);
+export const createAutoOnce = (data: CreateVehicle, requestId: string, operation?: AdminOperation) => insertAuto(data, requestId, operation);
 
-export async function updateAuto(id: string, { marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad }: UpdateVehicle, expectedRevision: string | null = null): Promise<InventoryUpdateRow | null> {
-  const rows = await getSql()`
+export async function updateAuto(id: string, { marca, modelo, color, combustible, transmision, ubicacion = 'Resistencia, Chaco', anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, fotos_historial, financiacion_detalle, propietario, propietario_entidad }: UpdateVehicle, expectedRevision: string | null = null, operation?: AdminOperation): Promise<InventoryUpdateRow | null> {
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     WITH previous AS (
       SELECT fotos, fotos_historial, financiacion_foto_url,
         COALESCE((SELECT status <> 'completed' FROM flyer_analysis_jobs
           WHERE auto_id = ${id} ORDER BY id DESC LIMIT 1), false) AS analysis_pending
-      FROM autos WHERE id = ${id} AND (${expectedRevision}::text IS NULL OR
-        COALESCE(updated_at, fecha_agregacion)::text = ${expectedRevision}::text) FOR UPDATE
+      FROM autos WHERE id = ${id} AND ${guard} AND (${expectedRevision}::text IS NULL OR
+        CASE WHEN left(${expectedRevision}::text, 5) = 'edit:' THEN 'edit:' || edit_revision::text
+          ELSE COALESCE(updated_at, fecha_agregacion)::text END = ${expectedRevision}::text) FOR UPDATE
     ), updated AS (
       UPDATE autos SET marca = ${marca}, modelo = ${modelo}, color = ${color || null}, combustible = ${combustible || null},
         transmision = ${transmision || null}, ubicacion = ${ubicacion || 'Resistencia, Chaco'}, anio = ${anio}, kilometros = ${kilometros},
@@ -302,7 +307,7 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
         END,
         updated_at = CURRENT_TIMESTAMP
       FROM previous WHERE autos.id = ${id}
-      RETURNING autos.id, autos.fotos, autos.fotos_historial,
+      RETURNING autos.id, autos.fotos, autos.fotos_historial, autos.edit_revision::text AS edit_revision,
         CASE WHEN autos.deleted_at IS NULL AND autos.sold_at IS NULL AND autos.estado IS DISTINCT FROM 'Vendido'
           THEN jsonb_build_object(
             'id', autos.id, 'marca', autos.marca, 'modelo', autos.modelo, 'color', autos.color,
@@ -328,8 +333,8 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
       INSERT INTO media_cleanup_jobs (urls, next_attempt_at)
       SELECT removed.urls, now() + interval '49 hours' FROM removed, updated WHERE cardinality(removed.urls) > 0
       RETURNING id
-    )
-    SELECT updated.id, updated.catalog_entry, removed.urls AS cleanup_urls,
+    ), result AS (
+    SELECT updated.id, updated.edit_revision, updated.catalog_entry, removed.urls AS cleanup_urls,
       added.urls AS added_urls,
       (cardinality(added.urls) > 0 OR cardinality(removed_photos.urls) > 0) AS photos_changed,
       (cardinality(added.urls) > 0 OR (cardinality(removed_photos.urls) > 0 AND
@@ -337,18 +342,22 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
           OR analysis_pending FROM previous))) AS needs_flyer_scan,
       (SELECT id FROM queued LIMIT 1) AS cleanup_job_id
     FROM updated CROSS JOIN removed CROSS JOIN removed_photos CROSS JOIN added
-  `;
+    )
+    ${sql.unsafe(operation ? '' : 'SELECT * FROM result')}
+  `, true);
   return (rows[0] as InventoryUpdateRow | undefined) ?? null;
 }
 
-export async function deleteAuto(id: string): Promise<{ id: string; soft_deleted: boolean } | null> {
+export async function deleteAuto(id: string, operation?: AdminOperation): Promise<{ id: string; soft_deleted: boolean; deleted_at?: string } | null> {
   // La eliminación física ocurre únicamente en emptyTrash/purgeExpiredTrash.
-  const rows = await getSql()`
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     UPDATE autos SET deleted_at = NOW(), updated_at = NOW()
-    WHERE id = ${id} AND deleted_at IS NULL
-    RETURNING id
-  `;
-  if (rows[0]) return { id: rows[0].id, soft_deleted: true };
+    WHERE id = ${id} AND deleted_at IS NULL AND ${guard}
+    RETURNING id, deleted_at
+  `);
+  if (rows[0]) return { id: rows[0].id, soft_deleted: true, deleted_at: rows[0].deleted_at };
+
+  if (operation) return null;
 
   // Un segundo DELETE conserva el auto en la papelera de forma idempotente.
   const soft = await getSql()`
@@ -357,56 +366,63 @@ export async function deleteAuto(id: string): Promise<{ id: string; soft_deleted
   return soft[0] ? { id: soft[0].id, soft_deleted: true } : null;
 }
 
-export async function restoreAuto(id: string): Promise<(VehicleStatus & { estado: string | null }) | null> {
-  const rows = await getSql()`
+export async function restoreAuto(id: string, operation?: AdminOperation): Promise<(VehicleStatus & { estado: string | null }) | null> {
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     UPDATE autos
     SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ${id} AND deleted_at IS NOT NULL
+    WHERE id = ${id} AND deleted_at IS NOT NULL AND ${guard}
+      AND (${operation?.trashDate ?? null}::timestamptz IS NULL OR deleted_at = ${operation?.trashDate ?? null}::timestamptz)
     RETURNING id, sold_at, estado
-  `;
+  `);
   return (rows[0] as (VehicleStatus & { estado: string | null }) | undefined) ?? null;
 }
 
-export async function markAutoSold(id: string): Promise<VehicleStatus | null> {
-  const rows = await getSql()`
+export async function markAutoSold(id: string, operation?: AdminOperation): Promise<VehicleStatus | null> {
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     UPDATE autos
     SET updated_at = CASE WHEN sold_at IS NULL AND estado IS DISTINCT FROM 'Vendido' THEN NOW() ELSE updated_at END,
         sold_at = CASE WHEN estado = 'Vendido' THEN sold_at ELSE COALESCE(sold_at, NOW()) END
-    WHERE id = ${id} AND deleted_at IS NULL
+    WHERE id = ${id} AND deleted_at IS NULL AND ${guard}
     RETURNING id, sold_at
-  `;
+  `);
   return (rows[0] as VehicleStatus | undefined) ?? null;
 }
 
-export async function unmarkAutoSold(id: string, condition?: CarState): Promise<VehicleStatus | null> {
-  const rows = await getSql()`
+export async function unmarkAutoSold(id: string, condition?: CarState, operation?: AdminOperation): Promise<VehicleStatus | null> {
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     UPDATE autos
     SET updated_at = CASE WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN NOW() ELSE updated_at END,
         sold_at = NULL,
         estado = CASE WHEN estado = 'Vendido' THEN ${condition ?? null} ELSE estado END
-    WHERE id = ${id} AND deleted_at IS NULL
+    WHERE id = ${id} AND deleted_at IS NULL AND ${guard}
       AND (estado IS DISTINCT FROM 'Vendido' OR ${condition ?? null}::text IS NOT NULL)
     RETURNING id, sold_at
-  `;
+  `);
   return (rows[0] as VehicleStatus | undefined) ?? null;
 }
 
-export async function permanentlyDeleteAuto(id: string): Promise<{ id: string } | null> {
-  const rows = await getSql()`
-    DELETE FROM autos WHERE id = ${id} AND deleted_at IS NOT NULL RETURNING id
-  `;
+export async function permanentlyDeleteAuto(id: string, operation?: AdminOperation): Promise<{ id: string } | null> {
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
+    DELETE FROM autos WHERE id = ${id} AND deleted_at IS NOT NULL AND ${guard}
+      AND (${operation?.trashDate ?? null}::timestamptz IS NULL OR deleted_at = ${operation?.trashDate ?? null}::timestamptz) RETURNING id
+  `);
   return (rows[0] as { id: string } | undefined) ?? null;
 }
 
-export async function emptyTrash(): Promise<{ count: number }> {
-  const sql = getSql();
-  const rows = await sql`
+export async function emptyTrash(targets?: readonly TrashTarget[], operation?: AdminOperation): Promise<{ count: number }> {
+  const requested = targets ? JSON.stringify(targets) : null;
+  const rows = await writeAdminOperation(operation, (sql, guard) => sql`
     WITH deleted AS (
-      DELETE FROM autos WHERE deleted_at IS NOT NULL RETURNING id, fotos
+      DELETE FROM autos WHERE deleted_at IS NOT NULL AND ${guard}
+        AND (${requested}::text IS NULL OR EXISTS (
+          SELECT 1 FROM jsonb_to_recordset(${requested}::jsonb) AS target(id uuid, deleted_at timestamptz)
+          WHERE target.id = autos.id AND target.deleted_at = autos.deleted_at
+        )) RETURNING id, fotos
+    ), result AS (
+      SELECT count(*)::int AS count FROM deleted HAVING ${guard}
     )
-    SELECT count(*)::int AS count
-    FROM deleted
-  `;
+    ${sql.unsafe(operation ? '' : 'SELECT * FROM result')}
+  `, true);
   return (rows[0] as { count: number } | undefined) ?? { count: 0 };
 }
 

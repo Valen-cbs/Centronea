@@ -30,6 +30,7 @@ export interface PublicVehicleRow {
 }
 
 export interface AdminVehicleRow extends PublicVehicleRow {
+  edit_revision?: string;
   fecha_agregacion?: string | null;
   updated_at?: string | null;
   deleted_at?: string | null;

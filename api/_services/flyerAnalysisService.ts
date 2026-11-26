@@ -2,7 +2,7 @@ import { generateText } from 'ai';
 import { getCandidateModels } from './aiModelRegistry.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../_repositories/flyerAnalysisRepository.ts';
-import type { FlyerReservation } from '../_repositories/flyerAnalysisRepository.ts';
+import type { FlyerAnalysis, FlyerProcessingDependencies, FlyerReservation } from './flyerAnalysisPorts.ts';
 import { invalidateData } from '../_lib/dataCache.ts';
 import { fetchImageBuffer, IneligibleFlyerImageError } from '../_lib/flyerImage.ts';
 
@@ -45,10 +45,6 @@ Generá un resumen claro y conciso con viñetas (sin tablas Markdown), por ejemp
 • Gastos de transferencia: $ 2.160.000 (no incluidos)
 • Precio de lista: $ 54.000.000
 `.trim();
-
-type FlyerAnalysis =
-  | { isFlyer: true; summary: string; raw: object }
-  | { isFlyer: false; error?: string };
 
 /** Analiza una imagen para detectar una placa de financiación. */
 export async function analyzeImageForFlyer(
@@ -136,13 +132,14 @@ export async function analyzeImageForFlyer(
 }
 
 /** Recorre las candidatas desde el final y reutiliza negativas ya comprobadas. */
-async function analyzeCarPhotos(fotos: string[], job: FlyerReservation, signal: AbortSignal, progress: { checked: number }) {
+async function analyzeCarPhotos(fotos: string[], job: FlyerReservation, signal: AbortSignal, progress: { checked: number },
+  { readImage, analyze, recordNegative }: FlyerProcessingDependencies) {
   const checked = new Set(job.checked_urls || []);
   const candidates = new Set(job.candidate_urls || fotos);
   const remaining = [...new Set(fotos)].reverse().filter(url => url && candidates.has(url) && !checked.has(url));
   const downloads = new AbortController();
   const downloadSignal = AbortSignal.any([signal, downloads.signal]);
-  const download = (url: string) => fetchImageBuffer(url, downloadSignal).then(
+  const download = (url: string) => readImage(url, downloadSignal).then(
     image => ({ image, failed: false as const }),
     (error: unknown) => error instanceof IneligibleFlyerImageError
       ? { image: null, failed: false as const }
@@ -159,12 +156,12 @@ async function analyzeCarPhotos(fotos: string[], job: FlyerReservation, signal: 
       const next = remaining[index + 1];
       pending = next ? download(next) : undefined;
       if (image) {
-        const analysis = await analyzeImageForFlyer(image.buffer, image.mimeType, { signal });
+        const analysis = await analyze(image.buffer, image.mimeType, { signal });
         if (analysis.isFlyer) return { summary: analysis.summary, photoUrl };
         if (analysis.error) throw new Error(analysis.error);
       }
       // Los descartes y los resultados negativos se reutilizan tras un reintento.
-      if (await recordNonFinancingPhoto(job, photoUrl) === false) {
+      if (await recordNegative(job, photoUrl) === false) {
         throw new Error('El análisis fue reemplazado por otra edición.');
       }
       progress.checked++;
@@ -178,64 +175,79 @@ async function analyzeCarPhotos(fotos: string[], job: FlyerReservation, signal: 
     : { summary: null, photoUrl: null };
 }
 
-export async function scanCarForFinancing(
-  autoId: string, fotos: string[] = [], claimedJob: FlyerReservation | null = null,
-  { signal = AbortSignal.timeout(FLYER_SCAN_BUDGET_MS) }: { signal?: AbortSignal } = {},
-) {
-  if (!autoId || !Array.isArray(fotos)) return null;
-  const started = performance.now();
-  let job: FlyerReservation | null | undefined = claimedJob;
-  const progress = { checked: 0 };
-  try {
-    // Una señal vencida no debe reservar trabajo nuevo. Si ya se reservó,
-    // también este control queda dentro de la finalización del intento.
-    signal.throwIfAborted();
-    job ||= (await claimFlyerJobs(1, { autoId, fotos }))[0];
-    if (!job) return null;
-    signal.throwIfAborted();
-    const photos = job.fotos || fotos;
-    const { summary, photoUrl } = await analyzeCarPhotos(photos, job, signal, progress);
-    signal.throwIfAborted();
-    const applied = await completeFlyerAnalysis(autoId, photos, summary, job, photoUrl);
-    console.info('[CentroAI Vision Latency]', {
-      totalMs: Math.round(performance.now() - started), rejectedPhotos: progress.checked, found: Boolean(photoUrl), applied,
-    });
-    if (applied && (summary !== (job.financiacion_detalle ?? null) || photoUrl !== (job.financiacion_foto_url ?? null))) {
-      invalidateData('vehicles');
-      invalidateData('config');
+export function createFlyerProcessor(dependencies: FlyerProcessingDependencies) {
+  async function scanCarForFinancing(
+    autoId: string, fotos: string[] = [], claimedJob: FlyerReservation | null = null,
+    { signal = AbortSignal.timeout(FLYER_SCAN_BUDGET_MS) }: { signal?: AbortSignal } = {},
+  ) {
+    if (!autoId || !Array.isArray(fotos)) return null;
+    const started = performance.now();
+    let job: FlyerReservation | null | undefined = claimedJob;
+    const progress = { checked: 0 };
+    try {
+      // Una señal vencida no debe reservar trabajo nuevo. Si ya se reservó,
+      // también este control queda dentro de la finalización del intento.
+      signal.throwIfAborted();
+      job ||= (await dependencies.claim(1, { autoId, fotos }))[0];
+      if (!job) return null;
+      signal.throwIfAborted();
+      const photos = job.fotos || fotos;
+      const { summary, photoUrl } = await analyzeCarPhotos(photos, job, signal, progress, dependencies);
+      signal.throwIfAborted();
+      const applied = await dependencies.finish(autoId, photos, summary, job, photoUrl);
+      console.info('[CentroAI Vision Latency]', {
+        totalMs: Math.round(performance.now() - started), rejectedPhotos: progress.checked, found: Boolean(photoUrl), applied,
+      });
+      if (applied && (summary !== (job.financiacion_detalle ?? null) || photoUrl !== (job.financiacion_foto_url ?? null))) {
+        dependencies.financingChanged();
+      }
+      return applied ? summary : null;
+    } catch (error) {
+      if (job) {
+        try {
+          // Continuar un barrido largo con progreso no consume los intentos de
+          // errores del proveedor ni vuelve a analizar las mismas imágenes.
+          const message = error instanceof Error ? error.message : String(error);
+          await dependencies.fail(job, message, { continueScan: signal.aborted && progress.checked > 0 });
+        } catch (queueError) {
+          console.error('[FlyerJobs] No se pudo registrar el reintento:', queueError instanceof Error ? queueError.message : queueError);
+        }
+      }
+      throw error;
     }
-    return applied ? summary : null;
-  } catch (error) {
-    if (job) {
+  }
+
+  /** Procesa la outbox con un presupuesto total y recuperación durable. */
+  async function processPendingFlyerJobs(limit = 10, { budgetMs = FLYER_SCAN_BUDGET_MS, signal = AbortSignal.timeout(budgetMs) } = {}) {
+    let processed = 0;
+    let completed = 0;
+    const deadline = Date.now() + budgetMs;
+    for (let index = 0; index < limit; index++) {
+      if (signal.aborted || Date.now() >= deadline) break;
+      const [job] = await dependencies.claim(1);
+      if (!job) break;
+      processed++;
       try {
-        // Continuar un barrido largo con progreso no consume los intentos de
-        // errores del proveedor ni vuelve a analizar las mismas imágenes.
-        const message = error instanceof Error ? error.message : String(error);
-        await failFlyerJob(job, message, { continueScan: signal.aborted && progress.checked > 0 });
-      } catch (queueError) {
-        console.error('[FlyerJobs] No se pudo registrar el reintento:', queueError instanceof Error ? queueError.message : queueError);
+        await scanCarForFinancing(job.auto_id, job.fotos || [], job, { signal });
+        completed++;
+      } catch (err) {
+        console.error(`[FlyerJobs] Error procesando job ${job.id}:`, err instanceof Error ? err.message : err);
       }
     }
-    throw error;
+    return { processed, completed };
   }
+  return { scanCarForFinancing, processPendingFlyerJobs };
 }
 
-/** Procesa la outbox con un presupuesto total y recuperación durable. */
-export async function processPendingFlyerJobs(limit = 10, { budgetMs = FLYER_SCAN_BUDGET_MS, signal = AbortSignal.timeout(budgetMs) } = {}) {
-  let processed = 0;
-  let completed = 0;
-  const deadline = Date.now() + budgetMs;
-  for (let index = 0; index < limit; index++) {
-    if (signal.aborted || Date.now() >= deadline) break;
-    const [job] = await claimFlyerJobs(1);
-    if (!job) break;
-    processed++;
-    try {
-      await scanCarForFinancing(job.auto_id, job.fotos || [], job, { signal });
-      completed++;
-    } catch (err) {
-      console.error(`[FlyerJobs] Error procesando job ${job.id}:`, err instanceof Error ? err.message : err);
-    }
-  }
-  return { processed, completed };
-}
+export const { scanCarForFinancing, processPendingFlyerJobs } = createFlyerProcessor({
+  claim: claimFlyerJobs,
+  finish: completeFlyerAnalysis,
+  fail: failFlyerJob,
+  recordNegative: recordNonFinancingPhoto,
+  readImage: fetchImageBuffer,
+  analyze: analyzeImageForFlyer,
+  financingChanged() {
+    invalidateData('vehicles');
+    invalidateData('config');
+  },
+});

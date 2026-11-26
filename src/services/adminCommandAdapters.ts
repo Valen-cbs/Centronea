@@ -1,0 +1,19 @@
+import { createAdminCommandExecutor } from './adminCommands.js';
+import { exchangeRateReceiptSchema, EXCHANGE_RATE_KEY } from '../../shared/exchangeRate.js';
+import { api } from '../lib/apiClient.js';
+import { parseVehicleWriteReceipt } from './vehicleMutationEffects.js';
+import { deleteCar, emptyTrashCars, markCarSold, permanentlyDeleteCar, restoreCar, saveCar, unmarkCarSold } from './carService.js';
+import { assignCarOwner, commitCarPhoto } from './vehicleCommands.js';
+
+export const executeAdminCommand = createAdminCommandExecutor({
+  save: saveCar,
+  crop: commitCarPhoto,
+  assignOwner: assignCarOwner,
+  moves: { trash: deleteCar, restore: restoreCar, sell: markCarSold, unsell: unmarkCarSold, 'permanent-delete': permanentlyDeleteCar },
+  emptyTrash: emptyTrashCars,
+  async rate(value, revision, id) {
+    return parseVehicleWriteReceipt(exchangeRateReceiptSchema, await api.put('/api/config', { clave: EXCHANGE_RATE_KEY, valor: value }, {
+      headers: { 'X-Admin-Operation': id, ...(revision ? { 'X-Exchange-Rate-Revision': revision } : {}) },
+    }));
+  },
+});

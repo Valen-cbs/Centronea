@@ -1,7 +1,9 @@
+import { EXCHANGE_RATE_KEY, exchangeRateSchema } from '../../shared/exchangeRate.ts';
+import type { AdminOperation } from '../_repositories/adminOperationRepository.ts';
 import { MIX_CONFIG_KEY } from '../../shared/catalogMix.ts';
 import { getCarSummariesByIds } from '../_repositories/autosRepository.ts';
 import { carIdSchema } from '../../shared/carSchemas.ts';
-import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig } from '../_repositories/configRepository.ts';
+import { getAllConfig, getConfigValue, getCatalogRevision, updateConfig, writeExchangeRate } from '../_repositories/configRepository.ts';
 import { HttpError } from '../_lib/httpError.ts';
 import { rememberData, invalidateData } from '../_lib/dataCache.ts';
 import { publishedPhotoUrl } from '../_lib/r2PhotoUrls.ts';
@@ -12,7 +14,7 @@ const PUBLIC_CAROUSEL_KEYS = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3
   'savedAt', 'intervalHours', 'resetHours', 'maxCycles', 'carsPerCycle',
   'peakHourStart', 'peakHourEnd', 'cycleOverride'];
 
-const PUBLIC_KEYS = [MIX_CONFIG_KEY, 'usd_to_ars_rate', 'centronea_carousel_config', 'whatsapp_phone', 'catalog_version'];
+const PUBLIC_KEYS = [MIX_CONFIG_KEY, EXCHANGE_RATE_KEY, 'usd_to_ars_revision', 'centronea_carousel_config', 'whatsapp_phone', 'catalog_version'];
 export async function getPublicConfig() {
   return rememberData('config', { type: 'public' }, buildPublicConfig, { ttlSeconds: 30 });
 }
@@ -76,7 +78,7 @@ async function projectPublicConfig(all: Awaited<ReturnType<typeof getAllConfig>>
 
 export async function getExchangeRate() {
   const rate = Number(await rememberData('config', { type: 'exchange-rate' },
-    () => getConfigValue('usd_to_ars_rate'), { ttlSeconds: 120 }));
+    () => getConfigValue(EXCHANGE_RATE_KEY), { ttlSeconds: 120 }));
   if (!Number.isFinite(rate) || rate <= 0) {
     throw new HttpError(503, 'La cotización no está disponible. Reintentá en unos instantes.');
   }
@@ -88,9 +90,9 @@ export async function getAllAdminConfig() {
 }
 
 export async function updateConfigValue(clave: ConfigCommand['clave'], valor: ConfigCommand['valor']) {
-  await updateConfig(clave, valor);
+  await updateConfig(clave, clave === EXCHANGE_RATE_KEY ? String(exchangeRateSchema.parse(valor)) : valor);
   invalidateData('config');
-  if (clave === 'usd_to_ars_rate') {
+  if (clave === EXCHANGE_RATE_KEY) {
     invalidateData('vehicles');
     try {
       return await getCatalogRevision();
@@ -99,4 +101,17 @@ export async function updateConfigValue(clave: ConfigCommand['clave'], valor: Co
       return null;
     }
   }
+}
+
+type ExchangeRateWriter = (
+  value: number, expected: string | null, operation: AdminOperation,
+) => Promise<{ value: number; revision: string } | null>;
+
+export async function updateExchangeRate(value: number, expected: string | null, operation: AdminOperation,
+  write: ExchangeRateWriter = writeExchangeRate) {
+  const result = await write(value, expected, operation);
+  if (!result) throw new HttpError(409, 'La cotización cambió. Revisá el valor vigente antes de volver a guardar.');
+  invalidateData('config');
+  invalidateData('vehicles');
+  return { ok: true as const, ...result, version: operation.version ?? null };
 }

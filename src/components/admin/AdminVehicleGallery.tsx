@@ -1,53 +1,49 @@
+import { compareCatalogVersions } from '../../lib/catalogRevision.js';
 import type { AutoCatalogItem } from '../../types/domain.js';
-import { useLayoutEffect, useState } from 'react';
-import { saveCarPhoto } from '../../services/carService.js';
-import { useToast } from '../../contexts/ToastContext.jsx';
-import { useAdminVehicleWork } from '../../hooks/useAdminVehicleWork.js';
-import { adminVehicleWork, vehicleWorkKey, VehicleSessionChanged } from '../../services/adminVehicleWork.js';
+import { useState } from 'react';
+import { useAdminWork } from '../../hooks/useAdminWork.js';
+import { useWorkPhotoPreviews } from '../../hooks/useWorkPhotoPreviews.js';
+import { adminWork } from '../../services/adminWork.js';
+import { vehicleKey } from '../../services/adminCommands.js';
 import CarLightbox from '../CarLightbox.jsx';
 import PhotoEditor from './PhotoEditor.jsx';
 
-export default function AdminVehicleGallery({ auto, onClose, onPhotosSaved }: {
-  auto: AutoCatalogItem; onClose: () => void; onPhotosSaved?: (id: AutoCatalogItem['id'], photos: string[]) => void;
+type GalleryPhoto = { originalUrl: string; url: string; pending?: { id: string; file: File } };
+
+export default function AdminVehicleGallery({ auto, onClose }: {
+  auto: AutoCatalogItem; onClose: () => void;
 }) {
   const [index, setIndex] = useState(0);
-  const [editing, setEditing] = useState(false);
-  const [savedPhotos, setSavedPhotos] = useState<{ revision?: string; photos: string[] } | null>(null);
-  const [preview, setPreview] = useState<{ file: File; url: string } | null>(null);
-  const work = useAdminVehicleWork(auto.id);
-  const pendingCrop = work?.status === 'pending' && work.work.kind === 'crop' ? work.work.photo : null;
-  const error = work?.status === 'failed' && work.work.kind === 'crop' ? work.error : '';
-  const pendingFile = pendingCrop?.file;
-  const { showToast } = useToast();
-  useLayoutEffect(() => {
-    if (!(pendingFile instanceof Blob)) return;
-    const url = URL.createObjectURL(pendingFile);
-    setPreview({ file: pendingFile, url });
-    return () => URL.revokeObjectURL(url);
-  }, [pendingFile]);
+  const [editing, setEditing] = useState<GalleryPhoto | null>(null);
+  const work = useAdminWork();
+  const previews = useWorkPhotoPreviews(work, editing?.pending?.file);
+  const receipts = new Map(work.map(entry => [entry.id, entry.receipt]));
+  const photos: GalleryPhoto[] = auto.fotos.map(url => ({ originalUrl: url, url }));
+  for (const entry of work) {
+    const { command, receipt } = entry;
+    if (command.kind !== 'crop' || command.photo.id !== auto.id || entry.status === 'failed') continue;
+    const slot = photos[command.photo.index];
+    const source = command.source && receipts.get(command.source)?.fotos?.[command.photo.index];
+    if (!slot || (slot.originalUrl !== (source || command.photo.originalUrl) && (!command.source || slot.pending?.id !== command.source))) continue;
+    if (entry.status === 'confirmed') {
+      if (receipt?.editRevision && auto.edit_revision &&
+          compareCatalogVersions(auto.edit_revision, receipt.editRevision) >= 0) continue;
+      const url = receipt?.fotos?.[command.photo.index];
+      if (url) photos[command.photo.index] = { originalUrl: url, url };
+    } else {
+      const { file } = command.photo;
+      if (!file) continue;
+      photos[command.photo.index] = { ...slot, url: previews.get(file) ?? slot.url, pending: { id: entry.id, file } };
+    }
+  }
 
-  const photos = savedPhotos && savedPhotos.revision === auto.revision ? savedPhotos.photos : auto.fotos || [];
-  const visiblePhotos = pendingCrop && preview?.file === pendingCrop.file
-    ? photos.map((url, i) => i === pendingCrop.index && url === pendingCrop.originalUrl ? preview.url : url)
-    : photos;
-  const apply = (file: File) => {
-    const key = vehicleWorkKey(auto.id);
-    if (adminVehicleWork.get(key)?.status === 'pending') throw new Error('Ya hay un cambio en curso para este vehículo.');
-    const photo = { id: auto.id, index, originalUrl: photos[index], file };
-    void adminVehicleWork.run(key, { kind: 'crop', photo }, ({ assertSession }) => saveCarPhoto(photo, assertSession))
-      .then(updated => {
-        setSavedPhotos({ revision: auto.revision, photos: updated });
-        onPhotosSaved?.(auto.id, updated);
-      })
-      .catch(err => {
-        if (!(err instanceof VehicleSessionChanged)) {
-          showToast((err instanceof Error && err.message) || 'No se pudo guardar el recorte.', 'error', 0);
-        }
-      });
-  };
-  return editing ? <PhotoEditor photo={{ url: photos[index], history: [] }}
-    onApply={apply} onRestore={() => {}} onClose={() => setEditing(false)} />
-    : <CarLightbox isOpen onClose={onClose} photos={visiblePhotos} currentIndex={index} onNavigate={setIndex}
-      onEdit={work?.status === 'pending' ? null : () => setEditing(true)} autoTitle={`${auto.marca} ${auto.modelo}`}
-      feedback={error ? <p role="alert" className="text-rose-300">{error}</p> : null} />;
+  if (editing) return <PhotoEditor photo={{ url: editing.url, history: [] }} quiet
+    onApply={file => adminWork.enqueue({
+      kind: 'crop', keys: [vehicleKey(auto.id)], source: editing.pending?.id,
+      after: editing.pending ? [editing.pending.id] : undefined,
+      photo: { id: auto.id, index, originalUrl: editing.originalUrl, file },
+    })} onRestore={() => {}} onClose={() => setEditing(null)} />;
+
+  return <CarLightbox isOpen onClose={onClose} photos={photos.map(photo => photo.url)} currentIndex={index}
+    onNavigate={setIndex} onEdit={() => setEditing(photos[index] ?? null)} autoTitle={`${auto.marca} ${auto.modelo}`} />;
 }

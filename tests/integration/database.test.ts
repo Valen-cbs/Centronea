@@ -1,3 +1,5 @@
+import { neon } from '@neondatabase/serverless';
+import { writeExchangeRate } from '../../api/_repositories/configRepository.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -18,7 +20,7 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { assignAutoOwner, createAutoOnce, getAutoById, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
+import { assignAutoOwner, createAutoOnce, deleteAuto, emptyTrash, getAutoById, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, markMediaCleanupFailed } from '../../api/_repositories/mediaCleanupRepository.js';
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
@@ -93,7 +95,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE autos, flyer_analysis_jobs, media_cleanup_jobs, configuracion, chat_logs, ai_model_policy, ai_usage_events, ai_catalog_reports RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE autos, admin_operation_receipts, flyer_analysis_jobs, media_cleanup_jobs, configuracion, chat_logs, ai_model_policy, ai_usage_events, ai_catalog_reports RESTART IDENTITY CASCADE');
 });
 
 async function inMigrationSchema(run: (connection: PoolClient, name: string) => Promise<void>) {
@@ -138,7 +140,7 @@ it('registra sólo migraciones confirmadas y reanuda después de una sentencia f
   }
 });
 
-it('verifica el historial de una base previa antes de registrar el baseline y aplicar la 015', async () => {
+it('verifica el historial de una base previa antes de registrar el baseline y aplicar las migraciones pendientes', async () => {
   await inMigrationSchema(async connection => {
     await migrate(connection);
     await connection.query('DROP TABLE centronea_schema_migrations; ALTER TABLE media_cleanup_jobs DROP COLUMN lease_until');
@@ -147,7 +149,7 @@ it('verifica el historial de una base previa antes de registrar el baseline y ap
     await expect(migrate(connection, { baseline: true })).rejects.toThrow('trg_autos_after_delete_cleanup');
     await connection.query('ALTER TABLE autos ENABLE TRIGGER trg_autos_after_delete_cleanup');
     expect((await migrate(connection, { baseline: true })).at(-1)).toBe('014_ai_provider_policy.sql');
-    expect(await migrate(connection)).toEqual(['015_reserve_media_cleanup_jobs.sql']);
+    expect(await migrate(connection)).toEqual(['015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql']);
     expect(await migrate(connection)).toEqual([]);
   });
 });
@@ -159,7 +161,7 @@ it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
       await other.query(`SET search_path TO ${name}, public`);
       const applied = (await Promise.all([migrate(connection), migrate(other)])).flat().sort();
       expect(applied[0]).toBe('000_base_schema.sql');
-      expect(applied.at(-1)).toBe('015_reserve_media_cleanup_jobs.sql');
+      expect(applied.at(-1)).toBe('016_admin_operations.sql');
       expect(applied).toHaveLength(new Set(applied).size);
       expect(await migrate(connection)).toEqual([]);
     } finally {
@@ -745,4 +747,139 @@ it('también cierra trabajos reemplazados, sin dejarlos processing cuando una ed
   await updateAuto(id, { ...carValues, fotos: ['newer'] });
   expect((await claimFlyerJobs(1))[0].id).not.toBe(next.id);
   expect((await pool.query('SELECT status FROM flyer_analysis_jobs WHERE id=$1', [next.id])).rows[0].status).toBe('completed');
+});
+
+
+function neonTransactionOnPostgres(): TestSql {
+  const compile = neon(connectionString!);
+  type Query = ReturnType<typeof compile>;
+  const execute = (statement: Query, connection: Pick<Pool, 'query'>) => {
+    const data = statement.queryData;
+    const { query, params } = 'toParameterizedQuery' in data ? data.toParameterizedQuery() : data;
+    return connection.query(query, params).then(result => result.rows);
+  };
+  return Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => {
+    const statement = compile(strings, ...values);
+    return Object.assign(statement, {
+      then: (...callbacks: Parameters<Promise<unknown[]>['then']>) => execute(statement, pool).then(...callbacks),
+    });
+  }, {
+    unsafe: compile.unsafe,
+    async transaction(statements: Query[]) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const results = [];
+        for (const statement of statements) results.push(await execute(statement, client));
+        await client.query('COMMIT');
+        return results;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  }) as unknown as TestSql;
+}
+
+it('confirma edición, historial y recibo una sola vez ante dos envíos simultáneos', async () => {
+  const id = await createCar(['original']);
+  const operation = { id: randomUUID(), fingerprint: 'replace-photo' };
+  runtime.sql = neonTransactionOnPostgres();
+  try {
+    const first = { ...operation };
+    const second = { ...operation };
+    const image = { index: 0, originalUrl: 'original', url: 'cropped' };
+    const results = await Promise.all([updateAutoPhoto(id, image, first), updateAutoPhoto(id, image, second)]);
+    expect(results[0]).toEqual(results[1]);
+    expect(results[0]?.edit_revision).toBe('1');
+    expect(await getAutoById(id, true)).toMatchObject({ fotos_historial: { cropped: [{ url: 'original' }] } });
+    await expect(updateAutoPhoto(id, image, { ...operation, fingerprint: 'different' })).rejects.toMatchObject({ status: 409 });
+    expect((await pool.query('SELECT count(*)::int AS count FROM admin_operation_receipts')).rows[0].count).toBe(1);
+  } finally {
+    runtime.sql = testSql(pool);
+  }
+});
+
+it('mantiene el recibo exacto de cotización y rechaza una revisión anterior', async () => {
+  runtime.sql = neonTransactionOnPostgres();
+  try {
+    const first = { id: randomUUID(), fingerprint: 'rate-1500', version: undefined as string | undefined };
+    const second = { id: randomUUID(), fingerprint: 'rate-1550', version: undefined as string | undefined };
+    expect(await writeExchangeRate(1500, null, first)).toEqual({ value: 1500, revision: '0' });
+    expect(await writeExchangeRate(1550, '0', second)).toEqual({ value: 1550, revision: '1' });
+    expect(BigInt(second.version!)).toBeGreaterThan(BigInt(first.version!));
+    const retry = { ...first, version: undefined };
+    expect(await writeExchangeRate(1500, null, retry)).toEqual({ value: 1500, revision: '0' });
+    expect(retry.version).toBe(first.version);
+    expect(await writeExchangeRate(1600, '0', { id: randomUUID(), fingerprint: 'stale' })).toBeNull();
+  } finally {
+    runtime.sql = testSql(pool);
+  }
+});
+
+it('permite guardar el precio tras el OCR y conserva el resultado de financiación', async () => {
+  const id = await createCar(['plate']);
+  const [job] = await claimFlyerJobs(1);
+  expect(await completeFlyerAnalysis(id, ['plate'], 'Cuotas vigentes', job, 'plate')).toBe(true);
+  const result = await updateAuto(id, { ...carValues, fotos: ['plate'], precio: 22000 }, 'edit:0');
+  expect(result?.edit_revision).toBe('1');
+  expect(await getAutoById(id, true)).toMatchObject({ financiacion_detalle: 'Cuotas vigentes' });
+});
+
+
+it('vacía sólo la instancia confirmada de cada auto en papelera y recupera el recibo tras el borrado', async () => {
+  const confirmed = await createCar(['old-photo']);
+  const later = await createCar(['other-photo']);
+  runtime.sql = neonTransactionOnPostgres();
+  try {
+    const trash = await deleteAuto(confirmed, { id: randomUUID(), fingerprint: 'trash' });
+    expect(trash?.deleted_at).toBeTruthy();
+    await deleteAuto(later, { id: randomUUID(), fingerprint: 'later-trash' });
+    const op = { id: randomUUID(), fingerprint: 'targeted-trash' };
+    const targets = [{ id: confirmed, deleted_at: trash!.deleted_at! }];
+    expect(await emptyTrash(targets, { ...op })).toEqual({ count: 1 });
+    expect(await emptyTrash(targets, { ...op })).toEqual({ count: 1 });
+    expect(await getAutoById(confirmed, true)).toBeNull();
+    expect(await getAutoById(later, true)).toBeTruthy();
+    expect((await pool.query('SELECT urls FROM media_cleanup_jobs')).rows).toEqual([{ urls: ['old-photo'] }]);
+  } finally {
+    runtime.sql = testSql(pool);
+  }
+});
+
+it('revierte el cambio de foto y la outbox si registrar el recibo falla', async () => {
+  const id = await createCar(['old']);
+  await pool.query("ALTER TABLE admin_operation_receipts ADD CONSTRAINT simulated_receipt_failure CHECK (fingerprint <> 'fail')");
+  runtime.sql = neonTransactionOnPostgres();
+  try {
+    await expect(updateAutoPhoto(id, { index: 0, originalUrl: 'old', url: 'new' },
+      { id: randomUUID(), fingerprint: 'fail' })).rejects.toMatchObject({ code: '23514' });
+    expect(await getAutoById(id, true)).toMatchObject({ fotos: ['old'], fotos_historial: {} });
+    expect((await pool.query('SELECT count(*)::int AS count FROM flyer_analysis_jobs')).rows[0].count).toBe(1);
+  } finally {
+    runtime.sql = testSql(pool);
+    await pool.query('ALTER TABLE admin_operation_receipts DROP CONSTRAINT simulated_receipt_failure');
+  }
+});
+
+it('confirma un alta y una edición con sus trabajos derivados y conserva ambos recibos', async () => {
+  const id = randomUUID();
+  const create = { id: randomUUID(), fingerprint: 'vehicle-create' };
+  const edit = { id: randomUUID(), fingerprint: 'vehicle-edit' };
+  const data = { ...carValues, fotos: ['old'] };
+  runtime.sql = neonTransactionOnPostgres();
+  try {
+    expect(await createAutoOnce(data, id, { ...create })).toBe(id);
+    expect(await createAutoOnce(data, id, { ...create })).toBe(id);
+    const edited = { ...carValues, precio: 25000, fotos: ['new'] };
+    const first = await updateAuto(id, edited, 'edit:0', { ...edit });
+    expect(first?.edit_revision).toBe('1');
+    expect((await updateAuto(id, edited, 'edit:0', { ...edit }))?.cleanup_job_id).toBe(first?.cleanup_job_id);
+    expect((await pool.query('SELECT count(*)::int AS count FROM media_cleanup_jobs')).rows[0].count).toBe(1);
+    expect((await pool.query('SELECT count(*)::int AS count FROM flyer_analysis_jobs')).rows[0].count).toBe(2);
+  } finally {
+    runtime.sql = testSql(pool);
+  }
 });

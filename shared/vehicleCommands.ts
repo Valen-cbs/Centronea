@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CAR_OWNERS } from './carOwners.ts';
 import { MAX_CAR_PHOTOS } from './constants.ts';
-import { photoUrlSchema } from './carSchemas.ts';
+import { carIdSchema, photoUrlSchema } from './carSchemas.ts';
 
 export const autoPhotoUpdateSchema = z.object({
   index: z.number().int().min(0).max(MAX_CAR_PHOTOS - 1),
@@ -23,10 +23,17 @@ export type ReplacePhotoCommand = z.output<typeof autoPhotoUpdateSchema>;
 export type AssignOwnerBody = z.input<typeof autoOwnerAssignmentSchema>;
 export type AssignOwnerCommand = z.output<typeof autoOwnerAssignmentSchema>;
 
-export type PhotoReplacementRow = { id: string; fotos: string[] };
+export type PhotoReplacementRow = { id: string; fotos: string[]; edit_revision?: string };
 export type OwnerAssignmentRow = AssignOwnerCommand & { id: string };
 
-const mutationReceiptSchema = z.object({ ok: z.literal(true), version: z.string().nullable() });
+const mutationReceiptSchema = z.object({
+  ok: z.literal(true), version: z.string().nullable(), editRevision: z.string().optional(),
+});
+export const trashTargetsSchema = z.array(z.object({
+  id: carIdSchema,
+  deleted_at: z.iso.datetime({ offset: true }),
+})).max(5000);
+export type TrashTarget = z.output<typeof trashTargetsSchema>[number];
 const catalogEntrySchema = z.object({
   id: z.string().min(1),
   marca: z.string(), modelo: z.string(),
@@ -41,7 +48,7 @@ export const vehicleSaveReceiptSchema = mutationReceiptSchema.extend({
   id: z.string().min(1).optional(), cleanupPending: z.boolean().optional(),
   catalogEntry: catalogEntrySchema.optional().catch(undefined),
 });
-export const vehicleDeleteReceiptSchema = mutationReceiptSchema.extend({ cleanupPending: z.boolean(), softDeleted: z.literal(true).optional() });
+export const vehicleDeleteReceiptSchema = mutationReceiptSchema.extend({ cleanupPending: z.boolean(), softDeleted: z.literal(true).optional(), deletedAt: z.string().optional() });
 export const vehicleSectionReceiptSchema = mutationReceiptSchema.extend({
   id: z.string().min(1), sold_at: z.string().nullable(), estado: z.string().nullable().optional(),
 });

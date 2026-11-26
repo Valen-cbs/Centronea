@@ -1,3 +1,4 @@
+import { existingPhotoDraftId } from '../types/vehiclePhotos.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { PhotoHistory } from '../types/catalog.js';
 import type { EditableVehiclePhoto, UploadPhotoFile } from '../types/vehiclePhotos.js';
@@ -10,7 +11,7 @@ export function normalizeExistingPhotos(photos: ExistingPhotoInput[] = [], histo
     .map((photo) => (typeof photo === 'string' ? photo : photo?.url))
     .filter((url): url is string => Boolean(url))
     .map((url, index) => ({
-      id: `photo-${index}-${url.slice(-12)}`,
+      id: existingPhotoDraftId(url, index),
       url,
       history: history[url] || [],
       pendingFile: undefined,

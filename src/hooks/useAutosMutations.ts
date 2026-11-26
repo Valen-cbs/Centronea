@@ -31,7 +31,7 @@ export function useAutosMutations(onSuccess?: () => void | Promise<void>) {
       setPendingAction(null);
     }
   }, [onSuccess]);
-  // El guardado de fichas se serializa por vehículo en adminVehicleWork.
+  // El panel usa comandos persistentes y comparte este servicio de escritura.
   const saveAuto = useCallback((input: SaveCarInput) => saveCar(input), []);
   const deleteAuto = useCallback((input: Parameters<typeof deleteCar>[0]) => mutate('delete', deleteCar, input), [mutate]);
   const restoreAuto = useCallback((input: Parameters<typeof restoreCar>[0]) => mutate('restore', restoreCar, input), [mutate]);

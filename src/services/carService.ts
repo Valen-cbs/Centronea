@@ -5,49 +5,29 @@ import { MAX_CAR_PHOTOS } from '../../shared/constants.js';
 import { normalizeCarPayload } from '../lib/carForm.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { measureAdminOperation } from '../lib/adminTiming.js';
-import type { PhotoUploadProgress } from './photoUploadQueue.js';
+import type { CarPayload, SaveCarInput } from '../types/vehicleWrites.js';
+export type { PreparedCarWrite, SaveCarInput, VehicleCreationAttempt, VehicleSaveProgress } from '../types/vehicleWrites.js';
 import { applyVehicleMutationEffects, parseVehicleWriteReceipt, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 import {
   emptyTrashReceiptSchema, permanentDeleteReceiptSchema, vehicleDeleteReceiptSchema,
   vehicleSaveReceiptSchema, vehicleSectionReceiptSchema,
 } from '../../shared/vehicleCommands.js';
-import type { MutationReceipt } from '../../shared/vehicleCommands.js';
+import type { MutationReceipt, TrashTarget } from '../../shared/vehicleCommands.js';
 import type { CarState } from '../../shared/vehiclePublication.js';
-import type { VehicleId, VehicleRevision } from '../types/catalog.js';
-import type { EditableVehiclePhoto, UploadPhotoFile, VehiclePhotoRevision } from '../types/vehiclePhotos.js';
+import type { VehicleId } from '../types/catalog.js';
+import type { EditableVehiclePhoto, VehiclePhotoRevision } from '../types/vehiclePhotos.js';
 
 export { assignCarOwner, saveCarPhoto } from './vehicleCommands.js';
 export { fetchUnassignedCars, getCachedUnassignedCars } from './ownerAssignmentQueries.js';
 
-type VehicleReference = { id: VehicleId };
+type VehicleReference = { id: VehicleId; deletedAt?: string };
 type PendingPhoto = Partial<Pick<EditableVehiclePhoto, 'url' | 'history' | 'pendingFile'>>;
-type CarPayload = ReturnType<typeof normalizeCarPayload>;
-
-export interface VehicleCreationAttempt {
-  pending?: {
-    id: string;
-    files: UploadPhotoFile[];
-    fields: string;
-    payload: CarPayload;
-    uploadedUrls: string[];
-  };
-}
-
-export interface SaveCarInput {
-  id?: VehicleId | null;
-  expectedRevision?: VehicleRevision | null;
-  creation?: VehicleCreationAttempt;
-  values: object;
-  existingPhotos?: (string | PendingPhoto)[];
-  newFiles?: UploadPhotoFile[];
-  onProgress?: (progress: VehicleSaveProgress) => void;
-  assertSession?: () => void;
-}
-
-export type VehicleSaveProgress = PhotoUploadProgress | { phase: 'saving-vehicle' };
-
-export async function saveCar({ id, expectedRevision, creation = {}, values, existingPhotos = [], newFiles = [], onProgress, assertSession }: SaveCarInput) {
+export async function saveCar({ id, expectedRevision, creation = {}, values, existingPhotos = [], newFiles = [], onProgress, assertSession, operation }: SaveCarInput) {
   assertSession?.();
+  if (operation?.prepared) {
+    return submitVehicle(operation.prepared.payload, operation.prepared.uploadedUrls,
+      { id, expectedRevision, onProgress, assertSession, operation });
+  }
   const pending = !id ? creation.pending : undefined;
   const fields = !id ? JSON.stringify(values) : '';
   if (pending) {
@@ -65,7 +45,7 @@ export async function saveCar({ id, expectedRevision, creation = {}, values, exi
   const files = [...new Set(photos.flatMap(photo => [photo.pendingFile,
     ...(photo.history || []).map(revision => revision.file)]).filter((file): file is File => Boolean(file)))];
   // El alta usa el mismo UUID para el prefijo de R2 y la clave de idempotencia.
-  const creationId = id ? undefined : globalThis.crypto?.randomUUID?.()
+  const creationId = id ? undefined : operation?.vehicleId ?? globalThis.crypto?.randomUUID?.()
     ?? carIdSchema.parse((await api.post<{ id: string }>('/api/autos?action=allocate-id')).id);
   const photoOwnerId = id || creationId;
   const uploadedUrls = assertSession ? await uploadCarImages(files, photoOwnerId, onProgress, assertSession)
@@ -89,7 +69,16 @@ export async function saveCar({ id, expectedRevision, creation = {}, values, exi
   if (creationId) {
     creation.pending = { id: creationId, fields, files: [...newFiles], payload, uploadedUrls };
   }
-  return submitVehicle(payload, uploadedUrls, { id, expectedRevision, creation, onProgress, assertSession });
+  if (operation) {
+    try {
+      await operation.stage({ payload, uploadedUrls });
+    } catch (error) {
+      assertSession?.();
+      await compensateUpload(uploadedUrls, error);
+      throw error;
+    }
+  }
+  return submitVehicle(payload, uploadedUrls, { id, expectedRevision, creation, onProgress, assertSession, operation });
 }
 
 async function compensateUpload(urls: string[], error: unknown) {
@@ -100,18 +89,20 @@ async function compensateUpload(urls: string[], error: unknown) {
 }
 
 async function submitVehicle(payload: CarPayload, uploadedUrls: string[], {
-  id, expectedRevision, creation, onProgress, assertSession,
-}: Pick<SaveCarInput, 'id' | 'expectedRevision' | 'creation' | 'onProgress' | 'assertSession'>, replay = false) {
+  id, expectedRevision, creation, onProgress, assertSession, operation,
+}: Pick<SaveCarInput, 'id' | 'expectedRevision' | 'creation' | 'onProgress' | 'assertSession' | 'operation'>, replay = false) {
   try {
     assertSession?.();
     onProgress?.({ phase: 'saving-vehicle' });
-    const requestId = creation?.pending?.id;
+    const requestId = operation?.vehicleId ?? creation?.pending?.id;
+    const operationHeaders = operation ? { 'X-Admin-Operation': operation.id } : undefined;
     const reply = await measureAdminOperation('vehicle-save', () => {
-      if (id) return expectedRevision
-        ? api.put(`/api/autos/${id}`, payload, { headers: { 'X-Vehicle-Revision': String(expectedRevision) } })
+      if (id) return expectedRevision || operationHeaders
+        ? api.put(`/api/autos/${id}`, payload, { headers: { ...operationHeaders,
+          ...(expectedRevision ? { 'X-Vehicle-Revision': String(expectedRevision) } : {}) } })
         : api.put(`/api/autos/${id}`, payload);
       return requestId
-        ? api.post('/api/autos', payload, { headers: { 'Idempotency-Key': requestId } })
+        ? api.post('/api/autos', payload, { headers: { ...operationHeaders, 'Idempotency-Key': requestId } })
         : api.post('/api/autos', payload);
     });
     const result = parseVehicleWriteReceipt(vehicleSaveReceiptSchema, reply);
@@ -131,41 +122,59 @@ async function submitVehicle(payload: CarPayload, uploadedUrls: string[], {
     throw error;
   }
 }
-export async function deleteCar(auto: VehicleReference) {
-  const result = parseVehicleWriteReceipt(vehicleDeleteReceiptSchema, await api.delete(`/api/autos/${auto.id}`));
+function operationHeaders(id: string, trashDate?: string) {
+  return { 'X-Admin-Operation': id, ...(trashDate ? { 'X-Trash-Date': trashDate } : {}) };
+}
+
+export async function deleteCar(auto: VehicleReference, operationId?: string) {
+  const path = `/api/autos/${auto.id}`;
+  const response = operationId
+    ? await api.delete(path, undefined, { headers: operationHeaders(operationId) })
+    : await api.delete(path);
+  const result = parseVehicleWriteReceipt(vehicleDeleteReceiptSchema, response);
   applyVehicleMutationEffects(result.version, 'delete', auto.id);
   return result;
 }
 
-export async function restoreCar(auto: VehicleReference) {
-  const result = parseVehicleWriteReceipt(vehicleSectionReceiptSchema, await api.post(`/api/autos/${auto.id}?action=restore`));
+export async function restoreCar(auto: VehicleReference, operationId?: string) {
+  const path = `/api/autos/${auto.id}?action=restore`;
+  const response = operationId
+    ? await api.post(path, undefined, { headers: operationHeaders(operationId, auto.deletedAt) })
+    : await api.post(path);
+  const result = parseVehicleWriteReceipt(vehicleSectionReceiptSchema, response);
   applyVehicleMutationEffects(result.version, 'restore', auto.id);
   return result;
 }
 
-export async function emptyTrashCars() {
-  const result = parseVehicleWriteReceipt(emptyTrashReceiptSchema, await api.post('/api/autos?action=empty-trash'));
-  applyVehicleMutationEffects(result.version, 'empty-trash');
+export async function emptyTrashCars(operationId?: string, targets?: TrashTarget[]) {
+  const path = '/api/autos?action=empty-trash';
+  const response = operationId
+    ? await api.post(path, { targets }, { headers: operationHeaders(operationId) })
+    : await api.post(path);
+  const result = parseVehicleWriteReceipt(emptyTrashReceiptSchema, response);
+  applyVehicleMutationEffects(result.version, operationId ? 'update' : 'empty-trash');
   return result;
 }
 
 async function changeCarSection<Result extends MutationReceipt>(
   auto: VehicleReference, action: 'sell' | 'unsell' | 'permanent-delete', schema: ZodType<Result>,
-  body?: { estado: CarState },
+  body?: { estado: CarState }, operationId?: string,
 ) {
   const path = `/api/autos/${auto.id}?action=${action}`;
-  const result = parseVehicleWriteReceipt(schema, body ? await api.post(path, body) : await api.post(path));
+  const response = operationId ? await api.post(path, body, { headers: operationHeaders(operationId, auto.deletedAt) })
+    : body ? await api.post(path, body) : await api.post(path);
+  const result = parseVehicleWriteReceipt(schema, response);
   applyVehicleMutationEffects(result.version, action, auto.id);
   return result;
 }
 
-export const markCarSold = (auto: VehicleReference) => changeCarSection(auto, 'sell', vehicleSectionReceiptSchema);
-export const unmarkCarSold = (auto: VehicleReference & { republishCondition?: CarState }) =>
-  changeCarSection(auto, 'unsell', vehicleSectionReceiptSchema, auto.republishCondition ? { estado: auto.republishCondition } : undefined);
+export const markCarSold = (auto: VehicleReference, operationId?: string) => changeCarSection(auto, 'sell', vehicleSectionReceiptSchema, undefined, operationId);
+export const unmarkCarSold = (auto: VehicleReference & { republishCondition?: CarState }, operationId?: string) =>
+  changeCarSection(auto, 'unsell', vehicleSectionReceiptSchema, auto.republishCondition ? { estado: auto.republishCondition } : undefined, operationId);
 // La eliminación definitiva ya se confirmó en Neon; la limpieza de fotos se
 // procesa de forma durable en segundo plano y no debe bloquear ni ensuciar la
 // confirmación visible del administrador.
-export const permanentlyDeleteCar = async (auto: VehicleReference) => {
-  const result = await changeCarSection(auto, 'permanent-delete', permanentDeleteReceiptSchema);
+export const permanentlyDeleteCar = async (auto: VehicleReference, operationId?: string) => {
+  const result = await changeCarSection(auto, 'permanent-delete', permanentDeleteReceiptSchema, undefined, operationId);
   return { ...result, cleanupPending: false };
 };

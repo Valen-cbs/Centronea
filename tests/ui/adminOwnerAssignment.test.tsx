@@ -1,10 +1,29 @@
 /** @vitest-environment happy-dom */
+import type { AdminWorkEntry } from '../../src/services/adminCommands.js';
 import { requireTestValue } from '../helpers/requireTestValue.js';
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), peek: vi.fn(), assign: vi.fn() }));
-vi.mock('../../src/services/carService.js', () => ({ fetchUnassignedCars: mocks.fetch, getCachedUnassignedCars: mocks.peek, assignCarOwner: mocks.assign }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), peek: vi.fn(), assign: vi.fn(), entries: [] as AdminWorkEntry[], listeners: new Set<() => void>() }));
+vi.mock('../../src/services/carService.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/services/carService.js')>(), fetchUnassignedCars: mocks.fetch, getCachedUnassignedCars: mocks.peek, assignCarOwner: mocks.assign }));
+vi.mock('../../src/services/adminWork.js', () => ({
+  adminWork: {
+    snapshot: () => mocks.entries,
+    subscribe(listener: () => void) {
+      mocks.listeners.add(listener);
+      return () => mocks.listeners.delete(listener);
+    },
+    async enqueue(command: AdminWorkEntry['command']) {
+      if (command.kind !== 'assign-owner') throw new Error('Comando inesperado.');
+      await mocks.assign(command.id, command.owner, command.entity);
+      const id = String(command.id);
+      mocks.entries = [...mocks.entries, { id, command, status: 'pending', createdAt: Date.now() }];
+      mocks.listeners.forEach(listener => listener());
+      return id;
+    },
+  },
+}));
 import AdminOwnersChart from '../../src/components/admin/AdminOwnersChart.jsx';
 
 const first = { id: 'one', marca: 'Toyota', modelo: 'Corolla', anio: 2023, fotos: ['https://example.com/car.webp'] };
@@ -16,6 +35,7 @@ const open = async () => {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.entries = [];
   mocks.peek.mockReturnValue(null);
   mocks.fetch.mockResolvedValue([first, second]);
   mocks.assign.mockResolvedValue({ ok: true });

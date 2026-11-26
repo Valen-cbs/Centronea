@@ -12,11 +12,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Route, Routes, useLocation } from 'react-router-dom';
 
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(), markSold: vi.fn(), unmarkSold: vi.fn(), permanentlyDelete: vi.fn(),
-  deleteAuto: vi.fn(), restoreAuto: vi.fn(), createAuto: vi.fn(), toast: vi.fn(),
+  query: vi.fn(), toast: vi.fn(), enqueue: vi.fn(),
 }));
+vi.mock('../../src/services/adminWork.js', () => ({
+  adminWork: { enqueue: mocks.enqueue, discard: vi.fn() },
+}));
+vi.mock('../../src/hooks/useAdminWork.js', () => ({ useAdminWork: () => [], usePendingExchangeRate: () => undefined }));
 vi.mock('../../src/hooks/useAdminAuth.js', () => ({ useAdminAuth: () => ({ session: { username: 'Administrador' }, logout: vi.fn() }) }));
-vi.mock('../../src/hooks/useAdminAutos.js', () => ({ useAdminAutos: (filters: Parameters<typeof useAdminAutos>[0]) => mocks.query(filters) }));
+vi.mock('../../src/hooks/useAdminAutos.js', () => ({ useAdminInventoryRows: (filters: Parameters<typeof useAdminAutos>[0]) => mocks.query(filters) }));
 vi.mock('../../src/contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: mocks.toast }) }));
 vi.mock('../../src/lib/apiClient.js', () => ({ api: { get: vi.fn(async (_path, params) => params.view === 'overview'
   ? { total: 46, published: 31, sold: 12, trash: 3 }
@@ -31,11 +34,7 @@ const soldAt = '2026-10-09T12:00:00.000Z';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.markSold.mockResolvedValue({ ok: true, sold_at: soldAt });
-  mocks.unmarkSold.mockResolvedValue({ ok: true, sold_at: null });
-  mocks.permanentlyDelete.mockResolvedValue({ ok: true, cleanupPending: false });
-  mocks.restoreAuto.mockResolvedValue({ ok: true, sold_at: soldAt });
-  mocks.createAuto.mockResolvedValue({ ok: true });
+  mocks.enqueue.mockResolvedValue('operation');
   mocks.query.mockImplementation(filters => ({
     autos: [{ ...car, sold_at: filters.sold === 'only' || filters.trash === 'only' ? soldAt : null,
       deleted_at: filters.trash === 'only' ? soldAt : null }],
@@ -108,7 +107,7 @@ describe('inventory sections and sale confirmations', () => {
     fireEvent.click(header.getByRole('button', { name: 'Volver al inicio' }));
     expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
     expect(header.queryByRole('button', { name: 'Volver al inicio' })).toBeNull();
-    expect(mocks.deleteAuto).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 
   it('opens the real dashboard after login and keeps published vehicles one click away', async () => {
@@ -167,16 +166,16 @@ describe('inventory sections and sale confirmations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Volver al inicio' }));
     expect(requireTestValue(container.querySelector<HTMLDetailsElement>('#admin-new-car-form'), "container.querySelector<HTMLDetailsElement>('#admin-new-car-form')").open).toBe(false);
     expect(screen.getByText('Formulario de vehículo')).toBeDefined();
-    expect(mocks.deleteAuto).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 
   it('keeps a return to the home view available after publishing from the dedicated form', async () => {
     const { container } = renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo vehículo' }));
     fireEvent.click(within(requireTestValue(container.querySelector<HTMLDetailsElement>('#admin-new-car-form'), "container.querySelector<HTMLDetailsElement>('#admin-new-car-form')")).getByRole('button', { name: 'Publicar vehículo' }));
-    await waitFor(() => expect(mocks.createAuto).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.enqueue).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: 'Volver al inicio' })).toBeDefined();
-    expect(screen.queryByRole('heading', { name: 'Autos publicados' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Autos publicados' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Volver al inicio' }));
     expect(screen.getByRole('region', { name: 'Resumen general' })).toBeDefined();
   });
@@ -325,17 +324,16 @@ describe('inventory sections and sale confirmations', () => {
     expect(screen.getByText('Formulario de vehículo')).toBeDefined();
   });
 
-  it('marks sold only after confirmation and reports success', async () => {
+  it('encola la venta al confirmar y cierra el diálogo en silencio', async () => {
     renderPanel();
     fireEvent.click(screen.getAllByRole('button', { name: 'Marcar vendido' })[0]);
-    expect(mocks.markSold).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/sin vencimiento/)).toBeDefined();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Marcar vendido' }));
-    await waitFor(() => expect(mocks.markSold).toHaveBeenCalledWith(expect.objectContaining({ id: car.id, estado: 'Nuevo' })));
+    await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'move', action: 'sell', auto: expect.objectContaining({ id: car.id }) })));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(mocks.toast).toHaveBeenCalledWith('Vehículo guardado como vendido', 'success', 5000, expect.objectContaining({ label: 'Ver vendidos' }));
-    expect(mocks.deleteAuto).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it('returns a sold vehicle to the public catalog only after confirmation', async () => {
@@ -343,8 +341,8 @@ describe('inventory sections and sale confirmations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vendidos' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Volver al catálogo' })[0]);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Volver al catálogo' }));
-    await waitFor(() => expect(mocks.unmarkSold).toHaveBeenCalledWith(expect.objectContaining({ id: car.id, sold_at: soldAt })));
-    expect(mocks.markSold).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ action: 'unsell', auto: expect.objectContaining({ id: car.id, sold_at: soldAt }) })));
+    expect(mocks.enqueue).toHaveBeenCalledOnce();
   });
 
   it('asks for the condition before republishing a historical sale without a date', async () => {
@@ -361,10 +359,10 @@ describe('inventory sections and sale confirmations', () => {
     expect(confirm.disabled).toBe(true);
     fireEvent.change(dialog.getByRole('combobox', { name: 'Condición para publicar' }), { target: { value: 'Usado' } });
     fireEvent.click(confirm);
-    await waitFor(() => expect(mocks.unmarkSold).toHaveBeenCalledWith(expect.objectContaining({
-      id: car.id, republishCondition: 'Usado',
+    await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'unsell', condition: 'Usado', auto: expect.objectContaining({ id: car.id }),
     })));
-    expect(mocks.markSold).not.toHaveBeenCalled();
+    expect(mocks.enqueue).toHaveBeenCalledOnce();
   });
 
   it('cancels a sale with Escape without changing the vehicle', () => {
@@ -372,16 +370,16 @@ describe('inventory sections and sale confirmations', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Marcar vendido' })[0]);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(mocks.markSold).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 
-  it('keeps the sale confirmation open when the server rejects a transition', async () => {
-    mocks.markSold.mockRejectedValueOnce(new Error('El vehículo cambió de sección.'));
+  it('avisa si el navegador no puede registrar la venta', async () => {
+    mocks.enqueue.mockRejectedValueOnce(new Error('No se pudo registrar el cambio.'));
     renderPanel();
     fireEvent.click(screen.getAllByRole('button', { name: 'Marcar vendido' })[0]);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Marcar vendido' }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('El vehículo cambió de sección.', 'error'));
-    expect(screen.getByRole('dialog')).toBeDefined();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('No se pudo registrar el cambio.', 'error'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('uses the guarded permanent-delete action from the trash', async () => {
@@ -389,15 +387,15 @@ describe('inventory sections and sale confirmations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Papelera' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar' })[0]);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Eliminar' }));
-    await waitFor(() => expect(mocks.permanentlyDelete).toHaveBeenCalledWith(expect.objectContaining({ id: car.id })));
-    expect(mocks.deleteAuto).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ action: 'permanent-delete', auto: expect.objectContaining({ id: car.id }) })));
+    expect(mocks.enqueue).toHaveBeenCalledOnce();
   });
 
-  it('communicates that restoring a sold vehicle leaves it in the sold archive', async () => {
+  it('encola la restauración con el estado vendido de origen', async () => {
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Papelera' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Restaurar' })[0]);
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('Vehículo restaurado a Autos vendidos', 'success'));
+    await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ action: 'restore', auto: expect.objectContaining({ sold_at: soldAt }) })));
   });
 
   it('shows the sold empty state and prevents all actions during a mutation', () => {

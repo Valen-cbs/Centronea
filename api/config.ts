@@ -1,4 +1,7 @@
-import { getPublicConfig, getAllAdminConfig, updateConfigValue } from './_services/configService.ts';
+import { z } from 'zod';
+import { EXCHANGE_RATE_KEY, exchangeRateSchema } from '../shared/exchangeRate.ts';
+import { readAdminOperation } from './_lib/adminOperation.ts';
+import { getPublicConfig, getAllAdminConfig, updateConfigValue, updateExchangeRate } from './_services/configService.ts';
 import { verifyToken } from './_lib/auth.ts';
 import { HttpError } from './_lib/httpError.ts';
 import { createRouter, apiHandler } from './_lib/apiHandler.ts';
@@ -53,6 +56,12 @@ export default createRouter({
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const { clave, valor } = req.body;
+    if (clave === EXCHANGE_RATE_KEY && req.headers['x-admin-operation'] !== undefined) {
+      const expected = z.string().regex(/^(?:\d{1,19}|missing)$/).optional().parse(req.headers['x-exchange-rate-revision']) ?? null;
+      const value = exchangeRateSchema.parse(valor);
+      const operation = readAdminOperation(req.headers['x-admin-operation'], clave, [value, expected]);
+      if (operation) return res.json(await updateExchangeRate(value, expected, operation));
+    }
     const version = await updateConfigValue(clave, valor);
     return res.status(200).json({ ok: true, ...(version === undefined ? {} : { version }) });
   }),

@@ -1,3 +1,5 @@
+import type { AdminOperation } from '../_repositories/adminOperationRepository.ts';
+import type { TrashTarget } from '../../shared/vehicleCommands.ts';
 import * as repository from '../_repositories/autosRepository.ts';
 import type { CatalogQuery, CreateVehicle, UpdateVehicle } from '../_repositories/autosRepository.ts';
 import { getCatalogRevision } from '../_repositories/configRepository.ts';
@@ -45,26 +47,28 @@ export async function getAutoDetail(id: string, isAdmin = false) {
 
 export const getUnassignedAutos = () => repository.getUnassignedAutos();
 
-export async function updateAutoPhoto(id: string, data: ReplacePhotoCommand): Promise<ReplacePhotoReceipt> {
-  const updated = await repository.updateAutoPhoto(id, data);
+export async function updateAutoPhoto(id: string, data: ReplacePhotoCommand, operation?: AdminOperation): Promise<ReplacePhotoReceipt> {
+  const updated = await (operation ? repository.updateAutoPhoto(id, data, operation) : repository.updateAutoPhoto(id, data));
   if (!updated) {
     if (!await repository.getAutoById(id, true)) throw new HttpError(404, 'Vehículo no encontrado');
     throw new HttpError(409, 'La foto cambió. Cerrá la galería y volvé a intentarlo.');
   }
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
-  dispatchBackgroundFlyerScan(id, updated.fotos);
-  return { ok: true, fotos: updated.fotos, version };
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion();
+  if (!operation?.replayed) dispatchBackgroundFlyerScan(id, updated.fotos);
+  return { ok: true, fotos: updated.fotos, version, ...(updated.edit_revision ? { editRevision: updated.edit_revision } : {}) };
 }
 
-export async function assignAutoOwner(id: string, data: AssignOwnerCommand): Promise<AssignOwnerReceipt> {
-  const updated = await repository.assignAutoOwner(id, data);
+export async function assignAutoOwner(id: string, data: AssignOwnerCommand, operation?: AdminOperation): Promise<AssignOwnerReceipt> {
+  const updated = await (operation ? repository.assignAutoOwner(id, data, operation) : repository.assignAutoOwner(id, data));
   if (!updated) {
     if (!await repository.getAutoById(id, true)) throw new HttpError(404, 'Vehículo no encontrado');
     throw new HttpError(409, 'Este vehículo ya tiene propietario. Actualizá los pendientes para continuar.');
   }
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion();
   return { ok: true, ...updated, version };
 }
 
@@ -166,21 +170,22 @@ function dispatchBackgroundFlyerScan(autoId: string, fotos: string[]) {
 }
 
 export async function createAuto(
-  data: CreateVehicle, requestId?: string, measure: MeasureStage = runWithoutTiming,
+  data: CreateVehicle, requestId?: string, measure: MeasureStage = runWithoutTiming, operation?: AdminOperation,
 ): Promise<VehicleSaveReceipt> {
-  const id = await measure('vehicle-write', () => requestId ? repository.createAutoOnce(data, requestId) : repository.createAuto(data));
+  const id = await measure('vehicle-write', () => requestId ? (operation ? repository.createAutoOnce(data, requestId, operation) : repository.createAutoOnce(data, requestId)) : repository.createAuto(data));
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion(measure);
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion(measure);
   if (id === null) return { ok: true, id: requestId, version };
-  dispatchBackgroundFlyerScan(id, data.fotos);
+  if (!operation?.replayed) dispatchBackgroundFlyerScan(id, data.fotos);
   return { ok: true, id, version };
 }
 export async function updateAuto(
   id: string, data: UpdateVehicle, expectedRevision?: string, measure: MeasureStage = runWithoutTiming,
+  operation?: AdminOperation,
 ): Promise<VehicleSaveReceipt> {
-  const updated = await measure('vehicle-write', () => expectedRevision
-    ? repository.updateAuto(id, data, expectedRevision)
-    : repository.updateAuto(id, data));
+  const updated = await measure('vehicle-write', () => operation ? repository.updateAuto(id, data, expectedRevision, operation)
+    : expectedRevision ? repository.updateAuto(id, data, expectedRevision) : repository.updateAuto(id, data));
   if (!updated) {
     if (expectedRevision && await repository.getAutoById(id, true)) {
       throw new HttpError(409, 'El vehículo cambió mientras lo editabas. Revisá la ficha actual antes de volver a guardar.');
@@ -188,35 +193,38 @@ export async function updateAuto(
     throw new HttpError(404, 'Vehículo no encontrado');
   }
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion(measure);
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion(measure);
   const photosChanged = updated.needs_flyer_scan ?? (updated.photos_changed ||
     (Array.isArray(updated.added_urls) && updated.added_urls.length > 0) ||
     (Array.isArray(updated.cleanup_urls) && updated.cleanup_urls.length > 0));
   if (photosChanged) {
-    dispatchBackgroundFlyerScan(id, data.fotos);
+    if (!operation?.replayed) dispatchBackgroundFlyerScan(id, data.fotos);
   }
   const entry = updated.catalog_entry;
-  return { ok: true, cleanupPending: false, version,
+  return { ok: true, cleanupPending: false, version, ...(updated.edit_revision ? { editRevision: updated.edit_revision } : {}),
     ...(entry ? { catalogEntry: { ...entry, fotos: entry.fotos?.map(publishedPhotoUrl) ?? null } } : {}) };
 }
-export async function deleteAuto(id: string): Promise<VehicleDeleteReceipt> {
-  const deleted = await repository.deleteAuto(id);
+export async function deleteAuto(id: string, operation?: AdminOperation): Promise<VehicleDeleteReceipt> {
+  const deleted = await (operation ? repository.deleteAuto(id, operation) : repository.deleteAuto(id));
   if (!deleted) throw new HttpError(404, 'Vehículo no encontrado');
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
-  return { ok: true, cleanupPending: false, version, ...(deleted.soft_deleted ? { softDeleted: true } : {}) };
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion();
+  return { ok: true, cleanupPending: false, version, ...(deleted.soft_deleted ? { softDeleted: true } : {}), ...(deleted.deleted_at ? { deletedAt: deleted.deleted_at } : {}) };
 }
 
-export async function restoreAuto(id: string) {
-  const restored = await repository.restoreAuto(id);
+export async function restoreAuto(id: string, operation?: AdminOperation) {
+  const restored = await (operation ? repository.restoreAuto(id, operation) : repository.restoreAuto(id));
   if (!restored) throw new HttpError(404, 'Vehículo no encontrado en la papelera');
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion();
   return { ok: true, id: restored.id, sold_at: restored.sold_at || null, estado: restored.estado, version };
 }
 
 async function finishArchivedMutation<Result extends { id: string }>(
-  id: string, result: Result | null, missingRepublishCondition = false,
+  id: string, result: Result | null, missingRepublishCondition = false, operation?: AdminOperation,
 ): Promise<MutationReceipt & Result> {
   if (!result) {
     const existing = await repository.getAutoById(id, true);
@@ -227,28 +235,30 @@ async function finishArchivedMutation<Result extends { id: string }>(
     throw new HttpError(409, 'El vehículo cambió de sección. Actualizá el listado y reintentá.');
   }
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion();
   return { ok: true, ...result, version };
 }
 
-export async function markAutoSold(id: string) {
-  return finishArchivedMutation(id, await repository.markAutoSold(id));
+export async function markAutoSold(id: string, operation?: AdminOperation) {
+  return finishArchivedMutation(id, await (operation ? repository.markAutoSold(id, operation) : repository.markAutoSold(id)), false, operation);
 }
 
-export async function unmarkAutoSold(id: string, condition?: CarState) {
-  return finishArchivedMutation(id, await repository.unmarkAutoSold(id, condition), condition === undefined);
+export async function unmarkAutoSold(id: string, condition?: CarState, operation?: AdminOperation) {
+  return finishArchivedMutation(id, await (operation ? repository.unmarkAutoSold(id, condition, operation) : repository.unmarkAutoSold(id, condition)), condition === undefined, operation);
 }
 
-export async function permanentlyDeleteAuto(id: string): Promise<PermanentDeleteReceipt> {
-  const result = await finishArchivedMutation(id, await repository.permanentlyDeleteAuto(id));
+export async function permanentlyDeleteAuto(id: string, operation?: AdminOperation): Promise<PermanentDeleteReceipt> {
+  const result = await finishArchivedMutation(id, await (operation ? repository.permanentlyDeleteAuto(id, operation) : repository.permanentlyDeleteAuto(id)), false, operation);
   scheduleMediaCleanup(retryPendingMediaCleanup());
   return { ...result, cleanupPending: false };
 }
 
-export async function emptyTrash(): Promise<EmptyTrashReceipt> {
-  const result = await repository.emptyTrash();
+export async function emptyTrash(targets?: readonly TrashTarget[], operation?: AdminOperation): Promise<EmptyTrashReceipt> {
+  const result = await (targets || operation ? repository.emptyTrash(targets, operation) : repository.emptyTrash());
   invalidateData('vehicles');
-  const version = await readCommittedCatalogVersion();
+  if (operation?.version) invalidateData('config');
+  const version = operation?.version ?? await readCommittedCatalogVersion();
   scheduleMediaCleanup(retryPendingMediaCleanup());
   return { ok: true, count: result.count, version };
 }

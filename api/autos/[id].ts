@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { readAdminOperation } from '../_lib/adminOperation.ts';
 import { invalidateByTag, waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.ts';
 import { isPublishedVehicle } from '../../shared/vehiclePublication.ts';
@@ -57,24 +59,46 @@ export default createRouter({
   POST: apiHandler({ auth: true, query: autoActionQuerySchema }, async (req, res) => {
     const { id, action } = req.query;
     res.setHeader('Cache-Control', privateWriteCache);
+    const trashDate = action === 'restore' || action === 'permanent-delete'
+      ? z.iso.datetime({ offset: true }).optional().parse(req.headers['x-trash-date'])
+      : undefined;
+    const operation = readAdminOperation(req.headers['x-admin-operation'], `${action}:${id}`, [req.body, trashDate]);
+    if (operation) {
+      if ((action === 'restore' || action === 'permanent-delete') && !trashDate) throw new HttpError(400, 'Falta verificar la entrada a papelera.');
+      operation.trashDate = trashDate;
+    }
     switch (action) {
       case 'assign-owner':
-        return res.json(await assignAutoOwner(id, autoOwnerAssignmentSchema.parse(req.body)));
+        return res.json(await assignAutoOwner(id, autoOwnerAssignmentSchema.parse(req.body), operation));
       case 'update-photo': {
-        const receipt = await updateAutoPhoto(id, autoPhotoUpdateSchema.parse(req.body));
+        const receipt = await updateAutoPhoto(id, autoPhotoUpdateSchema.parse(req.body), operation);
         refreshPublicVehicle(id);
         return res.json(receipt);
       }
       case 'restore':
-        return res.json(await restoreAuto(id));
+        {
+        const receipt = await restoreAuto(id, operation);
+        refreshPublicVehicle(id);
+        return res.json(receipt);
+      }
       case 'sell':
-        return res.json(await markAutoSold(id));
+        {
+        const receipt = await markAutoSold(id, operation);
+        refreshPublicVehicle(id);
+        return res.json(receipt);
+      }
       case 'unsell': {
         const { estado } = autoRepublishSchema.parse(req.body ?? {});
-        return res.json(await unmarkAutoSold(id, estado));
+        const receipt = await unmarkAutoSold(id, estado, operation);
+        refreshPublicVehicle(id);
+        return res.json(receipt);
       }
       case 'permanent-delete':
-        return res.json(await permanentlyDeleteAuto(id));
+        {
+        const receipt = await permanentlyDeleteAuto(id, operation);
+        refreshPublicVehicle(id);
+        return res.json(receipt);
+      }
     }
   }),
 
@@ -86,7 +110,8 @@ export default createRouter({
     if (revision !== undefined && (typeof revision !== 'string' || !revision.trim() || revision.length > 100)) {
       throw new HttpError(400, 'Revisión de vehículo inválida.');
     }
-    const receipt = await withServerTiming(res, 'vehicle-save', measure => updateAuto(id, req.body, revision, measure));
+    const operation = readAdminOperation(req.headers['x-admin-operation'], `edit:${id}`, [revision, req.body]);
+    const receipt = await withServerTiming(res, 'vehicle-save', measure => updateAuto(id, req.body, revision, measure, operation));
     refreshPublicVehicle(id);
     return res.json(receipt);
   }),
@@ -94,6 +119,10 @@ export default createRouter({
   // DELETE: Eliminar vehículo (Protegido)
   DELETE: apiHandler({ auth: true, query: autoIdQuerySchema }, async (req, res) => {
     res.setHeader('Cache-Control', privateWriteCache);
-    return res.json(await deleteAuto(req.query.id));
+    const { id } = req.query;
+    const operation = readAdminOperation(req.headers['x-admin-operation'], `trash:${id}`, null);
+    const receipt = await deleteAuto(id, operation);
+    refreshPublicVehicle(id);
+    return res.json(receipt);
   }),
 });

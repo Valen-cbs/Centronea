@@ -122,7 +122,7 @@ export function useVehiclesQuery({
     }
   }
 
-  const fetchAutos = useCallback(async ({ force = false } = {}) => {
+  const fetchAutos = useCallback(async ({ force = false, quiet = false } = {}) => {
     if (!enabled) return;
     const requestVersion = ++requestVersionRef.current;
     const isFirstFetch = isInitialMountRef.current;
@@ -146,9 +146,9 @@ export function useVehiclesQuery({
       setDataVersion(retained.version);
       setPagination(catalogPagination(retained.total, queryFilters));
       setLoading(false);
-    } else if (autosLengthRef.current === 0) {
+    } else if (!quiet && autosLengthRef.current === 0) {
       setLoading(true);
-    } else if (!isFirstFetch) {
+    } else if (!quiet && !isFirstFetch) {
       // Solo indicar navegación activa en cambios posteriores de filtro o paginación,
       // nunca durante la revalidación silenciosa en segundo plano (SWR) inicial.
       setIsNavigating(true);

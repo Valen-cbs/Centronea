@@ -15,7 +15,7 @@ async function mockFleet(page: Page, origin: string) {
   const rows = Array.from({ length: 24 }, (_, index) => ({
     id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     marca: 'Ford', modelo: `Prueba ${index + 1}`, anio: 2022, estado: 'Usado', tipo_vehiculo: 'auto',
-    kilometros: 1000 + index, precio: 28500 - index * 100, fotos: [originalPhoto], fotos_total: 1, revision: '1',
+    sold_at: null as string | null, kilometros: 1000 + index, precio: 28500 - index * 100, fotos: [originalPhoto], fotos_total: 1, revision: '1',
   }));
   let version = '1';
   const catalogReads: string[] = [];
@@ -27,6 +27,12 @@ async function mockFleet(page: Page, origin: string) {
   const editRevisions: (string | undefined)[] = [];
   const detailReads: string[] = [];
   const crops: unknown[] = [];
+  const cropOperations: string[] = [];
+  const sales: string[] = [];
+  const rates: number[] = [];
+  let rate = 1500;
+  let rateRevision = '0';
+  const confirmedCrops = new Map<string, { fotos: string[]; version: string }>();
   const creations: unknown[] = [];
   let catalogGate: Promise<void> | undefined;
   let inventoryGate: Promise<void> | undefined;
@@ -53,12 +59,21 @@ async function mockFleet(page: Page, origin: string) {
         : route.fulfill({ status: 401, json: { error: 'Credenciales incorrectas' } });
     }
     if (url.pathname === '/api/config') {
+      if (isAdmin && request.method() === 'PUT') {
+        const { valor } = request.postDataJSON();
+        rates.push(valor);
+        await saveGate;
+        rate = valor;
+        rateRevision = String(Number(rateRevision) + 1);
+        version = String(Number(version) + 1);
+        return route.fulfill({ json: { ok: true, value: rate, revision: rateRevision, version } });
+      }
       if (isAdmin && url.searchParams.get('view') === 'overview') {
         overviewReads.push(url.search);
         return route.fulfill({ json: { total: rows.length, published: rows.length, sold: 0, trash: 0,
           owners: { Miguel: rows.length - 1, 'Sin asignar': 1 } } });
       }
-      return route.fulfill({ json: { usd_to_ars_rate: '1500', catalog_version: version } });
+      return route.fulfill({ json: { usd_to_ars_rate: String(rate), usd_to_ars_revision: rateRevision, catalog_version: version } });
     }
     if (url.pathname === '/api/autos' && request.method() === 'POST' && isAdmin) {
       creations.push(request.postDataJSON());
@@ -95,13 +110,29 @@ async function mockFleet(page: Page, origin: string) {
       return route.fulfill({ json: { ok: true } });
     }
     if (url.pathname === `/api/autos/${vehicleId}`) {
-      if (request.method() === 'POST' && isAdmin && url.searchParams.get('action') === 'update-photo') {
-        crops.push(request.postDataJSON());
+      if (request.method() === 'POST' && isAdmin && url.searchParams.get('action') === 'sell') {
+        sales.push(request.headers()['x-admin-operation']);
         await saveGate;
+        const sold_at = new Date().toISOString();
+        version = String(Number(version) + 1);
+        rows[0] = { ...rows[0], sold_at, revision: version };
+        return route.fulfill({ json: { ok: true, id: vehicleId, sold_at, version } });
+      }
+      if (request.method() === 'POST' && isAdmin && url.searchParams.get('action') === 'update-photo') {
+        const crop = request.postDataJSON();
+        const operation = request.headers()['x-admin-operation'];
+        crops.push(crop);
+        cropOperations.push(operation);
+        await saveGate;
+        const prior = confirmedCrops.get(operation);
+        if (prior) return route.fulfill({ json: { ok: true, ...prior } });
         if (!confirmCrop) return route.fulfill({ status: 409, json: { error: 'La foto cambió. Volvé a abrir la galería.' } });
-        version = '2';
-        rows[0] = { ...rows[0], fotos: [uploadedPhoto], revision: version };
-        return route.fulfill({ json: { ok: true, fotos: rows[0].fotos, version } });
+        version = String(Number(version) + 1);
+        const fotos = [...rows[0].fotos];
+        fotos[crop.index] = uploadedPhoto;
+        rows[0] = { ...rows[0], fotos, revision: version };
+        if (operation) confirmedCrops.set(operation, { fotos, version });
+        return route.fulfill({ json: { ok: true, fotos, version, editRevision: String(Number(version) - 1) } });
       }
       if (request.method() === 'PUT' && isAdmin) {
         const payload = request.postDataJSON();
@@ -148,7 +179,7 @@ async function mockFleet(page: Page, origin: string) {
       rows[0].fotos.push(alternatePhoto);
       rows[0].fotos_total = rows[0].fotos.length;
     },
-    uploads, saves, crops, creations, editRevisions, detailReads, originalPhoto, uploadedPhoto, alternatePhoto,
+    uploads, saves, crops, cropOperations, sales, rates, creations, editRevisions, detailReads, originalPhoto, uploadedPhoto, alternatePhoto,
   };
 }
 
@@ -498,7 +529,7 @@ test('abre el carrusel con el inventario retenido y comparte la actualización e
   }
 });
 
-test('inicia sesión, edita un vehículo con una foto nueva y recibe una confirmación', async ({ page, baseURL }) => {
+test('vuelve al inventario mientras guarda una edición con fotos en silencio', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
   await login(page);
 
@@ -511,15 +542,16 @@ test('inicia sesión, edita un vehículo con una foto nueva y recibe una confirm
   fleet.delaySave(new Promise<void>(resolve => { finishSave = resolve; }));
   try {
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-    await expect(page.getByText('Subiendo fotos (0/1)')).toBeVisible();
+    await expect(page).toHaveURL('/admin/vehiculos');
+    await expect(page.getByText('Subiendo fotos (0/1)')).toHaveCount(0);
     await expect.poll(() => fleet.uploads.length).toBe(1);
     expect(fleet.saves).toEqual([]);
     finishUpload();
-    await expect(page.getByText('Guardando vehículo…')).toBeVisible();
+    await expect(page.getByText('Guardando vehículo…')).toHaveCount(0);
     await expect.poll(() => fleet.saves.length).toBe(1);
     await expect(page.getByText('Cambios guardados correctamente')).toHaveCount(0);
     finishSave();
-    await expect(page.getByText('Cambios guardados correctamente')).toBeVisible();
+    await expect(page.getByText('Cambios guardados correctamente')).toHaveCount(0);
   } finally {
     finishUpload();
     finishSave();
@@ -539,7 +571,7 @@ test('muestra la edición confirmada en el catálogo aunque Vercel todavía sirv
   await page.getByRole('textbox', { name: /Modelo y Versión/ }).fill('Edición confirmada');
   fleet.keepPublicCatalogStale();
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await expect(page.getByText('Cambios guardados correctamente')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ver fotos de Ford Edición confirmada' })).toBeVisible();
 
   await page.goto('/?sortBy=price_desc');
   const updated = catalog.getByRole('link', { name: 'Ver detalle de Ford Edición confirmada', exact: true });
@@ -621,7 +653,7 @@ test('permite editar con la revisión del inventario mientras se comparte una le
     await page.getByRole('textbox', { name: /Modelo y Versión/ }).fill('Edición sin esperar');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect.poll(() => fleet.editRevisions).toEqual(['1']);
-    await expect(page.getByText('Cambios guardados correctamente')).toBeVisible();
+    await expect(page.getByText('Cambios guardados correctamente')).toHaveCount(0);
     expect(fleet.detailReads).toEqual([]);
   } finally {
     finish();
@@ -658,7 +690,7 @@ test('muestra el recorte pendiente en la galería y restaura la foto si el servi
     finish();
   }
   const gallery = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
-  await expect(gallery.getByRole('alert')).toHaveText('La foto cambió. Volvé a abrir la galería.');
+  await expect(page.getByRole('status').filter({ hasText: 'La foto cambió. Volvé a abrir la galería.' })).toBeVisible();
   await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', fleet.originalPhoto);
   await expect(gallery.getByRole('button', { name: 'Recortar imagen' })).toBeEnabled();
 });
@@ -699,6 +731,122 @@ test('permite cerrar y reabrir la galería mientras se confirma el recorte en si
   }
 });
 
+test('encola dos recortes del mismo auto, muestra ambos y conserva el orden con la primera confirmación demorada', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  fleet.addExistingPhoto();
+  fleet.confirmCrops();
+  await login(page);
+  await page.goto('/admin/vehiculos');
+  const filter = page.getByRole('textbox', { name: 'Buscar autos' });
+  await filter.fill('Prueba 1 1000');
+  await filter.press('Enter');
+  await page.getByRole('button', { name: 'Ver fotos de Ford Prueba 1', exact: true }).click();
+  const gallery = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+  const editor = page.getByRole('dialog', { name: 'Recortar imagen' });
+  const crop = async () => {
+    await gallery.getByRole('button', { name: 'Recortar imagen' }).click();
+    await editor.getByRole('button', { name: '4:3' }).click();
+    await editor.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
+  };
+  let finish = () => {};
+  fleet.delaySave(new Promise<void>(resolve => { finish = resolve; }));
+  try {
+    await crop();
+    await expect.poll(() => fleet.crops.length).toBe(1);
+    await gallery.getByRole('button', { name: 'Miniatura 2' }).click();
+    await crop();
+    expect(fleet.crops).toHaveLength(1);
+    await gallery.getByRole('button', { name: 'Miniatura 1' }).click();
+    await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
+    await expect(gallery.getByRole('status')).toHaveCount(0);
+  } finally {
+    finish();
+  }
+  await expect.poll(() => fleet.crops).toEqual([
+    { index: 0, originalUrl: fleet.originalPhoto, url: fleet.uploadedPhoto },
+    { index: 1, originalUrl: fleet.alternatePhoto, url: fleet.uploadedPhoto },
+  ]);
+});
+
+test('reanuda un recorte al recargar con el mismo identificador y sin volver a subir el archivo', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  fleet.confirmCrops();
+  await login(page);
+  await page.goto('/admin/vehiculos');
+  const filter = page.getByRole('textbox', { name: 'Buscar autos' });
+  await filter.fill('Prueba 1 1000');
+  await filter.press('Enter');
+  const open = page.getByRole('button', { name: 'Ver fotos de Ford Prueba 1', exact: true });
+  await open.click();
+  await page.getByRole('button', { name: 'Recortar imagen' }).click();
+  const editor = page.getByRole('dialog', { name: 'Recortar imagen' });
+  await editor.getByRole('button', { name: '4:3' }).click();
+  let finish = () => {};
+  fleet.delaySave(new Promise<void>(resolve => { finish = resolve; }));
+  try {
+    await editor.getByRole('button', { name: 'Aplicar' }).click();
+    await expect.poll(() => fleet.cropOperations.length).toBe(1);
+    await page.reload();
+    await open.click();
+    const gallery = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+    await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
+    await expect.poll(() => fleet.cropOperations.length).toBe(2);
+    expect(fleet.cropOperations[0]).toBeTruthy();
+    expect(fleet.cropOperations[1]).toBe(fleet.cropOperations[0]);
+    expect(fleet.uploads).toHaveLength(1);
+    finish();
+    await expect(gallery.locator('[data-active-photo]')).toHaveAttribute('src', fleet.uploadedPhoto);
+  } finally {
+    finish();
+  }
+});
+
+test('mueve un vehículo a Vendidos en el panel sin esperar la escritura', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  await login(page);
+  await page.goto('/admin/vehiculos');
+  const filter = page.getByRole('textbox', { name: 'Buscar autos' });
+  await filter.fill('Prueba 1 1000');
+  await filter.press('Enter');
+  await page.getByRole('button', { name: 'Marcar vendido', exact: true }).click();
+  let finish = () => {};
+  fleet.delaySave(new Promise<void>(resolve => { finish = resolve; }));
+  try {
+    const modal = page.getByRole('dialog');
+    await modal.getByRole('button', { name: 'Marcar vendido', exact: true }).click();
+    await expect(modal).toHaveCount(0);
+    await expect.poll(() => fleet.sales.length).toBe(1);
+    await expect(page.getByRole('button', { name: 'Ver fotos de Ford Prueba 1', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Vendidos', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Ver fotos de Ford Prueba 1', exact: true })).toBeVisible();
+    await expect(page.getByText('Vehículo guardado como vendido')).toHaveCount(0);
+  } finally {
+    finish();
+  }
+});
+
+test('refleja la cotización en el panel mientras la escritura espera', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  await login(page);
+  const rate = page.getByRole('button', { name: 'Actualizar cotización' });
+  await expect(rate).toContainText('1.500');
+  await rate.click();
+  const modal = page.getByRole('dialog', { name: 'Cotización del dólar' });
+  await modal.getByRole('spinbutton', { name: /Nueva cotización/ }).fill('1600');
+  let finish = () => {};
+  fleet.delaySave(new Promise<void>(resolve => { finish = resolve; }));
+  try {
+    await modal.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(modal).toHaveCount(0);
+    await expect.poll(() => fleet.rates).toEqual([1600]);
+    await expect(rate).toContainText('1.600');
+    await expect(page.getByText('Cotización actualizada correctamente')).toHaveCount(0);
+  } finally {
+    finish();
+  }
+});
+
 test('permite salir de la edición durante el guardado y recuperar el borrador si falla', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
   await login(page);
@@ -712,8 +860,7 @@ test('permite salir de la edición durante el guardado y recuperar el borrador s
   try {
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect.poll(() => fleet.saves.length).toBe(1);
-    await expect(page.getByText('Guardando vehículo…')).toBeVisible();
-    await page.getByRole('button', { name: 'Volver al panel' }).click();
+    await expect(page.getByText('Guardando vehículo…')).toHaveCount(0);
     await expect(page).toHaveURL('/admin/vehiculos');
     await expect(page.getByRole('textbox', { name: 'Buscar autos' })).toBeEnabled();
     await expect(page.getByText('Cambios guardados correctamente')).toHaveCount(0);
@@ -748,7 +895,7 @@ test('publica un vehículo mientras el usuario vuelve al inicio', async ({ page,
   } finally {
     finish();
   }
-  await expect(page.getByText('Auto cargado correctamente')).toBeVisible();
+  await expect(page.getByText('Auto cargado correctamente')).toHaveCount(0);
   expect(fleet.creations[0]).toMatchObject({ marca: 'Ford', modelo: 'Alta en segundo plano', fotos: [fleet.uploadedPhoto] });
 });
 

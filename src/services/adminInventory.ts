@@ -56,7 +56,7 @@ export function createAdminInventoryQueries({ cache, readInventory, getKnownVers
   };
 }
 
-function selectInventory(catalog: Inventory, filters: InventoryFilters): Inventory {
+export function selectInventory(catalog: Inventory, filters: InventoryFilters): Inventory {
   const data = catalog.data.filter(car => filters.trash === 'only' ? Boolean(car.deleted_at)
     : filters.sold === 'only' ? !car.deleted_at && isSoldVehicle(car) : isPublishedVehicle(car));
   return selectCatalog({ ...catalog, data, total: data.length }, filters, { admin: true });

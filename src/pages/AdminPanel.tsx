@@ -1,6 +1,12 @@
+import { normalizeAutoRow } from '../lib/carNormalizer.js';
 import type { AutoCatalogItem } from '../types/domain.js';
-import type { VehicleFormSubmission } from '../services/adminVehicleWork.js';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type VehicleFormSubmission, type VehicleMove, fromVehicleDraft, toVehicleDraft, vehicleKey } from '../services/adminCommands.js';
+import { adminWork } from '../services/adminWork.js';
+import { useAdminWork } from '../hooks/useAdminWork.js';
+import { adminOperationId } from '../lib/adminOperationId.js';
+import { fetchAdminAutosRows } from '../services/adminInventory.js';
+import type { TrashTarget } from '../../shared/vehicleCommands.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import AdminHeader from '../components/admin/AdminHeader.jsx';
 import AdminHome from '../components/admin/AdminHome.jsx';
@@ -8,7 +14,6 @@ import AdminTable from '../components/admin/AdminTable.jsx';
 import AdminVehicleGallery from '../components/admin/AdminVehicleGallery.jsx';
 import AdminTrashTable from '../components/admin/AdminTrashTable.jsx';
 import AutoForm from '../components/admin/AutoForm.jsx';
-import VehicleSaveStatus from '../components/admin/VehicleSaveStatus.jsx';
 import DeleteCarModal from '../components/admin/DeleteCarModal.jsx';
 import EmptyTrashModal from '../components/admin/EmptyTrashModal.jsx';
 import RateConfigModal from '../components/admin/RateConfigModal.jsx';
@@ -18,10 +23,8 @@ import { ArrowLeft, CarFront, CircleCheck, Trash2 } from 'lucide-react';
 import LoadingGrid from '../components/LoadingGrid.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useAdminAuth } from '../hooks/useAdminAuth.js';
-import { useAdminAutos } from '../hooks/useAdminAutos.js';
+import { useAdminInventoryRows } from '../hooks/useAdminAutos.js';
 import { useUnsavedNavigation } from '../hooks/useUnsavedNavigation.js';
-import { useAdminVehicleWork } from '../hooks/useAdminVehicleWork.js';
-import { adminVehicleWork, vehicleWorkKey, VehicleSessionChanged } from '../services/adminVehicleWork.js';
 
 import { inventoryUrl, readInventoryLocation } from '../lib/adminInventoryNavigation.js';
 import { inventoryOverview } from '../services/adminDataService.js';
@@ -39,7 +42,7 @@ export default function AdminPanel() {
   const [adminSortBy, setAdminSortBy] = useState(() => readInventoryLocation(location).sort);
   const [adminPage, setAdminPage] = useState(() => readInventoryLocation(location).page);
 
-  const { autos, loading, isNavigating, saving, pendingAction, error, queryError, refetch, pagination, createAuto, deleteAuto, restoreAuto, emptyTrash, markSold, unmarkSold, permanentlyDelete } = useAdminAutos({
+  const { autos, loading, isNavigating, error: queryError, refetch, pagination, completeInventory, confirmedInventory } = useAdminInventoryRows({
     query: adminSearch,
     sortBy: adminSortBy,
     page: adminPage,
@@ -65,28 +68,24 @@ export default function AdminPanel() {
   const [formExpanded, setFormExpanded] = useState(Boolean(location.state?.newVehicle));
   const [formVisited, setFormVisited] = useState(Boolean(location.state?.newVehicle));
   const [galleryAuto, setGalleryAuto] = useState<AutoCatalogItem | null>(null);
-  const updateGalleryPhotos = (id: AutoCatalogItem['id'], photos: string[]) => {
-    setGalleryAuto(current => current?.id === id ? { ...current, fotos: photos, fotos_total: photos.length } : current);
-  };
   useEffect(() => { if (formExpanded) setFormVisited(true); }, [formExpanded]);
   const [draftDirty, setDraftDirty] = useState(false);
-  const creationWork = useAdminVehicleWork();
-  const creating = creationWork?.status === 'pending';
-  const retainedCreation = creationWork?.status === 'failed' && creationWork.work.kind === 'form' ? creationWork : undefined;
+  const work = useAdminWork();
+  const retainedCreation = work.findLast(entry => entry.status === 'failed' && !entry.uncertain &&
+    entry.command.kind === 'save' && entry.command.draft.id == null);
+  const retainedDraft = useMemo(() => retainedCreation?.command.kind === 'save'
+    ? fromVehicleDraft(retainedCreation.command.draft) : undefined, [retainedCreation]);
   const [formKey, setFormKey] = useState(0);
   const { requestAction, isOpen: navigationOpen, cancel: cancelNavigation, discard: discardNavigation, allowNextUnload } = useUnsavedNavigation({
-    isDirty: draftDirty && !creating,
-    isSaving: saving,
+    isDirty: draftDirty,
     onDiscard: () => {
-      adminVehicleWork.discard(vehicleWorkKey());
+      if (retainedCreation) void adminWork.discard(retainedCreation.id);
       setDraftDirty(false);
       setFormExpanded(false);
       setFormKey(value => value + 1);
     },
   });
-  const [deletingAutoState, setDeletingAutoState] = useState(false);
   const [emptyTrashModalOpen, setEmptyTrashModalOpen] = useState(false);
-  const [emptyingTrashState, setEmptyingTrashState] = useState(false);
   const { showToast } = useToast();
 
   const [configModalOpen, setConfigModalOpen] = useState(Boolean(location.state?.openRateConfig));
@@ -130,21 +129,10 @@ export default function AdminPanel() {
   }, [navigate, adminView, adminSearch, adminSortBy, adminPage]);
 
   const handleSubmit = async (input: VehicleFormSubmission) => {
-    const { onProgress: _onProgress, ...draft } = input;
-    showToast('Publicación en curso. Podés seguir usando el panel.', 'info');
-    try {
-      await adminVehicleWork.run(vehicleWorkKey(), { kind: 'form', draft },
-        ({ assertSession, reportProgress }) => createAuto({ ...draft, assertSession, onProgress: reportProgress }));
-      showToast('Auto cargado correctamente', 'success');
-    } catch (err) {
-      if (!(err instanceof VehicleSessionChanged)) {
-        showToast((err instanceof Error && err.message) || 'Error al guardar el vehículo.', 'error', 0, {
-          label: 'Ver borrador',
-          onClick: () => navigate(inventoryUrl(), { state: { newVehicle: true } }),
-        });
-      }
-      throw err;
-    }
+    const vehicleId = adminOperationId();
+    await adminWork.enqueue({ kind: 'save', draft: toVehicleDraft(input), vehicleId, keys: [vehicleKey(vehicleId)] });
+    if (retainedCreation) void adminWork.discard(retainedCreation.id);
+    setFormExpanded(false);
   };
 
   const handleSearch = useCallback((next: string) => {
@@ -196,73 +184,72 @@ export default function AdminPanel() {
     setCarToDelete(auto);
   };
 
-  const handleConfirmDelete = async () => {
+  const move = async (auto: AutoCatalogItem, action: VehicleMove, condition?: CarState) => {
+    try {
+      const key = vehicleKey(auto.id);
+      const previous = work.findLast(entry => entry.command.keys.includes(key) && entry.status === 'pending');
+      const trash = action === 'restore' || action === 'permanent-delete'
+        ? work.findLast(entry => entry.status !== 'failed' && entry.command.kind === 'move' &&
+          entry.command.action === 'trash' && entry.command.keys.includes(key) &&
+          auto.deleted_at === new Date(entry.createdAt).toISOString())
+        : undefined;
+      const after = new Set<string>();
+      if (trash) after.add(trash.id);
+      if (previous?.command.kind === 'move' || previous?.command.kind === 'save' && previous.command.draft.id == null) {
+        after.add(previous.id);
+      }
+      await adminWork.enqueue({ kind: 'move', auto, action, condition, keys: [key], trashSource: trash?.id, after: [...after] });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'No se pudo registrar el cambio.', 'error');
+    }
+  };
+
+  const handleConfirmDelete = () => {
     if (!carToDelete) return;
-    setDeletingAutoState(true);
-    const isPermanent = adminView === 'trash';
-    try {
-      await (isPermanent ? permanentlyDelete : deleteAuto)(carToDelete);
-      setCarToDelete(null);
-      showToast(
-        isPermanent ? 'Vehículo eliminado definitivamente' : 'Vehículo eliminado correctamente',
-        'success',
-        isPermanent ? 3200 : 5000,
-        isPermanent
-          ? null
-          : {
-              label: 'Ver papelera',
-              onClick: () => handleViewChange('trash'),
-            }
-      );
-    } catch (err) {
-      console.error('Error al eliminar vehículo:', err);
-      showToast((err instanceof Error && err.message) || 'Error al eliminar el vehículo.', 'error');
-    } finally {
-      setDeletingAutoState(false);
-    }
+    const auto = carToDelete;
+    setCarToDelete(null);
+    void move(auto, adminView === 'trash' ? 'permanent-delete' : 'trash');
   };
 
-  const handleRestore = async (auto: AutoCatalogItem) => {
-    try {
-      const result = await restoreAuto(auto);
-      const restored = { ...auto, ...result };
-      showToast(isSoldVehicle(restored) ? 'Vehículo restaurado a Autos vendidos' : 'Vehículo restaurado correctamente', 'success');
-    } catch (err) {
-      console.error('Error al restaurar vehículo:', err);
-      showToast((err instanceof Error && err.message) || 'Error al restaurar el vehículo.', 'error');
-    }
-  };
+  const handleRestore = (auto: AutoCatalogItem) => { void move(auto, 'restore'); };
 
-  const handleConfirmSale = async (republishCondition?: CarState) => {
-    if (!carToSell || saving) return;
-    const isSold = isSoldVehicle(carToSell);
-    try {
-      if (isSold) await unmarkSold(republishCondition ? { ...carToSell, republishCondition } : carToSell);
-      else await markSold(carToSell);
-      setCarToSell(null);
-      showToast(isSold ? 'Vehículo publicado nuevamente' : 'Vehículo guardado como vendido', 'success', 5000, {
-        label: isSold ? 'Ver publicados' : 'Ver vendidos',
-        onClick: () => handleViewChange(isSold ? 'catalog' : 'sold'),
-      });
-    } catch (err) {
-      showToast((err instanceof Error && err.message) || 'No se pudo guardar el cambio.', 'error');
-    }
+  const handleConfirmSale = (condition?: CarState) => {
+    if (!carToSell) return;
+    const auto = carToSell;
+    setCarToSell(null);
+    void move(auto, isSoldVehicle(auto) ? 'unsell' : 'sell', condition);
   };
 
   const handleConfirmEmptyTrash = async () => {
-    setEmptyingTrashState(true);
+    setEmptyTrashModalOpen(false);
     try {
-      await emptyTrash();
-      setEmptyTrashModalOpen(false);
+      let rows = completeInventory?.data;
+      if (!rows) {
+        const first = await fetchAdminAutosRows({ trash: 'only', pageSize: 100 });
+        rows = [...first.data];
+        for (let page = 2; rows.length < first.total; page += 1) {
+          const next = await fetchAdminAutosRows({ trash: 'only', pageSize: 100, page });
+          if (!next.data.length) break;
+          rows.push(...next.data);
+        }
+      }
+      const targets = rows.flatMap(row => {
+        if (!row.deleted_at) return [];
+        const id = String(row.id);
+        const source = work.findLast(entry => entry.status === 'pending' && entry.command.kind === 'move' &&
+          entry.command.action === 'trash' && String(entry.command.auto.id) === id)?.id;
+        return [{ id, deleted_at: row.deleted_at, source } satisfies TrashTarget & { source?: string }];
+      });
+      await adminWork.enqueue({ kind: 'empty-trash', targets, keys: ['trash', ...targets.map(target => vehicleKey(target.id))],
+        after: targets.flatMap(target => target.source ? [target.source] : []) });
       setAdminPage(1);
-      showToast('Papelera vaciada correctamente', 'success');
-    } catch (err) {
-      console.error('Error al vaciar papelera:', err);
-      showToast((err instanceof Error && err.message) || 'Error al vaciar la papelera.', 'error');
-    } finally {
-      setEmptyingTrashState(false);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'No se pudo registrar el vaciado de papelera.', 'error');
     }
   };
+
+  const currentGallery = galleryAuto && (normalizeAutoRow(
+    confirmedInventory?.data.find(row => row.id === galleryAuto.id)) ?? galleryAuto);
 
   return (
     <main className={'admin-ui admin-dashboard' + (formExpanded ? ' admin-tool-workspace admin-desktop-wide admin-new-car-expanded' : '')}>
@@ -282,19 +269,19 @@ export default function AdminPanel() {
         onNewVehicle={formExpanded ? undefined : handleNewVehicle}
         showInventoryViews
         showThemeToggle
-        headerActions={formExpanded || adminView !== 'home' ? <button type="button" onClick={handleReturnHome} disabled={saving} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button> : undefined}
+        headerActions={formExpanded || adminView !== 'home' ? <button type="button" onClick={handleReturnHome} className="btn-secondary admin-tool-back gap-1.5" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" /><span>Volver</span></button> : undefined}
         formExpanded={formExpanded}
-        saving={saving}
+
         onLogout={() => requestAction(() => { allowNextUnload(); logout('/'); })}
       />
 
       <div className="admin-dashboard-content">
 
-      {formExpanded && draftDirty && !creating && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
+      {formExpanded && draftDirty && <p className="admin-workspace-dirty"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Cambios sin guardar</p>}
 
-      {error && adminView !== 'home' && (
+      {queryError && adminView !== 'home' && (
         <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
-          <p role="alert">{error}</p>
+          <p role="alert">{queryError}</p>
           {queryError && <button type="button" className="btn-secondary mt-2" onClick={() => void refetch()}>Reintentar consulta</button>}
         </div>
       )}
@@ -304,25 +291,24 @@ export default function AdminPanel() {
       {['catalog', 'home'].includes(adminView) && (
         <details hidden={adminView === 'home'} id="admin-new-car-form" ref={formRef} className="admin-create admin-dashboard-create" open={formExpanded} onToggle={event => setFormExpanded(event.currentTarget.open)}>
           <summary>Nuevo vehículo</summary>
-          {creating ? <VehicleSaveStatus creating progress={creationWork.progress} /> : (formExpanded || formVisited) && <AutoForm
+          {(formExpanded || formVisited) && <AutoForm
             key={formKey}
             currentAuto={null}
             onSubmit={handleSubmit}
-            saving={saving}
+
             hideHeaderTitle
             onDirtyChange={setDraftDirty}
-            retainedDraft={retainedCreation?.work.kind === 'form' ? retainedCreation.work.draft : undefined}
+            retainedDraft={retainedDraft}
             previousError={retainedCreation?.error}
-            onResetDraft={() => adminVehicleWork.discard(vehicleWorkKey())}
+            onResetDraft={() => { if (retainedCreation) void adminWork.discard(retainedCreation.id); }}
           />}
         </details>
       )}
 
       {!formExpanded && adminView !== 'home' && <section className="admin-inventory-section" aria-label="Inventario de vehículos">
-        {pendingAction === 'restore' && <p role="status" className="px-3 py-2 text-sm text-slate-700 dark:text-dm-200">Restaurando vehículo…</p>}
         {(loading || isNavigating) && <p role="status" className="px-3 py-2 text-sm text-slate-700 dark:text-dm-200">Actualizando inventario…</p>}
         <nav className="admin-inventory-tabs admin-section-tabs" aria-label="Estado de los vehículos">
-          {[{ value: 'catalog', label: 'Publicados', icon: CarFront }, { value: 'sold', label: 'Vendidos', icon: CircleCheck }, { value: 'trash', label: 'Papelera', icon: Trash2 }].map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-label={label} aria-pressed={adminView === value} disabled={saving} onClick={() => handleViewChange(value)}><Icon aria-hidden="true" /><span>{label}</span>{adminView === value && !loading && <span className="admin-inventory-tab-count" aria-label={`${pagination.total} ${pagination.total === 1 ? 'resultado' : 'resultados'}`}>{pagination.total}</span>}</button>)}
+          {[{ value: 'catalog', label: 'Publicados', icon: CarFront }, { value: 'sold', label: 'Vendidos', icon: CircleCheck }, { value: 'trash', label: 'Papelera', icon: Trash2 }].map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-label={label} aria-pressed={adminView === value} onClick={() => handleViewChange(value)}><Icon aria-hidden="true" /><span>{label}</span>{adminView === value && !loading && <span className="admin-inventory-tab-count" aria-label={`${pagination.total} ${pagination.total === 1 ? 'resultado' : 'resultados'}`}>{pagination.total}</span>}</button>)}
         </nav>
       {adminView === 'trash' ? (
         loading ? (
@@ -337,7 +323,7 @@ export default function AdminPanel() {
             onRestore={handleRestore}
             onPermanentDelete={handleDelete}
             onEmptyTrash={() => setEmptyTrashModalOpen(true)}
-            saving={saving}
+
             loading={isNavigating}
             showSearch
             searchValue={adminSearch}
@@ -356,7 +342,7 @@ export default function AdminPanel() {
           autos={autos}
           onEdit={handleEdit}
           onDelete={handleDelete}
-          saving={saving}
+
           loading={isNavigating}
           showSearch
           searchValue={adminSearch}
@@ -374,12 +360,12 @@ export default function AdminPanel() {
 
       </div>
 
-      {galleryAuto && <AdminVehicleGallery key={galleryAuto.id} auto={galleryAuto}
-        onClose={() => setGalleryAuto(null)} onPhotosSaved={updateGalleryPhotos} />}
-      <UnsavedChangesModal isOpen={navigationOpen} isSaving={saving} onClose={cancelNavigation} onDiscard={discardNavigation} />
+      {currentGallery && <AdminVehicleGallery key={currentGallery.id} auto={currentGallery}
+        onClose={() => setGalleryAuto(null)} />}
+      <UnsavedChangesModal isOpen={navigationOpen} onClose={cancelNavigation} onDiscard={discardNavigation} />
 
       {carToSell && (
-        <CarSaleModal key={carToSell.id} car={carToSell} isSaving={saving} onClose={() => !saving && setCarToSell(null)} onConfirm={handleConfirmSale} />
+        <CarSaleModal key={carToSell.id} car={carToSell} onClose={() => setCarToSell(null)} onConfirm={handleConfirmSale} />
       )}
 
       {/* ===== MODAL: Cotización del Dólar ===== */}
@@ -391,9 +377,8 @@ export default function AdminPanel() {
       {carToDelete && (
         <DeleteCarModal
           car={carToDelete}
-          isDeleting={deletingAutoState}
           isPermanent={adminView === 'trash'}
-          onClose={() => !deletingAutoState && setCarToDelete(null)}
+          onClose={() => setCarToDelete(null)}
           onConfirm={handleConfirmDelete}
         />
       )}
@@ -401,9 +386,8 @@ export default function AdminPanel() {
       {/* ===== MODAL: Confirmación de Vaciar Papelera ===== */}
       {emptyTrashModalOpen && (
         <EmptyTrashModal
-          count={pagination?.total ?? autos.length}
-          isDeleting={emptyingTrashState}
-          onClose={() => !emptyingTrashState && setEmptyTrashModalOpen(false)}
+          count={completeInventory?.data.filter(row => row.deleted_at).length ?? (adminSearch ? 0 : pagination.total)}
+          onClose={() => setEmptyTrashModalOpen(false)}
           onConfirm={handleConfirmEmptyTrash}
         />
       )}

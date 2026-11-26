@@ -1,14 +1,16 @@
+import { adminWork } from '../../services/adminWork.js';
+import { vehicleKey } from '../../services/adminCommands.js';
+import { useAdminWork } from '../../hooks/useAdminWork.js';
 import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
 import type { FormEvent, PointerEvent } from 'react';
 import type { CarOwner } from '../../../shared/carOwners.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, CarFront, Check, Loader2, X } from 'lucide-react';
 import { CAR_OWNERS, isCarOwner } from '../../../shared/carOwners.js';
-import { assignCarOwner, fetchUnassignedCars, getCachedUnassignedCars } from '../../services/carService.js';
+import { fetchUnassignedCars, getCachedUnassignedCars } from '../../services/carService.js';
 import type { OwnerAssignmentCandidate } from '../../services/ownerAssignmentQueries.js';
 import type { CachePeekOptions } from '../../lib/readCache.js';
 import type { VehicleId } from '../../types/catalog.js';
-import { useToast } from '../../contexts/ToastContext.jsx';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
 import { useScrollIsolation } from '../../hooks/useScrollIsolation.js';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
@@ -21,7 +23,11 @@ interface OwnerAssignmentActions {
 }
 const SWIPE_DISTANCE = 64;
 
-const ownerAssignment: OwnerAssignmentActions = { peek: getCachedUnassignedCars, read: fetchUnassignedCars, assign: assignCarOwner };
+const ownerAssignment: OwnerAssignmentActions = {
+  peek: getCachedUnassignedCars,
+  read: fetchUnassignedCars,
+  assign: (id, owner, entity) => adminWork.enqueue({ kind: 'assign-owner', id, owner, entity, keys: [vehicleKey(id)] }),
+};
 
 export default function AdminOwnerAssignment({ onClose, actions = ownerAssignment }: {
   onClose: () => void; actions?: OwnerAssignmentActions;
@@ -30,7 +36,10 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
     const fresh = actions.peek();
     return { cars: fresh ?? actions.peek({ allowStale: true }) ?? [], fresh: fresh !== null };
   });
-  const [cars, setCars] = useState(initial.cars);
+  const [pendingCars, setCars] = useState(initial.cars);
+  const work = useAdminWork();
+  const cars = actions === ownerAssignment ? pendingCars.filter(car => !work.some(entry =>
+    entry.status !== 'failed' && entry.command.kind === 'assign-owner' && entry.command.id === car.id)) : pendingCars;
   const [loading, setLoading] = useState(!initial.fresh);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -48,7 +57,6 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   const gesture = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const exitAnimation = useRef<Animation | null>(null);
   const confirmedIds = useRef(new Set<string>());
-  const toast = useToast();
   const car = cars[0];
   const carId = car?.id;
   const draft = carId == null ? undefined : drafts[String(carId)];
@@ -177,10 +185,11 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
     setSaveError('');
     try {
       await actions.assign(car.id, owner, entity);
-      confirmedIds.current.add(String(car.id));
-      setCars(previous => previous.filter(item => item.id !== car.id));
+      if (actions !== ownerAssignment) {
+        confirmedIds.current.add(String(car.id));
+        setCars(previous => previous.filter(item => item.id !== car.id));
+      }
       setSaved(previous => previous + 1);
-      toast.success(cars.length === 1 ? 'Todos los vehículos tienen propietario' : 'Propietario asignado correctamente');
     } catch (error) {
       setSaveError((error instanceof Error && error.message) || 'No se pudo guardar el propietario. Reintentá.');
     } finally {
@@ -229,8 +238,8 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
             {saveError && <div className="admin-owner-assignment-error"><p role="alert">{saveError}</p><button type="button" className="admin-owner-assignment-secondary touch-manipulation" onClick={() => refresh(true)}>Actualizar pendientes</button></div>}
             <div className="admin-owner-assignment-actions">
               {cars.length > 1 && <button type="button" aria-label="Siguiente auto" onClick={() => navigateCar('next')} disabled={saving || swiping} className="admin-owner-assignment-secondary touch-manipulation">Pasar <ArrowRight size={15} aria-hidden="true" /></button>}
-              <button type="submit" aria-label={saving ? 'Guardando…' : cars.length === 1 ? 'Guardar y finalizar' : 'Guardar y siguiente'} className="admin-owner-assignment-primary touch-manipulation" disabled={!validOwner || saving || swiping}>
-              {saving && <Loader2 size={16} className="motion-safe:animate-spin" />}{saving ? 'Guardando…' : 'Guardar'}
+              <button type="submit" aria-label={cars.length === 1 ? 'Guardar y finalizar' : 'Guardar y siguiente'} className="admin-owner-assignment-primary touch-manipulation" disabled={!validOwner || saving || swiping}>
+              Guardar
               </button>
             </div>
           </form>}

@@ -4,14 +4,17 @@ import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import RateConfigModal from '../../src/components/admin/RateConfigModal.jsx';
-const mocks = vi.hoisted(() => ({ put: vi.fn(), update: vi.fn(), success: vi.fn(), error: vi.fn() }));
+const mocks = vi.hoisted(() => ({ enqueue: vi.fn(), update: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock('../../src/contexts/ConfigContext.jsx', () => ({ useConfig: () => ({ usdToArsRate: 1545, updateUsdToArsRate: mocks.update }) }));
 vi.mock('../../src/contexts/ToastContext.jsx', () => ({ useToast: () => ({ success: mocks.success, error: mocks.error }) }));
-vi.mock('../../src/lib/apiClient.js', () => ({ api: { put: mocks.put } }));
+vi.mock('../../src/services/adminWork.js', () => ({
+  adminWork: { enqueue: mocks.enqueue, subscribe: () => () => {}, snapshot: () => [] },
+}));
+vi.mock('../../src/hooks/useAdminWork.js', () => ({ useAdminWork: () => [] }));
 beforeEach(() => vi.clearAllMocks());
 it('evita guardar valores vacíos o sin cambios y guarda la nueva cotización', async () => {
   const close = vi.fn();
-  mocks.put.mockResolvedValue({ version: '300' });
+  mocks.enqueue.mockResolvedValue('operation');
   render(<RateConfigModal onClose={close} />);
   const save = screen.getByRole<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button', { name: 'Guardar' });
   const input = screen.getByRole('spinbutton', { name: /Nueva cotización/ });
@@ -22,12 +25,12 @@ it('evita guardar valores vacíos o sin cambios y guarda la nueva cotización', 
   expect(save.disabled).toBe(false);
   fireEvent.click(save);
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
-  expect(mocks.put).toHaveBeenCalledWith('/api/config', { clave: 'usd_to_ars_rate', valor: '1600' });
-  expect(mocks.update).toHaveBeenCalledWith('1600', '300');
+  expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'rate', value: 1600, keys: ['config:usd_to_ars_rate'] }));
+  expect(mocks.update).not.toHaveBeenCalled();
 });
 it('conserva el valor escrito si falla el guardado', async () => {
   const close = vi.fn();
-  mocks.put.mockRejectedValue(new Error('falló'));
+  mocks.enqueue.mockRejectedValue(new Error('falló'));
   render(<RateConfigModal onClose={close} />);
   const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: /Nueva cotización/ });
   fireEvent.change(input, { target: { value: '1600' } });
@@ -57,7 +60,7 @@ it('ajusta con arrastre vertical, botones y teclado sin guardar automáticamente
   fireEvent.change(input, { target: { value: '1' } });
   fireEvent.keyDown(input, { key: 'ArrowDown' });
   expect(input.value).toBe('1');
-  expect(mocks.put).not.toHaveBeenCalled();
+  expect(mocks.enqueue).not.toHaveBeenCalled();
 });
 
 it('aumenta al scrollear hacia arriba y disminuye hacia abajo sin desplazar la página', () => {
@@ -74,7 +77,7 @@ it('aumenta al scrollear hacia arriba y disminuye hacia abajo sin desplazar la p
   fireEvent.change(input, { target: { value: '1' } });
   fireEvent.wheel(wheel, { deltaY: 20 });
   expect(input.value).toBe('1');
-  expect(mocks.put).not.toHaveBeenCalled();
+  expect(mocks.enqueue).not.toHaveBeenCalled();
 });
 
 it('bloquea los gestos del fondo, la cabecera y la rueda y restaura el scroll al cerrar', () => {
@@ -135,7 +138,7 @@ it('ajusta desde los valores vecinos y cancela el arrastre sin seguir cambiando 
   fireEvent.pointerCancel(wheel, { pointerId: 2 });
   fireEvent.pointerMove(wheel, { pointerId: 2, clientY: 24 });
   expect(input.value).toBe('1549');
-  expect(mocks.put).not.toHaveBeenCalled();
+  expect(mocks.enqueue).not.toHaveBeenCalled();
 });
 
 it('sigue el gesto y recorre más filas al soltar rápido que al soltar despacio o hacer una pausa', () => {
@@ -172,7 +175,7 @@ it('sigue el gesto y recorre más filas al soltar rápido que al soltar despacio
     act(() => finish(performance.now() + 1000));
     expect(Number(input.value)).toBeGreaterThan(1546);
     expect(wheel.classList.contains('is-gliding')).toBe(false);
-    expect(mocks.put).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   } finally {
     unmount();
     raf.mockRestore();

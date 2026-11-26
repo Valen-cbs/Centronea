@@ -1,7 +1,7 @@
 import type { FormEvent } from 'react';
 import type { AutoCatalogItem } from '../../types/domain.js';
-import type { VehicleCreationAttempt, VehicleSaveProgress } from '../../services/carService.js';
-import type { VehicleFormSubmission } from '../../services/adminVehicleWork.js';
+import type { VehicleCreationAttempt } from '../../services/carService.js';
+import type { VehicleFormSubmission } from '../../services/adminCommands.js';
 import type { CarFormValues } from '../../lib/carFormState.js';
 import type { UploadPhotoFile } from '../../types/vehiclePhotos.js';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -49,14 +49,13 @@ export default function AutoForm({
   const prevAutoIdRef = useRef(currentAutoId);
   const [initialDraft] = useState(retainedDraft);
   const [sourceAuto, setSourceAuto] = useState(currentAuto);
-  const draftRevision = useRef(initialDraft ? initialDraft.expectedRevision : currentAuto?.revision);
+  const draftRevision = useRef(initialDraft ? initialDraft.expectedRevision : (currentAuto?.edit_revision ? `edit:${currentAuto.edit_revision}` : currentAuto?.revision));
   const creation = useRef<VehicleCreationAttempt>(initialDraft?.creation ?? {});
 
   const [values, setValues] = useState(() => initialDraft?.values ?? createCarFormValues(currentAuto));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState(previousError ?? '');
   const [submitting, setSubmitting] = useState(false);
-  const [progress, setProgress] = useState<VehicleSaveProgress | null>(null);
   const submissionRef = useRef(false);
   const isBusy = Boolean(saving || submitting);
   const guardEdit = useCallback(<Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => {
@@ -104,9 +103,9 @@ export default function AutoForm({
     // Un editor intacto puede adoptar la revisión más nueva. Una ficha editada
     // conserva su base para que el servidor detecte conflictos.
     const sameVehicle = prevAutoIdRef.current === currentAutoId;
-    if (sameVehicle && (initialDraft || dirty || submitting || currentAuto?.revision === draftRevision.current)) return;
+    if (sameVehicle && (initialDraft || dirty || submitting || (currentAuto?.edit_revision ? `edit:${currentAuto.edit_revision}` : currentAuto?.revision) === draftRevision.current)) return;
     prevAutoIdRef.current = currentAutoId;
-    draftRevision.current = currentAuto?.revision;
+    draftRevision.current = (currentAuto?.edit_revision ? `edit:${currentAuto.edit_revision}` : currentAuto?.revision);
     creation.current = {};
 
     setSourceAuto(currentAuto);
@@ -185,7 +184,6 @@ export default function AutoForm({
         existingPhotos,
         removedPhotos,
         newFiles,
-        onProgress: setProgress,
       });
 
       if (!currentAuto) {
@@ -196,7 +194,6 @@ export default function AutoForm({
     } finally {
       submissionRef.current = false;
       setSubmitting(false);
-      setProgress(null);
     }
   };
 
@@ -224,13 +221,6 @@ export default function AutoForm({
       )}
 
       <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
-        {submitting && <p role="status" className="text-sm font-medium text-slate-700 dark:text-dm-200">
-          {progress?.phase === 'preparing-photos'
-            ? `Optimizando fotos (${progress.completed}/${progress.total})`
-            : progress?.phase === 'uploading-photos'
-              ? `Subiendo fotos (${progress.completed}/${progress.total})`
-              : 'Guardando vehículo…'}
-        </p>}
         <fieldset disabled={isBusy} className="min-w-0 space-y-4 sm:space-y-5" aria-label="Ficha del vehículo">
         <div className="admin-form-section-heading">
           <h3 className="admin-form-section-label">Ficha del vehículo</h3>
@@ -299,7 +289,7 @@ export default function AutoForm({
 
         <div className="admin-form-footer">
           <button type="submit" disabled={isBusy} className="btn-primary">
-            {isBusy ? 'Guardando...' : currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
+            {currentAuto ? 'Guardar cambios' : 'Publicar vehículo'}
           </button>
           <button
             type="button"

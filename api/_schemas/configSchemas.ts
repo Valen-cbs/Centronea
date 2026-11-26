@@ -1,3 +1,4 @@
+import { EXCHANGE_RATE_KEY, exchangeRateSchema } from '../../shared/exchangeRate.ts';
 import { MIX_CONFIG_KEY, isCatalogMix } from '../../shared/catalogMix.ts';
 import { z } from 'zod';
 import { carIdSchema } from '../../shared/carSchemas.ts';
@@ -19,11 +20,11 @@ const carouselSchema = z.object({
   cycleOverride: z.number().int().min(0).max(3).nullable().optional(),
 });
 export const configUpdateSchema = z.object({
-  clave: z.enum([MIX_CONFIG_KEY, 'usd_to_ars_rate', 'centronea_carousel_config', 'agent_business_guide', 'whatsapp_phone']),
+  clave: z.enum([MIX_CONFIG_KEY, EXCHANGE_RATE_KEY, 'centronea_carousel_config', 'agent_business_guide', 'whatsapp_phone']),
   valor: z.union([z.string().trim().min(1).max(100000), z.number().finite()]),
 }).superRefine(({ clave, valor }, ctx) => {
   let valid = true;
-  if (clave === 'usd_to_ars_rate') valid = Number.isFinite(Number(valor)) && Number(valor) > 0;
+  if (clave === EXCHANGE_RATE_KEY) valid = exchangeRateSchema.safeParse(valor).success;
   if (clave === 'agent_business_guide') valid = typeof valor === 'string' && valor.length <= 20000;
   if (clave === MIX_CONFIG_KEY) {
     try { valid = isCatalogMix(JSON.parse(String(valor))); } catch { valid = false; }

@@ -10,30 +10,51 @@ import { api } from '../lib/apiClient.js';
 import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { applyVehicleMutationEffects, parseVehicleWriteReceipt, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 
-export type PhotoEdit = Pick<ReplacePhotoBody, 'index' | 'originalUrl'> & { id: VehicleId; file: File };
+import type { PhotoEdit } from '../types/vehicleWrites.js';
+export type { PhotoEdit } from '../types/vehicleWrites.js';
 
 export async function assignCarOwner(
   id: VehicleId,
   propietario: AssignOwnerBody['propietario'],
   propietarioEntidad = '',
+  operationId?: string,
 ): Promise<AssignOwnerReceipt> {
   const body: AssignOwnerBody = {
     propietario,
     propietario_entidad: propietario === 'Otra entidad' ? propietarioEntidad.trim() : null,
   };
-  const result = parseVehicleWriteReceipt(assignOwnerReceiptSchema, await api.post(`/api/autos/${id}?action=assign-owner`, body));
+  const result = parseVehicleWriteReceipt(assignOwnerReceiptSchema, operationId
+    ? await api.post(`/api/autos/${id}?action=assign-owner`, body, { headers: { 'X-Admin-Operation': operationId } })
+    : await api.post(`/api/autos/${id}?action=assign-owner`, body));
   applyVehicleMutationEffects(result.version, 'update', id);
   return result;
 }
 
-export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit, assertSession?: () => void): Promise<string[]> {
+export async function saveCarPhoto(photo: PhotoEdit, assertSession?: () => void): Promise<string[]> {
+  return (await commitCarPhoto(photo, assertSession)).fotos;
+}
+
+export async function commitCarPhoto({ id, index, originalUrl, file }: PhotoEdit, assertSession?: () => void, operation?: {
+  id: string; url?: string; stage(url: string): Promise<void>;
+}): Promise<ReplacePhotoReceipt> {
   assertSession?.();
-  const uploaded = assertSession ? await uploadCarImages([file], id, undefined, assertSession) : await uploadCarImages([file], id);
+  const uploaded = operation?.url ? [operation.url] : assertSession ? await uploadCarImages([file], id, undefined, assertSession) : await uploadCarImages([file], id);
+  if (operation && !operation.url) {
+    try {
+      await operation.stage(uploaded[0]);
+    } catch (error) {
+      assertSession?.();
+      try { await removeCarImages(uploaded); } catch { /* Conservar el error del almacenamiento local. */ }
+      throw error;
+    }
+  }
   const body: ReplacePhotoBody = { index, originalUrl, url: uploaded[0] };
   let result: ReplacePhotoReceipt;
   try {
     assertSession?.();
-    result = parseVehicleWriteReceipt(replacePhotoReceiptSchema, await api.post(`/api/autos/${id}?action=update-photo`, body));
+    result = parseVehicleWriteReceipt(replacePhotoReceiptSchema, operation
+      ? await api.post(`/api/autos/${id}?action=update-photo`, body, { headers: { 'X-Admin-Operation': operation.id } })
+      : await api.post(`/api/autos/${id}?action=update-photo`, body));
   } catch (error) {
     // Un error de red puede llegar después del commit. Compensar un rechazo 4xx.
     if (wasVehicleWriteRejected(error)) {
@@ -45,5 +66,5 @@ export async function saveCarPhoto({ id, index, originalUrl, file }: PhotoEdit, 
 
   assertSession?.();
   applyVehicleMutationEffects(result.version, 'update', id, {});
-  return result.fotos;
+  return result;
 }

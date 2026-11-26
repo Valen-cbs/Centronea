@@ -15,3 +15,5 @@ export interface EditableVehiclePhoto {
   pendingFile?: File;
   databaseId?: string | number;
 }
+
+export const existingPhotoDraftId = (url: string, index: number) => `photo-${index}-${url.slice(-12)}`;

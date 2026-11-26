@@ -2,9 +2,11 @@ import type { FormEvent, PointerEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { api } from '../../lib/apiClient.js';
+import { adminWork } from '../../services/adminWork.js';
+import { rateKey } from '../../services/adminCommands.js';
+import { useAdminWork } from '../../hooks/useAdminWork.js';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
-import { Minus, Plus, Loader2, X } from 'lucide-react';
+import { Minus, Plus, X } from 'lucide-react';
 import './rate-config.css';
 
 const ROW_HEIGHT = 44;
@@ -15,8 +17,11 @@ const MAX_GLIDE_ROWS = 18;
 type WheelSample = { y: number; time: number };
 
 export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
-  const { usdToArsRate, updateUsdToArsRate } = useConfig();
-  const { success, error } = useToast();
+  const { usdToArsRate: confirmedRate, configMap } = useConfig();
+  const work = useAdminWork();
+  const previous = work.findLast(entry => entry.command.kind === 'rate' && entry.status === 'pending');
+  const usdToArsRate = previous?.command.kind === 'rate' ? previous.command.value : confirmedRate;
+  const { error } = useToast();
   const cardRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -179,9 +184,8 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
     rateRequestPending.current = true;
     setUpdatingRate(true);
     try {
-      const result = await api.put<{ version?: string | null }>('/api/config', { clave: 'usd_to_ars_rate', valor: newRate });
-      updateUsdToArsRate(newRate, result?.version ?? null);
-      success('Cotización actualizada correctamente');
+      await adminWork.enqueue({ kind: 'rate', value: Number(newRate), keys: [rateKey],
+        revision: configMap?.usd_to_ars_revision ?? (confirmedRate == null ? 'missing' : undefined), source: previous?.id, after: previous ? [previous.id] : undefined });
       onClose?.();
     } catch (cause) {
       error((cause instanceof Error && cause.message) || 'Error al actualizar la cotización.');
@@ -244,7 +248,7 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
           </div>
           <div className="rate-config-actions">
             <button type="button" onClick={onClose} className="btn-secondary touch-manipulation" disabled={updatingRate}>Cancelar</button>
-            <button type="submit" className="btn-primary touch-manipulation" disabled={updatingRate || !validRate || !changed}>{updatingRate && <Loader2 size={16} className="animate-spin" />}<span>{updatingRate ? 'Guardando…' : 'Guardar'}</span></button>
+            <button type="submit" className="btn-primary touch-manipulation" disabled={updatingRate || !validRate || !changed}>Guardar</button>
           </div>
         </form>
       </div>

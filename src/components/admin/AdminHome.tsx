@@ -1,3 +1,4 @@
+import { usePendingExchangeRate } from '../../hooks/useAdminWork.js';
 import { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, Bot, CarFront, CircleCheck, DollarSign, FileText, LayoutGrid, Trash2, Warehouse } from 'lucide-react';
 import { overviewEndpoint, fetchAdminAnalytics, getCachedAdminAnalytics } from '../../services/adminDataService.js';
@@ -82,7 +83,8 @@ export default function AdminHome({ onViewChange, onOpenRateConfig, onNavigate, 
   onViewChange: (view: string) => void; onOpenRateConfig: () => void; onNavigate: (path: string) => void;
   overview?: InventoryOverviewReader;
 }) {
-  const { usdToArsRate } = useConfig();
+  const { usdToArsRate: configuredRate } = useConfig();
+  const usdToArsRate = usePendingExchangeRate() ?? configuredRate;
   const [inventory, setInventory] = useState(() => overview.peek());
   const [inventoryError, setInventoryError] = useState(false);
   const validRate = Number.isFinite(Number(usdToArsRate)) && Number(usdToArsRate) > 0;
