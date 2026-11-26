@@ -120,6 +120,8 @@ Usá `MIGRATION_DATABASE_URL` con la conexión del propietario del esquema. `npm
 
 En una base existente que ya tiene el historial hasta la migración 014, ejecutá primero `npm run migrate -- --baseline`. El comando verifica columnas y triggers de esa instalación y registra el historial. Luego ejecutá `npm run migrate` para aplicar la 015, que incorpora la reserva de trabajos de limpieza de fotos. Si el esquema quedó en una versión intermedia, revisá primero el estado en una copia de la base. Aplicá las migraciones y, si usás el rol restringido, actualizá sus concesiones antes de desplegar. [Permisos del rol de aplicación](docs/security-runtime-role.sql)
 
+Vercel comprueba en modo de solo lectura el esquema de la migración 016 y los permisos del rol configurado en `DATABASE_URL` antes de compilar. Si falta la migración o sus permisos, la compilación se detiene. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
+
 ### OCR de financiación y stock en memoria
 
 Aplicar `npm run migrate` antes de desplegar los cambios de OCR: `010_financing_photo_tracking.sql` agrega la URL de la placa identificada y el progreso del barrido en la outbox existente. Al crear un auto se buscan placas desde la última foto hasta la primera y se detiene al encontrar una. Reordenar conserva el detalle sin encolar trabajo. Las nuevas fotos se revisan primero; quitar una foto normal conserva la placa identificada, mientras que quitar la placa deja el detalle en nulo y busca otra entre las restantes. Los resúmenes históricos sin foto origen se verifican nuevamente cuando cambia el contenido de la galería.

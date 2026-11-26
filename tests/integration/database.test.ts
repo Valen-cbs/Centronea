@@ -1,3 +1,4 @@
+import { adminOperationSchemaQuery } from '../../scripts/check-admin-operation-schema.mts';
 import { neon } from '@neondatabase/serverless';
 import { writeExchangeRate } from '../../api/_repositories/configRepository.js';
 import { randomUUID } from 'node:crypto';
@@ -882,4 +883,27 @@ it('confirma un alta y una edición con sus trabajos derivados y conserva ambos 
   } finally {
     runtime.sql = testSql(pool);
   }
+});
+
+
+it('acepta el esquema 016 con el rol de aplicación y detecta la falta de permisos o de revisión', async () => {
+  const connection = await pool.connect();
+  try {
+    await connection.query('BEGIN');
+    await connection.query(`SET LOCAL ROLE ${restrictedRole}`);
+    expect((await connection.query(adminOperationSchemaQuery)).rows).toEqual([{ ready: true }]);
+    await connection.query('RESET ROLE');
+    await connection.query(`REVOKE INSERT ON admin_operation_receipts FROM ${restrictedRole}`);
+    await connection.query(`SET LOCAL ROLE ${restrictedRole}`);
+    expect((await connection.query(adminOperationSchemaQuery)).rows).toEqual([{ ready: false }]);
+    await connection.query('RESET ROLE');
+    await connection.query('ALTER TABLE autos DISABLE TRIGGER trg_autos_edit_revision');
+    expect((await connection.query(adminOperationSchemaQuery)).rows).toEqual([{ ready: false }]);
+  } finally {
+    try { await connection.query('ROLLBACK'); } finally { connection.release(); }
+  }
+  await inMigrationSchema(async (connection, name) => {
+    await connection.query(`SET search_path TO ${name}`);
+    expect((await connection.query(adminOperationSchemaQuery)).rows[0]?.ready).not.toBe(true);
+  });
 });
