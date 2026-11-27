@@ -8,7 +8,10 @@ import { createPortal } from 'react-dom';
 import { motion, useMotionValue, animate, useReducedMotion } from 'framer-motion';
 import type { MotionStyle } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
+import GalleryThumbnailStrip from './GalleryThumbnailStrip.jsx';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
+
+export { warmGalleryPreviews } from '../services/galleryPreviews.js';
 
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
 interface LightboxProps {
@@ -77,7 +80,6 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const stageRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const thumbsRef = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
   const animation = useRef<{ stop(): void } | null>(null);
@@ -222,12 +224,6 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     };
   }, [isOpen]);
 
-  useEffect(() => {
-    const container = thumbsRef.current;
-    const thumb = container?.querySelector<HTMLButtonElement>('[aria-current="true"]');
-    if (container && thumb) container.scrollTo?.({ left: Math.max(0, thumb.offsetLeft - (container.clientWidth - thumb.clientWidth) / 2), behavior: reducedMotion ? 'auto' : 'smooth' });
-  }, [currentIndex, isOpen, reducedMotion]);
-
   if (!isOpen || typeof document === 'undefined') return null;
   const control = 'flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-zinc-900 text-white transition-colors hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400';
   return createPortal(
@@ -273,13 +269,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
       </div>
       {multiple && <div className="flex shrink-0 items-center gap-2 border-t border-white/10 px-2 py-2 sm:gap-4 sm:px-5">
         <button type="button" className={control} aria-label="Imagen anterior" onClick={() => navigate(wrap(currentIndex - 1))}><ChevronLeft className="h-5 w-5" /></button>
-        <div ref={thumbsRef} className="relative flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain no-scrollbar py-1" style={{ scrollbarWidth: 'none' }}>
-          {photos.map((photo, index) => <button key={index} type="button" aria-label={`Miniatura ${index + 1}`} aria-current={index === currentIndex ? 'true' : undefined}
-            onClick={() => navigate(index, 'thumbnail')}
-            className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
-            <img src={catalogPhotoUrl(photo)} alt={`Miniatura ${index + 1}`} draggable={false} className="h-full w-full object-cover" loading="lazy" decoding="async" />
-          </button>)}
-        </div>
+        {photos.length >= totalCount ? <GalleryThumbnailStrip photos={photos} currentIndex={currentIndex}
+          onNavigate={index => navigate(index, 'thumbnail')} reducedMotion={reducedMotion} /> : <div className="min-h-14 flex-1 sm:min-h-16" />}
         <button type="button" className={control} aria-label="Imagen siguiente" onClick={() => navigate(wrap(currentIndex + 1))}><ChevronRight className="h-5 w-5" /></button>
       </div>}
     </div>, document.body,

@@ -39,10 +39,12 @@ export function createAdminInventoryQueries({ cache, readInventory, getKnownVers
   };
   return {
     peek, snapshot,
+    version: (options?: CachePeekOptions) => cache.inspect<Inventory, NonNullable<Inventory['version']>>(
+      SNAPSHOT_KEY, catalog => isCompleteCatalog(catalog) ? (catalog.version ?? null) : null, isCurrent, options),
     joinPending: () => cache.joinPending<Inventory>(SNAPSHOT_KEY)?.then(confirmedSnapshot) ?? null,
     async rows(filters: InventoryFilters = {}, options?: { force?: boolean }) {
-      const known = peekInventory();
-      const catalog = known && !isCompleteCatalog(known) ? null : await snapshot(options);
+      const partial = cache.inspect<Inventory, boolean>(SNAPSHOT_KEY, catalog => !isCompleteCatalog(catalog), isCurrent);
+      const catalog = partial ? null : await snapshot(options);
       if (catalog) return selectInventory(catalog, filters);
       const params = { ...filters, photos: 'all' };
       return cache.read(`inventory:section:${JSON.stringify(params)}`, () => readInventory(params),
@@ -66,6 +68,7 @@ const queries = createAdminInventoryQueries({
   cache: adminReadCache, readInventory: loadInventory, getKnownVersion: getStoredCatalogVersion,
 });
 export const getCachedAdminInventory = queries.peek;
+export const getCachedAdminInventoryVersion = queries.version;
 export const fetchAdminInventorySnapshot = queries.snapshot;
 export const joinPendingAdminInventory = queries.joinPending;
 export const fetchAdminAutosRows = queries.rows;

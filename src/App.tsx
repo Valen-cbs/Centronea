@@ -1,12 +1,11 @@
-import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { BeforeSendEvent } from '@vercel/analytics/react';
-import { Analytics } from '@vercel/analytics/react';
 import MainLayout from './layouts/MainLayout.jsx';
 
 import PageLoader from './components/PageLoader.jsx';
 import { ToastProvider } from './contexts/ToastContext.jsx';
-import { fetchAutosRows } from './services/catalogService.js';
+import { fetchAutosRows, prefetchAdminInventory } from './services/catalogService.js';
 import { loadAdminPage } from './lib/adminPages.js';
 
 // Prefetch silencioso al cargar el bundle: precalienta el Edge CDN (/api/autos)
@@ -18,6 +17,7 @@ if (typeof window !== 'undefined' && window.location.pathname === '/') {
 // Pre-carga inmediata del bundle de la portada para eliminar la cascada
 const homePromise = import('./pages/Home.jsx');
 const Home = lazy(() => homePromise);
+const Analytics = lazy(() => import('@vercel/analytics/react').then(module => ({ default: module.Analytics })));
 const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));
 const ProtectedRoute = lazy(() => import('./components/ProtectedRoute.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
@@ -34,6 +34,10 @@ function filterPrivatePageViews(event: BeforeSendEvent) {
 }
 
 export default function App() {
+  const inventoryRoute = useLocation().pathname === '/admin/vehiculos';
+  useEffect(() => {
+    if (inventoryRoute) void prefetchAdminInventory();
+  }, [inventoryRoute]);
   return (
     <Suspense fallback={<PageLoader />}>
       <ToastProvider>
@@ -114,7 +118,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <Analytics beforeSend={filterPrivatePageViews} />
+      <Suspense fallback={null}><Analytics beforeSend={filterPrivatePageViews} /></Suspense>
     </ToastProvider>
   </Suspense>
   );

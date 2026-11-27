@@ -6,15 +6,8 @@ import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import { ConfigProvider } from './contexts/ConfigContext.jsx';
 import { ThemeProvider } from './contexts/ThemeContext.jsx';
 import './index.css';
-import { injectSpeedInsights } from '@vercel/speed-insights';
-
-if (typeof window !== 'undefined') {
-  try {
-    injectSpeedInsights();
-  } catch (error) {
-    console.error('Speed Insights init failed', error);
-  }
-}
+void import('@vercel/speed-insights').then(({ injectSpeedInsights }) => injectSpeedInsights())
+  .catch(error => console.error('Speed Insights init failed', error));
 
 const router = createBrowserRouter([{ path: '*', element: (
   <ConfigProvider>

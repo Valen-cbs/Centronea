@@ -7,6 +7,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CarLightbox from '../../src/components/CarLightbox.jsx';
 
+vi.mock('../../src/services/galleryPreviews.js', () => ({
+  prepareGalleryPreviews: async (targets: { image: HTMLImageElement; url: string }[]) => targets.map(({ image, url }) => {
+    image.src = url;
+    return true;
+  }),
+}));
+
 describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
   const samplePhotos = [
     'https://r2.centronea.com/autos/foto1.webp',
@@ -96,7 +103,7 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     expect(onNavigateMock).toHaveBeenCalledWith(2);
   });
 
-  it('navigates when clicking thumbnail', () => {
+  it('navigates when clicking thumbnail', async () => {
     const onNavigateMock = vi.fn();
     render(
       <CarLightbox
@@ -109,7 +116,7 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
       />
     );
 
-    const thumb3 = screen.getByAltText('Miniatura 3');
+    const thumb3 = await screen.findByAltText('Miniatura 3');
     fireEvent.click(requireTestValue(thumb3.closest('button'), "thumb3.closest('button')"));
     expect(onNavigateMock).toHaveBeenCalledWith(2);
   });

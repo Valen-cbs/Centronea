@@ -12,9 +12,11 @@ import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService
 import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
+import GalleryOpeningCover from './GalleryOpeningCover.jsx';
+import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
-const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
+const CarLightbox = lazy(loadCarLightbox);
 const EMPTY_PHOTOS: string[] = [];
 
 const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null, photoRevision?: string) => {
@@ -45,7 +47,6 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   const [photoState, setPhotoState] = useState(() => ({ source: photoSource, photos: catalogPhotos }));
   const photos = photoState.source === photoSource ? photoState.photos : catalogPhotos;
   const [activeIndex, setActiveIndex] = useState(0);
-  const [hasOpenedGallery, setHasOpenedGallery] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
@@ -110,12 +111,14 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   }, [auto.id, auto.revision, auto.photoRevision, catalogPhotos, hasMultiplePhotos, photoSource, photos, totalPhotos]);
 
   // Solo las interacciones solicitan la galería restante; el catálogo trae el preview.
-  const prefetchPhotos = useCallback(() => { void loadGalleryPhotos(); }, [loadGalleryPhotos]);
+  const prefetchPhotos = () => {
+    warmCarLightbox(photos.length === totalPhotos ? photos : EMPTY_PHOTOS);
+    void loadGalleryPhotos();
+  };
   const ensureGalleryPhotos = () => loadGalleryPhotos(true);
 
   const openModal = async (initialIndex = activeIndex) => {
     navigationRequestRef.current += 1;
-    setHasOpenedGallery(true);
     setCurrentImageIndex(initialIndex);
     setIsModalOpen(true);
     if (photos.length < totalPhotos && hasMultiplePhotos) {
@@ -162,6 +165,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     <>
       <article
         onMouseEnter={prefetchPhotos}
+        onFocus={prefetchPhotos}
         style={{
           contain: 'layout style paint',
           contentVisibility: priority ? 'visible' : 'auto',
@@ -250,8 +254,9 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
         </div>
       </article>
 
-      {hasOpenedGallery && (
-        <Suspense fallback={null}>
+      {isModalOpen && (
+        <Suspense fallback={<GalleryOpeningCover title={`${auto.marca} ${auto.modelo}`}
+          photo={photos[currentImageIndex]} onClose={closeModal} />}>
           <CarLightbox
             isOpen={isModalOpen}
             onClose={closeModal}
@@ -259,7 +264,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
             currentIndex={currentImageIndex}
             onNavigate={handleLightboxNavigate}
             autoTitle={`${auto.marca} ${auto.modelo}`}
-            totalCount={photos.length}
+            totalCount={totalPhotos}
             carId={auto.id}
           />
         </Suspense>

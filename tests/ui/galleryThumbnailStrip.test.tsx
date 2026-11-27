@@ -1,0 +1,51 @@
+/** @vitest-environment happy-dom */
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import GalleryThumbnailStrip from '../../src/components/GalleryThumbnailStrip.jsx';
+import { prepareGalleryPreviews, retryGalleryPreview } from '../../src/services/galleryPreviews.js';
+
+afterEach(() => vi.restoreAllMocks());
+
+it('keeps thumbnails attached to their own strip when two views share the same URLs', async () => {
+  vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement, url: string) {
+    this.setAttribute('src', url);
+    Object.defineProperty(this, 'naturalWidth', { value: 640 });
+    this.decode = async () => {};
+    queueMicrotask(() => this.dispatchEvent(new Event('load')));
+  });
+  const props = { photos: ['/one.webp', '/two.webp'], currentIndex: 0, onNavigate: vi.fn(), reducedMotion: true };
+  render(<section aria-label="Primera galería"><GalleryThumbnailStrip {...props} /></section>);
+  const first = within(screen.getByRole('region', { name: 'Primera galería' }));
+  const firstImages = await first.findAllByRole('img');
+
+  const second = render(<section aria-label="Segunda galería"><GalleryThumbnailStrip {...props} /></section>);
+  const secondImages = await within(screen.getByRole('region', { name: 'Segunda galería' })).findAllByRole('img');
+  expect(secondImages[0]).not.toBe(firstImages[0]);
+  expect(secondImages[0].getAttribute('src')).toBe(firstImages[0].getAttribute('src'));
+  second.unmount();
+  expect(first.getAllByRole('img')).toEqual(firstImages);
+});
+
+it('keeps the retry handlers when an aborted decode finishes late', async () => {
+  const image = document.createElement('img');
+  Object.defineProperty(image, 'complete', { value: false });
+  Object.defineProperty(image, 'naturalWidth', { value: 640 });
+  let finishDecode = () => {};
+  const firstDecode = new Promise<void>(resolve => { finishDecode = resolve; });
+  image.decode = vi.fn<() => Promise<void>>().mockReturnValueOnce(firstDecode).mockResolvedValue(undefined);
+  const target = { image, url: '/one.webp' };
+  const first = new AbortController();
+
+  const preparation = prepareGalleryPreviews([target], first.signal);
+  image.dispatchEvent(new Event('load'));
+  first.abort();
+  expect(await preparation).toEqual([false]);
+
+  const retry = retryGalleryPreview(target, new AbortController().signal);
+  const retryHandler = image.onload;
+  finishDecode();
+  await firstDecode;
+  expect(image.onload).toBe(retryHandler);
+  image.dispatchEvent(new Event('load'));
+  expect(await retry).toBe(true);
+});

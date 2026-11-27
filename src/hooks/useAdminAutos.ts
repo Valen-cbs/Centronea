@@ -1,7 +1,8 @@
 import { CATALOG_CHANGED_EVENT } from '../lib/catalogCache.js';
 import { compareCatalogVersions } from '../lib/catalogRevision.js';
 import { adminWork } from '../services/adminWork.js';
-import { getCachedAdminInventory, selectInventory } from '../services/adminInventory.js';
+import { getAdminDataScope } from '../services/adminDataCache.js';
+import { getCachedAdminInventory, getCachedAdminInventoryVersion, selectInventory } from '../services/adminInventory.js';
 import { projectAdminInventory } from '../services/adminInventoryProjection.js';
 import { useAdminWork } from './useAdminWork.js';
 import { useWorkPhotoPreviews } from './useWorkPhotoPreviews.js';
@@ -87,17 +88,23 @@ export function useAdminInventoryRows(filters: InventoryFilters = {}, { enabled 
 
   const work = useAdminWork();
   const previews = useWorkPhotoPreviews(work);
-  const base = useRef<CatalogPage<AdminVehicleRow> | null>(null);
-  const latest = enabled ? getCachedAdminInventory({ allowStale: true }) : null;
-  if (latest && (!base.current || latest.version !== base.current.version)) base.current = latest;
-  const retained = base.current;
+  const scope = getAdminDataScope();
+  const base = useRef<{ scope: string | null; value: CatalogPage<AdminVehicleRow> | null }>({ scope, value: null });
+  if (base.current.scope !== scope) base.current = { scope, value: null };
+  const options = { allowStale: true };
+  const latestVersion = enabled ? getCachedAdminInventoryVersion(options) : null;
+  if (enabled && (!base.current.value || (latestVersion != null && latestVersion !== base.current.value.version))) {
+    const latest = getCachedAdminInventory(options);
+    if (latest) base.current.value = latest;
+  }
+  const retained = base.current.value;
   const projection = useMemo(() => retained && projectAdminInventory(retained, work, previews), [retained, work, previews]);
   useEffect(() => {
-    if (latest?.version == null) return;
+    if (latestVersion == null) return;
     const ids = work.filter(entry => entry.status === 'confirmed' && entry.command.kind !== 'rate' &&
-      entry.receipt?.version && compareCatalogVersions(latest.version, entry.receipt.version) >= 0).slice(0, -30).map(entry => entry.id);
+      entry.receipt?.version && compareCatalogVersions(latestVersion, entry.receipt.version) >= 0).slice(0, -30).map(entry => entry.id);
     if (ids.length) void adminWork.forgetConfirmed(ids).catch(() => {});
-  }, [latest?.version, work]);
+  }, [latestVersion, work]);
   let projected = enabled && projection && projection !== retained
     ? selectInventory(projection, { ...filters, sortBy: filters.sortBy ?? 'published_desc' })
     : null;

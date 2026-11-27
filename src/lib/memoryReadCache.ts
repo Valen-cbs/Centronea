@@ -1,4 +1,4 @@
-import type { CachePeekOptions, CacheReadOptions, ReadCache } from './readCache.js';
+import type { CacheMetadata, CachePeekOptions, CacheReadOptions, ReadCache } from './readCache.js';
 import { CacheScopeChangedError } from './readCache.js';
 
 interface Entry<Value> {
@@ -41,7 +41,7 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
     }
   }
 
-  function peek(key: string, accept?: (value: Value) => boolean, { allowStale = false }: CachePeekOptions = {}): Value | null {
+  function peekEntry(key: string, accept?: (value: Value) => boolean, { allowStale = false }: CachePeekOptions = {}) {
     if (currentScope() === null) return null;
     const entry = entries.get(key);
     if (!entry?.value) return null;
@@ -50,7 +50,18 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
       if (!entry.pending) entries.delete(key);
       return null;
     }
-    return allowStale || entry.value.expiresAt > now ? copy(entry.value.data) : null;
+    return allowStale || entry.value.expiresAt > now ? entry.value : null;
+  }
+
+  function peek(key: string, accept?: (value: Value) => boolean, options?: CachePeekOptions) {
+    const value = peekEntry(key, accept, options);
+    return value ? copy(value.data) : null;
+  }
+
+  function inspect<Result extends CacheMetadata>(key: string, select: (value: Readonly<Value>) => Result | null,
+    accept?: (value: Value) => boolean, options?: CachePeekOptions) {
+    const value = peekEntry(key, accept, options);
+    return value ? select(value.data) : null;
   }
 
   function set(key: string, value: Value, ttlMs = defaultTtl) {
@@ -116,7 +127,7 @@ export function createMemoryReadCache<Value>({ maxEntries, ttlMs: defaultTtl, co
   }
 
   return {
-    peek, joinPending, read, set,
+    peek, inspect, joinPending, read, set,
     delete: key => { entries.delete(key); },
     invalidate(prefix = '') {
       if (!prefix) { entries.clear(); return; }

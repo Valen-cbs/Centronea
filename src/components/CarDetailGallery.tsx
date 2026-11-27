@@ -6,9 +6,11 @@ import { useEffect, useRef, useState, forwardRef, useImperativeHandle, lazy, Sus
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
 import { motion, useMotionValue, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
+import GalleryOpeningCover from './GalleryOpeningCover.jsx';
+import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
 import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
-const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
+const CarLightbox = lazy(loadCarLightbox);
 
 export interface CarGalleryHandle { navigateTo(index: number): void; openLightbox(): void; getSelectedIndex(): number }
 interface CarGalleryProps {
@@ -58,7 +60,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
 
   // Precarga silenciosa en tiempo ocioso del visor Lightbox para apertura instantánea (0ms)
   useEffect(() => {
-    const preload = () => { void import('./CarLightbox.jsx'); };
+    const preload = () => { void loadCarLightbox().catch(() => {}); };
     if (typeof window.requestIdleCallback === 'function') {
       const handle = window.requestIdleCallback(preload);
       return () => window.cancelIdleCallback(handle);
@@ -111,6 +113,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.isPrimary === false || (event.target instanceof Element && event.target.closest('button'))) return;
+    warmCarLightbox(displayPhotos);
     dragX.stop();
     didDragRef.current = false;
     pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null };
@@ -181,6 +184,8 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
           role="button"
           tabIndex={0}
           onClick={handleMainPhotoClick}
+          onPointerEnter={() => warmCarLightbox(displayPhotos)}
+          onFocus={() => warmCarLightbox(displayPhotos)}
           onKeyDown={(e) => {
             if ((e.key === 'Enter' || e.key === ' ') && activePhoto) {
               e.preventDefault();
@@ -291,7 +296,8 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
 
       {/* Lightbox / Visor de pantalla completa (carga diferida bajo demanda) */}
       {isLightboxOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<GalleryOpeningCover title={`${marca} ${modelo}`} photo={activePhoto}
+          onClose={() => setIsLightboxOpen(false)} />}>
           <CarLightbox
             isOpen={isLightboxOpen}
             onClose={() => setIsLightboxOpen(false)}
@@ -302,7 +308,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
               onIndexChange?.(nextIndex);
             }}
             autoTitle={`${marca} ${modelo}`}
-            totalCount={displayPhotos.length}
+            totalCount={effectiveTotalPhotos}
             carId={String(carId)}
           />
         </Suspense>

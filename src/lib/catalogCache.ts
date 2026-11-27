@@ -18,7 +18,7 @@ function getAvailableStorages(): Storage[] {
     if (window.localStorage) storages.push(window.localStorage);
   } catch {}
   try {
-    if (window.sessionStorage) storages.push(window.sessionStorage);
+    if (window.sessionStorage && window.sessionStorage !== storages[0]) storages.push(window.sessionStorage);
   } catch {}
   return storages;
 }
@@ -74,8 +74,11 @@ export function readCatalogSnapshot(maxAge = MAX_AGE_MS, { allowStale = false } 
         }
         const older = isCatalogVersionBehind(data.version, latest?.version);
         const newer = isCatalogVersionBehind(latest?.version, data.version);
-        if (!latest || newer || (!older && data.timestamp > latest.timestamp)) {
-          latest = data as PublicCatalogSnapshot;
+        const snapshot = data as PublicCatalogSnapshot;
+        const latestWrite = latest?.writtenAt ?? 0;
+        if (!latest || newer || (!older && (snapshot.timestamp > latest.timestamp ||
+            (snapshot.timestamp === latest.timestamp && (snapshot.writtenAt ?? 0) > latestWrite)))) {
+          latest = snapshot;
         }
       }
     } catch {
@@ -95,20 +98,9 @@ export function saveCatalogSnapshot(
   // Una respuesta vieja del CDN no puede convertirse en nueva por conocer la
   // revisión de /config. El snapshot conserva únicamente su versión de origen.
   if (isCatalogVersionBehind(version, getStoredCatalogVersion())) return;
-  const payload = JSON.stringify({ data, total, version, exchangeRate, timestamp: Date.now() });
-  const storages = getAvailableStorages();
-  for (const storage of storages) {
-    try {
-      const raw = storage.getItem(KEY);
-      let previous: unknown = null;
-      try { if (raw) previous = JSON.parse(raw); } catch {}
-      if (isCatalogPage(previous) && previous.data.length === previous.total &&
-          isCatalogVersionBehind(version, previous.version)) continue;
-      storage.setItem(KEY, payload);
-    } catch {
-      /* Manejo silencioso en caso de quota excedida o storage deshabilitado */
-    }
-  }
+  const previous = readCatalogSnapshot(0, { allowStale: true });
+  if (isCatalogVersionBehind(version, previous?.version)) return;
+  keepSnapshot({ data, total, version, exchangeRate, timestamp: Date.now() });
 }
 
 export function clearCatalogSnapshot() {
@@ -140,10 +132,18 @@ export function retainCatalogPricing(version: CatalogVersion, rate: number) {
 }
 
 function keepSnapshot(snapshot: PublicCatalogSnapshot) {
-  const payload = JSON.stringify(snapshot);
-  for (const storage of getAvailableStorages()) {
-    try { storage.setItem(KEY, payload); } catch {}
+  const writtenAt = Math.max(Date.now(), (snapshot.writtenAt ?? 0) + 1);
+  const payload = JSON.stringify({ ...snapshot, writtenAt });
+  const [primary, backup] = getAvailableStorages();
+  if (!primary) return;
+  try {
+    primary.setItem(KEY, payload);
+  } catch {
+    try { backup?.setItem(KEY, payload); } catch {}
+    return;
   }
+  // El respaldo previo ya está incorporado o fue reemplazado por una lectura más nueva.
+  try { backup?.removeItem(KEY); } catch {}
 }
 
 // -------------------------------------------------------------
@@ -204,7 +204,7 @@ export function getCachedDetail(targetId: VehicleId | null | undefined, revision
   const entry = readDetailEntry(id);
   if (entry?.row) {
     if (revision == null || String(entry.row.revision) === String(revision)) {
-      detailMemoryCache.set(id, entry);
+      rememberDetail(id, entry);
       return entry.row;
     }
     // Una tarjeta anterior al detalle cacheado no invalida la ficha vigente.
@@ -235,16 +235,30 @@ export function saveCachedDetail(targetId: VehicleId | null | undefined, row: Pu
   storeDetailEntry(String(targetId), { row, timestamp: Date.now() });
 }
 
-function storeDetailEntry(id: string, entry: DetailEntry) {
+function rememberDetail(id: string, entry: DetailEntry) {
+  detailMemoryCache.delete(id);
   detailMemoryCache.set(id, entry);
   const oldest = detailMemoryCache.keys().next().value;
-  if (detailMemoryCache.size > MAX_DETAILS && oldest !== undefined) {
-    detailMemoryCache.delete(oldest);
-    try { sessionStorage.removeItem(`${DETAIL_PREFIX}${oldest}`); } catch {}
-  }
+  if (detailMemoryCache.size > MAX_DETAILS && oldest !== undefined) detailMemoryCache.delete(oldest);
+}
+
+function storeDetailEntry(id: string, entry: DetailEntry) {
+  rememberDetail(id, entry);
   try {
     sessionStorage.setItem(`${DETAIL_PREFIX}${id}`, JSON.stringify(entry));
+    const keys = Object.keys(sessionStorage).filter(key => key.startsWith(DETAIL_PREFIX));
+    if (keys.length <= MAX_DETAILS) return;
+    const oldest = keys.map(key => ({
+      key,
+      timestamp: readDetailTimestamp(sessionStorage.getItem(key)),
+    })).sort((a, b) => a.timestamp - b.timestamp);
+    for (const item of oldest.slice(0, keys.length - MAX_DETAILS)) sessionStorage.removeItem(item.key);
   } catch {}
 }
 
-
+function readDetailTimestamp(raw: string | null) {
+  try {
+    const timestamp: unknown = JSON.parse(raw ?? 'null')?.timestamp;
+    return typeof timestamp === 'number' && Number.isFinite(timestamp) ? timestamp : 0;
+  } catch { return 0; }
+}

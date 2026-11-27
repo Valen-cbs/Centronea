@@ -8,6 +8,12 @@ const fixturePhoto = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAA
 const adminToken = 'isolated-browser-session';
 const vehicleId = '10000000-0000-4000-8000-000000000001';
 
+function deferredGate() {
+  let resolve = () => {};
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 async function mockFleet(page: Pick<Page, 'route'>, origin: string) {
   const originalPhoto = `${origin}/fixtures/original.png`;
   const uploadedPhoto = `${origin}/fixtures/uploaded.png`;
@@ -173,9 +179,9 @@ async function mockFleet(page: Pick<Page, 'route'>, origin: string) {
     confirmCrops: () => { confirmCrop = true; },
     keepPublicCatalogStale: () => { retainedCatalog = [...rows]; },
     setCover: (index: number, url: string) => { rows[index].fotos = [url]; },
-    setGallery: (photos: string[]) => {
+    setGallery: (photos: string[], complete = false) => {
       galleryPhotos = photos;
-      rows[0].fotos = photos.slice(0, 1);
+      rows[0].fotos = complete ? photos : photos.slice(0, 1);
       rows[0].fotos_total = photos.length;
     },
     addExistingPhoto: () => {
@@ -306,6 +312,119 @@ test('el visor del catálogo muestra las miniaturas mientras llegan los original
   } finally {
     releaseOriginals();
   }
+});
+
+for (const surface of ['catálogo', 'admin']) {
+  test(`muestra las miniaturas juntas en ${surface} aunque lleguen en momentos diferentes`, async ({ page, baseURL }) => {
+    const origin = String(baseURL);
+    const fleet = await mockFleet(page, origin);
+    const photos = Array.from({ length: 8 }, (_, index) =>
+      `${origin}/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}-full.webp`);
+    fleet.setGallery(photos, true);
+    const delayed = deferredGate();
+    const previewRequested = deferredGate();
+    const received = new Set<string>();
+    await page.route('**/autos/uploads/*.webp', async route => {
+      const url = route.request().url();
+      const position = photos.indexOf(url.replace('-thumb.', '-full.'));
+      if (url.includes('-thumb.') && position >= 4) {
+        previewRequested.resolve();
+        await delayed.promise;
+      }
+      await route.fulfill({ contentType: 'image/png', body: fixturePhoto });
+      if (url.includes('-thumb.')) received.add(url);
+    });
+    try {
+      if (surface === 'admin') {
+        await login(page);
+        await page.goto('/admin/vehiculos?q=Prueba+1+1000', { waitUntil: 'domcontentloaded' });
+      } else await page.goto('/?sortBy=price_desc', { waitUntil: 'domcontentloaded' });
+      const target = page.getByRole('button', {
+        name: `${surface === 'admin' ? 'Ver fotos' : 'Abrir galería'} de Ford Prueba 1`, exact: true,
+      });
+      await target.click();
+      const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+      await expect(dialog.locator('[data-gallery-stage]')).toBeVisible();
+      await previewRequested.promise;
+      await expect.poll(() => received.size).toBeGreaterThan(0);
+      const thumbs = dialog.getByRole('img', { name: /^Miniatura / });
+      await expect(thumbs).toHaveCount(0);
+      delayed.resolve();
+      await expect(thumbs).toHaveCount(8);
+      expect(await thumbs.evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    } finally { delayed.resolve(); }
+  });
+}
+
+test('permite reintentar una miniatura fallida sin bloquear la galería', async ({ page, baseURL }) => {
+  const origin = String(baseURL);
+  const fleet = await mockFleet(page, origin);
+  const photos = Array.from({ length: 6 }, (_, index) =>
+    `${origin}/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}-full.webp`);
+  fleet.setGallery(photos, true);
+  const failing = photos[2].replace('-full.', '-thumb.');
+  let recovered = false;
+  await page.route('**/autos/uploads/*.webp', async route => {
+    if (route.request().url() === failing && !recovered) {
+      await route.fulfill({ status: 503, body: '' });
+    } else await route.fulfill({ contentType: 'image/png', body: fixturePhoto });
+  });
+  await page.goto('/?sortBy=price_desc');
+  await page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+  await expect(dialog.getByRole('img', { name: /^Miniatura / })).toHaveCount(5);
+  recovered = true;
+  await dialog.getByRole('button', { name: 'Reintentar miniatura 3' }).click();
+  await expect(dialog.getByRole('img', { name: /^Miniatura / })).toHaveCount(6);
+  await expect(dialog.getByRole('button', { name: 'Miniatura 3' })).toHaveAttribute('aria-current', 'true');
+});
+
+test('abre la portada de la galería mientras el módulo del visor todavía se descarga', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  const moduleGate = deferredGate();
+  const started = deferredGate();
+  await page.route('**/assets/CarLightbox-*.js', async route => {
+    started.resolve();
+    await moduleGate.promise;
+    await route.continue();
+  });
+  await page.goto('/?sortBy=price_desc');
+  const target = page.locator('#catalogo').getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+  try {
+    await target.click();
+    await started.promise;
+    await expect(dialog.getByRole('img', { name: 'Ford Prueba 1', exact: true })).toBeVisible();
+    await expect(dialog.locator('[data-gallery-stage]')).toHaveCount(0);
+  } finally { moduleGate.resolve(); }
+  await expect(dialog.locator('[data-gallery-stage]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(target).toBeFocused();
+});
+
+test('pide el inventario privado en paralelo con el código del panel y comparte la lectura', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  await login(page);
+  const moduleGate = deferredGate();
+  const started = deferredGate();
+  const readGate = deferredGate();
+  fleet.delayInventory(readGate.promise);
+  await page.route('**/assets/AdminPanel-*.js', async route => {
+    started.resolve();
+    await moduleGate.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto('/admin/vehiculos?q=Prueba+1+1000', { waitUntil: 'domcontentloaded' });
+    await started.promise;
+    await expect.poll(() => fleet.inventoryReads.length).toBe(1);
+    moduleGate.resolve();
+    await expect(page.getByRole('region', { name: 'Inventario de vehículos' })).toBeVisible();
+    expect(fleet.inventoryReads).toHaveLength(1);
+  } finally { moduleGate.resolve(); readGate.resolve(); }
+  await expect(page.getByRole('button', { name: 'Ver fotos de Ford Prueba 1', exact: true })).toBeVisible();
+  expect(fleet.inventoryReads).toHaveLength(1);
 });
 
 test('centra las acciones del inventario en móviles', async ({ page, baseURL }) => {

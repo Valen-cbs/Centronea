@@ -69,6 +69,7 @@ export interface CatalogPage<Row extends PublicVehicleRow = PublicVehicleRow> {
 
 export interface PublicCatalogSnapshot extends CatalogPage {
   timestamp: number;
+  writtenAt?: number;
   retainedAfterEdit?: true;
   pricingVersion?: string;
 }

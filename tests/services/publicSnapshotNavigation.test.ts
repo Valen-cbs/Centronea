@@ -17,6 +17,43 @@ const snapshot = { data: cars, total: 2, version: '100', exchangeRate: 1200 };
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); clearCatalogQueryCache(); clearPhotosCache(); clearAutoDetailCache(); });
 afterEach(() => vi.restoreAllMocks());
 
+it('stores a single public copy and recovers an update from the session fallback', () => {
+  const key = 'centronea_default_catalog_cache_v3';
+  sessionStorage.setItem(key, JSON.stringify({ ...snapshot, timestamp: Date.now() }));
+  saveCatalogSnapshot(cars, 2, '100', 1200);
+  expect(localStorage.getItem(key)).not.toBeNull();
+  expect(sessionStorage.getItem(key)).toBeNull();
+
+  const primary = localStorage;
+  const blocked = vi.spyOn(window, 'localStorage', 'get').mockReturnValue({
+    length: primary.length,
+    getItem: primary.getItem.bind(primary),
+    key: primary.key.bind(primary),
+    clear: primary.clear.bind(primary),
+    removeItem: primary.removeItem.bind(primary),
+    setItem: () => { throw new DOMException('Full', 'QuotaExceededError'); },
+  });
+  retainCatalogPricing('200', 1600);
+  expect(readCatalogSnapshot()?.exchangeRate).toBe(1600);
+  expect(sessionStorage.getItem(key)).not.toBeNull();
+  blocked.mockRestore();
+
+  saveCatalogSnapshot(cars, 2, '200', 1600);
+  expect(readCatalogSnapshot()?.version).toBe('200');
+  expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+it('caps persisted detail entries even when the previous visits were in another page load', () => {
+  const now = Date.now();
+  for (let id = 0; id < 100; id++) {
+    sessionStorage.setItem(`centronea_auto_detail_${id}`, JSON.stringify({ timestamp: now - 500 + id, row: { id } }));
+  }
+  saveCachedDetail(100, { id: 100 });
+  expect(Object.keys(sessionStorage).filter(key => key.startsWith('centronea_auto_detail_'))).toHaveLength(100);
+  expect(sessionStorage.getItem('centronea_auto_detail_0')).toBeNull();
+  expect(getCachedDetail(100)?.id).toBe(100);
+});
+
 it('filters and paginates the persisted catalog immediately while one shared refresh is pending', async () => {
   saveCatalogSnapshot(cars, 2, '100', 1200);
   const { promise, resolve } = Promise.withResolvers<typeof snapshot>();

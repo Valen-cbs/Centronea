@@ -125,7 +125,7 @@ describe('CarDetailGallery Component', () => {
       expect(screen.getByRole('dialog')).toBeDefined();
     });
 
-    expect(screen.getByText('1 de 3')).toBeDefined();
+    expect(await screen.findByText('1 de 3')).toBeDefined();
   });
 
   it('opens lightbox via imperative handle ref', async () => {
@@ -150,7 +150,7 @@ describe('CarDetailGallery Component', () => {
       expect(screen.getByRole('dialog')).toBeDefined();
     });
 
-    expect(screen.getByText('1 de 3')).toBeDefined();
+    expect(await screen.findByText('1 de 3')).toBeDefined();
   });
 
   it('handles horizontal swipe gestures on main image', () => {

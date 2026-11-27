@@ -6,7 +6,7 @@ import { createBrowserWorkStore } from '../../src/services/adminWorkStore.js';
 import * as adminAuth from '../../src/lib/adminAuth.js';
 import { getCachedAdminData, setCachedAdminData } from '../../src/services/adminDataCache.js';
 import type { AdminReadCache } from '../../src/services/adminDataCache.js';
-import type { CachePeekOptions, CacheReadOptions } from '../../src/lib/readCache.js';
+import type { CacheMetadata, CachePeekOptions, CacheReadOptions } from '../../src/lib/readCache.js';
 import type { AdminVehicleRow, CatalogPage } from '../../src/types/catalog.js';
 import { transcribeSchema } from '../../api/_schemas/mediaSchemas.js';
 
@@ -27,10 +27,14 @@ describe('inventario privado', () => {
     let now = 100;
     let scope = 'first';
     vi.spyOn(Date, 'now').mockImplementation(() => now);
-    const memory = createMemoryReadCache({ maxEntries: 5, ttlMs: 60, staleMs: 1000, getScope: () => scope });
+    const copy = vi.fn(structuredClone);
+    const memory = createMemoryReadCache({ maxEntries: 5, ttlMs: 60, staleMs: 1000, getScope: () => scope, copy });
     const cache: AdminReadCache = {
       peek: <T>(key: string, accept?: (value: T) => boolean, options?: CachePeekOptions) =>
         memory.peek(key, accept as ((value: unknown) => boolean) | undefined, options) as T | null,
+      inspect: <T, Result extends CacheMetadata>(key: string, select: (value: Readonly<T>) => Result | null,
+        accept?: (value: T) => boolean, options?: CachePeekOptions) =>
+        memory.inspect(key, value => select(value as Readonly<T>), accept as CacheReadOptions<unknown>['accept'], options),
       joinPending: <T>(key: string) => memory.joinPending(key) as Promise<T> | null,
       read: <T>(key: string, read: () => Promise<T>, options?: CacheReadOptions<T>) =>
         memory.read(key, read, options as CacheReadOptions<unknown>) as Promise<T>,
@@ -42,6 +46,10 @@ describe('inventario privado', () => {
       .mockResolvedValueOnce(first).mockReturnValueOnce(next.promise);
     const query = createAdminInventoryQueries({ cache, readInventory, getKnownVersion: () => '5' });
     expect(await query.snapshot()).toEqual(first);
+    const cloned = copy.mock.calls.length;
+    expect(query.version()).toBe('5');
+    expect(query.version()).toBe('5');
+    expect(copy.mock.calls.length).toBe(cloned);
     now += 300_001;
     const published = query.rows();
     const overview = query.snapshot();
