@@ -15,8 +15,10 @@ const PUBLIC_CAROUSEL_KEYS = ['initialCars', 'cycle1Cars', 'cycle2Cars', 'cycle3
   'peakHourStart', 'peakHourEnd', 'cycleOverride'];
 
 const PUBLIC_KEYS = [MIX_CONFIG_KEY, EXCHANGE_RATE_KEY, 'usd_to_ars_revision', 'centronea_carousel_config', 'whatsapp_phone', 'catalog_version'];
+export const isPublicConfigKey = (key: string) => PUBLIC_KEYS.includes(key);
+
 export async function getPublicConfig() {
-  return rememberData('config', { type: 'public' }, buildPublicConfig, { ttlSeconds: 30 });
+  return rememberData('config', { type: 'public' }, buildPublicConfig, { ttlSeconds: process.env.VERCEL === '1' ? 0 : 30 });
 }
 
 async function buildPublicConfig() {
@@ -77,8 +79,12 @@ async function projectPublicConfig(all: Awaited<ReturnType<typeof getAllConfig>>
 }
 
 export async function getExchangeRate() {
-  const rate = Number(await rememberData('config', { type: 'exchange-rate' },
+  return requireExchangeRate(await rememberData('config', { type: 'exchange-rate' },
     () => getConfigValue(EXCHANGE_RATE_KEY), { ttlSeconds: 120 }));
+}
+
+export function requireExchangeRate(value: unknown): number {
+  const rate = Number(value);
   if (!Number.isFinite(rate) || rate <= 0) {
     throw new HttpError(503, 'La cotización no está disponible. Reintentá en unos instantes.');
   }

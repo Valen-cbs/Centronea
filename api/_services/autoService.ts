@@ -94,7 +94,7 @@ export async function getAutoPhotoSnapshot(id: string, isAdmin = false) {
 }
 
 export async function getSitemapCars() {
-  return rememberData('vehicles', { type: 'sitemap' }, () => repository.getSitemapCars(), { ttlSeconds: 120 });
+  return rememberData('vehicles', { type: 'sitemap' }, () => repository.getSitemapCars(), { ttlSeconds: process.env.VERCEL === '1' ? 0 : 120 });
 }
 
 export async function removeUnusedImages(urls: string[]) {

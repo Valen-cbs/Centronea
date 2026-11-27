@@ -12,7 +12,7 @@ export function invalidateCatalogCaches(version?: CatalogVersion | null, {
   snapshot = true, pricingOnly = false, vehicleId = null, edit,
 }: { snapshot?: boolean; pricingOnly?: boolean; vehicleId?: VehicleId | null; edit?: { entry?: PublicVehicleRow } } = {}) {
   if (edit) retainCatalogSnapshotAfterEdit(version, edit.entry);
-  else if (snapshot) clearCatalogSnapshot();
+  else if (snapshot && !pricingOnly) clearCatalogSnapshot();
   clearCatalogQueryCache({ invalidatePending: snapshot });
   if (!pricingOnly) {
     clearAutoDetailCache(vehicleId, { keepUnavailable: !snapshot });

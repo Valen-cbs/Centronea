@@ -115,8 +115,10 @@ export async function fetchPublicCatalog(filters: InventoryFilters, { force = fa
   const memory = getMemoryCatalog();
   if (isCompleteCatalog(memory)) return selectCatalog(memory, filters);
   const snapshot = readCatalogSnapshot(undefined, { allowStale: true });
-  if (isCompleteCatalog(snapshot) && (snapshot.retainedAfterEdit || !isCatalogVersionBehind(snapshot.version, getStoredCatalogVersion()))) {
-    revalidateSnapshot(snapshot.version, force);
+  const knownVersion = getStoredCatalogVersion();
+  if (isCompleteCatalog(snapshot) && (snapshot.retainedAfterEdit || snapshot.pricingVersion === knownVersion ||
+      !isCatalogVersionBehind(snapshot.version, knownVersion))) {
+    revalidateSnapshot(knownVersion ?? snapshot.version, force);
     return selectCatalog(snapshot, filters);
   }
   let catalog = await fetchCatalogPage();

@@ -2,20 +2,18 @@ import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { MouseEvent, PointerEvent } from 'react';
 import type { PublicVehicleRow } from '../types/catalog.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
-import type { fetchAndCachePhotos } from '../services/catalogService.js';
 import { useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { catalogReturnFromLocation } from '../lib/catalogNavigation.js';
 import heroImage from '../assets/hero-car.webp';
 import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
-export type HeroCar = Pick<PublicVehicleRow, 'id' | 'marca' | 'modelo' | 'anio' | 'fotos' | 'revision'>;
+export type HeroCar = Pick<PublicVehicleRow, 'id' | 'marca' | 'modelo' | 'anio' | 'fotos' | 'revision' | 'photoRevision'>;
 
-const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null) => {
+const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null, photoRevision?: string) => {
   import('../pages/CarDetail.jsx');
   if (id) {
-    const args: Parameters<typeof fetchAndCachePhotos> = revision == null ? [id] : [id, revision];
-    import('../services/catalogService.js').then((m) => m.fetchAndCachePhotos(...args)).catch(() => {});
+    import('../services/catalogService.js').then((m) => m.fetchAndCachePhotos(id, revision, photoRevision)).catch(() => {});
   }
 };
 
@@ -46,8 +44,8 @@ export default function HeroSlide({ car, priority = false }: { car: HeroCar; pri
       viewTransition
       onPointerDown={handlePointerDown}
       onClick={handleClick}
-      onMouseEnter={() => preloadCarDetail(car?.id, car?.revision)}
-      onTouchStart={() => preloadCarDetail(car?.id, car?.revision)}
+      onMouseEnter={() => preloadCarDetail(car?.id, car?.revision, car?.photoRevision)}
+      onTouchStart={() => preloadCarDetail(car?.id, car?.revision, car?.photoRevision)}
       className="relative block h-full w-full cursor-pointer group select-none overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-500"
     >
       {/* Imagen principal de fondo con optimización de LCP y composición GPU */}

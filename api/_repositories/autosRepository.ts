@@ -1,6 +1,7 @@
 import type { TrashTarget } from '../../shared/vehicleCommands.ts';
 import { writeAdminOperation, type AdminOperation } from './adminOperationRepository.ts';
 import { getSql } from '../_lib/db.ts';
+import { EXCHANGE_RATE_KEY } from '../../shared/exchangeRate.ts';
 import { DEFAULT_PAGE_SIZE } from '../../shared/constants.ts';
 import { extractSearchCriteria } from '../../shared/catalogSearch.ts';
 import type { CarState } from '../../shared/vehiclePublication.ts';
@@ -58,6 +59,7 @@ interface VehicleStatus {
 }
 
 interface VehicleDetail extends VehicleIdentity, VehicleStatus {
+  photoRevision: string;
   edit_revision?: string;
   fotos: string[] | null;
   kilometros: number | string | null;
@@ -220,7 +222,7 @@ export async function getPaginatedCatalog({ query = '', estado = 'Todos', tipo_v
       FROM catalog_config
     ), with_corpus AS (
       SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo,
-        ${sql.unsafe(projection)}, COALESCE(cardinality(fotos), 0) AS fotos_total, fecha_agregacion, updated_at, deleted_at, sold_at,
+        ${sql.unsafe(projection)}, md5(COALESCE(fotos, ARRAY[]::text[])::text) AS "photoRevision", COALESCE(cardinality(fotos), 0) AS fotos_total, fecha_agregacion, updated_at, deleted_at, sold_at,
         COALESCE(updated_at, fecha_agregacion)::text AS revision,
         catalog_state.exchange_rate AS catalog_exchange_rate,
         COALESCE(precio_ars, precio * catalog_state.exchange_rate) AS effective_price,
@@ -286,6 +288,7 @@ export async function getAutoById(id: string, includeArchived = false): Promise<
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
     SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, tipo_vehiculo, fotos, financiacion_detalle, deleted_at, sold_at,
+      md5(COALESCE(fotos, ARRAY[]::text[])::text) AS "photoRevision",
       ${sql.unsafe(includeArchived ? 'fotos_historial, propietario, propietario_entidad, edit_revision::text AS edit_revision,' : '')}
       COALESCE(updated_at, fecha_agregacion)::text AS revision,
       COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
@@ -345,7 +348,7 @@ export async function updateAuto(id: string, { marca, modelo, color, combustible
             'combustible', autos.combustible, 'transmision', autos.transmision, 'ubicacion', autos.ubicacion,
             'anio', autos.anio, 'kilometros', autos.kilometros, 'precio', autos.precio, 'precio_ars', autos.precio_ars,
             'descripcion', autos.descripcion, 'estado', autos.estado, 'tipo_vehiculo', autos.tipo_vehiculo,
-            'fotos', autos.fotos, 'fotos_total', COALESCE(cardinality(autos.fotos), 0),
+            'fotos', autos.fotos, 'photoRevision', md5(COALESCE(autos.fotos, ARRAY[]::text[])::text), 'fotos_total', COALESCE(cardinality(autos.fotos), 0),
             'revision', COALESCE(autos.updated_at, autos.fecha_agregacion)::text)
         END AS catalog_entry
     ), removed AS (
@@ -475,17 +478,17 @@ export async function purgeExpiredTrash(retentionDays = 30): Promise<number> {
 // Fotos y revisión viajan juntas: una respuesta antigua de CDN nunca debe
 // etiquetarse con la revisión que otro endpoint acaba de publicar.
 export async function getAutoPhotoSnapshot(id: string, includeArchived = false): Promise<{
-  fotos: string[]; revision: string; version: string;
+  fotos: string[]; revision: string; version: string; photoRevision: string;
 } | null> {
   const sql = getSql();
   const availabilityCondition = includeArchived ? '' : "AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado <> 'Vendido')";
   const rows = await sql`
-    SELECT COALESCE(fotos, ARRAY[]::text[]) AS fotos,
+    SELECT COALESCE(fotos, ARRAY[]::text[]) AS fotos, md5(COALESCE(fotos, ARRAY[]::text[])::text) AS "photoRevision",
       COALESCE(updated_at, fecha_agregacion)::text AS revision,
       COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
     FROM autos WHERE id = ${id} ${sql.unsafe(availabilityCondition)} LIMIT 1
   `;
-  return (rows[0] as { fotos: string[]; revision: string; version: string } | undefined) ?? null;
+  return (rows[0] as { fotos: string[]; revision: string; version: string; photoRevision: string } | undefined) ?? null;
 }
 
 export async function getReferencedPhotos(urls: string[]): Promise<string[]> {
@@ -506,12 +509,19 @@ interface AgentStockRow {
   foto_principal: string | null;
 }
 
-export async function getAllAvailableCarsForAgent(): Promise<AgentStockRow[]> {
-  const rows = await getSql()`
-    SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado, financiacion_detalle, fotos[1] AS foto_principal
-    FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido') ORDER BY updated_at DESC, id DESC LIMIT 200
+export async function getAgentInventorySnapshot() {
+  const [snapshot] = await getSql()`
+    WITH stock AS (
+      SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio,
+        precio_ars, descripcion, estado, financiacion_detalle, fotos[1] AS foto_principal, updated_at
+      FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido')
+      ORDER BY updated_at DESC, id DESC LIMIT 200
+    )
+    SELECT COALESCE(jsonb_agg(to_jsonb(stock) - 'updated_at' ORDER BY updated_at DESC, id DESC), '[]'::jsonb) AS cars,
+      (SELECT valor FROM configuracion WHERE clave = ${EXCHANGE_RATE_KEY}) AS rate
+    FROM stock
   `;
-  return rows as AgentStockRow[];
+  return { cars: (snapshot?.cars ?? []) as AgentStockRow[], rate: snapshot?.rate };
 }
 
 export async function getSitemapCars(): Promise<{ id: string; updated_at: Date | string | null }[]> {
@@ -526,6 +536,7 @@ export async function getCarSummariesByIds(ids: string[]) {
     FROM (
       SELECT id, marca, modelo, color, combustible, transmision, ubicacion, anio, kilometros, precio, precio_ars, descripcion, estado,
         CASE WHEN cardinality(fotos) > 0 THEN ARRAY[fotos[1]] ELSE ARRAY[]::text[] END AS fotos,
+        md5(COALESCE(fotos, ARRAY[]::text[])::text) AS "photoRevision",
         COALESCE(cardinality(fotos), 0) AS fotos_total,
         COALESCE(updated_at, fecha_agregacion)::text AS revision
       FROM autos WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL AND sold_at IS NULL AND (estado IS NULL OR estado != 'Vendido')

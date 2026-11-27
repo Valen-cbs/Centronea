@@ -189,7 +189,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
     get.mockResolvedValue([...sampleCar.fotos, '/photo3.webp']);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Ver foto siguiente' })));
     expect(screen.getByText('3/3')).toBeDefined();
-    expect(get).toHaveBeenLastCalledWith(sampleCar.id, '100');
+    expect(get).toHaveBeenLastCalledWith(sampleCar.id, '100', undefined);
   });
 
   it('does not let an older pending previous-photo request override a later next-photo click', async () => {
@@ -274,7 +274,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
 
       expect(screen.getByText('1/3')).toBeDefined();
       expect(container.querySelector('img[src="/old-interior.webp"]')).toBeNull();
-      expect(fetchSpy).toHaveBeenCalledWith(auto.id, 'revision-1');
+      expect(fetchSpy).toHaveBeenCalledWith(auto.id, 'revision-1', undefined);
     });
 
     it('ignores an older async gallery after the current revision has already loaded', async () => {
@@ -325,7 +325,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       await act(async () => fireEvent.mouseEnter(requireTestValue(container.querySelector('article'), "container.querySelector('article')")));
       fireEvent.click(screen.getByRole('button', { name: 'Ver foto anterior' }));
 
-      expect(fetchSpy).toHaveBeenCalledWith(auto.id, 'revision-2');
+      expect(fetchSpy).toHaveBeenCalledWith(auto.id, 'revision-2', undefined);
       expect(container.querySelector('img[src="/new-interior.webp"]')).not.toBeNull();
       expect(container.querySelector('img[src="/old-interior.webp"]')).toBeNull();
     });
@@ -399,7 +399,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       assertTestValue(card, "card");
       fireEvent.mouseEnter(card);
 
-      expect(fetchSpy).toHaveBeenCalledWith('car-pending-photos');
+      expect(fetchSpy).toHaveBeenCalledWith('car-pending-photos', undefined, undefined);
       fetchSpy.mockRestore();
     });
 

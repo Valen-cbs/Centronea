@@ -1,5 +1,6 @@
 import { carIdSchema } from '../shared/carSchemas.ts';
 import { getAutoDetail } from './_services/autoService.ts';
+import { publicCacheTags } from './_lib/publicCache.ts';
 import { publishedPhotoUrl } from './_lib/r2PhotoUrls.ts';
 import type { ApiRequest, ApiResponse } from './_lib/apiHandler.ts';
 
@@ -100,6 +101,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 </html>`;
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Vercel-Cache-Tag', publicCacheTags.vehicle(id));
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
     return res.status(200).send(html);
   } catch (err) {

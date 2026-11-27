@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { EXCHANGE_RATE_KEY, exchangeRateSchema } from '../shared/exchangeRate.ts';
 import { readAdminOperation } from './_lib/adminOperation.ts';
-import { refreshPublicCache } from './_lib/publicCache.ts';
+import { publicCacheTags, refreshPublicCache } from './_lib/publicCache.ts';
 import { adminOperationTimestamp } from '../shared/adminOperationLifetime.ts';
-import { getPublicConfig, getAllAdminConfig, updateConfigValue, updateExchangeRate } from './_services/configService.ts';
+import { getPublicConfig, getAllAdminConfig, updateConfigValue, updateExchangeRate, isPublicConfigKey } from './_services/configService.ts';
 import { verifyToken } from './_lib/auth.ts';
 import { HttpError } from './_lib/httpError.ts';
 import { createRouter, apiHandler } from './_lib/apiHandler.ts';
@@ -44,7 +44,7 @@ export default createRouter({
     }
     const config = await (isAdmin ? getAllAdminConfig() : getPublicConfig());
     if (!isAdmin) {
-      res.setHeader('Vercel-Cache-Tag', 'public-config');
+      res.setHeader('Vercel-Cache-Tag', publicCacheTags.config);
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
     }
     return res.status(200).json(config);
@@ -71,12 +71,13 @@ export default createRouter({
       if (operation) {
         if (expected === null && adminOperationTimestamp(operation.id) !== undefined) throw new HttpError(400, 'Falta verificar la revisión de la cotización.');
         const receipt = await updateExchangeRate(value, expected, operation);
-        refreshPublicCache('public-config', 'public-catalog');
+        refreshPublicCache(publicCacheTags.config, publicCacheTags.catalog);
         return res.json(receipt);
       }
     }
     const version = await updateConfigValue(clave, valor);
-    if (clave === EXCHANGE_RATE_KEY) refreshPublicCache('public-config', 'public-catalog');
+    if (clave === EXCHANGE_RATE_KEY) refreshPublicCache(publicCacheTags.config, publicCacheTags.catalog);
+    else if (isPublicConfigKey(clave)) refreshPublicCache(publicCacheTags.config);
     return res.status(200).json({ ok: true, ...(version === undefined ? {} : { version }) });
   }),
 });

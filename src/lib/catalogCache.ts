@@ -75,8 +75,7 @@ export function readCatalogSnapshot(maxAge = MAX_AGE_MS, { allowStale = false } 
         const older = isCatalogVersionBehind(data.version, latest?.version);
         const newer = isCatalogVersionBehind(latest?.version, data.version);
         if (!latest || newer || (!older && data.timestamp > latest.timestamp)) {
-          latest = { ...data, timestamp: data.timestamp,
-            ...('retainedAfterEdit' in data && data.retainedAfterEdit === true ? { retainedAfterEdit: true } : {}) };
+          latest = data as PublicCatalogSnapshot;
         }
       }
     } catch {
@@ -128,8 +127,20 @@ export function retainCatalogSnapshotAfterEdit(version?: CatalogVersion | null, 
   const snapshot = readCatalogSnapshot(undefined, { allowStale: true });
   if (!snapshot || (version != null && !isCatalogVersionBehind(snapshot.version, version))) return;
   const data = entry ? snapshot.data.map(row => String(row.id) === String(entry.id) &&
-    !isCatalogVersionBehind(entry.revision, row.revision) ? { ...row, ...entry } : row) : snapshot.data;
-  const payload = JSON.stringify({ ...snapshot, data, retainedAfterEdit: true });
+    !isCatalogVersionBehind(entry.revision, row.revision) ? { ...row, ...entry, photoRevision: entry.photoRevision } : row) : snapshot.data;
+  keepSnapshot({ ...snapshot, data, retainedAfterEdit: true });
+}
+
+/** Una cotización confirmada sirve para filtrar sin adelantar la revisión del stock. */
+export function retainCatalogPricing(version: CatalogVersion, rate: number) {
+  const snapshot = readCatalogSnapshot(undefined, { allowStale: true });
+  if (!snapshot || !isCatalogVersionBehind(snapshot.version, version) ||
+      isCatalogVersionBehind(version, snapshot.pricingVersion)) return;
+  keepSnapshot({ ...snapshot, exchangeRate: rate, pricingVersion: String(version) });
+}
+
+function keepSnapshot(snapshot: PublicCatalogSnapshot) {
+  const payload = JSON.stringify(snapshot);
   for (const storage of getAvailableStorages()) {
     try { storage.setItem(KEY, payload); } catch {}
   }

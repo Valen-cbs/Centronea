@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { trashTargetsSchema } from '../shared/vehicleCommands.ts';
 import { readAdminOperation } from './_lib/adminOperation.ts';
 import { pruneAdminOperationReceipts } from './_repositories/adminOperationRepository.ts';
-import { refreshPublicCache } from './_lib/publicCache.ts';
+import { publicCacheTags, publishedVehicleTags, refreshPublicCache, revalidatePublicCache } from './_lib/publicCache.ts';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.ts';
-import { invalidateByTag, waitUntil } from '@vercel/functions';
+import { waitUntil } from '@vercel/functions';
 import { createRouter, apiHandler } from './_lib/apiHandler.ts';
 import { getCatalog, getUnassignedAutos, createAuto, emptyTrash, purgeExpiredTrash } from './_services/autoService.ts';
 import { processPendingFlyerJobs } from './_services/flyerAnalysisService.ts';
@@ -63,9 +63,7 @@ export default createRouter({
         if (movedIds.length || failures || timedOut) {
           console.info('[maintenance] Reubicación de fotos:', { moved: movedIds.length, failures, timedOut });
         }
-        if (movedIds.length && process.env.VERCEL === '1') {
-          await invalidateByTag(['public-catalog', ...movedIds.map(id => `public-auto-${id}`)]);
-        }
+        if (movedIds.length) await revalidatePublicCache(...publishedVehicleTags(movedIds));
       }).catch(error => {
         console.error('[maintenance] No se completó la reubicación de fotos:', error instanceof Error ? error.name : 'unknown');
       });
@@ -95,7 +93,7 @@ export default createRouter({
         (!q.sortBy || q.sortBy === 'price_desc') && (!q.page || q.page === 1) &&
         (!q.pageSize || q.pageSize === DEFAULT_PAGE_SIZE) && q.minPrice == null && q.maxPrice == null &&
         (!q.trash || q.trash === 'exclude') && (!q.sold || q.sold === 'exclude');
-      res.setHeader('Vercel-Cache-Tag', 'public-catalog');
+      res.setHeader('Vercel-Cache-Tag', publicCacheTags.catalog);
       const sMaxAge = isDefault ? 120 : 60;
       res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=86400`);
     }
@@ -128,7 +126,7 @@ export default createRouter({
     const operation = readAdminOperation(req.headers['x-admin-operation'], 'create', [requestId, body]);
     if (operation && !requestId) throw new HttpError(400, 'Falta el identificador del vehículo.');
     const receipt = await withServerTiming(res, 'vehicle-save', measure => createAuto(body, requestId, measure, operation));
-    refreshPublicCache('public-catalog');
+    refreshPublicCache(...publishedVehicleTags(receipt.id ? [receipt.id] : [], { publicationChanged: true }));
     return res.status(201).json(receipt);
   }),
 });

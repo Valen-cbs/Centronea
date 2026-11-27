@@ -22,6 +22,7 @@ export interface AutoCatalogItem {
   hasMultiplePhotos: boolean;
   primaryPhoto: string | undefined;
   revision?: string;
+  photoRevision?: string;
   edit_revision?: string;
   version?: string;
   deleted_at?: string | null;

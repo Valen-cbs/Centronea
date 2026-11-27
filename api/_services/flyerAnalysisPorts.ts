@@ -21,5 +21,5 @@ export interface FlyerProcessingDependencies {
   recordNegative(job: FlyerReservationKey, photoUrl: string): Promise<boolean>;
   readImage(url: string, signal: AbortSignal): Promise<{ buffer: Buffer; mimeType: string }>;
   analyze(buffer: Buffer, mimeType: string, options: { signal: AbortSignal }): Promise<FlyerAnalysis>;
-  financingChanged(): void;
+  financingChanged(autoId: string): void | Promise<void>;
 }

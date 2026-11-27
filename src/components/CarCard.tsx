@@ -17,11 +17,10 @@ import { trackCarPhotoNavigation } from '../lib/analytics.js';
 const CarLightbox = lazy(() => import('./CarLightbox.jsx'));
 const EMPTY_PHOTOS: string[] = [];
 
-const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null) => {
+const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null, photoRevision?: string) => {
   import('../pages/CarDetail.jsx');
   if (id) {
-    const args: Parameters<typeof fetchAndCachePhotos> = revision == null ? [id] : [id, revision];
-    fetchAndCachePhotos(...args).catch(() => {});
+    fetchAndCachePhotos(id, revision, photoRevision).catch(() => {});
   }
 };
 
@@ -42,7 +41,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   const detailPath = `/auto/${auto.id}`;
   const catalogPhotos = Array.isArray(auto.fotos) ? auto.fotos : EMPTY_PHOTOS;
   const totalPhotos = auto.fotos_total ?? catalogPhotos.length;
-  const photoSource = JSON.stringify([auto.id, auto.revision ?? null, totalPhotos, catalogPhotos]);
+  const photoSource = JSON.stringify([auto.id, auto.photoRevision ?? auto.revision ?? null, totalPhotos, catalogPhotos]);
   const [photoState, setPhotoState] = useState(() => ({ source: photoSource, photos: catalogPhotos }));
   const photos = photoState.source === photoSource ? photoState.photos : catalogPhotos;
   const [activeIndex, setActiveIndex] = useState(0);
@@ -98,18 +97,17 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
       setPhotoState({ source: photoSource, photos: loaded });
       return loaded;
     };
-    const args: Parameters<typeof fetchAndCachePhotos> = auto.revision == null ? [auto.id] : [auto.id, auto.revision];
-    const cached = getCachedPhotos(...args);
+    const cached = getCachedPhotos(auto.id, auto.revision, auto.photoRevision);
     if (matchesPhotoPreview(cached, catalogPhotos, totalPhotos)) return applyPhotos(cached);
     if (showLoading) setIsLoadingPhotos(true);
     try {
-      return applyPhotos(await fetchAndCachePhotos(...args));
+      return applyPhotos(await fetchAndCachePhotos(auto.id, auto.revision, auto.photoRevision));
     } catch {
       return applyPhotos(null);
     } finally {
       if (showLoading && isCurrent()) setIsLoadingPhotos(false);
     }
-  }, [auto.id, auto.revision, catalogPhotos, hasMultiplePhotos, photoSource, photos, totalPhotos]);
+  }, [auto.id, auto.revision, auto.photoRevision, catalogPhotos, hasMultiplePhotos, photoSource, photos, totalPhotos]);
 
   // Solo las interacciones solicitan la galería restante; el catálogo trae el preview.
   const prefetchPhotos = useCallback(() => { void loadGalleryPhotos(); }, [loadGalleryPhotos]);
@@ -203,8 +201,8 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
                 to={detailPath}
                 viewTransition
                 state={{ auto: { ...auto, fotos: photos }, catalogReturn }}
-                onMouseEnter={() => preloadCarDetail(auto.id, auto.revision)}
-                onTouchStart={() => preloadCarDetail(auto.id, auto.revision)}
+                onMouseEnter={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
+                onTouchStart={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
                 className="rounded-sm transition-colors hover:text-accent-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:hover:text-accent-400"
               >
                 {auto.modelo}
@@ -239,8 +237,8 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
                 to={detailPath}
                 viewTransition
                 state={{ auto: { ...auto, fotos: photos }, catalogReturn }}
-                onMouseEnter={() => preloadCarDetail(auto.id, auto.revision)}
-                onTouchStart={() => preloadCarDetail(auto.id, auto.revision)}
+                onMouseEnter={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
+                onTouchStart={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
                 aria-label={`Ver detalle de ${auto.marca} ${auto.modelo}`}
                 className="inline-flex min-h-10 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold text-accent-800 transition-colors hover:text-accent-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:text-accent-400 dark:hover:text-accent-300"
               >
@@ -275,6 +273,7 @@ export default memo(CarCard, (prevProps, nextProps) => {
     prevProps.priority === nextProps.priority &&
     prevProps.auto?.id === nextProps.auto?.id &&
     prevProps.auto?.revision === nextProps.auto?.revision &&
+    prevProps.auto?.photoRevision === nextProps.auto?.photoRevision &&
     prevProps.auto?.marca === nextProps.auto?.marca &&
     prevProps.auto?.modelo === nextProps.auto?.modelo &&
     prevProps.auto?.anio === nextProps.auto?.anio &&

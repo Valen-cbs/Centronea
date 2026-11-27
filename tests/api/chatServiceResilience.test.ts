@@ -2,15 +2,13 @@ import { describe, it, assert, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const deps = vi.hoisted(() => ({
   streamText: vi.fn(),
-  getExchangeRate: vi.fn(),
   cars: vi.fn(),
   config: vi.fn(),
   models: vi.fn(),
 }));
 
 vi.mock('ai', () => ({ streamText: deps.streamText }));
-vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: deps.getExchangeRate }));
-vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAllAvailableCarsForAgent: deps.cars }));
+vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAgentInventorySnapshot: deps.cars }));
 vi.mock('../../api/_repositories/configRepository.js', () => ({ getConfigValue: deps.config }));
 vi.mock('../../api/_services/aiModelRegistry.js', () => ({ getCandidateModels: deps.models }));
 vi.mock('../../api/_lib/dataCache.js', () => ({
@@ -26,8 +24,7 @@ describe('chatServiceResilience - Timeouts y Fallbacks', () => {
 
   beforeEach(() => {
     for (const mock of Object.values(deps)) mock.mockReset();
-    deps.getExchangeRate.mockResolvedValue(1500);
-    deps.cars.mockResolvedValue([]);
+    deps.cars.mockResolvedValue({ rate: 1500, cars: [] });
     deps.config.mockResolvedValue(null);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -78,8 +78,7 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
     // el primer frame nunca debe sobrescribir ese detalle en caché con tres fotos.
     const found = selectLatestDetail([seed, snapshotRow, getCachedDetail(targetId)]);
     if (!found || targetId == null || isPublicDetailUnavailable(targetId, found)) return null;
-    const args: Parameters<typeof getCachedPhotos> = found.revision == null ? [targetId] : [targetId, found.revision];
-    const projected: unknown = toPublicAuto(extendPhotoPreview(found, getCachedPhotos(...args)));
+    const projected: unknown = toPublicAuto(extendPhotoPreview(found, getCachedPhotos(targetId, found.revision, found.photoRevision)));
     return isVehicleRow(projected) ? normalizeAutoRow(projected) : null;
   }, [location.state, admin, adminToken]);
 

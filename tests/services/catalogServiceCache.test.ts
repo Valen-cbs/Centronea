@@ -230,6 +230,16 @@ it('una revisión distinta invalida las fotos y una respuesta atrasada no se gua
   expect(getCachedPhotos('revision')).toBeNull();
 });
 
+it('keeps the gallery across metadata edits and rejects a different ordered photo list', async () => {
+  const fotos = ['https://example.com/cover.webp', 'https://example.com/interior.webp'];
+  apiMock.get.mockResolvedValueOnce({ fotos, revision: '200', photoRevision: 'same-photos' })
+    .mockResolvedValueOnce({ fotos, revision: '300', photoRevision: 'same-photos' });
+  expect(await fetchAndCachePhotos('gallery', '100', 'same-photos')).toEqual(fotos);
+  expect(getCachedPhotos('gallery', '250', 'same-photos')).toEqual(fotos);
+  await expect(fetchAndCachePhotos('gallery', '300', 'changed-photos'))
+    .rejects.toMatchObject({ code: 'STALE_PHOTO_REVISION' });
+});
+
 it('conserva las fotos más recientes aunque otra tarjeta siga solicitando la revisión anterior', async () => {
   const current = ['https://example.com/current.webp'];
   apiMock.get.mockResolvedValueOnce({ fotos: current, revision: '200' });

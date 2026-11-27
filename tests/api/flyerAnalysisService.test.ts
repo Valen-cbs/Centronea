@@ -12,12 +12,15 @@ vi.mock('../../api/_lib/flyerImage.js', async (importOriginal) => ({
 }));
 
 const deps = vi.hoisted(() => ({
+  invalidateByTag: vi.fn(),
   generateText: vi.fn(),
   complete: vi.fn(),
   claim: vi.fn(),
   fail: vi.fn(),
   record: vi.fn(),
 }));
+
+vi.mock('@vercel/functions', () => ({ invalidateByTag: deps.invalidateByTag }));
 
 vi.mock('ai', () => ({
   generateText: deps.generateText,
@@ -129,7 +132,9 @@ describe('flyerAnalysisService - Analizador de Flyers de Financiación con Gemin
       }),
     });
 
+    process.env.VERCEL = '1';
     const summary = await scanCarForFinancing(autoId, fotos);
+    expect(deps.invalidateByTag).toHaveBeenCalledExactlyOnceWith(['public-auto-' + autoId]);
 
     expect(summary).toBe('• Entrega mínima: $ 25.680.000');
     // Se analiza la última foto y se permite una sola descarga anticipada.

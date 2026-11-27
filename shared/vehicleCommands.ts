@@ -43,7 +43,7 @@ const catalogEntrySchema = z.object({
   precio: z.number().nullable(), precio_ars: z.number().nullable(), descripcion: z.string().nullable(),
   estado: z.string().nullable(), tipo_vehiculo: z.string().nullable(),
   fotos: z.array(z.string()).nullable(), fotos_total: z.number().int().nonnegative(),
-  revision: z.string(),
+  revision: z.string(), photoRevision: z.string().optional(),
 });
 export const vehicleSaveReceiptSchema = mutationReceiptSchema.extend({
   id: z.string().min(1).optional(), cleanupPending: z.boolean().optional(),

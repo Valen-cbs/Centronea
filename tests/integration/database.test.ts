@@ -21,7 +21,7 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { assignAutoOwner, createAutoOnce, deleteAuto, emptyTrash, getAutoById, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, restoreAutoPhoto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
+import { assignAutoOwner, createAutoOnce, deleteAuto, emptyTrash, getAgentInventorySnapshot, getAutoById, getAutoPhotoSnapshot, getCarSummariesByIds, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, restoreAutoPhoto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, markMediaCleanupFailed } from '../../api/_repositories/mediaCleanupRepository.js';
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
@@ -173,6 +173,25 @@ it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
   });
 });
 
+it('reads a stable photo revision across public projections until the ordered URLs change', async () => {
+  const id = randomUUID();
+  const fields = { ...vehicleDefaults, marca: 'Toyota', modelo: 'Corolla', anio: 2020, kilometros: 100,
+    precio: 100, precio_ars: null, descripcion: '', estado: 'Usado' as const, fotos: ['cover', 'interior'] };
+  await createAutoOnce(fields, id);
+  const original = await getAutoPhotoSnapshot(id);
+  expect(original?.photoRevision).toMatch(/^[a-f0-9]{32}$/);
+  expect((await getCarSummariesByIds([id])).cars[0]).toMatchObject({ photoRevision: original?.photoRevision });
+  expect((await getPaginatedCatalog({})).data[0]).toMatchObject({ photoRevision: original?.photoRevision });
+
+  await pool.query("UPDATE autos SET descripcion = 'Edited', updated_at = now() + interval '1 second' WHERE id = $1", [id]);
+  const edited = await getAutoById(id);
+  expect(edited?.revision).not.toBe(original?.revision);
+  expect(edited?.photoRevision).toBe(original?.photoRevision);
+
+  await pool.query("UPDATE autos SET fotos = ARRAY['interior', 'cover'] WHERE id = $1", [id]);
+  expect((await getAutoPhotoSnapshot(id))?.photoRevision).not.toBe(original?.photoRevision);
+});
+
 it('retiene recibos históricos y retira los fechados sólo cuando su reenvío ya venció', async () => {
   const legacy = randomUUID();
   const stale = '00000000-0000-7000-8000-000000000001';
@@ -212,6 +231,8 @@ it('ejecuta lecturas, escrituras y retención con las concesiones del rol de apl
     const id = randomUUID();
     expect(await createAutoOnce(fields, id)).toBe(id);
     expect((await getAutoById(id, true))?.id).toBe(id);
+    await connection.query("INSERT INTO configuracion (clave, valor) VALUES ('usd_to_ars_rate', '1500')");
+    expect(await getAgentInventorySnapshot()).toMatchObject({ rate: '1500', cars: [{ id }] });
     expect(await claimFlyerJobs(1)).toHaveLength(1);
     expect(await enqueueMediaCleanup(['old'], 'R2 no disponible')).toBeDefined();
     const [job] = await claimMediaCleanupJobs(1);

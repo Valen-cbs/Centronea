@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { readAdminOperation } from '../_lib/adminOperation.ts';
-import { refreshPublicCache } from '../_lib/publicCache.ts';
+import { publicCacheTags, publishedVehicleTags, refreshPublicCache } from '../_lib/publicCache.ts';
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.ts';
 import { isPublishedVehicle } from '../../shared/vehiclePublication.ts';
 import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto, restoreAutoPhoto } from '../_services/autoService.ts';
@@ -14,8 +14,8 @@ export const config = { maxDuration: 300 };
 const privateReadCache = 'no-store, no-cache, must-revalidate, max-age=0';
 const privateWriteCache = 'no-store, no-cache, must-revalidate';
 
-function refreshPublicVehicle(id: string) {
-  refreshPublicCache('public-catalog', `public-auto-${id}`);
+function refreshPublicVehicle(id: string, publicationChanged = false) {
+  refreshPublicCache(...publishedVehicleTags([id], { publicationChanged }));
 }
 
 export default createRouter({
@@ -34,7 +34,7 @@ export default createRouter({
 
     if (!isAdmin) await enforceRateLimit(req, res, 'catalogRead');
 
-    if (!isAdmin) res.setHeader('Vercel-Cache-Tag', `public-auto-${id}`);
+    if (!isAdmin) res.setHeader('Vercel-Cache-Tag', publicCacheTags.vehicle(id));
 
     if (fotosOnly) {
       const snapshot = await getAutoPhotoSnapshot(id, isAdmin);
@@ -77,19 +77,19 @@ export default createRouter({
       case 'restore':
         {
         const receipt = await restoreAuto(id, operation);
-        refreshPublicVehicle(id);
+        refreshPublicVehicle(id, true);
         return res.json(receipt);
       }
       case 'sell':
         {
         const receipt = await markAutoSold(id, operation);
-        refreshPublicVehicle(id);
+        refreshPublicVehicle(id, true);
         return res.json(receipt);
       }
       case 'unsell': {
         const { estado } = autoRepublishSchema.parse(req.body ?? {});
         const receipt = await unmarkAutoSold(id, estado, operation);
-        refreshPublicVehicle(id);
+        refreshPublicVehicle(id, true);
         return res.json(receipt);
       }
       case 'permanent-delete':
@@ -121,7 +121,7 @@ export default createRouter({
     const { id } = req.query;
     const operation = readAdminOperation(req.headers['x-admin-operation'], `trash:${id}`, null);
     const receipt = await deleteAuto(id, operation);
-    refreshPublicVehicle(id);
+    refreshPublicVehicle(id, true);
     return res.json(receipt);
   }),
 });

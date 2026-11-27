@@ -1,10 +1,10 @@
-import { getExchangeRate } from './configService.ts';
+import { requireExchangeRate } from './configService.ts';
 import { AVAILABLE_STOCK_QUESTION, CHAT_CONTEXT_MESSAGES } from '../../shared/chatLimits.ts';
 import { withAbort } from '../_lib/abort.ts';
 import { rememberData } from '../_lib/dataCache.ts';
 import { streamText } from 'ai';
 import { buildAgentSystemPrompt, sanitizePromptText } from '../_lib/agentPrompt.ts';
-import { getAllAvailableCarsForAgent } from '../_repositories/autosRepository.ts';
+import { getAgentInventorySnapshot } from '../_repositories/autosRepository.ts';
 import { getConfigValue } from '../_repositories/configRepository.ts';
 import { saveChatLog } from '../_repositories/chatLogsRepository.ts';
 import type { ChatAuditRecord } from '../_repositories/chatLogsRepository.ts';
@@ -25,11 +25,9 @@ export class ChatServiceError extends Error {
 }
 
 async function getAgentInventory() {
-  const [rate, cars] = await Promise.all([
-    getExchangeRate(),
-    rememberData('vehicles', { type: 'agent-cars' },
-      () => getAllAvailableCarsForAgent(), { ttlSeconds: 120 }),
-  ]);
+  const { rate: quotedRate, cars } = await rememberData('vehicles', { type: 'agent-cars' },
+    getAgentInventorySnapshot, { ttlSeconds: 120 });
+  const rate = requireExchangeRate(quotedRate);
   return cars.map(car => ({
     ...car,
     precio_usd: car.precio !== null ? Number(car.precio) : car.precio_ars !== null ? Math.round(Number(car.precio_ars) / rate) : null,

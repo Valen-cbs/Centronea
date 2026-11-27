@@ -3,7 +3,7 @@ import { requireTestValue } from '../helpers/requireTestValue.js';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { CatalogVersionChange } from '../../src/types/catalog.js';
 import { api } from '../../src/lib/apiClient.js';
-import { saveCatalogSnapshot, readCatalogSnapshot, saveCatalogVersion, getStoredCatalogVersion,
+import { saveCatalogSnapshot, readCatalogSnapshot, saveCatalogVersion, getStoredCatalogVersion, retainCatalogPricing,
   saveCachedDetail, clearAutoDetailCache, getCachedDetail, CATALOG_CHANGED_EVENT } from '../../src/lib/catalogCache.js';
 import { clearCatalogQueryCache, fetchAutosRows, getCachedCatalogQuery, fetchAndCachePhotos,
   getCachedPhotos, clearPhotosCache } from '../../src/services/catalogService.js';
@@ -118,6 +118,19 @@ it('uses a full public detail as the photo cache and still rejects a different r
   expect(get).not.toHaveBeenCalled();
   expect(await fetchAndCachePhotos('one', '200')).toEqual(['new']);
   expect(get).toHaveBeenCalledOnce();
+});
+
+it('filters from retained stock with the confirmed rate while the CDN is stale', async () => {
+  saveCatalogSnapshot(cars, 2, '100', 1200);
+  retainCatalogPricing('200', 1600);
+  invalidateCatalogCaches('200', { pricingOnly: true });
+  const get = vi.spyOn(api, 'get').mockResolvedValue(snapshot);
+  const result = await fetchAutosRows({ currency: 'ARS', minPrice: 15_000_000 });
+  expect(result).toMatchObject({ data: cars, exchangeRate: 1600, version: '100' });
+  expect(get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
+  expect(readCatalogSnapshot(undefined, { allowStale: true })).toMatchObject({
+    version: '100', pricingVersion: '200', exchangeRate: 1600,
+  });
 });
 
 it('keeps media across rate changes but discards it after vehicle mutations', async () => {

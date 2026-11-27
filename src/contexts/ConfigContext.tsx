@@ -4,6 +4,7 @@ import { api } from '../lib/apiClient.js';
 import { MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
 import {
   saveCatalogVersion,
+  retainCatalogPricing,
   getStoredCatalogVersion,
   CATALOG_VERSION_STORAGE_KEY,
   CATALOG_PRICING_VERSION_STORAGE_KEY,
@@ -189,6 +190,7 @@ export function ConfigProvider({ children }: PropsWithChildren) {
         if (data?.catalog_version) {
           const storedVersion = getStoredCatalogVersion();
           const incomingVersion = String(data.catalog_version);
+          if (rateChanged) retainCatalogPricing(incomingVersion, rate);
           if (storedVersion && String(storedVersion) !== incomingVersion) {
             invalidateCatalogCaches(incomingVersion, { snapshot: false });
             setCatalogVersion(incomingVersion);
@@ -239,6 +241,7 @@ export function ConfigProvider({ children }: PropsWithChildren) {
     setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate),
       ...(revision ? { usd_to_ars_revision: revision } : {}) }));
     updateCachedAdminConfig('usd_to_ars_rate', String(rate));
+    if (version != null) retainCatalogPricing(version, rate);
     invalidateCatalogCaches(version, { pricingOnly: true });
   }, [applyRate]);
 

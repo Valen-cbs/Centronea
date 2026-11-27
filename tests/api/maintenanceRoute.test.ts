@@ -62,7 +62,7 @@ describe('authenticated daily maintenance', () => {
     mocks.relocate.mockResolvedValueOnce({ movedIds: ['one'], failures: 0, timedOut: false });
     expect((await call({ headers: { authorization } })).statusCode).toBe(200);
     await mocks.waitUntil.mock.calls[0][0];
-    expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith(['public-catalog', 'public-auto-one']);
+    expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith(['public-catalog', 'public-config', 'public-auto-one']);
   });
 
   it('fails closed when the deployment has no CRON_SECRET', async () => {

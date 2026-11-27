@@ -2,7 +2,7 @@
 export const PUBLIC_AUTO_FIELDS = Object.freeze([
   'id', 'marca', 'modelo', 'color', 'combustible', 'transmision', 'ubicacion',
   'anio', 'kilometros', 'precio', 'precio_ars', 'descripcion', 'estado',
-  'tipo_vehiculo', 'fotos', 'fotos_total', 'financiacion_detalle', 'revision', 'version',
+  'tipo_vehiculo', 'fotos', 'fotos_total', 'financiacion_detalle', 'revision', 'version', 'photoRevision',
 ] as const);
 
 type PublicAutoField = typeof PUBLIC_AUTO_FIELDS[number];

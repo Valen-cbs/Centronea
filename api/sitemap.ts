@@ -1,3 +1,4 @@
+import { publicCacheTags } from './_lib/publicCache.ts';
 import { getSitemapCars } from './_services/autoService.ts';
 import type { ApiRequest, ApiResponse } from './_lib/apiHandler.ts';
 
@@ -32,6 +33,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     )}\n</urlset>`;
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Vercel-Cache-Tag', publicCacheTags.sitemap);
     res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
     return res.status(200).send(xml);
   } catch (err) {

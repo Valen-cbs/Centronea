@@ -26,6 +26,7 @@ export interface PublicVehicleRow {
   fotos_total?: NumericInput;
   financiacion_detalle?: string | null;
   revision?: VehicleRevision | null;
+  photoRevision?: string;
   version?: CatalogVersion | null;
 }
 
@@ -69,6 +70,7 @@ export interface CatalogPage<Row extends PublicVehicleRow = PublicVehicleRow> {
 export interface PublicCatalogSnapshot extends CatalogPage {
   timestamp: number;
   retainedAfterEdit?: true;
+  pricingVersion?: string;
 }
 
 export interface CatalogVersionChange {

@@ -363,7 +363,7 @@ describe('useAutoDetail Hook', () => {
       expect(requireTestValue(result.current.auto, "result.current.auto").fotos).toEqual(fullPhotos);
       expect(requireTestValue(catalogCache.getCachedDetail('123', car.revision), "catalogCache.getCachedDetail('123', car.revision)").fotos).toEqual(fullPhotos);
       expect(saveSpy).not.toHaveBeenCalled();
-      expect(catalogService.getCachedPhotos).toHaveBeenCalledWith('123', car.revision);
+      expect(catalogService.getCachedPhotos).toHaveBeenCalledWith('123', car.revision, undefined);
     });
 
     it('prefers the newer catalog revision over old navigation state and old full detail', async () => {
@@ -388,7 +388,7 @@ describe('useAutoDetail Hook', () => {
       const { result } = renderHook(() => useAutoDetail('123'), { wrapper: withState(car) });
 
       expect(requireTestValue(result.current.auto, "result.current.auto").fotos).toEqual(car.fotos);
-      expect(catalogService.getCachedPhotos).toHaveBeenCalledWith('123', car.revision);
+      expect(catalogService.getCachedPhotos).toHaveBeenCalledWith('123', car.revision, undefined);
     });
 
     it('keeps visible data and bounds retries when the detail CDN version stays behind', async () => {

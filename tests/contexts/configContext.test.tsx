@@ -251,7 +251,7 @@ describe('ConfigContext cache coherence and refresh races', () => {
     expect(catalogService.getCachedCatalogQuery()).toBeNull();
   });
 
-  it('invalidates price-dependent snapshots while preserving unchanged details and photo lists', async () => {
+  it('updates the price on the retained snapshot and preserves the stock revision and media', async () => {
     await mount();
     await seedCaches();
     const observed: { version: unknown; snapshot: unknown; query: unknown; detail: unknown; photos: unknown }[] = [];
@@ -260,7 +260,7 @@ describe('ConfigContext cache coherence and refresh races', () => {
       if (!event.detail.invalidated) return;
       observed.push({
         version: event.detail.version,
-        snapshot: localStorage.getItem(snapshotKey),
+        snapshot: catalogCache.readCatalogSnapshot(undefined, { allowStale: true }),
         query: catalogService.getCachedCatalogQuery(),
         photos: catalogService.getCachedPhotos('one', 'old'),
         detail: catalogCache.getCachedDetail('one'),
@@ -269,7 +269,9 @@ describe('ConfigContext cache coherence and refresh races', () => {
     window.addEventListener(catalogCache.CATALOG_CHANGED_EVENT, onChange);
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
-      expect(observed).toEqual([{ version: '300', snapshot: null, query: null,
+      expect(observed).toEqual([{ version: '300', snapshot: expect.objectContaining({
+        version: '200', pricingVersion: '300', exchangeRate: 1600, data: [{ id: 'one', revision: 'old' }],
+      }), query: null,
         photos: ['cover', 'interior'], detail: { id: 'one', revision: 'old' } }]);
       expect(screen.getByTestId('rate').textContent).toBe('1600');
       expect(screen.getByTestId('version').textContent).toBe('300');

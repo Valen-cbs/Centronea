@@ -16,7 +16,7 @@ import type { ApiRequest, ApiRoute } from '../../api/_lib/apiHandler.ts';
 import { createApiResponse, invokeApiRoute } from '../helpers/http.ts';
 import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
 import { adminOperationId } from '../../src/lib/adminOperationId.js';
-import { getAllAvailableCarsForAgent, getSitemapCars, getCarSummariesByIds } from '../../api/_repositories/autosRepository.js';
+import { getAgentInventorySnapshot, getSitemapCars, getCarSummariesByIds } from '../../api/_repositories/autosRepository.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const car = { marca: 'Ford', modelo: 'Ranger', anio: 2023, kilometros: 100, precio: 10000, precio_ars: null,
@@ -68,8 +68,10 @@ describe('HTTP contracts through services and repository', () => {
     }
     expect(sql).not.toHaveBeenCalled();
     sql.mockResolvedValueOnce([{ id, fotos: ['cover', body.url] }]).mockResolvedValueOnce([{ valor: '42' }]);
+    vi.stubEnv('VERCEL', '1');
     const result = await call(detail, { method: 'POST', query, body, auth: true });
     expect(result.statusCode).toBe(200);
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith(['public-catalog', 'public-config', 'public-auto-' + id]);
     expect(result.body).toMatchObject({ ok: true, fotos: ['cover', body.url] });
     const statement = sql.mock.calls[0][0].join(' ');
     expect(statement).toContain('UPDATE autos SET fotos[');
@@ -179,6 +181,26 @@ describe('HTTP contracts through services and repository', () => {
     expect(result.statusCode).toBe(200);
     expect(invalidate).toHaveBeenCalledExactlyOnceWith(['public-config', 'public-catalog']);
   });
+  it.each([
+    { clave: 'centronea_carousel_config', valor: '{"initialCars":[],"cycleOverride":2}' },
+    { clave: 'whatsapp_phone', valor: '5493624123456' },
+  ])('invalidates the public configuration after saving $clave', async body => {
+    vi.stubEnv('VERCEL', '1');
+    sql.mockResolvedValueOnce([]);
+    const result = await call(config, { method: 'PUT', auth: true, body });
+    expect(result.statusCode).toBe(200);
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith(['public-config']);
+  });
+
+  it('rereads the public config in a warm Vercel instance', async () => {
+    vi.stubEnv('VERCEL', '1');
+    sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500' }])
+      .mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1600' }]);
+    expect((await call(config)).body.usd_to_ars_rate).toBe('1500');
+    expect((await call(config)).body.usd_to_ars_rate).toBe('1600');
+    expect(sql).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects malformed UUIDs before SQL and missing records with 404', async () => {
     expect((await call(detail, { query: { id: 'invalid' } })).statusCode).toBe(400);
     expect(sql).not.toHaveBeenCalled();
@@ -605,7 +627,7 @@ describe('sold vehicles and archive transitions', () => {
 
   it('excludes sold vehicles from agent inventory, sitemap and manual carousel selections', async () => {
     sql.mockResolvedValue([]);
-    await getAllAvailableCarsForAgent();
+    await getAgentInventorySnapshot();
     await getSitemapCars();
     await getCarSummariesByIds([id]);
     for (const query of sql.mock.calls) expect(query[0].join(' ')).toContain('sold_at IS NULL');

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const deps = vi.hoisted(() => ({ streamText: vi.fn(), getExchangeRate: vi.fn(), cars: vi.fn(), config: vi.fn(), models: vi.fn() }));
+const deps = vi.hoisted(() => ({ streamText: vi.fn(), cars: vi.fn(), config: vi.fn(), models: vi.fn() }));
 vi.mock('ai', () => ({ streamText: deps.streamText }));
-vi.mock('../../api/_services/configService.js', () => ({ getExchangeRate: deps.getExchangeRate }));
-vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAllAvailableCarsForAgent: deps.cars }));
+vi.mock('../../api/_repositories/autosRepository.js', () => ({ getAgentInventorySnapshot: deps.cars }));
 vi.mock('../../api/_repositories/configRepository.js', () => ({ getConfigValue: deps.config }));
 vi.mock('../../api/_services/aiModelRegistry.js', () => ({ getCandidateModels: deps.models }));
 // El caché es transparente en tests: siempre invoca al producer para aislar el comportamiento del repositorio.
@@ -16,7 +15,7 @@ import { processChatStream } from '../../api/_services/chatService.js';
 const messages: Parameters<typeof processChatStream>[0] = [{ role: 'user', content: 'Hola' }];
 beforeEach(() => {
   for (const mock of Object.values(deps)) mock.mockReset();
-  deps.getExchangeRate.mockResolvedValue(1500); deps.cars.mockResolvedValue([]); deps.config.mockResolvedValue(null);
+  deps.cars.mockResolvedValue({ rate: 1500, cars: [] }); deps.config.mockResolvedValue(null);
   deps.models.mockReturnValue([{ name: 'first', model: {} }, { name: 'second', model: {} }]);
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -77,7 +76,7 @@ it('includes the complete available stock in prompt inventory so AI knows every 
     estado: 'Usado',
     foto_principal: `https://foto/${i}.webp`,
   }));
-  deps.cars.mockResolvedValue(allCars);
+  deps.cars.mockResolvedValue({ rate: 1500, cars: allCars });
   deps.streamText.mockImplementation(() => ({ textStream: (async function*(){ yield 'Ok'; })() }));
 
   // Chat estándar: incluye todos los autos (sin omitir ninguno)
@@ -91,10 +90,10 @@ it('includes the complete available stock in prompt inventory so AI knows every 
 
 
 it('answers the stock shortcut from the catalog without waiting for the guide or a model', async () => {
-  deps.cars.mockResolvedValue([
+  deps.cars.mockResolvedValue({ rate: 1500, cars: [
     { id: 'sample', marca: 'Muestra', modelo: 'Demo', precio_ars: 1000, precio: null },
     { id: 'auto-1', marca: 'Ford', modelo: 'Ranger', anio: 2024, precio_ars: 24_000_000, precio: null, kilometros: 35_000 },
-  ]);
+  ] });
   const result = await processChatStream([{ role: 'user', content: AVAILABLE_STOCK_QUESTION }]);
   expect(result.firstChunk).toContain('[Ford Ranger 2024](/auto/auto-1) - USD 16.000 / ARS $24.000.000 (35.000 km)');
   expect(result.firstChunk).not.toContain('/auto/sample');

@@ -1,3 +1,4 @@
+import { publicCacheTags, revalidatePublicCache } from '../_lib/publicCache.ts';
 import { generateText } from 'ai';
 import { getCandidateModels } from './aiModelRegistry.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
@@ -199,7 +200,7 @@ export function createFlyerProcessor(dependencies: FlyerProcessingDependencies) 
         totalMs: Math.round(performance.now() - started), rejectedPhotos: progress.checked, found: Boolean(photoUrl), applied,
       });
       if (applied && (summary !== (job.financiacion_detalle ?? null) || photoUrl !== (job.financiacion_foto_url ?? null))) {
-        dependencies.financingChanged();
+        await dependencies.financingChanged(autoId);
       }
       return applied ? summary : null;
     } catch (error) {
@@ -246,8 +247,9 @@ export const { scanCarForFinancing, processPendingFlyerJobs } = createFlyerProce
   recordNegative: recordNonFinancingPhoto,
   readImage: fetchImageBuffer,
   analyze: analyzeImageForFlyer,
-  financingChanged() {
+  financingChanged(autoId) {
     invalidateData('vehicles');
     invalidateData('config');
+    return revalidatePublicCache(publicCacheTags.vehicle(autoId));
   },
 });
