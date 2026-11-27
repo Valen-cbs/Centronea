@@ -379,6 +379,49 @@ test('permite reintentar una miniatura fallida sin bloquear la galería', async 
   await expect(dialog.getByRole('button', { name: 'Miniatura 3' })).toHaveAttribute('aria-current', 'true');
 });
 
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`acompaña el arrastre y cierra la foto con preferencia de movimiento ${reducedMotion}`, async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion });
+    await mockFleet(page, String(baseURL));
+    await page.goto('/?sortBy=price_desc');
+    const target = page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true });
+    await target.click();
+    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+    const stage = dialog.locator('[data-gallery-stage]');
+    await expect(stage).toBeVisible();
+    await expect(dialog).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'gallery-entrance');
+    const bounds = await stage.boundingBox();
+    if (!bounds) throw new Error('Falta la foto activa');
+    const x = Math.round(bounds.x + bounds.width / 2);
+    const y = Math.round(bounds.y + bounds.height / 3);
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const touch = await page.context().newCDPSession(page);
+    const drag = async (distance: number) => {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance }] });
+    };
+    const release = () => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const offset = () => stage.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element.firstElementChild!).transform).m42);
+    await drag(55);
+    await expect.poll(offset).toBe(55);
+    await release();
+    await expect.poll(offset).toBe(0);
+    await drag(150);
+    await expect.poll(offset).toBe(150);
+    // Leer al terminar el evento permite distinguir el cierre inmediato de la salida animada.
+    const presentOnRelease = dialog.evaluate(element => new Promise<boolean>(resolve => {
+      window.addEventListener('pointerup', () => queueMicrotask(() => resolve(element.isConnected)), { once: true });
+      element.setAttribute('data-observing-release', '');
+    }));
+    await expect(dialog).toHaveAttribute('data-observing-release', '');
+    await release();
+    expect(await presentOnRelease).toBe(reducedMotion === 'no-preference');
+    await expect(dialog).toHaveCount(0);
+    await expect(target).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+  });
+}
+
 test('abre la portada de la galería mientras el módulo del visor todavía se descarga', async ({ page, baseURL }) => {
   await mockFleet(page, String(baseURL));
   const moduleGate = deferredGate();
@@ -396,8 +439,10 @@ test('abre la portada de la galería mientras el módulo del visor todavía se d
     await started.promise;
     await expect(dialog.getByRole('img', { name: 'Ford Prueba 1', exact: true })).toBeVisible();
     await expect(dialog.locator('[data-gallery-stage]')).toHaveCount(0);
+    await dialog.evaluate(async cover => { await Promise.all(cover.getAnimations().map(effect => effect.finished)); });
   } finally { moduleGate.resolve(); }
   await expect(dialog.locator('[data-gallery-stage]')).toBeVisible();
+  expect(await dialog.evaluate(viewer => viewer.getAnimations().length)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(target).toBeFocused();

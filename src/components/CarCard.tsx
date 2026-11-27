@@ -4,7 +4,7 @@ import type { AutoCatalogItem } from '../types/domain.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
 import { CalendarDays, ChevronRight, Gauge } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, memo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, memo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { catalogReturnFromLocation } from '../lib/catalogNavigation.js';
 import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService.js';
@@ -12,11 +12,10 @@ import { getCachedPhotos, fetchAndCachePhotos } from '../services/catalogService
 import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
-import GalleryOpeningCover from './GalleryOpeningCover.jsx';
-import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
+import LazyCarLightbox from './LazyCarLightbox.jsx';
+import { warmCarLightbox } from '../lib/loadCarLightbox.js';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
-const CarLightbox = lazy(loadCarLightbox);
 const EMPTY_PHOTOS: string[] = [];
 
 const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null, photoRevision?: string) => {
@@ -255,19 +254,16 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
       </article>
 
       {isModalOpen && (
-        <Suspense fallback={<GalleryOpeningCover title={`${auto.marca} ${auto.modelo}`}
-          photo={photos[currentImageIndex]} onClose={closeModal} />}>
-          <CarLightbox
-            isOpen={isModalOpen}
-            onClose={closeModal}
-            photos={photos}
-            currentIndex={currentImageIndex}
-            onNavigate={handleLightboxNavigate}
-            autoTitle={`${auto.marca} ${auto.modelo}`}
-            totalCount={totalPhotos}
-            carId={auto.id}
-          />
-        </Suspense>
+        <LazyCarLightbox
+          isOpen={isModalOpen}
+          onClose={closeModal}
+          photos={photos}
+          currentIndex={currentImageIndex}
+          onNavigate={handleLightboxNavigate}
+          autoTitle={`${auto.marca} ${auto.modelo}`}
+          totalCount={totalPhotos}
+          carId={auto.id}
+        />
       )}
     </>
   );

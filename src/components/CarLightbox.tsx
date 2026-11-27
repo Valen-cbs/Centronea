@@ -1,20 +1,21 @@
 import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
-import type { PointerEvent, ReactNode } from 'react';
+import type { PointerEvent, ReactNode, RefObject } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
 import { ChevronLeft, ChevronRight, Crop, ImageIcon, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useMotionValue, animate, useReducedMotion } from 'framer-motion';
+import { motion, useMotionValue, useTransform, animate, useReducedMotion } from 'framer-motion';
 import type { MotionStyle } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 import GalleryThumbnailStrip from './GalleryThumbnailStrip.jsx';
+import { useGalleryEntrance } from '../hooks/useGalleryEntrance.js';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
 
 export { warmGalleryPreviews } from '../services/galleryPreviews.js';
 
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
-interface LightboxProps {
+export interface LightboxProps {
   isOpen: boolean;
   onClose: () => void;
   photos?: string[];
@@ -28,7 +29,7 @@ interface LightboxProps {
 }
 type Point = { x: number; y: number };
 type Gesture = { pinch: true; distance: number; scale: number } | (Point & {
-  pinch?: false; time: number; axis: 'x' | 'y' | null; panX: number; panY: number; zoomed: boolean;
+  pinch?: false; offset: number; width: number; time: number; axis: 'x' | 'y' | null; panX: number; panY: number; zoomed: boolean;
 });
 
 function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onActiveOriginalSettled }: {
@@ -76,8 +77,10 @@ function LightboxPhoto({ original, preview, title, offset, transform, requestOri
 }
 
 export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex = 0,
-  onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null, feedback }: LightboxProps) {
+  onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null, feedback, openedAt,
+}: LightboxProps & { openedAt?: RefObject<number | null> }) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -91,6 +94,9 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const reducedMotion = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
+  const exitProgress = useMotionValue(0);
+  const photoY = useTransform(() => y.get() + 40 * exitProgress.get());
+  const opacity = useTransform(() => (1 - Math.min(y.get() / 450, 0.45)) * (1 - exitProgress.get()));
   const scale = useMotionValue(1);
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
@@ -100,23 +106,26 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   // Las miniaturas contiguas ya pueden mostrarse durante el gesto.
   const canWarmNeighbors = Boolean(settledOriginal && settledOriginal === photoDisplayUrl(photos[wrap(currentIndex)]));
 
+  useGalleryEntrance(dialogRef, isOpen, openedAt);
+
   const reset = useCallback(() => {
     animation.current?.stop();
     busy.current = false;
-    x.set(0); y.set(0); scale.set(1); panX.set(0); panY.set(0);
+    x.jump(0); y.jump(0); exitProgress.jump(0); scale.set(1); panX.set(0); panY.set(0);
+    // Recentrar en el mismo commit que reposiciona las fotos, antes del próximo fotograma.
+    if (trackRef.current) trackRef.current.style.transform = 'none';
     setZoomed(false);
-  }, [x, y, scale, panX, panY]);
+  }, [x, y, exitProgress, scale, panX, panY]);
 
   useLayoutEffect(() => {
     reset();
     if (!isOpen) setSettledOriginal(undefined);
   }, [currentIndex, isOpen, reset]);
-  useEffect(() => () => animation.current?.stop(), []);
+  useLayoutEffect(() => () => { animation.current?.stop(); x.stop(); y.stop(); }, [x, y]);
 
   /** @param {number} index @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigate = (index: number, method: PhotoNavigationMethod = 'arrow') => {
     if (busy.current || index === currentIndex || !photos.length) return;
-    reset();
     onNavigate(index);
     trackCarPhotoNavigation({ carId, carTitle: autoTitle, photoIndex: index + 1,
       totalPhotos: totalCount || photos.length, method });
@@ -149,12 +158,11 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     suppressClick.current = false;
     const points = [...pointers.current.values()];
     if (points.length === 2) {
-      x.set(0); y.set(0);
+      x.jump(0); y.jump(0);
       gesture.current = { pinch: true, distance: Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y), scale: scale.get() };
       suppressClick.current = true;
     } else if (points.length === 1) {
-      animation.current?.stop();
-      gesture.current = { x: event.clientX, y: event.clientY, time: performance.now(), axis: null,
+      gesture.current = { offset: 0, width: event.currentTarget.clientWidth, x: event.clientX, y: event.clientY, time: performance.now(), axis: null,
         panX: panX.get(), panY: panY.get(), zoomed: scale.get() > 1.01 };
     }
   };
@@ -163,8 +171,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     if (!pointers.current.has(event.pointerId) || !gesture.current) return;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const g = gesture.current;
-    const points = [...pointers.current.values()];
     if (g.pinch) {
+      const points = [...pointers.current.values()];
       if (points.length === 2 && g.distance > 0) {
         setScale(g.scale * Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) / g.distance);
       }
@@ -172,11 +180,17 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     }
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) > 6) suppressClick.current = true;
+    const dragging = Math.max(Math.abs(dx), Math.abs(dy)) > 6;
+    if (dragging) suppressClick.current = true;
     if (g.zoomed) { pan(g.panX + dx, g.panY + dy); return; }
-    if (!g.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (g.axis === 'x') x.set(multiple ? dx : dx * 0.15);
-    if (g.axis === 'y') y.set(Math.max(0, dy) * 0.7);
+    if (!g.axis && dragging) {
+      g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      const position = g.axis === 'x' ? x : y;
+      position.stop();
+      g.offset = position.get();
+    }
+    if (g.axis === 'x') x.set(multiple ? Math.max(-g.width, Math.min(g.width, g.offset + dx)) : g.offset + dx * 0.15);
+    if (g.axis === 'y') y.set(Math.max(0, g.offset + dy));
   };
 
   const finish = (event: PointerEvent<HTMLDivElement>, cancelled = false) => {
@@ -189,18 +203,27 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
     const velocity = Math.abs(dx) / Math.max(1, performance.now() - g.time);
-    if (!cancelled && g.axis === 'y' && dy > 110) { onClose(); return; }
+    if (!cancelled && g.axis === 'y' && dy > 110) {
+      if (reducedMotion) { onClose(); return; }
+      busy.current = true;
+      animation.current = animate(exitProgress, 1, {
+        duration: 0.14, ease: 'easeOut', onComplete: onClose,
+      });
+      return;
+    }
     const stage = stageRef.current;
     if (!cancelled && stage && multiple && g.axis === 'x' && (Math.abs(dx) > Math.min(100, stage.clientWidth * 0.2) || (Math.abs(dx) > 24 && velocity > 0.45))) {
       const direction = dx < 0 ? 1 : -1;
       busy.current = true;
-      animation.current = animate(x, -direction * stage.clientWidth, {
-        duration: reducedMotion ? 0 : 0.16, ease: 'easeOut',
+      const target = -direction * stage.clientWidth;
+      const remaining = Math.min(1, Math.abs(target - x.get()) / Math.max(1, stage.clientWidth));
+      animation.current = animate(x, target, {
+        duration: reducedMotion ? 0 : 0.09 + 0.08 * remaining, ease: [0.2, 0.65, 0.3, 1],
         onComplete: () => { busy.current = false; navigate(wrap(currentIndex + direction), 'swipe'); },
       });
     } else {
-      animation.current = animate(x, 0, { duration: reducedMotion ? 0 : 0.16 });
-      animate(y, 0, { duration: reducedMotion ? 0 : 0.16 });
+      const position = g.axis === 'x' ? x : y;
+      if (position.get() !== 0) animate(position, 0, { duration: reducedMotion ? 0 : 0.14, ease: 'easeOut' });
     }
   };
 
@@ -227,9 +250,9 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   if (!isOpen || typeof document === 'undefined') return null;
   const control = 'flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-zinc-900 text-white transition-colors hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400';
   return createPortal(
-    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Galería de ${autoTitle}`}
-      className="fixed inset-0 z-[9999] flex h-dvh flex-col overflow-hidden bg-[#090909] text-white select-none"
-      style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+    <motion.div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Galería de ${autoTitle}`}
+      className="gallery-entrance fixed inset-0 z-[9999] flex h-dvh flex-col overflow-hidden bg-[#090909] text-white select-none"
+      style={{ opacity, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           <ImageIcon className="h-4 w-4 shrink-0 text-amber-400" />
@@ -254,7 +277,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           if (now - lastTap.current < 300) { setScale(scale.get() > 1.01 ? 1 : 2.2); lastTap.current = 0; }
           else lastTap.current = now;
         }} style={{ cursor: zoomed ? 'move' : multiple ? 'grab' : 'default' }}>
-        <motion.div style={{ x, y }} className="absolute inset-0">
+        <motion.div ref={trackRef} style={{ x, y: photoY }} className="absolute inset-0">
           {(multiple ? [0, 1, -1] : [0]).map(offset => {
             const index = wrap(currentIndex + offset);
             const source = photos[index];
@@ -273,6 +296,6 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           onNavigate={index => navigate(index, 'thumbnail')} reducedMotion={reducedMotion} /> : <div className="min-h-14 flex-1 sm:min-h-16" />}
         <button type="button" className={control} aria-label="Imagen siguiente" onClick={() => navigate(wrap(currentIndex + 1))}><ChevronRight className="h-5 w-5" /></button>
       </div>}
-    </div>, document.body,
+    </motion.div>, document.body,
   );
 }

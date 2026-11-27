@@ -2,15 +2,13 @@ import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
 import type { PointerEvent, SyntheticEvent } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle, lazy, Suspense } from 'react';
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
 import { motion, useMotionValue, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
-import GalleryOpeningCover from './GalleryOpeningCover.jsx';
+import LazyCarLightbox from './LazyCarLightbox.jsx';
 import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
 import { getPhotoSrcSet } from '../../shared/photoVariants.js';
-
-const CarLightbox = lazy(loadCarLightbox);
 
 export interface CarGalleryHandle { navigateTo(index: number): void; openLightbox(): void; getSelectedIndex(): number }
 interface CarGalleryProps {
@@ -296,22 +294,19 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
 
       {/* Lightbox / Visor de pantalla completa (carga diferida bajo demanda) */}
       {isLightboxOpen && (
-        <Suspense fallback={<GalleryOpeningCover title={`${marca} ${modelo}`} photo={activePhoto}
-          onClose={() => setIsLightboxOpen(false)} />}>
-          <CarLightbox
-            isOpen={isLightboxOpen}
-            onClose={() => setIsLightboxOpen(false)}
-            photos={displayPhotos}
-            currentIndex={selectedImage}
-            onNavigate={(nextIndex) => {
-              setSelection({ carId, index: nextIndex, photo: displayPhotos[nextIndex] });
-              onIndexChange?.(nextIndex);
-            }}
-            autoTitle={`${marca} ${modelo}`}
-            totalCount={effectiveTotalPhotos}
-            carId={String(carId)}
-          />
-        </Suspense>
+        <LazyCarLightbox
+          isOpen={isLightboxOpen}
+          onClose={() => setIsLightboxOpen(false)}
+          photos={displayPhotos}
+          currentIndex={selectedImage}
+          onNavigate={(nextIndex) => {
+            setSelection({ carId, index: nextIndex, photo: displayPhotos[nextIndex] });
+            onIndexChange?.(nextIndex);
+          }}
+          autoTitle={`${marca} ${modelo}`}
+          totalCount={effectiveTotalPhotos}
+          carId={String(carId)}
+        />
       )}
     </>
   );
