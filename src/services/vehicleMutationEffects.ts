@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod';
 import { invalidateCatalogCaches } from './catalogInvalidation.js';
-import { clearEditableImageCache } from './editableImageCache.js';
+import { invalidateEditableImage } from './editableImageCache.js';
 import { notifyAdminInventoryChange } from './adminInventoryEvents.js';
 
 export function applyVehicleMutationEffects(
@@ -8,13 +8,20 @@ export function applyVehicleMutationEffects(
   action: Parameters<typeof notifyAdminInventoryChange>[0],
   id?: Parameters<typeof notifyAdminInventoryChange>[1],
   edit?: NonNullable<Parameters<typeof invalidateCatalogCaches>[1]>['edit'],
+  previousPhoto?: string,
 ) {
-  clearEditableImageCache();
+  if (previousPhoto) invalidateEditableImage(previousPhoto);
   invalidateCatalogCaches(version, edit ? { vehicleId: id, edit } : { vehicleId: id });
   notifyAdminInventoryChange(action, id);
 }
 
 export class UnconfirmedVehicleWrite extends Error {}
+
+export function isRetryableAdminWrite(error: unknown): boolean {
+  if (error instanceof UnconfirmedVehicleWrite || error instanceof TypeError) return true;
+  const status = (error as { status?: number } | null)?.status;
+  return typeof status === 'number' && (status >= 500 || [408, 425, 429].includes(status));
+}
 
 export function wasVehicleWriteRejected(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'status' in error &&

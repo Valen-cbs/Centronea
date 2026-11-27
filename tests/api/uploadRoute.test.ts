@@ -89,6 +89,23 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
   });
 
   describe('Validación de Magic Bytes y Formatos de Imagen', () => {
+    it('mantiene la misma clave en los reintentos y separa las posiciones y contenidos', async () => {
+      const image = (lastByte: number) => `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, lastByte]).toString('base64')}`;
+      const upload = async (index: number, dataUrl: string) => {
+        const res = createMockResponse();
+        await invokeApiRoute(uploadHandler, { method: 'POST', headers: { authorization: `Bearer ${validToken}` },
+          body: { dataUrl, operation: { id: '00000000-0000-4000-8000-000000000001', index } } }, res);
+        expect(res.statusCode).toBe(200);
+        return res.body.key;
+      };
+      storageMock.uploadImage.mockImplementation(async (_buffer: Buffer, _mime: string, key: string) => `https://photos.example/${key}`);
+      const first = await upload(0, image(0xe0));
+      expect(await upload(0, image(0xe0))).toBe(first);
+      expect(await upload(1, image(0xe0))).not.toBe(first);
+      expect(await upload(0, image(0xe1))).not.toBe(first);
+      expect(storageMock.uploadImage).toHaveBeenCalledWith(expect.any(Buffer), 'image/jpeg', first, true);
+    });
+
     it('sube las dos variantes validadas y devuelve solamente la URL original', async () => {
       const dataUrl = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString('base64')}`;
       storageMock.uploadImagePair.mockResolvedValue('https://photos.example/autos/uploads/photo-full.jpg');

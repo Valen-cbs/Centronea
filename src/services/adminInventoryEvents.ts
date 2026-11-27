@@ -3,7 +3,7 @@ import type { VehicleId } from '../types/catalog.js';
 // Sólo señales de invalidación: nunca guardar vehículos ni credenciales aquí.
 const EVENT = 'centronea:admin-inventory-changed';
 const STORAGE_KEY = 'centronea_admin_inventory_change';
-const ACTIONS = ['create', 'update', 'delete', 'restore', 'sell', 'unsell', 'permanent-delete', 'empty-trash'] as const;
+const ACTIONS = ['create', 'update', 'photo', 'delete', 'restore', 'sell', 'unsell', 'permanent-delete', 'empty-trash'] as const;
 type InventoryAction = typeof ACTIONS[number];
 type InventoryMutation = { action: InventoryAction; id: string | null; nonce?: string };
 type InventoryChange = InventoryMutation | { action: 'revalidate'; id?: undefined };

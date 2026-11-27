@@ -5,24 +5,25 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminWork } from '../../hooks/useAdminWork.js';
 import { adminWork } from '../../services/adminWork.js';
 import { compareCatalogVersions } from '../../lib/catalogRevision.js';
+import { readAdminExchangeRate } from '../../services/adminCommandAdapters.js';
 
 const reported = new WeakSet<object>();
-const appliedRates = new Set<string>();
 
 export default function AdminWorkFeedback() {
   const navigate = useNavigate();
   const work = useAdminWork();
   const { showToast } = useToast();
-  const { configMap, updateUsdToArsRate, refreshConfig } = useConfig();
+  const { configMap, configReady, updateUsdToArsRate, refreshConfig } = useConfig();
+  const knownRevision = configMap?.usd_to_ars_revision;
 
   useEffect(() => {
     for (const entry of work) {
       if (entry.status === 'failed' && !reported.has(entry)) {
         reported.add(entry);
-        if (entry.command.kind === 'rate') void refreshConfig();
+        if (entry.command.kind === 'rate') void refreshConfig().catch(() => {});
         const { command } = entry;
         const draft = command.kind === 'save' && !entry.uncertain;
-        showToast(entry.error || 'No se pudo guardar el cambio.', 'error', 0, {
+        showToast(entry.error || 'No se pudo guardar el cambio.', 'error', 0, command.kind === 'rate' && !entry.uncertain ? undefined : {
           label: draft ? 'Ver borrador' : 'Reintentar',
           onClick: () => {
             if (draft) {
@@ -34,14 +35,29 @@ export default function AdminWorkFeedback() {
           },
         });
       }
-      if (entry.status !== 'confirmed' || entry.command.kind !== 'rate' || appliedRates.has(entry.id)) continue;
-      const { value, version, revision } = entry.receipt || {};
-      if (revision && configMap?.usd_to_ars_revision &&
-          compareCatalogVersions(revision, configMap.usd_to_ars_revision) < 0) continue;
-      appliedRates.add(entry.id);
-      updateUsdToArsRate(value ?? entry.command.value, version, revision);
     }
-  }, [work, showToast, updateUsdToArsRate, refreshConfig, configMap?.usd_to_ars_revision, navigate]);
+  }, [work, showToast, refreshConfig, navigate]);
+
+  useEffect(() => {
+    const latest = work.reduce<(typeof work)[number]['receipt']>((best, entry) => {
+      const receipt = entry.receipt;
+      if (entry.status !== 'confirmed' || entry.command.kind !== 'rate' || receipt?.value == null || !receipt.revision) return best;
+      if (best?.revision && compareCatalogVersions(receipt.revision, best.revision) <= 0) return best;
+      return receipt;
+    }, undefined);
+    if (!latest?.revision || latest.value == null) return;
+    if (knownRevision === undefined) {
+      if (!configReady) return;
+      let active = true;
+      void readAdminExchangeRate().then(current => {
+        if (active && current.value != null) updateUsdToArsRate(current.value, current.version, current.revision);
+      }).catch(() => {});
+      return () => { active = false; };
+    }
+    if (knownRevision === 'missing' || compareCatalogVersions(latest.revision, knownRevision) > 0) {
+      updateUsdToArsRate(latest.value, latest.version, latest.revision);
+    }
+  }, [work, knownRevision, configReady, updateUsdToArsRate]);
 
   return null;
 }

@@ -8,10 +8,10 @@ export interface MediaCleanupJob {
 }
 
 /** Persiste compensaciones de subidas que todavía no pertenecen a un vehículo. */
-export async function enqueueMediaCleanup(urls: string[], errorMessage: string): Promise<CleanupJobId | undefined> {
+export async function enqueueMediaCleanup(urls: string[], errorMessage: string, notBefore?: string): Promise<CleanupJobId | undefined> {
   const rows = await getSql()`
-    INSERT INTO media_cleanup_jobs (urls, last_error)
-    VALUES (${urls}::text[], ${String(errorMessage).slice(0, 1000)})
+    INSERT INTO media_cleanup_jobs (urls, last_error, next_attempt_at)
+    VALUES (${urls}::text[], ${String(errorMessage).slice(0, 1000)}, COALESCE(${notBefore ?? null}::timestamptz, now()))
     RETURNING id
   `;
   return rows[0]?.id;

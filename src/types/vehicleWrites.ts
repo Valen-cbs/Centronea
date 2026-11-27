@@ -29,6 +29,8 @@ export interface VehicleWriteOperation {
   id: string;
   vehicleId?: string;
   prepared?: PreparedCarWrite;
+  uploads?: Readonly<Record<number, string>>;
+  stageUpload?(index: number, url: string): Promise<void>;
   stage(prepared: PreparedCarWrite): Promise<void>;
 }
 

@@ -118,9 +118,11 @@ El override de Zod para `@vercel/cli-config` mantiene la misma rama 4 y evita su
 
 Usá `MIGRATION_DATABASE_URL` con la conexión del propietario del esquema. `npm run migrate` aplica las migraciones pendientes en orden, una por transacción, y registra su checksum.
 
-En una base existente que ya tiene el historial hasta la migración 014, ejecutá primero `npm run migrate -- --baseline`. El comando verifica columnas y triggers de esa instalación y registra el historial. Luego ejecutá `npm run migrate` para aplicar la 015, que incorpora la reserva de trabajos de limpieza de fotos. Si el esquema quedó en una versión intermedia, revisá primero el estado en una copia de la base. Aplicá las migraciones y, si usás el rol restringido, actualizá sus concesiones antes de desplegar. [Permisos del rol de aplicación](docs/security-runtime-role.sql)
+Si la base se preparó manualmente hasta la migración 014 y carece de registro, ejecutá primero `npm run migrate -- --baseline`. El comando verifica columnas y triggers de esa instalación y registra el historial. Después ejecutá `npm run migrate` para aplicar las migraciones pendientes. Si el esquema quedó en una versión intermedia, revisá primero el estado en una copia de la base. [Permisos del rol de aplicación](docs/security-runtime-role.sql)
 
-Antes de publicar, Vercel verifica la migración 016 y los permisos de `DATABASE_URL`. Si faltan en Production y esa conexión tiene permisos de propietario, el despliegue puede aplicar las migraciones 015 y 016 pendientes en una sola transacción. Para registrar una instalación previa verifica primero el esquema de la versión 014. Con un rol restringido corresponde aplicar las migraciones con `MIGRATION_DATABASE_URL` antes de desplegar. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
+Aplicá las migraciones en un paso previo al despliegue con `npm run migrate` y `MIGRATION_DATABASE_URL` del propietario. Vercel comprueba en modo de solo lectura el esquema 016 y los permisos de la 017 utilizando `DATABASE_URL`, que puede usar el rol restringido. La 017 habilita el mantenimiento de recibos sin modificar filas del inventario. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
+
+Las nuevas operaciones administrativas se pueden reenviar durante 30 días. El mantenimiento diario limpia sus recibos tras 37 días. Conserva los recibos históricos sin fecha incorporada en su identificador para seguir reconociendo sus reintentos. El panel conserva borradores fallidos recientes y guarda el avance de las subidas foto por foto.
 
 ### OCR de financiación y stock en memoria
 

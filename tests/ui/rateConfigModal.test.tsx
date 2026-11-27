@@ -4,14 +4,24 @@ import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import RateConfigModal from '../../src/components/admin/RateConfigModal.jsx';
-const mocks = vi.hoisted(() => ({ enqueue: vi.fn(), update: vi.fn(), success: vi.fn(), error: vi.fn() }));
-vi.mock('../../src/contexts/ConfigContext.jsx', () => ({ useConfig: () => ({ usdToArsRate: 1545, updateUsdToArsRate: mocks.update }) }));
+import type { AdminWorkEntry } from '../../src/services/adminCommands.js';
+const mocks = vi.hoisted(() => ({
+  enqueue: vi.fn(), update: vi.fn(), success: vi.fn(), error: vi.fn(), rate: 1545, revision: '0', work: [] as AdminWorkEntry[],
+}));
+vi.mock('../../src/contexts/ConfigContext.jsx', () => ({ useConfig: () => ({
+  usdToArsRate: mocks.rate, configMap: { usd_to_ars_revision: mocks.revision }, updateUsdToArsRate: mocks.update,
+}) }));
 vi.mock('../../src/contexts/ToastContext.jsx', () => ({ useToast: () => ({ success: mocks.success, error: mocks.error }) }));
 vi.mock('../../src/services/adminWork.js', () => ({
   adminWork: { enqueue: mocks.enqueue, subscribe: () => () => {}, snapshot: () => [] },
 }));
-vi.mock('../../src/hooks/useAdminWork.js', () => ({ useAdminWork: () => [] }));
-beforeEach(() => vi.clearAllMocks());
+vi.mock('../../src/hooks/useAdminWork.js', () => ({ useAdminWork: () => mocks.work }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.rate = 1545;
+  mocks.revision = '0';
+  mocks.work = [];
+});
 it('evita guardar valores vacíos o sin cambios y guarda la nueva cotización', async () => {
   const close = vi.fn();
   mocks.enqueue.mockResolvedValue('operation');
@@ -38,6 +48,38 @@ it('conserva el valor escrito si falla el guardado', async () => {
   await waitFor(() => expect(mocks.error).toHaveBeenCalled());
   expect(input.value).toBe('1600');
   expect(close).not.toHaveBeenCalled();
+});
+
+it('mantiene el borrador si el valor confirmado cambia mientras está abierto el formulario', async () => {
+  const close = vi.fn();
+  const { rerender } = render(<RateConfigModal onClose={close} />);
+  const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: /Nueva cotización/ });
+  fireEvent.change(input, { target: { value: '1600' } });
+  mocks.rate = 1700;
+  mocks.revision = '1';
+  rerender(<RateConfigModal onClose={close} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining('La cotización cambió')));
+  expect(input.value).toBe('1600');
+  expect(mocks.enqueue).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('conserva el vínculo con la cotización pendiente sobre la que empezó la edición', async () => {
+  const pending: AdminWorkEntry = { id: 'pending-rate', status: 'pending', createdAt: 1,
+    command: { kind: 'rate', keys: ['config:usd_to_ars_rate'], value: 1600 } };
+  mocks.work = [pending];
+  const close = vi.fn();
+  mocks.enqueue.mockResolvedValue('operation');
+  const { rerender } = render(<RateConfigModal onClose={close} />);
+  fireEvent.change(screen.getByRole('spinbutton', { name: /Nueva cotización/ }), { target: { value: '1650' } });
+  mocks.rate = 1600;
+  mocks.revision = '1';
+  mocks.work = [{ ...pending, status: 'confirmed', receipt: { ok: true, value: 1600, revision: '1', version: '1' } }];
+  rerender(<RateConfigModal onClose={close} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({ value: 1650, source: pending.id, after: [pending.id] }));
 });
 
 it('ajusta con arrastre vertical, botones y teclado sin guardar automáticamente', () => {

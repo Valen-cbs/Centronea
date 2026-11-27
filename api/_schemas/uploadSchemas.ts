@@ -10,6 +10,7 @@ export const uploadSchema = z.object({
   dataUrl: imageDataUrlSchema,
   thumbnailDataUrl: imageDataUrlSchema.optional(),
   autoId: carIdSchema.optional().nullable(),
+  operation: z.object({ id: carIdSchema, index: z.number().int().nonnegative() }).strict().optional(),
 });
 export const uploadReadSchema = z.object({ url: photoUrlSchema });
 export const uploadDeleteSchema = z.object({

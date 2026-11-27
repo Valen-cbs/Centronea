@@ -8,7 +8,7 @@ const fixturePhoto = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAA
 const adminToken = 'isolated-browser-session';
 const vehicleId = '10000000-0000-4000-8000-000000000001';
 
-async function mockFleet(page: Page, origin: string) {
+async function mockFleet(page: Pick<Page, 'route'>, origin: string) {
   const originalPhoto = `${origin}/fixtures/original.png`;
   const uploadedPhoto = `${origin}/fixtures/uploaded.png`;
   const alternatePhoto = `${origin}/fixtures/alternate.png`;
@@ -72,6 +72,9 @@ async function mockFleet(page: Page, origin: string) {
         overviewReads.push(url.search);
         return route.fulfill({ json: { total: rows.length, published: rows.length, sold: 0, trash: 0,
           owners: { Miguel: rows.length - 1, 'Sin asignar': 1 } } });
+      }
+      if (isAdmin && url.searchParams.get('view') === 'exchange-rate') {
+        return route.fulfill({ json: { value: String(rate), revision: rateRevision, version } });
       }
       return route.fulfill({ json: { usd_to_ars_rate: String(rate), usd_to_ars_revision: rateRevision, catalog_version: version } });
     }
@@ -767,6 +770,46 @@ test('encola dos recortes del mismo auto, muestra ambos y conserva el orden con 
     { index: 0, originalUrl: fleet.originalPhoto, url: fleet.uploadedPhoto },
     { index: 1, originalUrl: fleet.alternatePhoto, url: fleet.uploadedPhoto },
   ]);
+});
+
+test('comparte la vista pendiente entre pestañas y conserva el orden del mismo vehículo', async ({ page, context, baseURL }) => {
+  const fleet = await mockFleet(context, String(baseURL));
+  fleet.addExistingPhoto();
+  fleet.confirmCrops();
+  const second = await context.newPage();
+  const openGallery = async (tab: Page) => {
+    await login(tab);
+    await tab.goto('/admin/vehiculos');
+    const filter = tab.getByRole('textbox', { name: 'Buscar autos' });
+    await filter.fill('Prueba 1 1000');
+    await filter.press('Enter');
+    await tab.getByRole('button', { name: 'Ver fotos de Ford Prueba 1', exact: true }).click();
+    return tab.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+  };
+  const crop = async (tab: Page) => {
+    await tab.getByRole('button', { name: 'Recortar imagen' }).click();
+    const editor = tab.getByRole('dialog', { name: 'Recortar imagen' });
+    await editor.getByRole('button', { name: '4:3' }).click();
+    await editor.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(editor).toBeHidden();
+  };
+  const firstGallery = await openGallery(page);
+  const secondGallery = await openGallery(second);
+  let finish = () => {};
+  fleet.delaySave(new Promise<void>(resolve => { finish = resolve; }));
+  try {
+    await crop(page);
+    await expect.poll(() => fleet.crops.length).toBe(1);
+    await expect(firstGallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
+    await expect(secondGallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
+    await secondGallery.getByRole('button', { name: 'Miniatura 2' }).click();
+    await crop(second);
+    await expect(secondGallery.locator('[data-active-photo]')).toHaveAttribute('src', /^blob:/);
+    expect(fleet.crops).toHaveLength(1);
+  } finally {
+    finish();
+  }
+  await expect.poll(() => fleet.crops.map(item => (item as { index: number }).index)).toEqual([0, 1]);
 });
 
 test('reanuda un recorte al recargar con el mismo identificador y sin volver a subir el archivo', async ({ page, baseURL }) => {

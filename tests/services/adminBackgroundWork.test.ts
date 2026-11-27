@@ -129,6 +129,41 @@ describe('escrituras en segundo plano', () => {
     await vi.waitFor(() => expect(work.snapshot()[0]).toMatchObject({ id, status: 'confirmed' }));
     expect(upload).toHaveBeenCalledOnce();
   });
+
+  it('respeta el orden de un vehículo desde dos pestañas y comparte el recibo de la primera', async () => {
+    const stop = deferred<void>();
+    const store = createBrowserWorkStore<WorkEntry<Command, Receipt, Preparation>>();
+    const locks = new Map<string, Promise<unknown>>();
+    const executed: string[] = [];
+    let seq = 0;
+    const options = {
+      store, session: () => ({ account: 'admin', stamp: 'account-session' }),
+      newId: () => String(++seq), retryable: () => false,
+      exclusive<T>(key: string, run: () => Promise<T>) {
+        const result = (locks.get(key) ?? Promise.resolve()).then(run);
+        locks.set(key, result.catch(() => {}));
+        return result;
+      },
+      async execute(entry: WorkEntry<Command, Receipt, Preparation>, { previous }: { previous(id: string): Receipt | undefined }) {
+        executed.push(entry.command.value);
+        if (entry.command.value === 'first') await stop.promise;
+        else expect(previous('1')).toEqual({ result: 'first' });
+        return { result: entry.command.value };
+      },
+    };
+    const first = createWorkQueue(options);
+    const second = createWorkQueue(options);
+    first.syncSession();
+    second.syncSession();
+    await first.enqueue({ keys: ['vehicle:1'], value: 'first' });
+    await second.enqueue({ keys: ['vehicle:1'], value: 'second', after: ['1'] });
+    await vi.waitFor(() => expect(executed).toEqual(['first']));
+    stop.resolve();
+    await vi.waitFor(async () => expect((await store.read('admin')).every(entry => entry.status === 'confirmed')).toBe(true));
+    await second.refresh();
+    expect(second.snapshot().map(entry => entry.status)).toEqual(['confirmed', 'confirmed']);
+    expect(executed).toEqual(['first', 'second']);
+  });
 });
 
 it('normaliza el tipo de audio que envían Safari y Chrome', () => {

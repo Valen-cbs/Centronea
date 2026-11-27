@@ -64,6 +64,25 @@ it('keeps a vehicle and avoids refetching when the mutation fails', async () => 
   expect(mocks.fetch).toHaveBeenCalledOnce();
 });
 
+it('agrupa confirmaciones consecutivas de fotos en una sola lectura de inventario', async () => {
+  const { result } = renderHook(() => useAdminAutos());
+  await waitFor(() => expect(result.current.autos).toHaveLength(1));
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      notifyAdminInventoryChange('photo', 'one');
+      await vi.advanceTimersByTimeAsync(100);
+      notifyAdminInventoryChange('photo', 'one');
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('clears the entire trash total immediately, including records on other pages', async () => {
   mocks.post.mockResolvedValueOnce({ ok: true, count: 25, version: '2' });
   mocks.fetch.mockResolvedValueOnce({ data: [car], total: 25 });

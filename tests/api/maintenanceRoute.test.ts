@@ -1,7 +1,7 @@
 import { createApiResponse, invokeApiRoute, type TestRequest } from '../helpers/http.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ catalog: vi.fn(), purge: vi.fn(), flyers: vi.fn(), pruneUsage: vi.fn(), weeklyReview: vi.fn(), relocate: vi.fn(), invalidate: vi.fn(), waitUntil: vi.fn() }));
+const mocks = vi.hoisted(() => ({ catalog: vi.fn(), purge: vi.fn(), flyers: vi.fn(), pruneUsage: vi.fn(), pruneReceipts: vi.fn(), weeklyReview: vi.fn(), relocate: vi.fn(), invalidate: vi.fn(), waitUntil: vi.fn() }));
 vi.mock('../../api/_services/autoService.js', () => ({
   getCatalog: mocks.catalog,
   purgeExpiredTrash: mocks.purge,
@@ -10,6 +10,7 @@ vi.mock('../../api/_services/autoService.js', () => ({
 }));
 vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ processPendingFlyerJobs: mocks.flyers }));
 vi.mock('../../api/_repositories/aiOperationsRepository.js', () => ({ pruneAiUsage: mocks.pruneUsage }));
+vi.mock('../../api/_repositories/adminOperationRepository.js', () => ({ pruneAdminOperationReceipts: mocks.pruneReceipts }));
 vi.mock('../../api/_services/aiCatalogService.js', () => ({ runWeeklyCatalogReview: mocks.weeklyReview }));
 vi.mock('../../api/_services/photoRelocationService.js', () => ({ relocateLegacyVehiclePhotos: mocks.relocate }));
 vi.mock('@vercel/functions', () => ({ waitUntil: mocks.waitUntil, invalidateByTag: mocks.invalidate }));
@@ -27,6 +28,7 @@ beforeEach(() => {
   mocks.purge.mockResolvedValue({ ok: true, purged: 3 });
   mocks.flyers.mockResolvedValue({ processed: 0 });
   mocks.pruneUsage.mockResolvedValue(undefined);
+  mocks.pruneReceipts.mockResolvedValue(undefined);
   mocks.weeklyReview.mockResolvedValue(undefined);
   mocks.relocate.mockResolvedValue({ movedIds: [], failures: 0, timedOut: false });
   mocks.catalog.mockResolvedValue({ total: 0, data: [] });
@@ -83,6 +85,7 @@ describe('authenticated daily maintenance', () => {
     expect(mocks.catalog).not.toHaveBeenCalled();
     expect(mocks.flyers).toHaveBeenCalledExactlyOnceWith(10);
     expect(mocks.pruneUsage).toHaveBeenCalledOnce();
+    expect(mocks.pruneReceipts).toHaveBeenCalledOnce();
     expect(mocks.weeklyReview).toHaveBeenCalledOnce();
     expect(mocks.waitUntil).toHaveBeenCalledOnce();
   });

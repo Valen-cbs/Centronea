@@ -13,10 +13,12 @@ import { useVehiclesQuery } from './useVehiclesQuery.js';
 import { useAutosMutations } from './useAutosMutations.js';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { subscribeToAdminInventory } from '../services/adminInventoryEvents.js';
+import { measureAdminOperation } from '../lib/adminTiming.js';
 import type { InventoryFilters } from '../types/catalog.js';
 
 const readRetainedInventory = (filters: InventoryFilters) => getCachedAdminCatalog(filters, { allowStale: true });
 const FOCUS_REVALIDATION_INTERVAL_MS = 30_000;
+const PHOTO_REVALIDATION_DELAY_MS = 150;
 
 /**
  * Hook especializado para la administración de vehículos.
@@ -40,7 +42,18 @@ export function useAdminInventoryRows(filters: InventoryFilters = {}, { enabled 
 
   useEffect(() => {
     if (!enabled) return;
-    return subscribeToAdminInventory(({ action, id }) => {
+    let photoRefresh: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(photoRefresh);
+      photoRefresh = undefined;
+      void measureAdminOperation('inventory-revalidate', () => fetchRows({ quiet: true }));
+    };
+    const unsubscribe = subscribeToAdminInventory(({ action, id }) => {
+      if (action === 'photo') {
+        clearTimeout(photoRefresh);
+        photoRefresh = setTimeout(refresh, PHOTO_REVALIDATION_DELAY_MS);
+        return;
+      }
       if (action === 'revalidate') {
         const now = Date.now();
         if (lastFocusRefresh.current !== null && now - lastFocusRefresh.current < FOCUS_REVALIDATION_INTERVAL_MS) return;
@@ -58,8 +71,9 @@ export function useAdminInventoryRows(filters: InventoryFilters = {}, { enabled 
       }
       // El emisor invalida la escritura antes de notificar. Reusar la lectura
       // compartida también si otra vista ya comenzó la revalidación.
-      void fetchRows({ quiet: true });
+      refresh();
     });
+    return () => { clearTimeout(photoRefresh); unsubscribe(); };
   }, [enabled, filters.trash, filters.sold, fetchRows, removeAutos]);
 
   useEffect(() => {

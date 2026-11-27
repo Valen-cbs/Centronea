@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignJWT } from 'jose';
-const { sql, storage, background } = vi.hoisted(() => ({
-  sql: Object.assign(vi.fn(), { unsafe: vi.fn((fragment: string) => fragment) }), storage: vi.fn(), background: vi.fn(),
+const { sql, storage, background, invalidate } = vi.hoisted(() => ({
+  sql: Object.assign(vi.fn(), { unsafe: vi.fn((fragment: string) => fragment) }), storage: vi.fn(), background: vi.fn(), invalidate: vi.fn(),
 }));
-vi.mock('@vercel/functions', () => ({ waitUntil: background }));
+vi.mock('@vercel/functions', () => ({ waitUntil: background, invalidateByTag: invalidate }));
 vi.mock('../../api/_services/flyerAnalysisService.js', () => ({ scanCarForFinancing: vi.fn().mockResolvedValue(undefined), processPendingFlyerJobs: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => sql }));
 vi.mock('../../api/_services/storageService.js', () => ({ deleteImagesFromR2: storage, uploadImage: vi.fn() }));
@@ -15,6 +15,7 @@ import { apiHandler } from '../../api/_lib/apiHandler.js';
 import type { ApiRequest, ApiRoute } from '../../api/_lib/apiHandler.ts';
 import { createApiResponse, invokeApiRoute } from '../helpers/http.ts';
 import { resetDataCacheForTests } from '../../api/_lib/dataCache.js';
+import { adminOperationId } from '../../src/lib/adminOperationId.js';
 import { getAllAvailableCarsForAgent, getSitemapCars, getCarSummariesByIds } from '../../api/_repositories/autosRepository.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -32,6 +33,7 @@ function call(handler: ApiRoute, { method = 'GET', query = {}, body, auth = fals
 beforeEach(async () => {
   vi.stubEnv('CRON_SECRET', 'test-cron-secret-at-least-sixteen-characters');
   background.mockClear();
+  invalidate.mockReset().mockResolvedValue(undefined);
   resetDataCacheForTests();
   sql.mockReset(); sql.unsafe.mockClear(); storage.mockReset().mockResolvedValue(undefined);
   process.env.ADMIN_JWT_SECRET = 'test-secret-at-least-thirty-two-characters';
@@ -150,8 +152,32 @@ describe('HTTP contracts through services and repository', () => {
     const publicResult = await call(config);
     expect(publicResult.body).toEqual({ usd_to_ars_rate: '1500' });
     expect(publicResult.headers['Cache-Control']).toBe('public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
+    expect(publicResult.headers['Vercel-Cache-Tag']).toBe('public-config');
     expect((await call(config, { query: { scope: 'admin' } })).statusCode).toBe(401);
     expect((await call(config, { query: { scope: 'admin' }, auth: true })).body.agent_business_guide).toBe('private');
+  });
+  it('reads the exchange rate and revision together without exposing private config', async () => {
+    const query = { scope: 'admin', view: 'exchange-rate' };
+    expect((await call(config, { query })).statusCode).toBe(401);
+    sql.mockResolvedValueOnce([{ clave: 'usd_to_ars_rate', valor: '1500', revision: '2' },
+      { clave: 'catalog_version', valor: '20' }, { clave: 'agent_business_guide', valor: 'private' }]);
+    const result = await call(config, { query, auth: true });
+    expect(result.headers['Cache-Control']).toBe('private, no-store');
+    expect(result.body).toEqual({ value: '1500', revision: '2', version: '20' });
+  });
+  it('requires an expected revision before writing a new queued quote', async () => {
+    const result = await call(config, { method: 'PUT', auth: true,
+      body: { clave: 'usd_to_ars_rate', valor: '1600' }, headers: { 'x-admin-operation': adminOperationId() } });
+    expect(result.statusCode).toBe(400);
+    expect(result.body.error).toBe('Falta verificar la revisión de la cotización.');
+    expect(sql).not.toHaveBeenCalled();
+  });
+  it('revalidates the public stock and configuration after a confirmed quote edit', async () => {
+    vi.stubEnv('VERCEL', '1');
+    sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ version: '21' }]);
+    const result = await call(config, { method: 'PUT', auth: true, body: { clave: 'usd_to_ars_rate', valor: '1600' } });
+    expect(result.statusCode).toBe(200);
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith(['public-config', 'public-catalog']);
   });
   it('rejects malformed UUIDs before SQL and missing records with 404', async () => {
     expect((await call(detail, { query: { id: 'invalid' } })).statusCode).toBe(400);

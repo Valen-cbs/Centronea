@@ -56,7 +56,7 @@ export interface AdminReceipt extends MutationReceipt {
   sold_at?: string | null;
   estado?: string | null;
 }
-export type AdminPreparation = { kind: 'vehicle'; write: PreparedCarWrite } | { kind: 'photo'; url: string };
+export type AdminPreparation = { kind: 'vehicle'; write?: PreparedCarWrite; uploads?: Record<number, string> } | { kind: 'photo'; url: string };
 export type AdminWorkEntry = WorkEntry<AdminCommand, AdminReceipt, AdminPreparation>;
 type Controls = WorkExecution<AdminReceipt, AdminPreparation>;
 
@@ -111,11 +111,17 @@ export function createAdminCommandExecutor(dependencies: {
           draft.expectedRevision = `edit:${crop.editRevision}`;
         }
         let prepared = preparation?.kind === 'vehicle' ? preparation.write : undefined;
+        let uploads = preparation?.kind === 'vehicle' ? preparation.uploads : undefined;
         const result = await dependencies.save({
           ...draft, assertSession: controls.assertSession,
           operation: {
             id, vehicleId: draft.id == null ? command.vehicleId : undefined,
             prepared,
+            uploads,
+            stageUpload: async (index, url) => {
+              uploads = { ...uploads, [index]: url };
+              await controls.stage({ kind: 'vehicle', uploads });
+            },
             stage: async write => {
               await controls.stage({ kind: 'vehicle', write });
               prepared = write;

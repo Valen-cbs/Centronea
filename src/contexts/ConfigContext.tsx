@@ -137,7 +137,7 @@ export function ConfigProvider({ children }: PropsWithChildren) {
         if (Number.isFinite(rate) && rate > 0 && rateRef.current !== rate) {
           mutationGenerationRef.current += 1;
           applyRate(rate);
-          setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate) }));
+          setConfigMap(current => ({ ...current, usd_to_ars_rate: String(rate), usd_to_ars_revision: undefined }));
           invalidateCatalogCaches(null, { snapshot: false, pricingOnly: true });
         }
       } else if (event.key === CAROUSEL_STORAGE_KEY && event.newValue) {

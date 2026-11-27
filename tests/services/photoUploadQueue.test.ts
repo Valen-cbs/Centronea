@@ -1,6 +1,21 @@
 import { expect, it, vi } from 'vitest';
 import { createPhotoUploadQueue } from '../../src/services/photoUploadQueue.js';
 
+it('reanuda la subida desde las fotos ya registradas y conserva sus posiciones', async () => {
+  const urls: Record<number, string> = {};
+  const prepare = vi.fn(async (file: string) => file);
+  const send = vi.fn(async (file: string) => `/${file}.webp`);
+  const compensate = vi.fn();
+  const upload = createPhotoUploadQueue({ prepare, send, compensate });
+  const checkpoint = { urls, record: async (index: number, url: string) => { urls[index] = url; } };
+  send.mockImplementationOnce(async () => '/first.webp').mockRejectedValueOnce(new TypeError('red interrumpida'));
+  await expect(upload(['first', 'second'], null, undefined, checkpoint)).rejects.toThrow('red interrumpida');
+  expect(urls).toEqual({ 0: '/first.webp' });
+  expect(compensate).not.toHaveBeenCalled();
+  expect(await upload(['first', 'second'], null, undefined, checkpoint)).toEqual(['/first.webp', '/second.webp']);
+  expect(prepare.mock.calls).toEqual([['first'], ['second'], ['second']]);
+});
+
 it('siguen las subidas mientras una foto demora, con hasta tres turnos y orden estable', async () => {
   const pending = new Map<number, () => void>();
   let highWater = 0;

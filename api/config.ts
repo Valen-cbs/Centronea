@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { EXCHANGE_RATE_KEY, exchangeRateSchema } from '../shared/exchangeRate.ts';
 import { readAdminOperation } from './_lib/adminOperation.ts';
+import { refreshPublicCache } from './_lib/publicCache.ts';
+import { adminOperationTimestamp } from '../shared/adminOperationLifetime.ts';
 import { getPublicConfig, getAllAdminConfig, updateConfigValue, updateExchangeRate } from './_services/configService.ts';
 import { verifyToken } from './_lib/auth.ts';
 import { HttpError } from './_lib/httpError.ts';
@@ -24,6 +26,11 @@ export default createRouter({
     if (isAdmin) {
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
       res.setHeader('Cache-Control', 'private, no-store');
+      if (req.query?.view === 'exchange-rate') {
+        const config = await getAllAdminConfig();
+        const value = config[EXCHANGE_RATE_KEY] ?? null;
+        return res.json({ value, revision: value === null ? 'missing' : config.usd_to_ars_revision, version: config.catalog_version ?? null });
+      }
       if (req.query?.view === 'overview') return res.status(200).json(await getAdminInventorySummary());
       if (req.query?.view === 'analytics') return res.status(200).json(await getAdminAnalytics());
       if (req.query?.view === 'analytics-day') return res.status(200).json(await getAdminAnalyticsDay(req.query?.date, req.query?.end));
@@ -37,6 +44,7 @@ export default createRouter({
     }
     const config = await (isAdmin ? getAllAdminConfig() : getPublicConfig());
     if (!isAdmin) {
+      res.setHeader('Vercel-Cache-Tag', 'public-config');
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
     }
     return res.status(200).json(config);
@@ -60,9 +68,15 @@ export default createRouter({
       const expected = z.string().regex(/^(?:\d{1,19}|missing)$/).optional().parse(req.headers['x-exchange-rate-revision']) ?? null;
       const value = exchangeRateSchema.parse(valor);
       const operation = readAdminOperation(req.headers['x-admin-operation'], clave, [value, expected]);
-      if (operation) return res.json(await updateExchangeRate(value, expected, operation));
+      if (operation) {
+        if (expected === null && adminOperationTimestamp(operation.id) !== undefined) throw new HttpError(400, 'Falta verificar la revisión de la cotización.');
+        const receipt = await updateExchangeRate(value, expected, operation);
+        refreshPublicCache('public-config', 'public-catalog');
+        return res.json(receipt);
+      }
     }
     const version = await updateConfigValue(clave, valor);
+    if (clave === EXCHANGE_RATE_KEY) refreshPublicCache('public-config', 'public-catalog');
     return res.status(200).json({ ok: true, ...(version === undefined ? {} : { version }) });
   }),
 });

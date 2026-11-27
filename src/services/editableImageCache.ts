@@ -13,6 +13,7 @@ const TTL_MS = 300_000;
 let session: string | null = null;
 
 export function clearEditableImageCache() { entries.clear(); }
+export function invalidateEditableImage(src: string) { entries.delete(src); }
 
 export async function readEditableImageSource(src: string, load: () => Promise<string>): Promise<string> {
   const token = getAdminSession()?.token ?? null;
@@ -42,7 +43,4 @@ export async function readEditableImageSource(src: string, load: () => Promise<s
 
 if (typeof window !== 'undefined') {
   window.addEventListener('centronea_admin_auth', clearEditableImageCache);
-  window.addEventListener('storage', event => {
-    if (event.key === 'centronea_admin_inventory_change') clearEditableImageCache();
-  });
 }

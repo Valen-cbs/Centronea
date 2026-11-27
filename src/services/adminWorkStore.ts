@@ -1,5 +1,11 @@
 import type { WorkStore } from './adminWorkQueue.js';
 
+export const ADMIN_WORK_STORAGE_SIGNAL = 'centronea_admin_work_changed';
+
+function signalChange() {
+  try { window.localStorage.setItem(ADMIN_WORK_STORAGE_SIGNAL, `${Date.now()}-${Math.random()}`); } catch {}
+}
+
 export function createBrowserWorkStore<Entry extends { id: string }>(): WorkStore<Entry> {
   const memory = new Map<string, Map<string, Entry>>();
   let connection: Promise<IDBDatabase> | undefined;
@@ -49,11 +55,17 @@ export function createBrowserWorkStore<Entry extends { id: string }>(): WorkStor
     },
     async put(account, entry) {
       if (typeof indexedDB === 'undefined') memoryFor(account).set(entry.id, entry);
-      else await request('readwrite', store => store.put({ account, id: entry.id, entry }));
+      else {
+        await request('readwrite', store => store.put({ account, id: entry.id, entry }));
+        signalChange();
+      }
     },
     async remove(account, id) {
       if (typeof indexedDB === 'undefined') memoryFor(account).delete(id);
-      else await request('readwrite', store => store.delete([account, id]));
+      else {
+        await request('readwrite', store => store.delete([account, id]));
+        signalChange();
+      }
     },
   };
 }

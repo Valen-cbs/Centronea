@@ -1,7 +1,8 @@
 import { api } from './apiClient.js';
 import { photoUploadReceiptSchema } from '../../shared/vehicleCommands.js';
 import { compressImageInWorker } from './imageCompressionWorker.js';
-import { createPhotoUploadQueue, type PhotoUploadProgress } from '../services/photoUploadQueue.js';
+import { createPhotoUploadQueue, type PhotoUploadCheckpoint, type PhotoUploadProgress } from '../services/photoUploadQueue.js';
+import { UnconfirmedVehicleWrite } from '../services/vehicleMutationEffects.js';
 import type { VehicleId } from '../types/catalog.js';
 import { fitsPhotoTransport } from '../../shared/mediaTransport.js';
 import { measureAdminOperation } from './adminTiming.js';
@@ -150,12 +151,14 @@ function isBlobUrl(url: unknown) {
 
 const uploadPhotos = createPhotoUploadQueue({
   prepare: (file: PreviewableBlob) => measureAdminOperation('photo-prepare', () => compressImageVariants(file)),
-  async send(images, { autoId, assertSession }: { autoId: VehicleId | null; assertSession?: () => void }) {
+  async send(images, { autoId, assertSession, operationId }: { autoId: VehicleId | null; assertSession?: () => void; operationId?: string }, index) {
     if (!fitsPhotoTransport(images)) throw new Error('La imagen es demasiado grande. Elegí una foto más liviana.');
     assertSession?.();
-    const reply = await measureAdminOperation('photo-upload', () => api.post('/api/upload', { ...images, autoId }));
+    const reply = await measureAdminOperation('photo-upload', () => api.post('/api/upload', {
+      ...images, autoId, ...(operationId ? { operation: { id: operationId, index } } : {}),
+    }));
     const result = photoUploadReceiptSchema.safeParse(reply);
-    if (!result.success) throw new Error('No se pudo confirmar la subida de la imagen.');
+    if (!result.success) throw new UnconfirmedVehicleWrite('No se pudo confirmar la subida de la imagen.');
     return result.data.url;
   },
   compensate: (urls, { assertSession }) => { assertSession?.(); return removeCarImages(urls); },
@@ -163,7 +166,8 @@ const uploadPhotos = createPhotoUploadQueue({
 
 export const uploadCarImages = (files: PreviewableBlob[] = [], autoId: VehicleId | null = null,
   onProgress?: (progress: PhotoUploadProgress) => void, assertSession?: () => void,
-) => uploadPhotos(files, { autoId, assertSession }, onProgress);
+  operation?: PhotoUploadCheckpoint & { id: string },
+) => uploadPhotos(files, { autoId, assertSession, operationId: operation?.id }, onProgress, operation);
 
 export async function removeCarImages(urls: unknown[] = []) {
   if (!Array.isArray(urls) || !urls.length) return;

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { trashTargetsSchema } from '../shared/vehicleCommands.ts';
 import { readAdminOperation } from './_lib/adminOperation.ts';
+import { pruneAdminOperationReceipts } from './_repositories/adminOperationRepository.ts';
+import { refreshPublicCache } from './_lib/publicCache.ts';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_PAGE_SIZE } from '../shared/constants.ts';
 import { invalidateByTag, waitUntil } from '@vercel/functions';
@@ -46,6 +48,9 @@ export default createRouter({
       const chatRetention = pruneChatLogs().catch((error: unknown) => {
         console.error('[maintenance] Falló la retención del registro de chat:', error instanceof Error ? error.message : 'Error desconocido');
       });
+      const receiptRetention = pruneAdminOperationReceipts().catch((error: unknown) => {
+        console.error('[maintenance] Falló la retención de operaciones administrativas:', error instanceof Error ? error.message : 'Error desconocido');
+      });
       const aiMaintenance = Promise.allSettled([
         pruneAiUsage(),
         runWeeklyCatalogReview(),
@@ -64,7 +69,7 @@ export default createRouter({
       }).catch(error => {
         console.error('[maintenance] No se completó la reubicación de fotos:', error instanceof Error ? error.name : 'unknown');
       });
-      try { waitUntil(Promise.all([flyers, chatRetention, aiMaintenance, photoRelocation])); } catch { /* El servidor local deja completar la promesa. */ }
+      try { waitUntil(Promise.all([flyers, chatRetention, receiptRetention, aiMaintenance, photoRelocation])); } catch { /* El servidor local deja completar la promesa. */ }
       console.info('[maintenance] Papelera depurada:', { retentionDays: 30, purged: purge.purged });
       return res.json(purge);
     }
@@ -123,6 +128,7 @@ export default createRouter({
     const operation = readAdminOperation(req.headers['x-admin-operation'], 'create', [requestId, body]);
     if (operation && !requestId) throw new HttpError(400, 'Falta el identificador del vehículo.');
     const receipt = await withServerTiming(res, 'vehicle-save', measure => createAuto(body, requestId, measure, operation));
+    refreshPublicCache('public-catalog');
     return res.status(201).json(receipt);
   }),
 });

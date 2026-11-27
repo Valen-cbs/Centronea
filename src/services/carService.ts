@@ -7,7 +7,7 @@ import { removeCarImages, uploadCarImages } from '../lib/storage.js';
 import { measureAdminOperation } from '../lib/adminTiming.js';
 import type { CarPayload, SaveCarInput } from '../types/vehicleWrites.js';
 export type { PreparedCarWrite, SaveCarInput, VehicleCreationAttempt, VehicleSaveProgress } from '../types/vehicleWrites.js';
-import { applyVehicleMutationEffects, parseVehicleWriteReceipt, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
+import { applyVehicleMutationEffects, isRetryableAdminWrite, parseVehicleWriteReceipt, wasVehicleWriteRejected } from './vehicleMutationEffects.js';
 import {
   emptyTrashReceiptSchema, permanentDeleteReceiptSchema, vehicleDeleteReceiptSchema,
   vehicleSaveReceiptSchema, vehicleSectionReceiptSchema,
@@ -48,7 +48,21 @@ export async function saveCar({ id, expectedRevision, creation = {}, values, exi
   const creationId = id ? undefined : operation?.vehicleId ?? globalThis.crypto?.randomUUID?.()
     ?? carIdSchema.parse((await api.post<{ id: string }>('/api/autos?action=allocate-id')).id);
   const photoOwnerId = id || creationId;
-  const uploadedUrls = assertSession ? await uploadCarImages(files, photoOwnerId, onProgress, assertSession)
+  const checkpoints = { ...operation?.uploads };
+  const stageUpload = operation?.stageUpload;
+  const uploadedUrls = operation && stageUpload
+    ? await uploadCarImages(files, photoOwnerId, onProgress, assertSession, {
+      id: operation.id, urls: checkpoints,
+      async record(index, url) {
+        checkpoints[index] = url;
+        await stageUpload(index, url);
+      },
+    }).catch(async (error: unknown) => {
+      assertSession?.();
+      if (!isRetryableAdminWrite(error)) await compensateUpload(Object.values(checkpoints), error);
+      throw error;
+    })
+    : assertSession ? await uploadCarImages(files, photoOwnerId, onProgress, assertSession)
     : onProgress
     ? await uploadCarImages(files, photoOwnerId, onProgress)
     : await uploadCarImages(files, photoOwnerId);

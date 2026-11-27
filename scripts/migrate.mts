@@ -8,7 +8,6 @@ import type { Client } from '@neondatabase/serverless';
 
 const migrationsDir = new URL('../migrations/', import.meta.url);
 const legacyLastMigration = '014_ai_provider_policy.sql';
-const adminOperationMigration = '016_admin_operations.sql';
 
 const legacyColumns = {
   autos: ['id', 'marca', 'modelo', 'anio', 'precio', 'precio_ars', 'descripcion', 'estado', 'fotos',
@@ -88,10 +87,9 @@ async function verifyLegacySchema(client: MigrationConnection) {
   }
 }
 
-async function inMigrationTransaction<Result>(client: MigrationConnection, run: () => Promise<Result>, deployment = false) {
+async function inMigrationTransaction<Result>(client: MigrationConnection, run: () => Promise<Result>) {
   await client.query('BEGIN');
   try {
-    if (deployment) await client.query("SET LOCAL lock_timeout = '3s'; SET LOCAL statement_timeout = '15s'");
     await client.query("SELECT pg_advisory_xact_lock(hashtext('centronea:migrations'), hashtext(current_schema()))");
     const result = await run();
     await client.query('COMMIT');
@@ -143,34 +141,6 @@ async function applyMigration(client: MigrationConnection, migration: MigrationR
   }
 }
 
-export async function migrateAdminOperations(client: MigrationConnection, verifyReady: () => Promise<boolean>) {
-  const migrations = await readMigrations(migrationsDir);
-  const first = migrations.findIndex(migration => migration.name === legacyLastMigration) + 1;
-  const last = migrations.findIndex(migration => migration.name === adminOperationMigration);
-  if (first === 0 || last < first) throw new Error('Faltan las migraciones versionadas de operaciones administrativas.');
-
-  return inMigrationTransaction(client, async () => {
-    // Comprobar nuevamente tras tomar el mismo bloqueo que usa la CLI de migraciones.
-    if (await verifyReady()) return [];
-    const { rows: [state] } = await client.query<{ owner: boolean }>(`
-      SELECT count(*) = 3 AND bool_and(pg_has_role(relowner, 'USAGE'))
-        AND has_schema_privilege(current_schema(), 'CREATE') AS owner
-      FROM pg_class WHERE relnamespace = current_schema()::regnamespace
-        AND relkind IN ('r', 'p') AND relname IN ('autos', 'configuracion', 'media_cleanup_jobs')
-    `);
-    if (!state?.owner) throw new Error('Aplicá la migración 016 con el propietario del esquema de producción y verificá los permisos de DATABASE_URL.');
-
-    await ensureMigrationHistory(client);
-    const recorded = await readMigrationHistory(client, migrations);
-    const history = recorded.length ? recorded : await recordVerifiedBaseline(client, migrations);
-    if (history.length < first) throw new Error('El esquema de producción debe estar verificado hasta la migración 014.');
-    const pending = migrations.slice(history.length, last + 1);
-    for (const migration of pending) await applyMigration(client, migration);
-    if (!await verifyReady()) throw new Error('El esquema o los permisos de la migración 016 siguen incompletos. Revisá el historial y el rol de producción.');
-    return pending.map(migration => migration.name);
-  }, true);
-}
-
 /** Recibe una conexión reservada durante toda la ejecución. */
 export async function migrate(client: MigrationConnection, { directory = migrationsDir, baseline = false } = {}) {
   const migrations = await readMigrations(directory);
@@ -216,7 +186,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (args.length && (args.length !== 1 || args[0] !== '--baseline')) {
     throw new Error('Uso: npm run migrate [-- --baseline]');
   }
-  const connectionString = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+  const connectionString = process.env.MIGRATION_DATABASE_URL;
   if (!connectionString) throw new Error('Configurá MIGRATION_DATABASE_URL con la conexión del propietario del esquema.');
   const { Client: PgClient } = createRequire(import.meta.url)('pg') as { Client: typeof Client };
   const client = new PgClient({ connectionString });

@@ -101,6 +101,23 @@ it('uploads both immutable variants before returning the original URL', async ()
   ]);
 });
 
+it('confirms a resumed pair without overwriting or deleting a previously uploaded variant', async () => {
+  send.mockRejectedValueOnce({ $metadata: { httpStatusCode: 412 } }).mockResolvedValueOnce({});
+  await expect(uploadImagePair(image, thumbnail, fullKey, true)).resolves.toBe(`https://photos.example/${fullKey}`);
+  expect(send.mock.calls.map(([command]) => command.input)).toEqual([
+    expect.objectContaining({ Key: fullKey, IfNoneMatch: '*' }),
+    expect.objectContaining({ Key: thumbnailKey, IfNoneMatch: '*' }),
+  ]);
+});
+
+it('defers cleanup of a partial resumable upload until the retry window closes', async () => {
+  send.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('put failed'));
+  await expect(uploadImagePair(image, thumbnail, fullKey, true)).rejects.toThrow('put failed');
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(enqueue).toHaveBeenCalledExactlyOnceWith([`https://photos.example/${fullKey}`], 'Subida incompleta.', expect.any(String));
+  expect(Date.parse(enqueue.mock.calls[0][2])).toBeGreaterThan(Date.now() + 30 * 86_400_000);
+});
+
 it.each([0, 1])('compensates both new keys if variant %i fails', async failedIndex => {
   send.mockImplementationOnce(() => failedIndex === 0 ? Promise.reject(new Error('put failed')) : Promise.resolve({}))
     .mockImplementationOnce(() => failedIndex === 1 ? Promise.reject(new Error('put failed')) : Promise.resolve({}));

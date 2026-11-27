@@ -40,7 +40,7 @@ export async function restoreCarPhoto({ id, ...body }: ReplacePhotoBody & { id: 
   const result = parseVehicleWriteReceipt(replacePhotoReceiptSchema,
     await api.post(`/api/autos/${id}?action=restore-photo`, body, { headers: { 'X-Admin-Operation': operationId } }));
   assertSession();
-  applyVehicleMutationEffects(result.version, 'update', id, {});
+  applyVehicleMutationEffects(result.version, 'photo', id, {}, body.originalUrl);
   return result;
 }
 
@@ -48,16 +48,19 @@ export async function commitCarPhoto({ id, index, originalUrl, file }: PhotoEdit
   id: string; url?: string; stage(url: string): Promise<void>;
 }): Promise<ReplacePhotoReceipt> {
   assertSession?.();
-  const uploaded = operation?.url ? [operation.url] : assertSession ? await uploadCarImages([file], id, undefined, assertSession) : await uploadCarImages([file], id);
-  if (operation && !operation.url) {
-    try {
-      await operation.stage(uploaded[0]);
-    } catch (error) {
-      assertSession?.();
-      try { await removeCarImages(uploaded); } catch { /* Conservar el error del almacenamiento local. */ }
-      throw error;
-    }
-  }
+  const uploaded = operation?.url ? [operation.url]
+    : operation ? await uploadCarImages([file], id, undefined, assertSession, {
+      id: operation.id,
+      async record(_index, url) {
+        try { await operation.stage(url); }
+        catch (error) {
+          assertSession?.();
+          try { await removeCarImages([url]); } catch { /* Conservar el error del almacenamiento local. */ }
+          throw error;
+        }
+      },
+    })
+    : assertSession ? await uploadCarImages([file], id, undefined, assertSession) : await uploadCarImages([file], id);
   const body: ReplacePhotoBody = { index, originalUrl, url: uploaded[0] };
   let result: ReplacePhotoReceipt;
   try {
@@ -75,6 +78,6 @@ export async function commitCarPhoto({ id, index, originalUrl, file }: PhotoEdit
   }
 
   assertSession?.();
-  applyVehicleMutationEffects(result.version, 'update', id, {});
+  applyVehicleMutationEffects(result.version, 'photo', id, {}, originalUrl);
   return result;
 }

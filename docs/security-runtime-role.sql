@@ -13,9 +13,10 @@ END;
 $$;
 GRANT USAGE ON SCHEMA public TO centronea_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.autos TO centronea_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.admin_operation_receipts TO centronea_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.configuracion,
   public.media_cleanup_jobs, public.flyer_analysis_jobs, public.ai_model_policy,
-  public.ai_catalog_reports, public.admin_operation_receipts TO centronea_runtime;
+  public.ai_catalog_reports TO centronea_runtime;
 GRANT SELECT ON TABLE public.ai_usage_daily TO centronea_runtime;
 GRANT INSERT, DELETE ON TABLE public.chat_logs, public.ai_usage_events TO centronea_runtime;
 GRANT SELECT (id, creado_en) ON TABLE public.chat_logs TO centronea_runtime;

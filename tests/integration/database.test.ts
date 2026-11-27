@@ -26,7 +26,9 @@ import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, m
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
 import { defaultAiPolicy } from '../../shared/aiPolicy.js';
-import { migrate, migrateAdminOperations } from '../../scripts/migrate.mts';
+import { migrate } from '../../scripts/migrate.mts';
+import { pruneAdminOperationReceipts } from '../../api/_repositories/adminOperationRepository.js';
+import { assertOperationAge } from '../../api/_lib/adminOperation.js';
 import { listLegacyVehiclePhotos, relocateVehiclePhotoReferences } from '../../api/_repositories/photoRelocationRepository.js';
 import { relocateLegacyVehiclePhotos } from '../../api/_services/photoRelocationService.js';
 import * as storageService from '../../api/_services/storageService.js';
@@ -150,7 +152,7 @@ it('verifica el historial de una base previa antes de registrar el baseline y ap
     await expect(migrate(connection, { baseline: true })).rejects.toThrow('trg_autos_after_delete_cleanup');
     await connection.query('ALTER TABLE autos ENABLE TRIGGER trg_autos_after_delete_cleanup');
     expect((await migrate(connection, { baseline: true })).at(-1)).toBe('014_ai_provider_policy.sql');
-    expect(await migrate(connection)).toEqual(['015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql']);
+    expect(await migrate(connection)).toEqual(['015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql', '017_admin_receipt_retention.sql']);
     expect(await migrate(connection)).toEqual([]);
   });
 });
@@ -162,7 +164,7 @@ it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
       await other.query(`SET search_path TO ${name}, public`);
       const applied = (await Promise.all([migrate(connection), migrate(other)])).flat().sort();
       expect(applied[0]).toBe('000_base_schema.sql');
-      expect(applied.at(-1)).toBe('016_admin_operations.sql');
+      expect(applied.at(-1)).toBe('017_admin_receipt_retention.sql');
       expect(applied).toHaveLength(new Set(applied).size);
       expect(await migrate(connection)).toEqual([]);
     } finally {
@@ -171,38 +173,29 @@ it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
   });
 });
 
-it('prepara el despliegue sobre el esquema previo y revierte todo si la comprobación final falla', async () => {
-  await inMigrationSchema(async (connection, name) => {
-    await migrate(connection);
-    await connection.query(`
-      DROP TABLE centronea_schema_migrations, admin_operation_receipts;
-      ALTER TABLE autos DROP COLUMN edit_revision;
-      ALTER TABLE configuracion DROP COLUMN revision;
-      ALTER TABLE media_cleanup_jobs DROP COLUMN lease_until;
-      DROP TRIGGER trg_autos_edit_revision ON autos;
-      DROP TRIGGER trg_config_edit_revision ON configuracion;
-      INSERT INTO autos (marca, modelo, anio, kilometros) VALUES ('Ford', 'Focus', 2019, 1000);
-      INSERT INTO configuracion (clave, valor) VALUES ('usd_to_ars_rate', '1500');
-      GRANT USAGE ON SCHEMA ${name} TO ${restrictedRole}
-    `);
-    const ready = async () => (await connection.query(adminOperationSchemaQuery)).rows[0]?.ready === true;
-
+it('retiene recibos históricos y retira los fechados sólo cuando su reenvío ya venció', async () => {
+  const legacy = randomUUID();
+  const stale = '00000000-0000-7000-8000-000000000001';
+  const recent = '00000000-0000-7000-8000-000000000002';
+  expect(() => assertOperationAge(stale)).toThrow('El cambio venció');
+  expect(() => assertOperationAge(legacy)).not.toThrow();
+  await pool.query(`
+    INSERT INTO admin_operation_receipts (id, fingerprint, result, committed_at)
+    VALUES ($1, 'legacy', '[]', now() - interval '38 days'),
+      ($2, 'stale', '[]', now() - interval '38 days'),
+      ($3, 'recent', '[]', now() - interval '29 days')
+  `, [legacy, stale, recent]);
+  const connection = await pool.connect();
+  try {
     await connection.query(`SET ROLE ${restrictedRole}`);
-    try {
-      await expect(migrateAdminOperations(connection, ready)).rejects.toThrow('propietario del esquema');
-    } finally {
-      await connection.query('RESET ROLE');
-    }
-    await expect(migrateAdminOperations(connection, async () => false)).rejects.toThrow('siguen incompletos');
-    expect((await connection.query("SELECT to_regclass('centronea_schema_migrations') AS history")).rows).toEqual([{ history: null }]);
-    expect(await ready()).toBe(false);
-
-    expect(await migrateAdminOperations(connection, ready)).toEqual(['015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql']);
-    expect(await migrateAdminOperations(connection, ready)).toEqual([]);
-    expect(await migrate(connection)).toEqual([]);
-    expect((await connection.query('SELECT marca, modelo FROM autos')).rows).toEqual([{ marca: 'Ford', modelo: 'Focus' }]);
-    expect((await connection.query("SELECT valor FROM configuracion WHERE clave = 'usd_to_ars_rate'")).rows).toEqual([{ valor: '1500' }]);
-  });
+    runtime.sql = testSql(connection);
+    await pruneAdminOperationReceipts();
+    expect((await connection.query('SELECT fingerprint FROM admin_operation_receipts ORDER BY fingerprint')).rows)
+      .toEqual([{ fingerprint: 'legacy' }, { fingerprint: 'recent' }]);
+  } finally {
+    runtime.sql = testSql(pool);
+    try { await connection.query('RESET ROLE'); } finally { connection.release(); }
+  }
 });
 
 it('ejecuta lecturas, escrituras y retención con las concesiones del rol de aplicación', async () => {
@@ -952,7 +945,7 @@ it('acepta el esquema 016 con el rol de aplicación y detecta la falta de permis
     await connection.query(`SET LOCAL ROLE ${restrictedRole}`);
     expect((await connection.query(adminOperationSchemaQuery)).rows).toEqual([{ ready: true }]);
     await connection.query('RESET ROLE');
-    await connection.query(`REVOKE INSERT ON admin_operation_receipts FROM ${restrictedRole}`);
+    await connection.query(`REVOKE DELETE ON admin_operation_receipts FROM ${restrictedRole}`);
     await connection.query(`SET LOCAL ROLE ${restrictedRole}`);
     expect((await connection.query(adminOperationSchemaQuery)).rows).toEqual([{ ready: false }]);
     await connection.query('RESET ROLE');

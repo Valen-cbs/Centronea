@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { readAdminOperation } from '../_lib/adminOperation.ts';
-import { invalidateByTag, waitUntil } from '@vercel/functions';
+import { refreshPublicCache } from '../_lib/publicCache.ts';
 import { createRouter, apiHandler, HttpError } from '../_lib/apiHandler.ts';
 import { isPublishedVehicle } from '../../shared/vehiclePublication.ts';
 import { toPublicAuto, getAutoDetail, getAutoPhotoSnapshot, updateAuto, deleteAuto, restoreAuto, markAutoSold, unmarkAutoSold, permanentlyDeleteAuto, assignAutoOwner, updateAutoPhoto, restoreAutoPhoto } from '../_services/autoService.ts';
@@ -15,10 +15,7 @@ const privateReadCache = 'no-store, no-cache, must-revalidate, max-age=0';
 const privateWriteCache = 'no-store, no-cache, must-revalidate';
 
 function refreshPublicVehicle(id: string) {
-  if (process.env.VERCEL !== '1') return;
-  waitUntil(invalidateByTag(['public-catalog', `public-auto-${id}`]).catch(error => {
-    console.warn('No se pudo revalidar el catálogo en el CDN', error);
-  }));
+  refreshPublicCache('public-catalog', `public-auto-${id}`);
 }
 
 export default createRouter({

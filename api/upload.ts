@@ -1,5 +1,6 @@
 import { removeOrQueueUnusedImages } from './_services/autoService.ts';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { assertOperationAge } from './_lib/adminOperation.ts';
 import { base64Schema } from './_schemas/mediaSchemas.ts';
 import { createRouter, apiHandler, HttpError } from './_lib/apiHandler.ts';
 import { uploadImage, uploadImagePair, readImageForEditing } from './_services/storageService.ts';
@@ -34,7 +35,8 @@ export default createRouter({
   }),
   // POST: Subir imagen a Cloudflare R2 (Protegido y validado)
   POST: apiHandler({ auth: true, body: uploadSchema }, async (req, res) => {
-    const { dataUrl, thumbnailDataUrl, autoId } = req.body;
+    const { dataUrl, thumbnailDataUrl, autoId, operation } = req.body;
+    if (operation) assertOperationAge(operation.id);
     if (!fitsPhotoTransport(req.body)) throw new HttpError(413, 'Las imágenes superan el tamaño permitido para subir.');
     // Validate both inputs before sending either object to storage.
     const started = performance.now();
@@ -44,11 +46,15 @@ export default createRouter({
       throw new HttpError(400, 'Los formatos de las imágenes deben coincidir.');
     }
     const folder = autoId ? `autos/${autoId}` : 'autos/uploads';
-    const key = `${folder}/foto-${randomUUID()}${thumbnail ? '-full' : ''}.${image.ext}`;
+    // Incluir el contenido mantiene inmutable la URL incluso si cambia el encoder.
+    const hex = operation && createHash('sha256').update(`${operation.id}:${operation.index}\0`)
+      .update(dataUrl).update('\0').update(thumbnailDataUrl ?? '').digest('hex');
+    const fileId = hex ? `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}` : randomUUID();
+    const key = `${folder}/foto-${fileId}${thumbnail ? '-full' : ''}.${image.ext}`;
     const validated = performance.now();
     const publicUrl = thumbnail
-      ? await uploadImagePair(image, thumbnail, key)
-      : await uploadImage(image.buffer, image.mimeType, key);
+      ? await (operation ? uploadImagePair(image, thumbnail, key, true) : uploadImagePair(image, thumbnail, key))
+      : await (operation ? uploadImage(image.buffer, image.mimeType, key, true) : uploadImage(image.buffer, image.mimeType, key));
     res.setHeader('Server-Timing', `image-validation;dur=${Math.round(validated - started)}, r2-write;dur=${Math.round(performance.now() - validated)}`);
     return res.status(200).json({ ok: true, url: publicUrl, key });
   }),

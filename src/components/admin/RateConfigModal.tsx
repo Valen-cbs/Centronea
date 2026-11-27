@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '../../contexts/ConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { adminWork } from '../../services/adminWork.js';
+import { readAdminExchangeRate } from '../../services/adminCommandAdapters.js';
 import { rateKey } from '../../services/adminCommands.js';
 import { useAdminWork } from '../../hooks/useAdminWork.js';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
@@ -13,14 +14,17 @@ const ROW_HEIGHT = 44;
 const RELEASE_WINDOW_MS = 100;
 const MIN_RELEASE_SPEED = .24;
 const MAX_GLIDE_ROWS = 18;
+const STALE_RATE_MESSAGE = 'La cotización cambió. Volvé a abrir el formulario para revisar el valor vigente.';
 
 type WheelSample = { y: number; time: number };
 
 export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
-  const { usdToArsRate: confirmedRate, configMap } = useConfig();
+  const { usdToArsRate: confirmedRate, configMap, updateUsdToArsRate } = useConfig();
   const work = useAdminWork();
   const previous = work.findLast(entry => entry.command.kind === 'rate' && entry.status === 'pending');
   const usdToArsRate = previous?.command.kind === 'rate' ? previous.command.value : confirmedRate;
+  const currentRevision = configMap?.usd_to_ars_revision;
+  const [draftBase] = useState(() => ({ value: usdToArsRate, revision: currentRevision, source: previous?.id }));
   const { error } = useToast();
   const cardRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -74,7 +78,7 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
   }, [showPosition, stopGlide]);
 
   const validRate = Number.isInteger(Number(newRate)) && Number(newRate) >= 1;
-  const changed = Number(newRate) !== Number(usdToArsRate);
+  const changed = Number(newRate) !== Number(draftBase.value);
   const adjustRate = (delta: number) => {
     stopGlide();
     showPosition(Math.round(position.current) + delta);
@@ -184,8 +188,21 @@ export default function RateConfigModal({ onClose }: { onClose?: () => void }) {
     rateRequestPending.current = true;
     setUpdatingRate(true);
     try {
+      let revision = draftBase.revision;
+      const source = draftBase.source;
+      const revisionChanged = revision !== undefined && currentRevision !== undefined && revision !== currentRevision;
+      if ((previous && previous.id !== source) || (!source && (draftBase.value !== usdToArsRate || revisionChanged))) {
+        throw new Error(STALE_RATE_MESSAGE);
+      }
+      if (!source && revision === undefined) {
+        const current = await readAdminExchangeRate();
+        revision = current.revision;
+        if (current.value != null) updateUsdToArsRate(current.value, current.version, revision);
+        const actualRate = current.value == null ? null : Number(current.value);
+        if (actualRate !== draftBase.value) throw new Error(STALE_RATE_MESSAGE);
+      }
       await adminWork.enqueue({ kind: 'rate', value: Number(newRate), keys: [rateKey],
-        revision: configMap?.usd_to_ars_revision ?? (confirmedRate == null ? 'missing' : undefined), source: previous?.id, after: previous ? [previous.id] : undefined });
+        revision, source, after: source ? [source] : undefined });
       onClose?.();
     } catch (cause) {
       error((cause instanceof Error && cause.message) || 'Error al actualizar la cotización.');

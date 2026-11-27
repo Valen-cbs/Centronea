@@ -4,6 +4,7 @@ import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.ts'
 import { getThumbnailKey } from '../../shared/photoVariants.ts';
 import { MAX_EDITABLE_IMAGE_BYTES } from '../../shared/mediaTransport.ts';
 import { resolveR2Photo } from '../_lib/r2PhotoUrls.ts';
+import { ADMIN_OPERATION_CLOCK_SKEW_MS, ADMIN_OPERATION_LIFETIME_MS } from '../../shared/adminOperationLifetime.ts';
 
 let cachedR2Client: S3Client | null = null;
 
@@ -111,22 +112,26 @@ export async function readImageForEditing(value: string): Promise<string> {
 /**
  * Sube una imagen al bucket R2.
  */
-export async function uploadImage(buffer: Buffer, mimeType: string, key: string): Promise<string> {
+export async function uploadImage(buffer: Buffer, mimeType: string, key: string, immutableRetry = false): Promise<string> {
   const r2 = getR2Client();
   const bucketName = process.env.R2_BUCKET_NAME;
   const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
 
   if (!bucketName || !publicBase) throw new HttpError(503, 'Almacenamiento no configurado.');
 
-  await r2.send(
-    new PutObjectCommand({
+  try {
+    await r2.send(new PutObjectCommand({
       Bucket: bucketName,
       Key: key,
       Body: buffer,
       ContentType: mimeType,
       CacheControl: 'public, max-age=31536000, immutable',
-    })
-  );
+      ...(immutableRetry ? { IfNoneMatch: '*' } : {}),
+    }));
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode;
+    if (!immutableRetry || status !== 412) throw error;
+  }
 
   return `${publicBase}/${key}`;
 }
@@ -137,17 +142,24 @@ interface ImageUpload {
 }
 
 /** Publica la URL original al completar ambas subidas. */
-export async function uploadImagePair(image: ImageUpload, thumbnail: ImageUpload, key: string) {
+export async function uploadImagePair(image: ImageUpload, thumbnail: ImageUpload, key: string, immutableRetry = false) {
   const thumbnailKey = getThumbnailKey(key);
   if (!thumbnailKey) throw new HttpError(400, 'Ruta de imagen inválida.');
   const results = await Promise.allSettled([
-    uploadImage(image.buffer, image.mimeType, key),
-    uploadImage(thumbnail.buffer, thumbnail.mimeType, thumbnailKey),
+    uploadImage(image.buffer, image.mimeType, key, immutableRetry),
+    uploadImage(thumbnail.buffer, thumbnail.mimeType, thumbnailKey, immutableRetry),
   ]);
   const failure = results.find(result => result.status === 'rejected');
   if (failure?.status === 'rejected') {
     const publicBase = (process.env.R2_PUBLIC_URL || '').replace(/\/$/, '');
     if (publicBase) {
+      if (immutableRetry) {
+        // Conservar la parte que pudo guardarse hasta que venza el plazo de reintento.
+        const notBefore = new Date(Date.now() + ADMIN_OPERATION_LIFETIME_MS + ADMIN_OPERATION_CLOCK_SKEW_MS).toISOString();
+        try { await enqueueMediaCleanup([`${publicBase}/${key}`], 'Subida incompleta.', notBefore); }
+        catch { console.error('[upload] No se pudo encolar la limpieza diferida de la imagen incompleta.'); }
+        throw failure.reason;
+      }
       // A failed PUT can have reached R2 before its response was interrupted.
       // The UUID is new, so compensating both keys cannot affect existing photos.
       try { await deleteImagesFromR2([`${publicBase}/${key}`]); }

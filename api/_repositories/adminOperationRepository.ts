@@ -1,5 +1,6 @@
 import { getSql } from '../_lib/db.ts';
 import { HttpError } from '../_lib/httpError.ts';
+import { ADMIN_OPERATION_LIFETIME_MS, ADMIN_OPERATION_RECEIPT_RETENTION_MS } from '../../shared/adminOperationLifetime.ts';
 
 type Sql = ReturnType<typeof getSql>;
 type Statement = ReturnType<Sql>;
@@ -9,6 +10,16 @@ export interface AdminOperation {
   version?: string;
   replayed?: boolean;
   trashDate?: string;
+}
+
+export async function pruneAdminOperationReceipts() {
+  const now = Date.now();
+  const cutoff = new Date(now - ADMIN_OPERATION_RECEIPT_RETENTION_MS).toISOString();
+  await getSql()`
+    DELETE FROM admin_operation_receipts WHERE committed_at < ${cutoff}::timestamptz
+      AND substring(id::text, 15, 1) = '7'
+      AND ('x' || replace(left(id::text, 13), '-', ''))::bit(48)::bigint < ${now - ADMIN_OPERATION_LIFETIME_MS}::bigint
+  `;
 }
 
 export function writeAdminOperation(
