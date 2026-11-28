@@ -48,7 +48,7 @@ describe('Pagination Unit & Component Tests', () => {
       render(<Pagination page={2} totalPages={5} onPageChange={vi.fn()} />);
 
       expect(screen.getByText(/Página/i)).toBeDefined();
-      expect(screen.getAllByText('2')).toHaveLength(2);
+      expect(screen.getByText('Página 2 de 5')).toBeDefined();
       expect(screen.getAllByText('5').length).toBeGreaterThanOrEqual(1);
 
       const activeBtn = screen.getByRole('button', { name: '2' });
@@ -92,18 +92,19 @@ describe('Pagination Unit & Component Tests', () => {
 
     it('handles first and last page quick jump buttons conditionally', () => {
       const onPageChange = vi.fn();
-      const { rerender } = render(<Pagination page={1} totalPages={5} onPageChange={onPageChange} />);
+      const { rerender } = render(<Pagination page={1} totalPages={12} onPageChange={onPageChange} />);
 
       // On page 1: "Primera página" is not rendered, "Última página" is rendered
       expect(screen.queryByRole('button', { name: 'Primera página' })).toBeNull();
       const lastBtn = screen.getByRole('button', { name: 'Última página' });
-      expect(lastBtn).toBeDefined();
+      expect(lastBtn.textContent).toBe('…');
+      expect(screen.getAllByRole('button', { name: /^\d+$/ })).toHaveLength(5);
 
       fireEvent.click(lastBtn);
-      expect(onPageChange).toHaveBeenCalledWith(5);
+      expect(onPageChange).toHaveBeenCalledWith(12);
 
-      // On last page (page 5): "Última página" is not rendered, "Primera página" is rendered
-      rerender(<Pagination page={5} totalPages={5} onPageChange={onPageChange} />);
+      // On last page: "Última página" is not rendered, "Primera página" is rendered
+      rerender(<Pagination page={12} totalPages={12} onPageChange={onPageChange} />);
       expect(screen.queryByRole('button', { name: 'Última página' })).toBeNull();
       const firstBtn = screen.getByRole('button', { name: 'Primera página' });
       expect(firstBtn).toBeDefined();
@@ -112,7 +113,7 @@ describe('Pagination Unit & Component Tests', () => {
       expect(onPageChange).toHaveBeenCalledWith(1);
 
       // On middle page (page 3): both are rendered
-      rerender(<Pagination page={3} totalPages={5} onPageChange={onPageChange} />);
+      rerender(<Pagination page={6} totalPages={12} onPageChange={onPageChange} />);
       expect(screen.getByRole('button', { name: 'Primera página' })).toBeDefined();
       expect(screen.getByRole('button', { name: 'Última página' })).toBeDefined();
     });

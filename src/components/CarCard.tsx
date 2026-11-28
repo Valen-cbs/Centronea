@@ -38,7 +38,8 @@ const matchesPhotoPreview = (candidate: string[] | null | undefined, preview: st
  * y delega el slider y lightbox a componentes especializados.
  */
 function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?: boolean }) {
-  const catalogReturn = catalogReturnFromLocation(useLocation());
+  const location = useLocation();
+  const catalogReturn = catalogReturnFromLocation(location);
   const detailPath = `/auto/${auto.id}`;
   const catalogPhotos = Array.isArray(auto.fotos) ? auto.fotos : EMPTY_PHOTOS;
   const totalPhotos = auto.fotos_total ?? catalogPhotos.length;
@@ -203,7 +204,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
               <Link
                 to={detailPath}
                 viewTransition
-                state={{ auto: { ...auto, fotos: photos }, catalogReturn }}
+                state={{ catalogKey: location.key, auto: { ...auto, fotos: photos }, catalogReturn }}
                 onMouseEnter={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
                 onTouchStart={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
                 className="rounded-sm transition-colors hover:text-accent-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:hover:text-accent-400"
@@ -239,7 +240,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
               <Link
                 to={detailPath}
                 viewTransition
-                state={{ auto: { ...auto, fotos: photos }, catalogReturn }}
+                state={{ catalogKey: location.key, auto: { ...auto, fotos: photos }, catalogReturn }}
                 onMouseEnter={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
                 onTouchStart={() => preloadCarDetail(auto.id, auto.revision, auto.photoRevision)}
                 aria-label={`Ver detalle de ${auto.marca} ${auto.modelo}`}

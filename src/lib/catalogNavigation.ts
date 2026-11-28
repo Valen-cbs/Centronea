@@ -6,3 +6,13 @@ export function safeCatalogReturn(value: unknown) {
 export function catalogReturnFromLocation(location: { pathname: string; search: string; hash: string }) {
   return location.pathname === '/' ? `/${location.search}${location.hash}` : '/';
 }
+
+let lastCatalogPosition: { key: string; top: number } | undefined;
+
+export function rememberCatalogPosition(key: string) {
+  lastCatalogPosition = { key, top: window.scrollY };
+}
+
+export function catalogPosition(key: unknown) {
+  return lastCatalogPosition?.key === key ? lastCatalogPosition?.top : undefined;
+}

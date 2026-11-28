@@ -40,7 +40,7 @@ export default function HeroSlide({ car, priority = false }: { car: HeroCar; pri
   return (
     <Link
       to={`/auto/${car.id}`}
-      state={{ auto: car, catalogReturn: catalogReturnFromLocation(location) }}
+      state={{ catalogKey: location.key, auto: car, catalogReturn: catalogReturnFromLocation(location) }}
       viewTransition
       onPointerDown={handlePointerDown}
       onClick={handleClick}

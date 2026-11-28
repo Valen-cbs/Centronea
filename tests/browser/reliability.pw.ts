@@ -14,11 +14,11 @@ function deferredGate() {
   return { promise, resolve };
 }
 
-async function mockFleet(page: Pick<Page, 'route'>, origin: string) {
+async function mockFleet(page: Pick<Page, 'route'>, origin: string, count = 24) {
   const originalPhoto = `${origin}/fixtures/original.png`;
   const uploadedPhoto = `${origin}/fixtures/uploaded.png`;
   const alternatePhoto = `${origin}/fixtures/alternate.png`;
-  const rows = Array.from({ length: 24 }, (_, index) => ({
+  const rows = Array.from({ length: count }, (_, index) => ({
     id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     marca: 'Ford', modelo: `Prueba ${index + 1}`, anio: 2022, estado: 'Usado', tipo_vehiculo: 'auto',
     sold_at: null as string | null, kilometros: 1000 + index, precio: 28500 - index * 100, fotos: [originalPhoto], fotos_total: 1, revision: '1',
@@ -199,6 +199,63 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL('/admin');
 }
+
+for (const surface of ['catálogo', 'admin']) {
+  test(`limita el paginador a cinco números en ${surface} a 320 px`, async ({ page, baseURL }) => {
+    await mockFleet(page, String(baseURL), 84);
+    await page.setViewportSize({ width: 320, height: 760 });
+    if (surface === 'admin') await login(page);
+    await page.goto(surface === 'admin' ? '/admin/vehiculos' : '/?sortBy=price_desc');
+    const nav = page.getByRole('navigation', { name: 'Paginación' }).filter({ visible: true }).first();
+    const numbers = nav.getByRole('button', { name: /^\d+$/ });
+    await expect(numbers).toHaveText(['1', '2', '3', '4', '5']);
+    await nav.getByRole('button', { name: 'Última página' }).click();
+    await expect(numbers).toHaveText(['3', '4', '5', '6', '7']);
+    await nav.getByRole('button', { name: '4', exact: true }).click();
+    await expect(numbers).toHaveText(['2', '3', '4', '5', '6']);
+    expect(await nav.getByRole('button').evaluateAll(buttons => buttons.every(button => {
+      const rect = button.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= window.innerWidth;
+    }))).toBe(true);
+  });
+}
+
+test('vuelve a la misma posición del catálogo con el enlace y con Atrás', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  await page.goto('/?sortBy=price_desc');
+  const link = page.getByRole('link', { name: 'Ver detalle de Ford Prueba 1', exact: true });
+  for (const browserBack of [false, true]) {
+    await link.scrollIntoViewIfNeeded();
+    const top = await page.evaluate(() => window.scrollY);
+    expect(top).toBeGreaterThan(0);
+    await link.click();
+    const back = page.getByRole('link', { name: 'Volver al catálogo' });
+    await expect(back).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    if (browserBack) await page.goBack();
+    else await back.click();
+    await expect(page).toHaveURL('/?sortBy=price_desc');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(top, 0);
+  }
+});
+
+test('el doble toque amplía sobre el punto elegido y permite volver al encuadre', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  await page.goto('/?sortBy=price_desc');
+  await page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true }).click();
+  const stage = page.locator('[data-gallery-stage]');
+  const photo = stage.locator('[data-active-photo]');
+  await expect.poll(() => photo.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const matrix = () => photo.evaluate(img => {
+    const value = new DOMMatrixReadOnly(getComputedStyle(img.parentElement!).transform);
+    return { scale: value.a, x: value.e };
+  });
+  await stage.dblclick({ position: { x: 85, y: 320 } });
+  await expect.poll(async () => (await matrix()).scale).toBeCloseTo(2.2);
+  await expect.poll(async () => (await matrix()).x).toBeGreaterThan(0);
+  await stage.dblclick({ position: { x: 85, y: 320 } });
+  await expect.poll(matrix).toEqual({ scale: 1, x: 0 });
+});
 
 test('la ficha móvil descarga las variantes livianas sin anticipar los originales', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });

@@ -2,9 +2,10 @@ import { useConfig } from '../contexts/ConfigContext.jsx';
 import { MIX_CONFIG_KEY, readCatalogMix } from '../../shared/catalogMix.js';
 import type { CatalogFilters } from '../types/catalog.js';
 import { DEFAULT_PAGE_SIZE, MIGUEL_WHATSAPP_PHONE } from '../../shared/constants.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
+import { catalogPosition, rememberCatalogPosition } from '../lib/catalogNavigation.js';
 import CatalogSection from '../components/CatalogSection.jsx';
 import SearchBar from '../components/SearchBar.jsx';
 import VehicleTypeFilters from '../components/VehicleTypeFilters.jsx';
@@ -148,15 +149,21 @@ export default function Home() {
     scrollToSection('catalogo', options);
   }, []);
 
+  const [returnPosition] = useState(() => ({ key: location.key, top: catalogPosition(location.key) }));
+  const restoring = returnPosition.key === location.key && returnPosition.top !== undefined;
+  useLayoutEffect(() => {
+    if (restoring && !loading) window.scrollTo({ top: returnPosition.top, behavior: 'instant' });
+  }, [restoring, returnPosition, loading]);
+
   // Hash link smooth scroll (e.g. #catalogo)
   useEffect(() => {
-    if (!location.hash) return;
+    if (!location.hash || restoring) return;
     const id = location.hash.replace('#', '');
     const tid = window.setTimeout(() => {
       scrollToSection(id);
     }, 120);
     return () => window.clearTimeout(tid);
-  }, [location.hash, loading]);
+  }, [location.hash, loading, restoring]);
 
   const handlePageChange = useCallback(
     (nextPage: number) => {
@@ -204,7 +211,11 @@ export default function Home() {
   }, [applyCatalogFilters]);
 
   return (
-    <div className="space-y-2.5 sm:space-y-5">
+    <div className="space-y-2.5 sm:space-y-5" onClickCapture={event => {
+      if (!event.defaultPrevented && event.target instanceof Element && event.target.closest('a[href^="/auto/"]')) {
+        rememberCatalogPosition(location.key);
+      }
+    }}>
       <div className="section-shell landing-desktop-wide">
         <HeroSection
           heroCars={heroCars}
