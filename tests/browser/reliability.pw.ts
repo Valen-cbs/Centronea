@@ -501,6 +501,56 @@ test('permite reintentar una miniatura fallida sin bloquear la galería', async 
   await expect(dialog.getByRole('button', { name: 'Miniatura 3' })).toHaveAttribute('aria-current', 'true');
 });
 
+test('la primera apertura táctil mantiene el encuadre durante toda la transición', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 },
+    isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+  const gallery = deferredGate();
+  try {
+    const page = await context.newPage();
+    const fleet = await mockFleet(page, String(baseURL));
+    fleet.setGallery([fleet.originalPhoto, fleet.alternatePhoto, fleet.uploadedPhoto]);
+    await page.route('**/api/autos/*/fotos', async route => {
+      await gallery.promise;
+      await route.fallback();
+    });
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const stage = document.querySelector('[data-gallery-stage]');
+        const animation = stage?.getAnimations()[0];
+        if (animation) {
+          animation.pause();
+          animation.currentTime = 0;
+          observer.disconnect();
+        }
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    });
+    await page.goto('/?sortBy=price_desc');
+    await page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+    const stage = dialog.locator('[data-gallery-stage]');
+    await expect(dialog.getByRole('button', { name: 'Imagen siguiente' })).toBeVisible();
+    const frames = await stage.evaluate(element => {
+      const animation = element.getAnimations()[0];
+      if (!animation) throw new Error('No se encontró la transición de apertura');
+      const duration = animation.effect?.getComputedTiming().duration;
+      const first = element.getBoundingClientRect().toJSON();
+      animation.finish();
+      return { first, last: element.getBoundingClientRect().toJSON(), duration };
+    });
+    expect(frames.first).toEqual(frames.last);
+    expect(frames.duration).toBeLessThanOrEqual(100);
+    const next = dialog.getByRole('button', { name: 'Imagen siguiente' });
+    await expect(next).toBeDisabled();
+    gallery.resolve();
+    await expect(next).toBeEnabled();
+    await expect.poll(() => stage.evaluate(element => element.getBoundingClientRect().toJSON())).toEqual(frames.last);
+  } finally {
+    gallery.resolve();
+    await context.close();
+  }
+});
+
 test('responde a deslizamientos seguidos, pellizco y doble toque en móvil', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 },
     isMobile: true, hasTouch: true, deviceScaleFactor: 3 });

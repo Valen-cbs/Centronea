@@ -16,6 +16,7 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
     urls.map((_, index) => prepared[index] ? true : null));
   const images = useRef<(HTMLImageElement | null)[]>([]);
   const thumbs = useRef<HTMLDivElement>(null);
+  const previousIndex = useRef<number>(undefined);
   const lifetime = useRef<AbortController>(null);
   const retries = useRef(new Set<number>());
 
@@ -34,9 +35,12 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
   useLayoutEffect(() => {
     const container = thumbs.current;
     const thumb = container?.querySelector<HTMLButtonElement>('[aria-current="true"]');
-    if (container && thumb) container.scrollTo?.({
+    if (!container || !thumb) return;
+    const animate = previousIndex.current !== undefined && previousIndex.current !== currentIndex && !reducedMotion;
+    previousIndex.current = currentIndex;
+    container.scrollTo?.({
       left: Math.max(0, thumb.offsetLeft - (container.clientWidth - thumb.clientWidth) / 2),
-      behavior: reducedMotion ? 'auto' : 'smooth',
+      behavior: animate ? 'smooth' : 'instant',
     });
   }, [currentIndex, reducedMotion]);
 
