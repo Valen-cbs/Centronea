@@ -501,7 +501,7 @@ test('permite reintentar una miniatura fallida sin bloquear la galería', async 
   await expect(dialog.getByRole('button', { name: 'Miniatura 3' })).toHaveAttribute('aria-current', 'true');
 });
 
-test('la primera apertura táctil mantiene el encuadre durante toda la transición', async ({ browser, baseURL }) => {
+test('la apertura táctil mantiene la foto centrada y las miniaturas al pie con las barras del navegador recogidas', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 },
     isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
   const gallery = deferredGate();
@@ -526,10 +526,37 @@ test('la primera apertura táctil mantiene el encuadre durante toda la transici�
       observer.observe(document, { childList: true, subtree: true });
     });
     await page.goto('/?sortBy=price_desc');
+    const session = await context.newCDPSession(page);
+    await session.send('Emulation.setSmallViewportHeightDifferenceOverride', { difference: 120 });
+    expect(await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;height:100svh';
+      document.body.append(probe);
+      const gap = window.visualViewport!.height - probe.offsetHeight;
+      probe.remove();
+      return gap;
+    })).toBe(120);
     await page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true }).tap();
     const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
     const stage = dialog.locator('[data-gallery-stage]');
-    await expect(dialog.getByRole('button', { name: 'Imagen siguiente' })).toBeVisible();
+    const next = dialog.getByRole('button', { name: 'Imagen siguiente' });
+    await expect(next).toBeVisible();
+    const layout = await next.evaluate(button => {
+      const footer = button.parentElement!.getBoundingClientRect();
+      const viewer = button.closest('[role="dialog"]')!;
+      const stage = viewer.querySelector('[data-gallery-stage]')!.getBoundingClientRect();
+      const header = viewer.querySelector('[aria-label="Cerrar galería"]')!.parentElement!.getBoundingClientRect();
+      return {
+        footerGap: window.visualViewport!.height - footer.bottom,
+        stageTop: stage.top,
+        headerBottom: header.bottom,
+        stageBottom: stage.bottom,
+        footerTop: footer.top,
+      };
+    });
+    expect(layout.footerGap).toBeCloseTo(0);
+    expect(layout.stageTop).toBeCloseTo(layout.headerBottom);
+    expect(layout.stageBottom).toBeCloseTo(layout.footerTop);
     const frames = await stage.evaluate(element => {
       const animation = element.getAnimations()[0];
       if (!animation) throw new Error('No se encontró la transición de apertura');
@@ -540,7 +567,6 @@ test('la primera apertura táctil mantiene el encuadre durante toda la transici�
     });
     expect(frames.first).toEqual(frames.last);
     expect(frames.duration).toBeLessThanOrEqual(100);
-    const next = dialog.getByRole('button', { name: 'Imagen siguiente' });
     await expect(next).toBeDisabled();
     gallery.resolve();
     await expect(next).toBeEnabled();

@@ -317,13 +317,6 @@ textarea.admin-input {
 }
 
 
-@media (hover: none) and (pointer: coarse) {
-  .gallery-viewport {
-    /* Mantener el encuadre si cambia la altura de las barras del navegador. */
-    height: 100svh;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .gallery-photo-entrance {
     animation: gallery-photo-entrance 90ms ease-out;

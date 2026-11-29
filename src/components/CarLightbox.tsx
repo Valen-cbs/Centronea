@@ -340,53 +340,51 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const control = 'flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-zinc-900 text-white transition-colors hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400';
   return createPortal(
     <motion.div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Galería de ${autoTitle}`}
-      className="fixed inset-0 z-[9999] isolate overflow-hidden text-white select-none overscroll-none"
-      style={{ opacity }}>
+      className="fixed inset-0 z-[9999] isolate flex h-dvh flex-col overflow-hidden text-white select-none overscroll-none"
+      style={{ opacity, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <motion.div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[#090909]" style={{ opacity: backdropOpacity }} />
-      <div className="gallery-viewport flex h-dvh flex-col" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        <div className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 sm:px-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <ImageIcon className="h-4 w-4 shrink-0 text-amber-400" />
-            <span className="truncate text-sm font-medium text-zinc-200">{autoTitle}</span>
-          </div>
-          <span className="ml-auto shrink-0 text-xs tabular-nums text-zinc-400" aria-live="polite">{currentIndex + 1} de {totalCount || photos.length}</span>
-          {onEdit && <button type="button" className={`${control} sm:w-auto sm:gap-2 sm:px-4`}
-            aria-label="Recortar imagen" title="Recortar imagen" onClick={() => onEdit(currentIndex)}>
-            <Crop className="h-4 w-4 text-amber-300" aria-hidden="true" />
-            <span className="hidden text-xs font-medium sm:inline">Recortar</span>
-          </button>}
-          <button ref={closeRef} type="button" className={control} aria-label="Cerrar galería" onClick={onClose}><X className="h-5 w-5" /></button>
+      <div className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <ImageIcon className="h-4 w-4 shrink-0 text-amber-400" />
+          <span className="truncate text-sm font-medium text-zinc-200">{autoTitle}</span>
         </div>
-        {feedback && <div className="shrink-0 border-b border-white/10 px-3 py-2 text-sm sm:px-5">{feedback}</div>}
-        <div ref={stageRef} data-gallery-stage className="gallery-photo-entrance relative min-h-0 flex-1 overflow-hidden touch-none"
-          onPointerDown={start} onPointerMove={move} onPointerUp={finish}
-          onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)}
-          onWheel={event => {
-            zoomAnimation.current?.stop();
-            const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? event.currentTarget.clientHeight : 1);
-            zoomTo(scale.get() * Math.exp(-delta * 0.0025), zoomOrigin({ x: event.clientX, y: event.clientY }));
-          }}
-          style={{ cursor: zoomed ? 'move' : multiple ? 'grab' : 'default' }}>
-          <motion.div ref={trackRef} style={{ x, y: photoY }} className="absolute inset-0 will-change-transform">
-            {(multiple ? [0, 1, -1] : [0]).map(offset => {
-              const index = wrap(currentIndex + offset);
-              const source = photos[index];
-              if (!source) return null;
-              const mirrored = photos.length === 2 && offset === -1;
-              return <LightboxPhoto key={JSON.stringify([index, source, mirrored])}
-                original={photoDisplayUrl(source)} preview={catalogPhotoUrl(source)} title={autoTitle} offset={offset}
-                requestOriginal={offset === 0 || canWarmNeighbors} onActiveOriginalSettled={setSettledOriginal}
-                transform={offset === 0 ? { scale, x: panX, y: panY } : undefined} />;
-            })}
-          </motion.div>
-        </div>
-        {(multiple || totalCount > 1) && <div className="flex shrink-0 items-center gap-2 border-t border-white/10 px-2 py-2 sm:gap-4 sm:px-5">
-          <button type="button" className={control} aria-label="Imagen anterior" disabled={!multiple} onClick={() => navigate(wrap(currentIndex - 1))}><ChevronLeft className="h-5 w-5" /></button>
-          <GalleryThumbnailStrip photos={photos} currentIndex={currentIndex}
-            onNavigate={index => navigate(index, 'thumbnail')} reducedMotion={reducedMotion} />
-          <button type="button" className={control} aria-label="Imagen siguiente" disabled={!multiple} onClick={() => navigate(wrap(currentIndex + 1))}><ChevronRight className="h-5 w-5" /></button>
-        </div>}
+        <span className="ml-auto shrink-0 text-xs tabular-nums text-zinc-400" aria-live="polite">{currentIndex + 1} de {totalCount || photos.length}</span>
+        {onEdit && <button type="button" className={`${control} sm:w-auto sm:gap-2 sm:px-4`}
+          aria-label="Recortar imagen" title="Recortar imagen" onClick={() => onEdit(currentIndex)}>
+          <Crop className="h-4 w-4 text-amber-300" aria-hidden="true" />
+          <span className="hidden text-xs font-medium sm:inline">Recortar</span>
+        </button>}
+        <button ref={closeRef} type="button" className={control} aria-label="Cerrar galería" onClick={onClose}><X className="h-5 w-5" /></button>
       </div>
+      {feedback && <div className="shrink-0 border-b border-white/10 px-3 py-2 text-sm sm:px-5">{feedback}</div>}
+      <div ref={stageRef} data-gallery-stage className="gallery-photo-entrance relative min-h-0 flex-1 overflow-hidden touch-none"
+        onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+        onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)}
+        onWheel={event => {
+          zoomAnimation.current?.stop();
+          const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? event.currentTarget.clientHeight : 1);
+          zoomTo(scale.get() * Math.exp(-delta * 0.0025), zoomOrigin({ x: event.clientX, y: event.clientY }));
+        }}
+        style={{ cursor: zoomed ? 'move' : multiple ? 'grab' : 'default' }}>
+        <motion.div ref={trackRef} style={{ x, y: photoY }} className="absolute inset-0 will-change-transform">
+          {(multiple ? [0, 1, -1] : [0]).map(offset => {
+            const index = wrap(currentIndex + offset);
+            const source = photos[index];
+            if (!source) return null;
+            const mirrored = photos.length === 2 && offset === -1;
+            return <LightboxPhoto key={JSON.stringify([index, source, mirrored])}
+              original={photoDisplayUrl(source)} preview={catalogPhotoUrl(source)} title={autoTitle} offset={offset}
+              requestOriginal={offset === 0 || canWarmNeighbors} onActiveOriginalSettled={setSettledOriginal}
+              transform={offset === 0 ? { scale, x: panX, y: panY } : undefined} />;
+          })}
+        </motion.div>
+      </div>
+      {(multiple || totalCount > 1) && <div className="flex shrink-0 items-center gap-2 border-t border-white/10 px-2 py-2 sm:gap-4 sm:px-5">
+        <button type="button" className={control} aria-label="Imagen anterior" disabled={!multiple} onClick={() => navigate(wrap(currentIndex - 1))}><ChevronLeft className="h-5 w-5" /></button>
+        <GalleryThumbnailStrip photos={photos} currentIndex={currentIndex}
+          onNavigate={index => navigate(index, 'thumbnail')} reducedMotion={reducedMotion} />
+        <button type="button" className={control} aria-label="Imagen siguiente" disabled={!multiple} onClick={() => navigate(wrap(currentIndex + 1))}><ChevronRight className="h-5 w-5" /></button>
+      </div>}
     </motion.div>, document.body,
   );
 }
