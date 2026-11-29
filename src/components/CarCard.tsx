@@ -13,7 +13,7 @@ import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
 import LazyCarLightbox from './LazyCarLightbox.jsx';
-import { warmCarLightbox } from '../lib/loadCarLightbox.js';
+import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 const EMPTY_PHOTOS: string[] = [];
@@ -51,6 +51,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
   const navigationRequestRef = useRef(0);
+  const articleRef = useRef<HTMLElement>(null);
   const photoContextRef = useRef({ source: photoSource });
 
   // Una revalidación con el mismo preview conserva las fotos ya cargadas. Cambios de
@@ -112,9 +113,20 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
 
   // Solo las interacciones solicitan la galería restante; el catálogo trae el preview.
   const prefetchPhotos = () => {
-    warmCarLightbox(photos.length === totalPhotos ? photos : EMPTY_PHOTOS);
-    void loadGalleryPhotos().then(loaded => warmCarLightbox(loaded));
+    warmCarLightbox(photos);
+    if (photos.length < totalPhotos) void loadGalleryPhotos().then(loaded => warmCarLightbox(loaded));
   };
+  useEffect(() => {
+    if (!priority || !articleRef.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void loadCarLightbox().catch(() => {});
+    }, { rootMargin: '240px' });
+    observer.observe(articleRef.current);
+    return () => observer.disconnect();
+  }, [priority]);
+
   useEffect(() => {
     if (!priority || photos.length !== totalPhotos) return;
     const timer = window.setTimeout(() => warmCarLightbox(photos), 700);
@@ -170,6 +182,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   return (
     <>
       <article
+        ref={articleRef}
         onMouseEnter={prefetchPhotos}
         onFocus={prefetchPhotos}
         style={{

@@ -8,9 +8,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CarLightbox from '../../src/components/CarLightbox.jsx';
 
 vi.mock('../../src/services/galleryPreviews.js', () => ({
-  hasPreparedGalleryPreviews: () => false,
-  prepareGalleryPreviews: async (targets: { image: HTMLImageElement; url: string }[]) => targets.map(({ image, url }) => {
+  readPreparedGalleryPreviews: () => [],
+  prepareGalleryPreviews: async (targets: { image: HTMLImageElement; url: string }[], _signal: AbortSignal, onSettled: (index: number, ready: boolean) => void) => targets.map(({ image, url }, index) => {
     image.src = url;
+    onSettled(index, true);
     return true;
   }),
 }));

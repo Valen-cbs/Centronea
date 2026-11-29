@@ -511,7 +511,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
     const stage = dialog.locator('[data-gallery-stage]');
     await expect(stage).toBeVisible();
-    await expect(dialog).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'gallery-entrance');
+    await expect(stage).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'gallery-photo-entrance');
     const bounds = await stage.boundingBox();
     if (!bounds) throw new Error('Falta la foto activa');
     const x = Math.round(bounds.x + bounds.width / 2);
@@ -544,8 +544,10 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   });
 }
 
-test('abre la portada de la galería mientras el módulo del visor todavía se descarga', async ({ page, baseURL }) => {
-  await mockFleet(page, String(baseURL));
+test('abre un solo visor con la tira visible aunque el módulo se demore', async ({ page, baseURL }) => {
+  const origin = String(baseURL);
+  const fleet = await mockFleet(page, origin);
+  fleet.setGallery([fleet.originalPhoto, fleet.alternatePhoto, fleet.uploadedPhoto], true);
   const moduleGate = deferredGate();
   const started = deferredGate();
   await page.route('**/assets/CarLightbox-*.js', async route => {
@@ -559,12 +561,16 @@ test('abre la portada de la galería mientras el módulo del visor todavía se d
   try {
     await target.click();
     await started.promise;
-    await expect(dialog.getByRole('img', { name: 'Ford Prueba 1', exact: true })).toBeVisible();
-    await expect(dialog.locator('[data-gallery-stage]')).toHaveCount(0);
-    await dialog.evaluate(async cover => { await Promise.all(cover.getAnimations().map(effect => effect.finished)); });
+    await expect(dialog).toHaveCount(0);
+    await expect(target).toBeVisible();
+    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden');
   } finally { moduleGate.resolve(); }
   await expect(dialog.locator('[data-gallery-stage]')).toBeVisible();
-  expect(await dialog.evaluate(viewer => viewer.getAnimations().length)).toBe(0);
+  await expect(dialog.getByRole('button', { name: 'Miniatura 3', exact: true })).toBeEnabled();
+  await expect(dialog).toHaveCSS('opacity', '1');
+  await expect(dialog).toHaveCSS('transform', 'none');
+  await dialog.getByRole('button', { name: 'Imagen siguiente' }).click();
+  await expect(dialog.getByText('2 de 3')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(target).toBeFocused();

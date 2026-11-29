@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { catalogPhotoUrl } from '../lib/photoDisplayUrl.js';
-import { hasPreparedGalleryPreviews, prepareGalleryPreviews, retryGalleryPreview } from '../services/galleryPreviews.js';
+import { readPreparedGalleryPreviews, prepareGalleryPreviews, retryGalleryPreview } from '../services/galleryPreviews.js';
 
 interface ThumbnailStripProps {
   photos: string[];
@@ -11,10 +11,9 @@ interface ThumbnailStripProps {
 
 function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: ThumbnailStripProps) {
   const [urls] = useState(() => photos.map(catalogPhotoUrl));
-  const [loaded, setLoaded] = useState<(boolean | null)[]>(() => {
-    const ready = hasPreparedGalleryPreviews(photos);
-    return photos.map(() => ready ? true : null);
-  });
+  const [prepared] = useState(() => readPreparedGalleryPreviews(photos));
+  const [loaded, setLoaded] = useState<(boolean | null)[]>(() =>
+    urls.map((_, index) => prepared[index] ? true : null));
   const images = useRef<(HTMLImageElement | null)[]>([]);
   const thumbs = useRef<HTMLDivElement>(null);
   const lifetime = useRef<AbortController>(null);
@@ -23,19 +22,14 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    const targets = images.current.flatMap((image, index) => image ? [{ image, url: urls[index] }] : []);
-    if (loaded.every(Boolean)) return () => controller.abort();
+    const targets = images.current.flatMap((image, index) =>
+      image && !prepared[index] ? [{ image, url: urls[index], position: index }] : []);
     void prepareGalleryPreviews(targets, controller.signal, (index, ready) => {
-      setLoaded(current => current.map((value, position) => position === index ? ready : value));
-    }).then(result => {
-      if (!controller.signal.aborted) {
-        setLoaded(current => current.map((value, index) => value === null ? result[index] : value));
-      }
+      const position = targets[index].position;
+      setLoaded(current => current.map((value, slot) => slot === position ? ready : value));
     });
     return () => controller.abort();
-  // Sólo se prepara al montar este lote. Los reintentos se gestionan por separado.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urls]);
+  }, [prepared, urls]);
 
   useLayoutEffect(() => {
     const container = thumbs.current;

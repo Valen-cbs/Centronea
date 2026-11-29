@@ -1,5 +1,5 @@
 import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
-import type { PointerEvent, ReactNode, RefObject } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
 import { ChevronLeft, ChevronRight, Crop, ImageIcon, X } from 'lucide-react';
@@ -9,7 +9,6 @@ import { motion, useMotionValue, useTransform, animate, useReducedMotion } from 
 import type { MotionStyle } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 import GalleryThumbnailStrip from './GalleryThumbnailStrip.jsx';
-import { useGalleryEntrance } from '../hooks/useGalleryEntrance.js';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
 
 export { warmGalleryPreviews } from '../services/galleryPreviews.js';
@@ -78,8 +77,8 @@ function LightboxPhoto({ original, preview, title, offset, transform, requestOri
 }
 
 export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex = 0,
-  onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null, feedback, openedAt,
-}: LightboxProps & { openedAt?: RefObject<number | null> }) {
+  onNavigate, autoTitle = '', totalCount = 0, carId = '', onEdit = null, feedback,
+}: LightboxProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -107,8 +106,6 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   // Preparar los originales vecinos después de que termine la foto que se está viendo.
   // Las miniaturas contiguas ya pueden mostrarse durante el gesto.
   const canWarmNeighbors = Boolean(settledOriginal && settledOriginal === photoDisplayUrl(photos[wrap(currentIndex)]));
-
-  useGalleryEntrance(dialogRef, isOpen, openedAt);
 
   const reset = useCallback(() => {
     zoomAnimation.current?.stop();
@@ -283,7 +280,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const control = 'flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-zinc-900 text-white transition-colors hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400';
   return createPortal(
     <motion.div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Galería de ${autoTitle}`}
-      className="gallery-entrance fixed inset-0 z-[9999] flex h-dvh flex-col overflow-hidden bg-[#090909] text-white select-none"
+      className="fixed inset-0 z-[9999] flex h-dvh flex-col overflow-hidden bg-[#090909] text-white select-none"
       style={{ opacity, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">

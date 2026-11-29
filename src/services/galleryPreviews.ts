@@ -8,7 +8,7 @@ interface PreviewTarget {
   url: string;
 }
 
-let prepared: { key: string; images: HTMLImageElement[] } | undefined;
+let prepared: { key: string; images: (HTMLImageElement | undefined)[] } | undefined;
 let warmup: { key: string; controller: AbortController } | undefined;
 
 function loadPreview({ image, url }: PreviewTarget, signal: AbortSignal, decode: boolean) {
@@ -64,7 +64,7 @@ async function loadBatch(count: number, signal: AbortSignal, load: (index: numbe
   return loaded;
 }
 
-/** Aprovecha la caché HTTP del navegador y libera cada imagen al completar la precarga. */
+/** Conserva las miniaturas decodificadas de la galería más reciente, hasta el límite de precarga. */
 export async function warmGalleryPreviews(photos: readonly string[]) {
   if (photos.length < 2) return;
   const urls = photos.map(catalogPhotoUrl);
@@ -74,25 +74,29 @@ export async function warmGalleryPreviews(photos: readonly string[]) {
   warmup?.controller.abort();
   prepared = undefined;
   const candidate = { key, controller: new AbortController() };
-  const images: HTMLImageElement[] = [];
+  const images = Array<HTMLImageElement | undefined>(Math.min(urls.length, 20)).fill(undefined);
+  prepared = { key, images };
   warmup = candidate;
   try {
     // Crear las imágenes por demanda evita retener todo el lote fuera del visor.
-    const results = await loadBatch(Math.min(urls.length, 20), candidate.controller.signal, (index, signal) => {
+    await loadBatch(images.length, candidate.controller.signal, async (index, signal) => {
       const image = new Image();
       image.fetchPriority = 'low';
-      images[index] = image;
-      return loadPreview({ image, url: urls[index] }, signal, true);
+      const ready = await loadPreview({ image, url: urls[index] }, signal, true);
+      if (ready) images[index] = image;
+      return ready;
     });
-    if (!candidate.controller.signal.aborted && results.length === urls.length && results.every(Boolean)) prepared = { key, images };
   } finally {
-    if (warmup === candidate) warmup = undefined;
+    if (warmup === candidate) {
+      warmup = undefined;
+      if (!images.some(Boolean)) prepared = undefined;
+    }
   }
 }
 
-export function hasPreparedGalleryPreviews(photos: readonly string[]) {
-  return prepared?.key === JSON.stringify(photos.map(catalogPhotoUrl)) &&
-    prepared.images.every(image => image.complete && image.naturalWidth > 0);
+export function readPreparedGalleryPreviews(photos: readonly string[]) {
+  if (prepared?.key !== JSON.stringify(photos.map(catalogPhotoUrl))) return [];
+  return prepared.images.map(image => Boolean(image?.complete && image.naturalWidth > 0));
 }
 
 export function prepareGalleryPreviews(targets: readonly PreviewTarget[], signal: AbortSignal, onSettled?: (index: number, loaded: boolean) => void) {
