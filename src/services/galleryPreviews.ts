@@ -43,31 +43,30 @@ function loadPreview({ image, url }: PreviewTarget, signal: AbortSignal, decode:
 }
 
 async function loadBatch(count: number, signal: AbortSignal, load: (index: number, signal: AbortSignal) => Promise<boolean>) {
-  const batch = new AbortController();
-  const cancel = () => batch.abort();
-  if (signal.aborted) batch.abort();
-  else signal.addEventListener('abort', cancel, { once: true });
-  const deadline = setTimeout(cancel, PREVIEW_DEADLINE_MS);
   const loaded = Array<boolean>(count).fill(false);
   let index = 0;
   async function next() {
-    while (!batch.signal.aborted && index < count) {
+    while (!signal.aborted && index < count) {
       const position = index++;
-      loaded[position] = await load(position, batch.signal);
+      const task = new AbortController();
+      const cancel = () => task.abort();
+      signal.addEventListener('abort', cancel, { once: true });
+      const deadline = setTimeout(cancel, PREVIEW_DEADLINE_MS);
+      try {
+        loaded[position] = await load(position, task.signal);
+      } finally {
+        clearTimeout(deadline);
+        signal.removeEventListener('abort', cancel);
+      }
     }
   }
-  try {
-    await Promise.all(Array.from({ length: Math.min(count, CONCURRENT_PREVIEWS) }, next));
-    return loaded;
-  } finally {
-    clearTimeout(deadline);
-    signal.removeEventListener('abort', cancel);
-  }
+  await Promise.all(Array.from({ length: Math.min(count, CONCURRENT_PREVIEWS) }, next));
+  return loaded;
 }
 
 /** Aprovecha la caché HTTP del navegador y libera cada imagen al completar la precarga. */
 export async function warmGalleryPreviews(photos: readonly string[]) {
-  if (photos.length < 2 || photos.length > 20) return;
+  if (photos.length < 2) return;
   const urls = photos.map(catalogPhotoUrl);
   if (photos.some((photo, index) => urls[index] === photoDisplayUrl(photo))) return;
   const key = JSON.stringify(urls);
@@ -79,13 +78,13 @@ export async function warmGalleryPreviews(photos: readonly string[]) {
   warmup = candidate;
   try {
     // Crear las imágenes por demanda evita retener todo el lote fuera del visor.
-    const results = await loadBatch(urls.length, candidate.controller.signal, (index, signal) => {
+    const results = await loadBatch(Math.min(urls.length, 20), candidate.controller.signal, (index, signal) => {
       const image = new Image();
       image.fetchPriority = 'low';
       images[index] = image;
       return loadPreview({ image, url: urls[index] }, signal, true);
     });
-    if (!candidate.controller.signal.aborted && results.every(Boolean)) prepared = { key, images };
+    if (!candidate.controller.signal.aborted && results.length === urls.length && results.every(Boolean)) prepared = { key, images };
   } finally {
     if (warmup === candidate) warmup = undefined;
   }
@@ -96,9 +95,13 @@ export function hasPreparedGalleryPreviews(photos: readonly string[]) {
     prepared.images.every(image => image.complete && image.naturalWidth > 0);
 }
 
-export function prepareGalleryPreviews(targets: readonly PreviewTarget[], signal: AbortSignal) {
+export function prepareGalleryPreviews(targets: readonly PreviewTarget[], signal: AbortSignal, onSettled?: (index: number, loaded: boolean) => void) {
   if (warmup && warmup.key !== JSON.stringify(targets.map(target => target.url))) warmup.controller.abort();
-  return loadBatch(targets.length, signal, (index, batchSignal) => loadPreview(targets[index], batchSignal, true));
+  return loadBatch(targets.length, signal, async (index, batchSignal) => {
+    const loaded = await loadPreview(targets[index], batchSignal, true);
+    if (!signal.aborted) onSettled?.(index, loaded);
+    return loaded;
+  });
 }
 
 export async function retryGalleryPreview(target: PreviewTarget, signal: AbortSignal) {

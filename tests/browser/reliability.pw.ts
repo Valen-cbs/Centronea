@@ -389,7 +389,7 @@ test('el visor del catálogo muestra las miniaturas mientras llegan los original
 });
 
 for (const surface of ['catálogo', 'admin']) {
-  test(`muestra las miniaturas juntas en ${surface} aunque lleguen en momentos diferentes`, async ({ page, baseURL }) => {
+  test(`muestra las miniaturas disponibles en ${surface} aunque otras se demoren`, async ({ page, baseURL }) => {
     const origin = String(baseURL);
     const fleet = await mockFleet(page, origin);
     const photos = Array.from({ length: 8 }, (_, index) =>
@@ -422,13 +422,37 @@ for (const surface of ['catálogo', 'admin']) {
       await previewRequested.promise;
       await expect.poll(() => received.size).toBeGreaterThan(0);
       const thumbs = dialog.getByRole('img', { name: /^Miniatura / });
-      await expect(thumbs).toHaveCount(0);
+      await expect.poll(() => thumbs.count()).toBeGreaterThan(0);
+      await expect(dialog.getByRole('button', { name: 'Miniatura 8', exact: true })).toBeEnabled();
       delayed.resolve();
       await expect(thumbs).toHaveCount(8);
       expect(await thumbs.evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
     } finally { delayed.resolve(); }
   });
 }
+
+test('una galería grande permite navegar mientras se demoran fotos posteriores', async ({ page, baseURL }) => {
+  const origin = String(baseURL);
+  const fleet = await mockFleet(page, origin);
+  const photos = Array.from({ length: 25 }, (_, index) =>
+    `${origin}/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}-full.webp`);
+  fleet.setGallery(photos, true);
+  const delayed = deferredGate();
+  await page.route('**/autos/uploads/*.webp', async route => {
+    const position = photos.indexOf(route.request().url().replace('-thumb.', '-full.'));
+    if (route.request().url().includes('-thumb.') && position >= 8) await delayed.promise;
+    await route.fulfill({ contentType: 'image/png', body: fixturePhoto });
+  });
+  try {
+    await page.goto('/?sortBy=price_desc', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+    await expect(dialog.getByRole('button', { name: 'Miniatura 25', exact: true })).toBeEnabled();
+    await expect(dialog.getByRole('img', { name: 'Miniatura 2', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Miniatura 2', exact: true }).click();
+    await expect(dialog.getByText('2 de 25')).toBeVisible();
+  } finally { delayed.resolve(); }
+});
 
 test('reutiliza las miniaturas preparadas al abrir y reabrir una galería', async ({ page, baseURL }) => {
   const origin = String(baseURL);

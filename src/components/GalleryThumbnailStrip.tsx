@@ -11,8 +11,10 @@ interface ThumbnailStripProps {
 
 function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: ThumbnailStripProps) {
   const [urls] = useState(() => photos.map(catalogPhotoUrl));
-  const [loaded, setLoaded] = useState<boolean[] | undefined>(() =>
-    hasPreparedGalleryPreviews(photos) ? photos.map(() => true) : undefined);
+  const [loaded, setLoaded] = useState<(boolean | null)[]>(() => {
+    const ready = hasPreparedGalleryPreviews(photos);
+    return photos.map(() => ready ? true : null);
+  });
   const images = useRef<(HTMLImageElement | null)[]>([]);
   const thumbs = useRef<HTMLDivElement>(null);
   const lifetime = useRef<AbortController>(null);
@@ -22,9 +24,13 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
     const controller = new AbortController();
     lifetime.current = controller;
     const targets = images.current.flatMap((image, index) => image ? [{ image, url: urls[index] }] : []);
-    if (loaded) return () => controller.abort();
-    void prepareGalleryPreviews(targets, controller.signal).then(result => {
-      if (!controller.signal.aborted) setLoaded(result);
+    if (loaded.every(Boolean)) return () => controller.abort();
+    void prepareGalleryPreviews(targets, controller.signal, (index, ready) => {
+      setLoaded(current => current.map((value, position) => position === index ? ready : value));
+    }).then(result => {
+      if (!controller.signal.aborted) {
+        setLoaded(current => current.map((value, index) => value === null ? result[index] : value));
+      }
     });
     return () => controller.abort();
   // Sólo se prepara al montar este lote. Los reintentos se gestionan por separado.
@@ -34,11 +40,11 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
   useLayoutEffect(() => {
     const container = thumbs.current;
     const thumb = container?.querySelector<HTMLButtonElement>('[aria-current="true"]');
-    if (loaded && container && thumb) container.scrollTo?.({
+    if (container && thumb) container.scrollTo?.({
       left: Math.max(0, thumb.offsetLeft - (container.clientWidth - thumb.clientWidth) / 2),
       behavior: reducedMotion ? 'auto' : 'smooth',
     });
-  }, [currentIndex, loaded, reducedMotion]);
+  }, [currentIndex, reducedMotion]);
 
   async function retry(index: number) {
     const image = images.current[index];
@@ -54,21 +60,21 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
     }
   }
 
-  return <div ref={thumbs} aria-hidden={!loaded}
-    className={`relative flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain no-scrollbar py-1 min-h-14 sm:min-h-16 ${loaded ? '' : 'invisible'}`}
+  return <div ref={thumbs}
+    className={`relative flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain no-scrollbar py-1 min-h-14 sm:min-h-16`}
     style={{ scrollbarWidth: 'none' }}>
     {urls.map((_, index) => {
       const available = loaded?.[index];
       const label = `Miniatura ${index + 1}`;
-      return <button key={index} type="button" disabled={!loaded} aria-label={available ? label : `Reintentar miniatura ${index + 1}`}
+      return <button key={index} type="button" aria-label={available === false ? `Reintentar miniatura ${index + 1}` : label}
         aria-current={index === currentIndex ? 'true' : undefined} onClick={() => {
           onNavigate(index);
-          if (!available) void retry(index);
+          if (available === false) void retry(index);
         }}
         className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
         <img ref={image => { images.current[index] = image; }} src={loaded?.[index] ? urls[index] : undefined} alt={label} draggable={false}
           className={available ? 'h-full w-full object-cover' : 'hidden'} />
-        {loaded && !available && <span aria-hidden="true" className="text-xs">{index + 1} ↻</span>}
+        {available !== true && <span aria-hidden="true" className="text-xs text-zinc-400">{index + 1}{available === false ? ' ↻' : ''}</span>}
       </button>;
     })}
   </div>;
