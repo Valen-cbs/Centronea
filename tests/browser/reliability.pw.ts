@@ -505,12 +505,17 @@ test('la apertura táctil mantiene la foto centrada y las miniaturas al pie con 
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 },
     isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
   const gallery = deferredGate();
+  const openingImage = deferredGate();
   try {
     const page = await context.newPage();
     const fleet = await mockFleet(page, String(baseURL));
     fleet.setGallery([fleet.originalPhoto, fleet.alternatePhoto, fleet.uploadedPhoto]);
     await page.route('**/api/autos/*/fotos', async route => {
       await gallery.promise;
+      await route.fallback();
+    });
+    await page.route(fleet.originalPhoto, async route => {
+      await openingImage.promise;
       await route.fallback();
     });
     await page.addInitScript(() => {
@@ -523,9 +528,9 @@ test('la apertura táctil mantiene la foto centrada y las miniaturas al pie con 
           observer.disconnect();
         }
       });
-      observer.observe(document, { childList: true, subtree: true });
+      observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     });
-    await page.goto('/?sortBy=price_desc');
+    await page.goto('/?sortBy=price_desc', { waitUntil: 'domcontentloaded' });
     const session = await context.newCDPSession(page);
     await session.send('Emulation.setSmallViewportHeightDifferenceOverride', { difference: 120 });
     expect(await page.evaluate(() => {
@@ -557,6 +562,9 @@ test('la apertura táctil mantiene la foto centrada y las miniaturas al pie con 
     expect(layout.footerGap).toBeCloseTo(0);
     expect(layout.stageTop).toBeCloseTo(layout.headerBottom);
     expect(layout.stageBottom).toBeCloseTo(layout.footerTop);
+    await expect(stage).toHaveCSS('animation-name', 'none');
+    openingImage.resolve();
+    await expect(stage).toHaveCSS('animation-name', 'gallery-photo-entrance');
     const frames = await stage.evaluate(element => {
       const animation = element.getAnimations()[0];
       if (!animation) throw new Error('No se encontró la transición de apertura');
@@ -572,6 +580,7 @@ test('la apertura táctil mantiene la foto centrada y las miniaturas al pie con 
     await expect(next).toBeEnabled();
     await expect.poll(() => stage.evaluate(element => element.getBoundingClientRect().toJSON())).toEqual(frames.last);
   } finally {
+    openingImage.resolve();
     gallery.resolve();
     await context.close();
   }

@@ -318,12 +318,16 @@ textarea.admin-input {
 
 
 @media (prefers-reduced-motion: no-preference) {
+  .gallery-photo-pending {
+    opacity: 0;
+  }
+
   .gallery-photo-entrance {
     animation: gallery-photo-entrance 90ms ease-out;
   }
 
   @keyframes gallery-photo-entrance {
-    from { opacity: .86; }
+    from { opacity: .45; }
     to { opacity: 1; }
   }
 }

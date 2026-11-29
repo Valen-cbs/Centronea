@@ -47,7 +47,18 @@ function midpoint(first: Point, second: Point): Point {
   return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
 }
 
-function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onActiveOriginalSettled }: {
+type ImageStatus = 'loading' | 'ready' | 'failed';
+
+async function decodePhoto(image: HTMLImageElement): Promise<ImageStatus> {
+  try {
+    await image.decode();
+    return 'ready';
+  } catch {
+    return image.naturalWidth > 0 ? 'ready' : 'failed';
+  }
+}
+
+function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onActiveOriginalSettled, onVisiblePhotoSettled }: {
   original: string;
   preview: string;
   title: string;
@@ -55,12 +66,14 @@ function LightboxPhoto({ original, preview, title, offset, transform, requestOri
   transform?: MotionStyle;
   requestOriginal: boolean;
   onActiveOriginalSettled: (original: string) => void;
+  onVisiblePhotoSettled: () => void;
 }) {
-  const [originalStatus, setOriginalStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [originalStatus, setOriginalStatus] = useState<ImageStatus>('loading');
+  const [previewStatus, setPreviewStatus] = useState<ImageStatus>('loading');
   const [originalRequested, setOriginalRequested] = useState(requestOriginal);
   const active = offset === 0;
   const hasPreview = preview !== original;
-  const showPreview = hasPreview && originalStatus !== 'ready';
+  const showPreview = hasPreview && previewStatus !== 'failed' && originalStatus !== 'ready';
   const imageClass = 'absolute inset-0 h-full w-full object-contain pointer-events-none select-none';
 
   useEffect(() => {
@@ -71,20 +84,23 @@ function LightboxPhoto({ original, preview, title, offset, transform, requestOri
     if (active && originalStatus !== 'loading') onActiveOriginalSettled(original);
   }, [active, onActiveOriginalSettled, original, originalStatus]);
 
+  const visibleStatus = showPreview ? previewStatus : originalStatus;
+  useLayoutEffect(() => {
+    if (active && visibleStatus !== 'loading') onVisiblePhotoSettled();
+  }, [active, visibleStatus, onVisiblePhotoSettled]);
+
   return (
     <div className="absolute inset-0" style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }} aria-hidden={!active}>
       <motion.div className="absolute inset-0" style={transform}>
         {showPreview && <img src={preview} alt={active ? title : ''} data-active-photo={active ? '' : undefined}
-          fetchPriority={active ? 'high' : 'auto'} draggable={false} className={imageClass} decoding="async" />}
+          fetchPriority={active ? 'high' : 'auto'} draggable={false} className={imageClass} decoding="async"
+          onLoad={async ({ currentTarget }) => setPreviewStatus(await decodePhoto(currentTarget))}
+          onError={() => setPreviewStatus('failed')} />}
         {(requestOriginal || originalRequested || !hasPreview) && <img src={original} alt={active && !showPreview ? title : ''}
           aria-hidden={showPreview || undefined} data-active-photo={active && !showPreview ? '' : undefined}
           fetchPriority={!active ? 'low' : hasPreview ? 'auto' : 'high'}
           draggable={false} className={showPreview ? `${imageClass} invisible` : imageClass} decoding="async"
-          onLoad={async ({ currentTarget }) => {
-            try { await currentTarget.decode(); }
-            catch { if (!currentTarget.naturalWidth) { setOriginalStatus('failed'); return; } }
-            setOriginalStatus('ready');
-          }}
+          onLoad={async ({ currentTarget }) => setOriginalStatus(await decodePhoto(currentTarget))}
           onError={() => setOriginalStatus('failed')} />}
       </motion.div>
     </div>
@@ -106,6 +122,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const closing = useRef(false);
   const lastTap = useRef<(Point & { time: number }) | null>(null);
   const [zoomed, setZoomed] = useState(false);
+  const [openingReady, setOpeningReady] = useState(false);
+  const revealOpeningPhoto = useCallback(() => setOpeningReady(true), []);
   const [settledOriginal, setSettledOriginal] = useState<string>();
   const reducedMotion = useReducedMotion();
   const x = useMotionValue(0);
@@ -146,7 +164,10 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     reset();
     const slide = pendingSlide.current;
     pendingSlide.current = null;
-    if (!isOpen) setSettledOriginal(undefined);
+    if (!isOpen) {
+      setSettledOriginal(undefined);
+      setOpeningReady(false);
+    }
     if (isOpen && !reducedMotion && slide?.index === currentIndex) {
       // Al cambiar de índice, conservar la posición de ambas fotos antes de completar el recorrido.
       x.jump(slide.offset);
@@ -357,7 +378,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
         <button ref={closeRef} type="button" className={control} aria-label="Cerrar galería" onClick={onClose}><X className="h-5 w-5" /></button>
       </div>
       {feedback && <div className="shrink-0 border-b border-white/10 px-3 py-2 text-sm sm:px-5">{feedback}</div>}
-      <div ref={stageRef} data-gallery-stage className="gallery-photo-entrance relative min-h-0 flex-1 overflow-hidden touch-none"
+      <div ref={stageRef} data-gallery-stage className={`${openingReady ? 'gallery-photo-entrance' : 'gallery-photo-pending'} relative min-h-0 flex-1 overflow-hidden touch-none`}
         onPointerDown={start} onPointerMove={move} onPointerUp={finish}
         onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)}
         onWheel={event => {
@@ -374,7 +395,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
             const mirrored = photos.length === 2 && offset === -1;
             return <LightboxPhoto key={JSON.stringify([index, source, mirrored])}
               original={photoDisplayUrl(source)} preview={catalogPhotoUrl(source)} title={autoTitle} offset={offset}
-              requestOriginal={offset === 0 || canWarmNeighbors} onActiveOriginalSettled={setSettledOriginal}
+              requestOriginal={offset === 0 || canWarmNeighbors} onActiveOriginalSettled={setSettledOriginal} onVisiblePhotoSettled={revealOpeningPhoto}
               transform={offset === 0 ? { scale, x: panX, y: panY } : undefined} />;
           })}
         </motion.div>
