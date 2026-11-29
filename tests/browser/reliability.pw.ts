@@ -220,6 +220,23 @@ for (const surface of ['catálogo', 'admin']) {
   });
 }
 
+test('oculta la barra pública y permite desplazar el catálogo y la ficha', async ({ page, baseURL }) => {
+  await mockFleet(page, String(baseURL));
+  await page.goto('/?sortBy=price_desc');
+  for (const route of ['catálogo', 'ficha']) {
+    if (route === 'ficha') {
+      await page.getByRole('link', { name: 'Ver detalle de Ford Prueba 1', exact: true }).click();
+      await expect(page.getByRole('link', { name: 'Volver al catálogo' })).toBeVisible();
+    }
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth)).toBe('none');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.wheel(0, 500);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  }
+  await login(page);
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth)).not.toBe('none');
+});
+
 test('vuelve a la misma posición del catálogo con el enlace y con Atrás', async ({ page, baseURL }) => {
   await mockFleet(page, String(baseURL));
   await page.goto('/?sortBy=price_desc');

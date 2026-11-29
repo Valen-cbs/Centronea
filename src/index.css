@@ -413,3 +413,12 @@ footer {
     animation: none !important;
   }
 }
+
+/* El desplazamiento de las páginas públicas conserva sus controles habituales. */
+html:has(.public-layout) {
+  scrollbar-width: none;
+}
+
+html:has(.public-layout)::-webkit-scrollbar {
+  display: none;
+}

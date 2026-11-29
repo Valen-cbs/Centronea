@@ -7,7 +7,7 @@ const ChatAgent = lazy(() => import('../components/ChatAgent.jsx'));
 
 export default function MainLayout() {
   return (
-    <div className="relative min-h-screen overflow-x-clip">
+    <div className="public-layout relative min-h-screen overflow-x-clip">
       <div
         className="pointer-events-none fixed inset-0 bg-grid-fade opacity-70 dark:opacity-10"
         style={{ transform: 'translateZ(0)', contain: 'strict' }}
