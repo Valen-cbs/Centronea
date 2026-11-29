@@ -27,10 +27,25 @@ export interface LightboxProps {
   feedback?: ReactNode;
 }
 type Point = { x: number; y: number };
-type ZoomOrigin = { scale: number; anchor: Point; pan: Point; center: Point; width: number; height: number; fitWidth: number; fitHeight: number };
-type Gesture = { pinch: true; distance: number; origin: ZoomOrigin } | (Point & {
-  pinch?: false; offset: number; width: number; time: number; axis: 'x' | 'y' | null; panX: number; panY: number; zoomed: boolean;
-});
+type PhotoBounds = { width: number; height: number; fitWidth: number; fitHeight: number };
+type ZoomOrigin = PhotoBounds & { scale: number; anchor: Point; pan: Point; center: Point };
+type Gesture =
+  | { kind: 'pinch'; distance: number; origin: ZoomOrigin }
+  | { kind: 'pan'; start: Point; pan: Point; bounds: PhotoBounds; canTap: boolean }
+  | { kind: 'swipe'; start: Point; time: number; axis: 'x' | 'y' | null; width: number; offset: number };
+
+function photoBounds(stage: HTMLDivElement): PhotoBounds {
+  const { clientWidth: width, clientHeight: height } = stage;
+  const image = stage.querySelector<HTMLImageElement>('[data-active-photo]');
+  const imageWidth = image?.naturalWidth || width || 1;
+  const imageHeight = image?.naturalHeight || height || 1;
+  const fit = Math.min(width / imageWidth, height / imageHeight);
+  return { width, height, fitWidth: imageWidth * fit, fitHeight: imageHeight * fit };
+}
+
+function midpoint(first: Point, second: Point): Point {
+  return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+}
 
 function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onActiveOriginalSettled }: {
   original: string;
@@ -46,7 +61,7 @@ function LightboxPhoto({ original, preview, title, offset, transform, requestOri
   const active = offset === 0;
   const hasPreview = preview !== original;
   const showPreview = hasPreview && originalStatus !== 'ready';
-  const imageClass = 'absolute inset-0 h-full w-full object-contain pointer-events-none select-none transform-gpu shadow-2xl';
+  const imageClass = 'absolute inset-0 h-full w-full object-contain pointer-events-none select-none';
 
   useEffect(() => {
     if (requestOriginal) setOriginalRequested(true);
@@ -85,11 +100,11 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const closeRef = useRef<HTMLButtonElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
-  const animation = useRef<{ stop(): void } | null>(null);
+  const closeAnimation = useRef<{ stop(): void } | null>(null);
+  const pendingSlide = useRef<{ index: number; offset: number } | null>(null);
   const zoomAnimation = useRef<{ stop(): void } | null>(null);
-  const busy = useRef(false);
-  const suppressClick = useRef(false);
-  const lastTap = useRef(0);
+  const closing = useRef(false);
+  const lastTap = useRef<(Point & { time: number }) | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [settledOriginal, setSettledOriginal] = useState<string>();
   const reducedMotion = useReducedMotion();
@@ -97,7 +112,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const y = useMotionValue(0);
   const exitProgress = useMotionValue(0);
   const photoY = useTransform(() => y.get() + 40 * exitProgress.get());
-  const opacity = useTransform(() => (1 - Math.min(y.get() / 450, 0.45)) * (1 - exitProgress.get()));
+  const opacity = useTransform(exitProgress, value => 1 - value);
+  const backdropOpacity = useTransform(y, value => 1 - Math.min(value / 450, 0.45));
   const scale = useMotionValue(1);
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
@@ -107,10 +123,19 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   // Las miniaturas contiguas ya pueden mostrarse durante el gesto.
   const canWarmNeighbors = Boolean(settledOriginal && settledOriginal === photoDisplayUrl(photos[wrap(currentIndex)]));
 
+  const settleSlide = useCallback(() => {
+    if (!x.get()) return;
+    if (reducedMotion) x.jump(0);
+    else animate(x, 0, { duration: 0.14, ease: [0.2, 0.65, 0.3, 1] });
+  }, [x, reducedMotion]);
+
   const reset = useCallback(() => {
     zoomAnimation.current?.stop();
-    animation.current?.stop();
-    busy.current = false;
+    closeAnimation.current?.stop();
+    closing.current = false;
+    pointers.current.clear();
+    gesture.current = null;
+    lastTap.current = null;
     x.jump(0); y.jump(0); exitProgress.jump(0); scale.set(1); panX.set(0); panY.set(0);
     // Recentrar en el mismo commit que reposiciona las fotos, antes del próximo fotograma.
     if (trackRef.current) trackRef.current.style.transform = 'none';
@@ -119,27 +144,29 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
 
   useLayoutEffect(() => {
     reset();
+    const slide = pendingSlide.current;
+    pendingSlide.current = null;
     if (!isOpen) setSettledOriginal(undefined);
-  }, [currentIndex, isOpen, reset]);
-  useLayoutEffect(() => () => { zoomAnimation.current?.stop(); animation.current?.stop(); x.stop(); y.stop(); }, [x, y]);
+    if (isOpen && !reducedMotion && slide?.index === currentIndex) {
+      // Al cambiar de índice, conservar la posición de ambas fotos antes de completar el recorrido.
+      x.jump(slide.offset);
+      if (trackRef.current) trackRef.current.style.transform = `translateX(${slide.offset}px)`;
+      settleSlide();
+    }
+  }, [currentIndex, isOpen, reducedMotion, reset, settleSlide, x]);
+  useLayoutEffect(() => () => { zoomAnimation.current?.stop(); closeAnimation.current?.stop(); x.stop(); y.stop(); }, [x, y]);
 
   /** @param {number} index @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigate = (index: number, method: PhotoNavigationMethod = 'arrow') => {
-    if (busy.current || index === currentIndex || !photos.length) return;
+    if (closing.current || index === currentIndex || !photos.length) return;
     onNavigate(index);
     trackCarPhotoNavigation({ carId, carTitle: autoTitle, photoIndex: index + 1,
       totalPhotos: totalCount || photos.length, method });
   };
 
-  // El límite se calcula con la foto realmente visible, no con un valor fijo.
-  const pan = (nextX: number, nextY: number, nextScale = scale.get()) => {
-    const stage = stageRef.current;
-    const image = stage?.querySelector<HTMLImageElement>('[data-active-photo]');
-    if (!stage || !image?.naturalWidth || !image.naturalHeight) return;
-    // El marco ocupa el visor. El límite del zoom usa el tamaño visible de object-contain.
-    const fit = Math.min(stage.clientWidth / image.naturalWidth, stage.clientHeight / image.naturalHeight);
-    const maxX = Math.max(0, (image.naturalWidth * fit * nextScale - stage.clientWidth) / 2);
-    const maxY = Math.max(0, (image.naturalHeight * fit * nextScale - stage.clientHeight) / 2);
+  const pan = (nextX: number, nextY: number, bounds: PhotoBounds, nextScale = scale.get()) => {
+    const maxX = Math.max(0, (bounds.fitWidth * nextScale - bounds.width) / 2);
+    const maxY = Math.max(0, (bounds.fitHeight * nextScale - bounds.height) / 2);
     panX.set(Math.max(-maxX, Math.min(maxX, nextX)));
     panY.set(Math.max(-maxY, Math.min(maxY, nextY)));
   };
@@ -147,108 +174,141 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const zoomOrigin = (anchor: Point): ZoomOrigin => {
     const stage = stageRef.current!;
     const rect = stage.getBoundingClientRect();
-    const image = stage.querySelector<HTMLImageElement>('[data-active-photo]');
-    const width = image?.naturalWidth || rect.width || 1;
-    const height = image?.naturalHeight || rect.height || 1;
-    const fit = Math.min(rect.width / width, rect.height / height);
-    return { anchor, scale: scale.get(), pan: { x: panX.get(), y: panY.get() },
-      center: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
-      width: rect.width, height: rect.height, fitWidth: width * fit, fitHeight: height * fit };
+    return { ...photoBounds(stage), anchor, scale: scale.get(), pan: { x: panX.get(), y: panY.get() },
+      center: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } };
   };
 
   const zoomTo = (value: number, origin: ZoomOrigin, point = origin.anchor) => {
     const next = Math.max(1, Math.min(4, value));
     const ratio = next / origin.scale;
-    const translate = (axis: 'x' | 'y', limit: number) => {
-      const offset = point[axis] - origin.center[axis] - (origin.anchor[axis] - origin.center[axis] - origin.pan[axis]) * ratio;
-      return Math.max(-limit, Math.min(limit, offset));
-    };
+    const translated = (axis: 'x' | 'y') =>
+      point[axis] - origin.center[axis] - (origin.anchor[axis] - origin.center[axis] - origin.pan[axis]) * ratio;
+    if ((next > 1.01) !== (scale.get() > 1.01)) setZoomed(next > 1.01);
     scale.set(next);
-    panX.set(translate('x', Math.max(0, (origin.fitWidth * next - origin.width) / 2)));
-    panY.set(translate('y', Math.max(0, (origin.fitHeight * next - origin.height) / 2)));
-    setZoomed(next > 1.01);
+    pan(translated('x'), translated('y'), origin, next);
+  };
+
+  const startPan = (start: Point, stage: HTMLDivElement, canTap: boolean): Gesture => ({
+    kind: 'pan', start, pan: { x: panX.get(), y: panY.get() }, bounds: photoBounds(stage), canTap,
+  });
+
+  const tap = (point: Point) => {
+    const now = performance.now();
+    const previous = lastTap.current;
+    if (!previous || now - previous.time >= 300 || Math.hypot(point.x - previous.x, point.y - previous.y) > 40) {
+      lastTap.current = { ...point, time: now };
+      return;
+    }
+    lastTap.current = null;
+    const origin = zoomOrigin(point);
+    const target = origin.scale > 1.01 ? 1 : 2.2;
+    if (reducedMotion) zoomTo(target, origin);
+    else zoomAnimation.current = animate(origin.scale, target, {
+      duration: 0.16, ease: 'easeOut', onUpdate: value => zoomTo(value, origin),
+    });
   };
 
   const start = (event: PointerEvent<HTMLDivElement>) => {
-    if (busy.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (closing.current || pointers.current.size >= 2 || (event.pointerType === 'mouse' && event.button !== 0)) return;
     zoomAnimation.current?.stop();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    suppressClick.current = false;
-    const points = [...pointers.current.values()];
-    if (points.length === 2) {
-      x.jump(0); y.jump(0);
-      gesture.current = { pinch: true, distance: Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y), origin: zoomOrigin({ x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 }) };
-      suppressClick.current = true;
-    } else if (points.length === 1) {
-      gesture.current = { offset: 0, width: event.currentTarget.clientWidth, x: event.clientX, y: event.clientY, time: performance.now(), axis: null,
-        panX: panX.get(), panY: panY.get(), zoomed: scale.get() > 1.01 };
+    const point = { x: event.clientX, y: event.clientY };
+    pointers.current.set(event.pointerId, point);
+    if (pointers.current.size === 2) {
+      const [first, second] = pointers.current.values();
+      x.jump(0);
+      y.jump(0);
+      lastTap.current = null;
+      gesture.current = { kind: 'pinch', distance: Math.hypot(second.x - first.x, second.y - first.y),
+        origin: zoomOrigin(midpoint(first, second)) };
+    } else if (scale.get() > 1.01) {
+      gesture.current = startPan(point, event.currentTarget, true);
+    } else {
+      x.stop();
+      gesture.current = { kind: 'swipe', start: point, offset: x.get(), width: event.currentTarget.clientWidth,
+        time: performance.now(), axis: null };
     }
   };
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
-    if (!pointers.current.has(event.pointerId) || !gesture.current) return;
+    const activeGesture = gesture.current;
+    if (!activeGesture || !pointers.current.has(event.pointerId)) return;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    const g = gesture.current;
-    if (g.pinch) {
-      const points = [...pointers.current.values()];
-      if (points.length === 2 && g.distance > 0) {
-        zoomTo(g.origin.scale * Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) / g.distance,
-          g.origin, { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 });
+    if (activeGesture.kind === 'pinch') {
+      const [first, second] = pointers.current.values();
+      if (second && activeGesture.distance > 0) {
+        zoomTo(activeGesture.origin.scale * Math.hypot(second.x - first.x, second.y - first.y) / activeGesture.distance,
+          activeGesture.origin, midpoint(first, second));
       }
       return;
     }
-    const dx = event.clientX - g.x;
-    const dy = event.clientY - g.y;
+    const dx = event.clientX - activeGesture.start.x;
+    const dy = event.clientY - activeGesture.start.y;
     const dragging = Math.max(Math.abs(dx), Math.abs(dy)) > 6;
-    if (dragging) suppressClick.current = true;
-    if (g.zoomed) { pan(g.panX + dx, g.panY + dy); return; }
-    if (!g.axis && dragging) {
-      g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-      const position = g.axis === 'x' ? x : y;
-      position.stop();
-      g.offset = position.get();
+    if (activeGesture.kind === 'pan') {
+      if (dragging) activeGesture.canTap = false;
+      pan(activeGesture.pan.x + dx, activeGesture.pan.y + dy, activeGesture.bounds);
+      return;
     }
-    if (g.axis === 'x') x.set(multiple ? Math.max(-g.width, Math.min(g.width, g.offset + dx)) : g.offset + dx * 0.15);
-    if (g.axis === 'y') y.set(Math.max(0, g.offset + dy));
+    if (!activeGesture.axis && dragging) {
+      activeGesture.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (activeGesture.axis === 'y') {
+        settleSlide();
+        y.stop();
+        activeGesture.offset = y.get();
+      }
+    }
+    if (activeGesture.axis === 'x') {
+      const { width, offset } = activeGesture;
+      x.set(multiple ? Math.max(-width, Math.min(width, offset + dx)) : offset + dx * 0.15);
+    }
+    if (activeGesture.axis === 'y') y.set(Math.max(0, activeGesture.offset + dy));
   };
 
   const finish = (event: PointerEvent<HTMLDivElement>, cancelled = false) => {
     if (!pointers.current.has(event.pointerId)) return;
+    const activeGesture = gesture.current;
+    // Usar también la última posición, aunque el navegador haya agrupado pointermove.
+    if (!cancelled) move(event);
     pointers.current.delete(event.pointerId);
-    const g = gesture.current;
-    if (g?.pinch && pointers.current.size === 1 && scale.get() > 1.01) {
+    if (activeGesture?.kind === 'pinch' && pointers.current.size === 1) {
       const [point] = pointers.current.values();
-      gesture.current = { ...point, offset: 0, width: event.currentTarget.clientWidth, time: performance.now(),
-        axis: null, zoomed: true, panX: panX.get(), panY: panY.get() };
+      gesture.current = startPan(point, event.currentTarget, false);
+      return;
     }
-    if (pointers.current.size || !g) return;
     gesture.current = null;
-    if (g.pinch || g.zoomed) return;
-    const dx = event.clientX - g.x;
-    const dy = event.clientY - g.y;
-    const velocity = Math.abs(dx) / Math.max(1, performance.now() - g.time);
-    if (!cancelled && g.axis === 'y' && dy > 110) {
+    if (!activeGesture || activeGesture.kind === 'pinch') return;
+    const isTap = activeGesture.kind === 'pan' ? activeGesture.canTap : activeGesture.axis === null;
+    if (isTap && !cancelled) tap({ x: event.clientX, y: event.clientY });
+    else lastTap.current = null;
+    if (activeGesture.kind === 'pan') return;
+
+    const dx = event.clientX - activeGesture.start.x;
+    const dy = event.clientY - activeGesture.start.y;
+    const elapsed = Math.max(1, performance.now() - activeGesture.time);
+    const touch = event.pointerType === 'touch';
+    if (!cancelled && activeGesture.axis === 'y' && (dy > 110 || (touch && dy > 56 && dy / elapsed > 0.5))) {
       if (reducedMotion) { onClose(); return; }
-      busy.current = true;
-      animation.current = animate(exitProgress, 1, {
+      closing.current = true;
+      closeAnimation.current = animate(exitProgress, 1, {
         duration: 0.14, ease: 'easeOut', onComplete: onClose,
       });
       return;
     }
-    const stage = stageRef.current;
-    if (!cancelled && stage && multiple && g.axis === 'x' && (Math.abs(dx) > Math.min(100, stage.clientWidth * 0.2) || (Math.abs(dx) > 24 && velocity > 0.45))) {
+    const distance = Math.abs(dx);
+    const width = activeGesture.width;
+    if (!cancelled && multiple && activeGesture.axis === 'x' &&
+        (distance > Math.min(100, width * (touch ? 0.16 : 0.2)) || (distance > 24 && distance / elapsed > 0.45))) {
       const direction = dx < 0 ? 1 : -1;
-      busy.current = true;
-      const target = -direction * stage.clientWidth;
-      const remaining = Math.min(1, Math.abs(target - x.get()) / Math.max(1, stage.clientWidth));
-      animation.current = animate(x, target, {
-        duration: reducedMotion ? 0 : 0.09 + 0.08 * remaining, ease: [0.2, 0.65, 0.3, 1],
-        onComplete: () => { busy.current = false; navigate(wrap(currentIndex + direction), 'swipe'); },
-      });
-    } else {
-      const position = g.axis === 'x' ? x : y;
-      if (position.get() !== 0) animate(position, 0, { duration: reducedMotion ? 0 : 0.14, ease: 'easeOut' });
+      const index = wrap(currentIndex + direction);
+      pendingSlide.current = { index, offset: x.get() + direction * width };
+      navigate(index, 'swipe');
+      return;
+    }
+    settleSlide();
+    if (y.get()) {
+      if (reducedMotion) y.jump(0);
+      else animate(y, 0, { duration: 0.14, ease: 'easeOut' });
     }
   };
 
@@ -280,8 +340,9 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const control = 'flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-zinc-900 text-white transition-colors hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400';
   return createPortal(
     <motion.div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Galería de ${autoTitle}`}
-      className="fixed inset-0 z-[9999] flex h-dvh flex-col overflow-hidden bg-[#090909] text-white select-none"
+      className="fixed inset-0 z-[9999] isolate flex h-dvh flex-col overflow-hidden text-white select-none overscroll-none"
       style={{ opacity, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <motion.div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[#090909]" style={{ opacity: backdropOpacity }} />
       <div className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           <ImageIcon className="h-4 w-4 shrink-0 text-amber-400" />
@@ -304,21 +365,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
           const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? event.currentTarget.clientHeight : 1);
           zoomTo(scale.get() * Math.exp(-delta * 0.0025), zoomOrigin({ x: event.clientX, y: event.clientY }));
         }}
-        onClick={event => {
-          if (suppressClick.current) return;
-          const now = Date.now();
-          if (now - lastTap.current < 300) {
-            const origin = zoomOrigin({ x: event.clientX, y: event.clientY });
-            const target = origin.scale > 1.01 ? 1 : 2.2;
-            if (reducedMotion) zoomTo(target, origin);
-            else zoomAnimation.current = animate(origin.scale, target, {
-              duration: 0.16, ease: 'easeOut', onUpdate: value => zoomTo(value, origin),
-            });
-            lastTap.current = 0;
-          }
-          else lastTap.current = now;
-        }} style={{ cursor: zoomed ? 'move' : multiple ? 'grab' : 'default' }}>
-        <motion.div ref={trackRef} style={{ x, y: photoY }} className="absolute inset-0">
+        style={{ cursor: zoomed ? 'move' : multiple ? 'grab' : 'default' }}>
+        <motion.div ref={trackRef} style={{ x, y: photoY }} className="absolute inset-0 will-change-transform">
           {(multiple ? [0, 1, -1] : [0]).map(offset => {
             const index = wrap(currentIndex + offset);
             const source = photos[index];

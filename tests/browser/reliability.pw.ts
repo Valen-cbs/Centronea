@@ -501,6 +501,60 @@ test('permite reintentar una miniatura fallida sin bloquear la galería', async 
   await expect(dialog.getByRole('button', { name: 'Miniatura 3' })).toHaveAttribute('aria-current', 'true');
 });
 
+test('responde a deslizamientos seguidos, pellizco y doble toque en móvil', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 },
+    isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+  try {
+    const page = await context.newPage();
+    const fleet = await mockFleet(page, String(baseURL));
+    fleet.setGallery([fleet.originalPhoto, fleet.alternatePhoto, fleet.uploadedPhoto], true);
+    await page.goto('/?sortBy=price_desc');
+    await page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+    const stage = dialog.locator('[data-gallery-stage]');
+    await expect(stage).toBeVisible();
+    await stage.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+    const box = await stage.boundingBox();
+    if (!box) throw new Error('No se encontró la zona táctil');
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    const session = await context.newCDPSession(page);
+    await session.send('Emulation.setCPUThrottlingRate', { rate: 3 });
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { x: number; y: number; id?: number }[]) =>
+      session.send('Input.dispatchTouchEvent', { type, touchPoints });
+
+    for (let index = 0; index < 2; index++) {
+      await touch('touchStart', { x: x + 110, y });
+      await touch('touchMove', { x: x - 110, y });
+      await touch('touchEnd');
+    }
+    await expect(dialog.getByText('3 de 3')).toBeVisible();
+
+    const photo = stage.locator('[data-active-photo]');
+    await expect.poll(() => photo.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    const transform = () => photo.evaluate(img => {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(img.parentElement!).transform);
+      return { scale: matrix.a, x: matrix.e };
+    });
+    await touch('touchStart', { x: x - 40, y, id: 1 }, { x: x + 40, y, id: 2 });
+    await touch('touchMove', { x: x - 90, y, id: 1 }, { x: x + 90, y, id: 2 });
+    await expect.poll(async () => (await transform()).scale).toBeGreaterThan(1.5);
+    await touch('touchEnd');
+
+    await touch('touchStart', { x, y });
+    await touch('touchMove', { x: x + 60, y });
+    await expect.poll(async () => (await transform()).x).toBeGreaterThan(30);
+    await touch('touchEnd');
+
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+    await expect.poll(transform).toEqual({ scale: 1, x: 0 });
+    await expect(dialog.getByText('3 de 3')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   test(`acompaña el arrastre y cierra la foto con preferencia de movimiento ${reducedMotion}`, async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion });

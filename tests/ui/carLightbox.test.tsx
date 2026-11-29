@@ -138,10 +138,8 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     const img = baseElement.querySelector('img[alt="Toyota Corolla"]');
     assertTestValue(img, "img");
     expect(Boolean(img)).toBe(true);
-    // Debe usar shadow-2xl y transform-gpu, NUNCA drop-shadow-2xl
-    expect(img.className).toContain('shadow-2xl');
     expect(img.className).not.toContain('drop-shadow-2xl');
-    expect(img.className).toContain('transform-gpu');
+    expect(baseElement.querySelector('[data-gallery-stage]')?.classList.contains('touch-none')).toBe(true);
   });
 
   it('does NOT render any textual zoom hints or buttons (pure gesture UI)', () => {
@@ -194,6 +192,19 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     await waitFor(() => expect(screen.getByText('2 de 3')).toBeDefined());
     swipe(100, 300);
     await waitFor(() => expect(screen.getByText('1 de 3')).toBeDefined());
+  });
+
+  it('accepts a second flick while the first photo is still sliding into place', async () => {
+    const { baseElement } = render(<InteractiveViewer />);
+    const stage = baseElement.querySelector('[data-gallery-stage]');
+    assertTestValue(stage, 'stage');
+    Object.defineProperty(stage, 'clientWidth', { value: 390 });
+    for (const pointerId of [1, 2]) {
+      fireEvent.pointerDown(stage, { pointerId, pointerType: 'touch', clientX: 310, clientY: 175 });
+      fireEvent.pointerMove(stage, { pointerId, pointerType: 'touch', clientX: 95, clientY: 175 });
+      fireEvent.pointerUp(stage, { pointerId, pointerType: 'touch', clientX: 95, clientY: 175 });
+    }
+    await waitFor(() => expect(screen.getByText('3 de 3')).toBeDefined());
   });
 
   it('cancels a touch swipe without navigating and keeps pinch separate from navigation', async () => {
