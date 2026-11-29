@@ -113,8 +113,14 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   // Solo las interacciones solicitan la galería restante; el catálogo trae el preview.
   const prefetchPhotos = () => {
     warmCarLightbox(photos.length === totalPhotos ? photos : EMPTY_PHOTOS);
-    void loadGalleryPhotos();
+    void loadGalleryPhotos().then(loaded => warmCarLightbox(loaded));
   };
+  useEffect(() => {
+    if (!priority || photos.length !== totalPhotos) return;
+    const timer = window.setTimeout(() => warmCarLightbox(photos), 700);
+    return () => window.clearTimeout(timer);
+  }, [priority, photos, totalPhotos]);
+
   const ensureGalleryPhotos = () => loadGalleryPhotos(true);
 
   const openModal = async (initialIndex = activeIndex) => {

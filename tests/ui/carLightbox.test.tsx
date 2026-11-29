@@ -8,6 +8,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CarLightbox from '../../src/components/CarLightbox.jsx';
 
 vi.mock('../../src/services/galleryPreviews.js', () => ({
+  hasPreparedGalleryPreviews: () => false,
   prepareGalleryPreviews: async (targets: { image: HTMLImageElement; url: string }[]) => targets.map(({ image, url }) => {
     image.src = url;
     return true;

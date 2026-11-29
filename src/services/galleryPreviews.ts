@@ -8,6 +8,7 @@ interface PreviewTarget {
   url: string;
 }
 
+let prepared: { key: string; images: HTMLImageElement[] } | undefined;
 let warmup: { key: string; controller: AbortController } | undefined;
 
 function loadPreview({ image, url }: PreviewTarget, signal: AbortSignal, decode: boolean) {
@@ -66,21 +67,33 @@ async function loadBatch(count: number, signal: AbortSignal, load: (index: numbe
 
 /** Aprovecha la caché HTTP del navegador y libera cada imagen al completar la precarga. */
 export async function warmGalleryPreviews(photos: readonly string[]) {
-  if (photos.length < 2 || warmup) return;
+  if (photos.length < 2 || photos.length > 20) return;
   const urls = photos.map(catalogPhotoUrl);
   if (photos.some((photo, index) => urls[index] === photoDisplayUrl(photo))) return;
-  const candidate = { key: JSON.stringify(urls), controller: new AbortController() };
+  const key = JSON.stringify(urls);
+  if (warmup?.key === key || prepared?.key === key) return;
+  warmup?.controller.abort();
+  prepared = undefined;
+  const candidate = { key, controller: new AbortController() };
+  const images: HTMLImageElement[] = [];
   warmup = candidate;
   try {
     // Crear las imágenes por demanda evita retener todo el lote fuera del visor.
-    await loadBatch(urls.length, candidate.controller.signal, (index, signal) => {
+    const results = await loadBatch(urls.length, candidate.controller.signal, (index, signal) => {
       const image = new Image();
       image.fetchPriority = 'low';
-      return loadPreview({ image, url: urls[index] }, signal, false);
+      images[index] = image;
+      return loadPreview({ image, url: urls[index] }, signal, true);
     });
+    if (!candidate.controller.signal.aborted && results.every(Boolean)) prepared = { key, images };
   } finally {
     if (warmup === candidate) warmup = undefined;
   }
+}
+
+export function hasPreparedGalleryPreviews(photos: readonly string[]) {
+  return prepared?.key === JSON.stringify(photos.map(catalogPhotoUrl)) &&
+    prepared.images.every(image => image.complete && image.naturalWidth > 0);
 }
 
 export function prepareGalleryPreviews(targets: readonly PreviewTarget[], signal: AbortSignal) {

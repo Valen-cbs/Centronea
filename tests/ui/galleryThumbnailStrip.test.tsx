@@ -49,3 +49,22 @@ it('keeps the retry handlers when an aborted decode finishes late', async () => 
   image.dispatchEvent(new Event('load'));
   expect(await retry).toBe(true);
 });
+
+it('reuses a prepared gallery immediately and prioritizes a newer gallery', async () => {
+  const { hasPreparedGalleryPreviews, warmGalleryPreviews } = await import('../../src/services/galleryPreviews.js');
+  vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement, url: string) {
+    this.setAttribute('src', url);
+    Object.defineProperty(this, 'naturalWidth', { configurable: true, value: 640 });
+    Object.defineProperty(this, 'complete', { configurable: true, value: !url.includes('000000000001') && !url.includes('000000000002') });
+    this.decode = async () => {};
+    if (!url.includes('000000000001') && !url.includes('000000000002')) queueMicrotask(() => this.dispatchEvent(new Event('load')));
+  });
+  const blocked = [1, 2].map(index => `https://example.test/autos/uploads/foto-20000000-0000-4000-8000-${String(index).padStart(12, '0')}-full.webp`);
+  const chosen = [3, 4].map(index => `https://example.test/autos/uploads/foto-20000000-0000-4000-8000-${String(index).padStart(12, '0')}-full.webp`);
+  const first = warmGalleryPreviews(blocked);
+  await warmGalleryPreviews(chosen);
+  await first;
+  expect(hasPreparedGalleryPreviews(chosen)).toBe(true);
+  const { container } = render(<GalleryThumbnailStrip photos={chosen} currentIndex={0} onNavigate={vi.fn()} reducedMotion />);
+  expect(within(container).getAllByRole('img')).toHaveLength(2);
+});

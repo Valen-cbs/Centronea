@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { catalogPhotoUrl } from '../lib/photoDisplayUrl.js';
-import { prepareGalleryPreviews, retryGalleryPreview } from '../services/galleryPreviews.js';
+import { hasPreparedGalleryPreviews, prepareGalleryPreviews, retryGalleryPreview } from '../services/galleryPreviews.js';
 
 interface ThumbnailStripProps {
   photos: string[];
@@ -11,7 +11,8 @@ interface ThumbnailStripProps {
 
 function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: ThumbnailStripProps) {
   const [urls] = useState(() => photos.map(catalogPhotoUrl));
-  const [loaded, setLoaded] = useState<boolean[]>();
+  const [loaded, setLoaded] = useState<boolean[] | undefined>(() =>
+    hasPreparedGalleryPreviews(photos) ? photos.map(() => true) : undefined);
   const images = useRef<(HTMLImageElement | null)[]>([]);
   const thumbs = useRef<HTMLDivElement>(null);
   const lifetime = useRef<AbortController>(null);
@@ -21,10 +22,13 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
     const controller = new AbortController();
     lifetime.current = controller;
     const targets = images.current.flatMap((image, index) => image ? [{ image, url: urls[index] }] : []);
+    if (loaded) return () => controller.abort();
     void prepareGalleryPreviews(targets, controller.signal).then(result => {
       if (!controller.signal.aborted) setLoaded(result);
     });
     return () => controller.abort();
+  // Sólo se prepara al montar este lote. Los reintentos se gestionan por separado.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urls]);
 
   useLayoutEffect(() => {
@@ -62,7 +66,7 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
           if (!available) void retry(index);
         }}
         className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
-        <img ref={image => { images.current[index] = image; }} alt={label} draggable={false}
+        <img ref={image => { images.current[index] = image; }} src={loaded?.[index] ? urls[index] : undefined} alt={label} draggable={false}
           className={available ? 'h-full w-full object-cover' : 'hidden'} />
         {loaded && !available && <span aria-hidden="true" className="text-xs">{index + 1} ↻</span>}
       </button>;

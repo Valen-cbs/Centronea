@@ -67,6 +67,14 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
     return () => window.clearTimeout(handle);
   }, []);
 
+  useEffect(() => {
+    if (displayPhotos.length < 2) return;
+    const timer = window.setTimeout(() => warmCarLightbox(displayPhotos), 300);
+    return () => window.clearTimeout(timer);
+  // La lista puede reconstruirse al renderizar con los mismos elementos.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(displayPhotos)]);
+
   /** @param {number} index @param {number} _direction @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigateTo = (index: number, _direction = 0, method: PhotoNavigationMethod = 'arrow') => {
     if (index < 0 || index >= displayPhotos.length || index === selectedImage) return;

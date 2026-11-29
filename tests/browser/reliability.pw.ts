@@ -430,6 +430,30 @@ for (const surface of ['catálogo', 'admin']) {
   });
 }
 
+test('reutiliza las miniaturas preparadas al abrir y reabrir una galería', async ({ page, baseURL }) => {
+  const origin = String(baseURL);
+  const fleet = await mockFleet(page, origin);
+  const photos = Array.from({ length: 6 }, (_, index) =>
+    `${origin}/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}-full.webp`);
+  fleet.setGallery(photos, true);
+  const previews = new Set<string>();
+  await page.route('**/autos/uploads/*.webp', async route => {
+    if (route.request().url().includes('-thumb.')) previews.add(route.request().url());
+    await route.fulfill({ contentType: 'image/png', body: fixturePhoto, headers: { 'cache-control': 'public, max-age=31536000, immutable' } });
+  });
+  await page.goto('/?sortBy=price_desc');
+  const target = page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true });
+  await target.hover();
+  await expect.poll(() => previews.size).toBe(photos.length);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await target.click();
+    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+    await expect(dialog.locator('[data-gallery-stage]')).toBeVisible();
+    await expect(dialog.getByRole('img', { name: /^Miniatura / })).toHaveCount(photos.length);
+    await dialog.getByRole('button', { name: 'Cerrar galería' }).click();
+  }
+});
+
 test('permite reintentar una miniatura fallida sin bloquear la galería', async ({ page, baseURL }) => {
   const origin = String(baseURL);
   const fleet = await mockFleet(page, origin);
