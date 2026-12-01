@@ -1,4 +1,4 @@
-import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 import type { PointerEvent, SyntheticEvent } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
@@ -8,7 +8,6 @@ import { motion, useMotionValue, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 import LazyCarLightbox from './LazyCarLightbox.jsx';
 import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
-import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
 export interface CarGalleryHandle { navigateTo(index: number): void; openLightbox(): void; getSelectedIndex(): number }
 interface CarGalleryProps {
@@ -210,14 +209,12 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
         >
           <motion.div style={{ x: dragX }} className="absolute inset-0">
             {(displayPhotos.length > 1 ? [0, -1, 1] : [0]).map((offset) => {
-              const source = photoDisplayUrl(displayPhotos[(selectedImage + offset + displayPhotos.length) % displayPhotos.length] || activePhoto);
+              const source = vehiclePhotoUrls.thumbnail(displayPhotos[(selectedImage + offset + displayPhotos.length) % displayPhotos.length] || activePhoto);
               return (
                 <div key={offset} className="absolute inset-0" aria-hidden={offset !== 0}
                   style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }}>
                   <img
                     src={source}
-                    srcSet={getPhotoSrcSet(source)}
-                    sizes="(min-width: 1220px) 583px, (min-width: 1024px) calc(52vw - 52px), (min-width: 640px) calc(100vw - 48px), (min-width: 475px) calc(100vw - 24px), calc(100vw - 20px)"
                     fetchPriority={offset === 0 ? 'high' : 'low'}
                     alt={offset === 0 ? `${marca} ${modelo}` : ''}
                     draggable={false}
@@ -287,7 +284,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                     }`}
                   >
                     <img
-                      src={catalogPhotoUrl(photo)}
+                      src={vehiclePhotoUrls.thumbnail(photo)}
                       alt={`${marca} ${modelo} foto ${index + 1}`}
                       className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
                       loading="lazy"

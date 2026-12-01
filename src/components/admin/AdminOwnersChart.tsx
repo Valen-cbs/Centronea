@@ -1,3 +1,5 @@
+import { getCachedUnassignedCars } from '../../services/carService.js';
+import { vehiclePhotoUrls } from '../../lib/photoDisplayUrl.js';
 import { useState } from 'react';
 import { OWNER_GROUPS } from './carOwnerPresentation.js';
 import AdminOwnerAssignment from './AdminOwnerAssignment.jsx';
@@ -6,6 +8,7 @@ import './admin-owners-chart.css';
 export default function AdminOwnersChart({ owners }: { owners?: Record<string, number> | null }) {
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const unassignedCount = Math.max(0, Number(owners?.['Sin asignar']) || 0);
+  const firstCover = unassignedCount > 0 ? getCachedUnassignedCars()?.[0]?.cover : undefined;
   const groups = OWNER_GROUPS.map(group => ({ ...group, count: Math.max(0, Number(owners?.[group.label]) || 0) }));
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   const circumference = 2 * Math.PI * 70;
@@ -17,6 +20,7 @@ export default function AdminOwnersChart({ owners }: { owners?: Record<string, n
     return segment;
   });
   return <section className="admin-home-panel admin-owners" aria-labelledby="admin-owners-title" aria-busy={!owners}>
+    {firstCover && <link rel="preload" as="image" href={vehiclePhotoUrls.thumbnail(firstCover)} fetchPriority="low" />}
     <h2 id="admin-owners-title">Vehículos por propietario</h2>
     <p className="admin-owners-caption">Publicados, vendidos y papelera</p>
     {!owners ? <p className="admin-owners-caption">Esperando el resumen del inventario.</p> : <div className="admin-owners-body">

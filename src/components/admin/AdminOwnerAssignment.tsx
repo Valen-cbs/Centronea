@@ -1,26 +1,34 @@
 import { adminWork } from '../../services/adminWork.js';
 import { vehicleKey } from '../../services/adminCommands.js';
 import { useAdminWork } from '../../hooks/useAdminWork.js';
-import { photoDisplayUrl } from '../../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../../lib/photoDisplayUrl.js';
 import type { FormEvent, PointerEvent } from 'react';
 import type { CarOwner } from '../../../shared/carOwners.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, CarFront, Check, Loader2, X } from 'lucide-react';
 import { CAR_OWNERS, isCarOwner } from '../../../shared/carOwners.js';
 import { fetchUnassignedCars, getCachedUnassignedCars } from '../../services/carService.js';
-import type { OwnerAssignmentCandidate } from '../../services/ownerAssignmentQueries.js';
-import type { CachePeekOptions } from '../../lib/readCache.js';
+import type { OwnerAssignmentReader } from '../../services/ownerAssignmentQueries.js';
 import type { VehicleId } from '../../types/catalog.js';
 import { useDialogFocus } from '../../hooks/useDialogFocus.js';
 import { useScrollIsolation } from '../../hooks/useScrollIsolation.js';
 import { subscribeToAdminInventory } from '../../services/adminInventoryEvents.js';
 import './admin-owner-assignment.css';
 
-interface OwnerAssignmentActions {
-  peek(options?: CachePeekOptions): OwnerAssignmentCandidate[] | null;
-  read(options?: { force?: boolean }): Promise<OwnerAssignmentCandidate[]>;
+interface OwnerAssignmentActions extends OwnerAssignmentReader {
   assign(id: VehicleId, owner: CarOwner, entity: string): Promise<unknown>;
 }
+function AssignmentPhoto({ source, nextSource, title }: { source: string; nextSource?: string; title: string }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  if (status === 'failed') return <button type="button" className="admin-owner-assignment-secondary touch-manipulation"
+    onPointerDown={event => event.stopPropagation()} onClick={() => setStatus('loading')}>Reintentar foto</button>;
+  return <>
+    <img src={vehiclePhotoUrls.thumbnail(source)} fetchPriority="high" alt={title} draggable={false}
+      onError={() => setStatus('failed')} onLoad={() => setStatus('ready')} />
+    {status === 'ready' && nextSource && <link rel="preload" as="image" href={vehiclePhotoUrls.thumbnail(nextSource)} fetchPriority="low" />}
+  </>;
+}
+
 const SWIPE_DISTANCE = 64;
 
 const ownerAssignment: OwnerAssignmentActions = {
@@ -62,7 +70,8 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
   const draft = carId == null ? undefined : drafts[String(carId)];
   const owner = draft?.owner ?? '';
   const entity = draft?.entity ?? '';
-  const cover = Array.isArray(car?.fotos) && typeof car.fotos[0] === 'string' ? car.fotos[0] : undefined;
+  const cover = car?.cover;
+  const nextCover = cars[1]?.cover;
   const validOwner = isCarOwner(owner) && (owner !== 'Otra entidad' || Boolean(entity.trim()));
 
   useDialogFocus({ isOpen: true, dialogRef, onClose, canClose: !saving });
@@ -219,7 +228,7 @@ export default function AdminOwnerAssignment({ onClose, actions = ownerAssignmen
                 onPointerDown={startSwipe} onPointerMove={moveCard} onPointerUp={event => finishSwipe(event)}
                 onPointerCancel={event => finishSwipe(event, true)} onLostPointerCapture={event => finishSwipe(event, true)}>
                 <div className="admin-owner-assignment-photo">
-                  {cover ? <img src={photoDisplayUrl(cover)} alt={car.marca + ' ' + car.modelo} draggable={false} /> : <CarFront size={40} aria-label="Sin foto" />}
+                  {cover ? <AssignmentPhoto key={cover} source={cover} nextSource={nextCover} title={car.marca + ' ' + car.modelo} /> : <CarFront size={40} aria-label="Sin foto" />}
                 </div>
                 <div className="admin-owner-assignment-vehicle">
                   <h4>{car.marca} {car.modelo}</h4>

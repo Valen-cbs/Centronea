@@ -11,12 +11,12 @@ subidas, recorte, cambios de estado, configuración y confirmaciones.
 | Editar vehículo | Muestra una fila completa de la sesión. Si venció su vigencia, comparte la revalidación del inventario. El formulario se puede guardar con la revisión observada y SQL rechaza una edición concurrente. Una URL directa sin caché descarga el detalle. |
 | Alta de vehículo | El formulario se monta al abrirlo. Después de validar, muestra el progreso y permite volver al inicio. Si falla, el aviso permite recuperar el borrador y sus fotos en la misma pestaña. |
 | Guardar ficha | Optimiza y sube los archivos pendientes mientras el usuario navega. Muestra el resultado cuando llega el recibo de la API, que conserva las comprobaciones de revisión y la protección ante altas repetidas. |
-| Abrir fotos | La galería está disponible con el inventario; abrirla no consulta Neon. Se conservan la carga diferida de miniaturas y la preparación de fotos vecinas. |
+| Abrir fotos | La galería usa las fotos del inventario. La tira y los gestos usan miniaturas. Al abrir una foto, el visor muestra su miniatura mientras descarga el original seleccionado. |
 | Abrir y mover recorte | Usa la imagen de vista previa. Los controles no esperan la lectura de respaldo por CORS. |
 | Aplicar recorte | Cuando termina la exportación local, vuelve a la galería con la vista previa y el guardado en curso. El servidor comprueba la URL original y conserva el historial. Si falla, reaparece la foto anterior y se informa el error. |
 | Subir fotos | Un worker local procesa una foto por vez en navegadores compatibles; máximo 1600 px y miniatura de 640 px. Hasta tres subidas concurrentes. Fallback con encoder asíncrono; no se copia el archivo original grande a base64. |
 | Vender, eliminar, restaurar, vaciar | Mantiene confirmaciones, estados ocupados e invalidación tras la escritura. La limpieza durable de R2 continúa en segundo plano. |
-| Asignar propietarios | Proyecta la cola desde el inventario vigente o reutiliza la última consulta de pendientes. Puede mostrar una copia retenida mientras actualiza. Comparte una lectura de inventario en curso y consulta directamente los pendientes si no hay ninguna o si el inventario resulta incompleto o falla. SQL sólo asigna si la unidad sigue pendiente. |
+| Asignar propietarios | Proyecta la cola desde el inventario vigente o reutiliza la última consulta de pendientes. Puede mostrar una copia retenida mientras actualiza. Comparte una lectura de inventario en curso y consulta directamente los pendientes si no hay ninguna o si el inventario resulta incompleto o falla. SQL sólo asigna si la unidad sigue pendiente. El panel puede precargar la primera portada desde la cola en memoria. Cuando se ve esa portada, se adelanta la siguiente miniatura. |
 | Cotización y guía comercial | Reutiliza sus cachés existentes. Guardar requiere confirmación del servidor; no se anuncian éxitos anticipados. |
 | Actividad e informes | Reutiliza los datos administrativos vigentes. La carga del informe externo depende del proveedor del iframe. |
 | Voz e IA administrativas | El panel ajusta el dictado en varios renglones y conserva el texto mientras revisa el audio. Intenta la primera vista previa aproximadamente a los 1,4 s si Web Speech no entregó texto. La vista previa usa un WAV de la misma pista, con hasta seis consultas secuenciales sobre los primeros 20 s. El resultado final se obtiene del audio completo y puede recurrir a otro modelo configurado si el primero reporta baja confianza. |
@@ -43,6 +43,8 @@ Los datos privados quedan sólo en memoria y se aíslan por sesión. Las mutacio
 invalidan la caché; las ediciones de otra pestaña también la descartan. No se
 agregaron funciones serverless, crons ni consultas para mantener Neon despierto.
 La portada conserva una única solicitud limpia a `/api/autos` y sus políticas SWR.
+
+Las vistas y las precargas usan `vehiclePhotoUrls.thumbnail`. El visor completo y el editor usan `vehiclePhotoUrls.original`. Los datos del vehículo conservan la referencia original para las escrituras y el historial. Para una foto con ambas variantes, cada vista usa la misma URL de miniatura de R2, incluso si la referencia guardada usa un alias anterior. Para una foto histórica del bucket sin variante, Vercel genera y cachea la miniatura de 640 px bajo una URL estable. El dominio autorizado proviene de `R2_PUBLIC_URL`. [Resolución de fotos](../src/lib/photoDisplayUrl.ts) · [Configuración de Vercel](../vercel.ts)
 
 Una medición previa en producción registró 2,19 s para la primera
 lectura privada completa (65 filas) y 121 ms para la consulta posterior de

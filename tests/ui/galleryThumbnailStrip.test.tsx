@@ -68,3 +68,20 @@ it('reuses a prepared gallery immediately and prioritizes a newer gallery', asyn
   const { container } = render(<GalleryThumbnailStrip photos={chosen} currentIndex={0} onNavigate={vi.fn()} reducedMotion />);
   expect(within(container).getAllByRole('img')).toHaveLength(2);
 });
+
+it('completa una descarga visible en una red lenta sin tener que reabrir el visor', async () => {
+  vi.useFakeTimers();
+  const image = document.createElement('img');
+  Object.defineProperty(image, 'complete', { value: false });
+  Object.defineProperty(image, 'naturalWidth', { value: 640 });
+  image.decode = async () => {};
+  const settled = vi.fn();
+  try {
+    const pending = prepareGalleryPreviews([{ image, url: '/slow.webp' }], new AbortController().signal, settled);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settled).not.toHaveBeenCalled();
+    image.dispatchEvent(new Event('load'));
+    expect(await pending).toEqual([true]);
+    expect(settled).toHaveBeenCalledWith(0, true);
+  } finally { vi.useRealTimers(); }
+});

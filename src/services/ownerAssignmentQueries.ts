@@ -9,9 +9,19 @@ import type { CachePeekOptions } from '../lib/readCache.js';
 import { CacheScopeChangedError } from '../lib/readCache.js';
 
 export type OwnerAssignmentCandidate = Pick<AdminVehicleRow,
-  'id' | 'marca' | 'modelo' | 'anio' | 'color' | 'kilometros' | 'estado' | 'deleted_at' | 'sold_at' | 'fotos'>;
+  'id' | 'marca' | 'modelo' | 'anio' | 'color' | 'kilometros' | 'estado' | 'deleted_at' | 'sold_at'> & { cover?: string };
 
 const QUEUE_KEY = 'inventory:owner-assignment';
+
+export interface OwnerAssignmentReader {
+  peek(options?: CachePeekOptions): OwnerAssignmentCandidate[] | null;
+  read(options?: { force?: boolean }): Promise<OwnerAssignmentCandidate[]>;
+}
+
+function assignmentCandidate({ id, marca, modelo, anio, color, kilometros, estado, deleted_at, sold_at, fotos }: AdminVehicleRow): OwnerAssignmentCandidate {
+  const cover = Array.isArray(fotos) && typeof fotos[0] === 'string' ? fotos[0] : undefined;
+  return { id, marca, modelo, anio, color, kilometros, estado, deleted_at, sold_at, cover };
+}
 
 function projectQueue(inventory: CatalogPage<AdminVehicleRow> | null): OwnerAssignmentCandidate[] | null {
   // Un inventario anterior puede omitir propietario. La ausencia no significa NULL.
@@ -25,9 +35,7 @@ function projectQueue(inventory: CatalogPage<AdminVehicleRow> | null): OwnerAssi
   };
   return inventory.data.filter(car => car.propietario === null).sort((a, b) =>
     section(a) - section(b) || price(b) - price(a) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0),
-  ).map(({ id, marca, modelo, anio, color, kilometros, estado, deleted_at, sold_at, fotos }) =>
-    ({ id, marca, modelo, anio, color, kilometros, estado, deleted_at, sold_at,
-      fotos: Array.isArray(fotos) ? fotos.slice(0, 1) : fotos }));
+  ).map(assignmentCandidate);
 }
 
 type OwnerAssignmentDependencies = {
@@ -37,7 +45,7 @@ type OwnerAssignmentDependencies = {
   readUnassigned(): Promise<OwnerAssignmentCandidate[]>;
 };
 
-export function createOwnerAssignmentQueries({ cache, peekInventory, joinInventory, readUnassigned }: OwnerAssignmentDependencies) {
+export function createOwnerAssignmentQueries({ cache, peekInventory, joinInventory, readUnassigned }: OwnerAssignmentDependencies): OwnerAssignmentReader {
   function peek(options?: CachePeekOptions): OwnerAssignmentCandidate[] | null {
     return projectQueue(peekInventory()) ?? cache.peek<OwnerAssignmentCandidate[]>(QUEUE_KEY)
       ?? (options?.allowStale
@@ -78,7 +86,7 @@ const queries = createOwnerAssignmentQueries({
     if (!Array.isArray(result?.data) || !result.data.every(isVehicleRow)) {
       throw new Error('Respuesta inválida de los vehículos pendientes.');
     }
-    return result.data;
+    return result.data.map(assignmentCandidate);
   },
 });
 

@@ -98,7 +98,7 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
 1. **Nivel 1 - Navegador / Cliente (`src/lib/catalogCache.js`):**
    - Almacena un snapshot del catálogo predeterminado en `localStorage` / `sessionStorage` (retención de 24h, `centronea_default_catalog_cache_v3`).
    - Al recargar o navegar, la interfaz se renderiza en **0 milisegundos** sin pantalla en blanco ni spinners lentos, mientras valida en background.
-2. **Nivel 2 - Edge CDN con SWR (`vercel.json` y `api/autos.js`):**
+2. **Nivel 2 - Edge CDN con SWR (`vercel.ts` y `api/autos.js`):**
    - Nodo de Edge en San Pablo, Brasil (`gru1`), cercano a Argentina.
    - Cabeceras RFC 9111: `public, max-age=0, s-maxage=120, stale-while-revalidate=86400`.
    - Si la caché expiró (después de 2 minutos), Vercel entrega la respuesta en caché en **~20 milisegundos** al usuario y refresca los datos desde la base de datos en segundo plano.
@@ -113,7 +113,7 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
 ### C. Límite de Horas de Neon (Cero Crons Agresivos)
 - El plan gratuito de Neon cuenta con **100 horas mensuales de cómputo activo**.
 - **PROHIBIDO** crear tareas cron que despierten Neon cada 2, 5 o 10 minutos para "mantenerlo caliente". Agotarían la cuota mensual en menos de una semana, tumbando la base de datos en producción.
-- El único cron configurado es matutino diario en `vercel.json` (`0 10 * * *` = 07:00 AM ART) sobre `/api/autos`.
+- El único cron configurado es matutino diario en `vercel.ts` (`0 10 * * *` = 07:00 AM ART) sobre `/api/autos`.
 
 ### D. Cuidado Específico en la Caché de Fotos
 - En `/api/autos/[id].js`, la lista de fotos no debe configurarse con TTLs desmedidos como 7 días (`s-maxage=604800`).

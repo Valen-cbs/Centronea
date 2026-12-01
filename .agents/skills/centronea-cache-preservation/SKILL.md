@@ -18,7 +18,7 @@ Cualquier alteración que intente forzar "consistencia estricta al segundo" romp
 1. **Nivel 1 - Cliente / Navegador (`src/lib/catalogCache.js`):**
    - Almacena un snapshot del catálogo público en `localStorage` / `sessionStorage` (retención de 24 horas, `centronea_default_catalog_cache_v3`).
    - Al recargar la página o volver a ella, la interfaz se renderiza en **0 ms** sin pantallas en blanco ni spinners de carga, mientras valida en segundo plano con SWR.
-2. **Nivel 2 - Edge CDN con SWR (`vercel.json` y `api/autos.js`):**
+2. **Nivel 2 - Edge CDN con SWR (`vercel.ts` y `api/autos.js`):**
    - Nodo perimetral Edge en San Pablo, Brasil (`gru1`).
    - Cabeceras RFC 9111: `public, max-age=0, s-maxage=120, stale-while-revalidate=86400`.
    - Vercel responde desde la caché en **~20 ms** y revalida de forma asíncrona contra la base de datos en segundo plano.

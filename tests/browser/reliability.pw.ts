@@ -329,7 +329,7 @@ test('al paginar en un celular de alta densidad la tarjeta descarga la miniatura
   }
 });
 
-test('el visor del catálogo muestra las miniaturas mientras llegan los originales y sólo adelanta los vecinos', async ({ page, baseURL }) => {
+test('el visor del catálogo muestra las miniaturas mientras llegan los originales y sólo descarga los originales abiertos', async ({ page, baseURL }) => {
   const origin = String(baseURL);
   const fleet = await mockFleet(page, origin);
   const originals = Array.from({ length: 8 }, (_, index) =>
@@ -380,7 +380,7 @@ test('el visor del catálogo muestra las miniaturas mientras llegan los original
     await expect.poll(() => [...requestedOriginals].sort()).toEqual([originals[0], originals[1], originals[4]]);
     releaseOriginals();
     await expect.poll(visibleSource).toBe(originals[4]);
-    await expect.poll(() => [...requestedOriginals].sort()).toEqual([originals[0], originals[1], ...originals.slice(3, 6)]);
+    await expect.poll(() => [...requestedOriginals].sort()).toEqual([originals[0], originals[1], originals[4]]);
     await expect(dialog.getByRole('button', { name: 'Miniatura 5', exact: true })).toHaveAttribute('aria-current', 'true');
     expect(fleet.catalogReads).toEqual(['/api/autos']);
   } finally {
@@ -880,6 +880,14 @@ test('usa una consulta canónica y muestra el catálogo guardado durante la reva
 
 test('abre y vuelve a abrir la asignación de propietarios con una sola lectura privada', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
+  const original = `${baseURL}/autos/uploads/foto-20000000-0000-4000-8000-000000000001-full.webp`;
+  const thumb = original.replace('-full.', '-thumb.');
+  fleet.setCover(0, original);
+  const requested = new Set<string>();
+  await page.route('**/autos/uploads/*.webp', route => {
+    requested.add(route.request().url());
+    return route.fulfill({ contentType: 'image/png', body: fixturePhoto });
+  });
   const prefetch = page.waitForResponse(response => response.url().includes('inventory=all') && response.ok());
   await login(page);
   await prefetch;
@@ -888,6 +896,9 @@ test('abre y vuelve a abrir la asignación de propietarios con una sola lectura 
   for (let attempt = 0; attempt < 2; attempt++) {
     await open.click();
     await expect(dialog.getByRole('heading', { name: 'Ford Prueba 1' })).toBeVisible();
+    const cover = dialog.getByRole('img', { name: 'Ford Prueba 1' });
+    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth ? img.currentSrc : '')).toBe(thumb);
+    expect([...requested]).toEqual([thumb]);
     await dialog.getByRole('button', { name: 'Cerrar asignación' }).click();
   }
   expect(fleet.inventoryReads).toEqual(['/api/autos?sortBy=price_desc&pageSize=100&photos=all&inventory=all']);

@@ -30,7 +30,7 @@ it('projects the same section, currency and tie ordering as the SQL queue, with 
   const cached = getCachedUnassignedCars();
   if (!cached) throw new Error('El inventario completo debe alimentar la cola de propietarios');
   expect(cached.map(car => car.id)).toEqual(['a', 'b', 'c', 'd', 'sold', 'trash']);
-  expect(cached[0].fotos).toEqual(['cover']);
+  expect(cached[0].cover).toBe('cover');
   expect(await fetchUnassignedCars()).toEqual(cached);
   expect(get).toHaveBeenCalledOnce();
   logoutAdmin();

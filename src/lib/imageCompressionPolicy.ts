@@ -1,5 +1,5 @@
 const MAX_IMAGE_SIZE = 1600;
-export const THUMBNAIL_SIZE = 640;
+export { THUMBNAIL_SIZE } from '../../shared/photoVariants.js';
 export const MAX_TARGET_BYTES = 700 * 1024;
 export const INITIAL_QUALITY = 0.82;
 export const MIN_QUALITY = 0.60;

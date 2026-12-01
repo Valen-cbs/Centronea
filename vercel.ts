@@ -1,5 +1,25 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
+import { parsePhotoBase } from './shared/photoBase.ts';
+
+const photoBase = process.env.R2_PUBLIC_URL?.trim();
+const base = photoBase ? parsePhotoBase(photoBase) : null;
+const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const config = {
+  images: {
+    // Vercel valida estas listas antes de resolver los módulos importados.
+    sizes: [640],
+    qualities: [75],
+    domains: [],
+    localPatterns: [],
+    remotePatterns: base ? [{
+      protocol: 'https',
+      hostname: '^' + escapePattern(base.hostname) + '$',
+      port: base.port,
+      pathname: '^' + escapePattern(base.pathname) + 'autos/.+$',
+      search: '',
+    }] : [],
+    formats: ['image/webp'],
+  },
   "buildCommand": "node --experimental-strip-types scripts/check-admin-operation-schema.mts && npm run build",
   "regions": ["gru1"],
   "crons": [
@@ -69,8 +89,8 @@
       "destination": "/api/og-preview?id=:id"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|_vercel/image).*)",
       "destination": "/index.html"
     }
   ]
-}
+};

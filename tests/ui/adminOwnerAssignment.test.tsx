@@ -26,7 +26,7 @@ vi.mock('../../src/services/adminWork.js', () => ({
 }));
 import AdminOwnersChart from '../../src/components/admin/AdminOwnersChart.jsx';
 
-const first = { id: 'one', marca: 'Toyota', modelo: 'Corolla', anio: 2023, fotos: ['https://example.com/car.webp'] };
+const first = { id: 'one', marca: 'Toyota', modelo: 'Corolla', anio: 2023, cover: 'https://photos.example/autos/uploads/foto-00000000-0000-4000-8000-000000000001-full.webp' };
 const second = { id: 'two', marca: 'Ford', modelo: 'Focus', anio: 2021, deleted_at: '2026-11-01' };
 const open = async () => {
   fireEvent.click(screen.getByRole('button', { name: /Asignar propietarios/ }));
@@ -52,6 +52,18 @@ it('muestra el primer vehículo en el primer render al abrir con caché', () => 
   expect(screen.getByRole('heading', { name: 'Toyota Corolla' })).toBeDefined();
   expect(screen.queryByText('Cargando vehículos…')).toBeNull();
   expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('reintenta la miniatura de portada sin refrescar el inventario ni perder la selección', async () => {
+  render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
+  fireEvent.click(await open());
+  const cover = screen.getByRole('img', { name: 'Toyota Corolla' });
+  expect(cover.getAttribute('src')).toBe(first.cover.replace('-full.', '-thumb.'));
+  fireEvent.error(cover);
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar foto' }));
+  expect(screen.getByRole('img', { name: 'Toyota Corolla' }).getAttribute('src')).toBe(cover.getAttribute('src'));
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Miguel' }).checked).toBe(true);
+  expect(mocks.fetch).toHaveBeenCalledOnce();
 });
 
 it('oculta el acceso cuando no hay vehículos sin asignar', () => {

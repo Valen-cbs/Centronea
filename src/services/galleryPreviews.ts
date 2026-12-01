@@ -1,4 +1,4 @@
-import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 
 const CONCURRENT_PREVIEWS = 4;
 const PREVIEW_DEADLINE_MS = 2200;
@@ -11,7 +11,7 @@ interface PreviewTarget {
 let prepared: { key: string; images: (HTMLImageElement | undefined)[] } | undefined;
 let warmup: { key: string; controller: AbortController } | undefined;
 
-function loadPreview({ image, url }: PreviewTarget, signal: AbortSignal, decode: boolean) {
+function loadPreview({ image, url }: PreviewTarget, signal: AbortSignal) {
   return new Promise<boolean>(resolve => {
     if (signal.aborted) { resolve(false); return; }
     let settled = false;
@@ -29,9 +29,7 @@ function loadPreview({ image, url }: PreviewTarget, signal: AbortSignal, decode:
     const onLoad = async () => {
       if (settled || image.onload !== onLoad) return;
       image.onload = null;
-      if (decode) {
-        try { await image.decode(); } catch { /* onload ya confirmó el recurso. */ }
-      }
+      try { await image.decode(); } catch { /* onload ya confirmó el recurso. */ }
       finish(!signal.aborted && image.naturalWidth > 0);
     };
     image.onload = onLoad;
@@ -42,7 +40,7 @@ function loadPreview({ image, url }: PreviewTarget, signal: AbortSignal, decode:
   });
 }
 
-async function loadBatch(count: number, signal: AbortSignal, load: (index: number, signal: AbortSignal) => Promise<boolean>) {
+async function warmBatch(count: number, signal: AbortSignal, load: (index: number, signal: AbortSignal) => Promise<boolean>) {
   const loaded = Array<boolean>(count).fill(false);
   let index = 0;
   async function next() {
@@ -67,8 +65,7 @@ async function loadBatch(count: number, signal: AbortSignal, load: (index: numbe
 /** Conserva las miniaturas decodificadas de la galería más reciente, hasta el límite de precarga. */
 export async function warmGalleryPreviews(photos: readonly string[]) {
   if (photos.length < 2) return;
-  const urls = photos.map(catalogPhotoUrl);
-  if (photos.some((photo, index) => urls[index] === photoDisplayUrl(photo))) return;
+  const urls = photos.map(vehiclePhotoUrls.thumbnail);
   const key = JSON.stringify(urls);
   if (warmup?.key === key || prepared?.key === key) return;
   warmup?.controller.abort();
@@ -79,10 +76,11 @@ export async function warmGalleryPreviews(photos: readonly string[]) {
   warmup = candidate;
   try {
     // Crear las imágenes por demanda evita retener todo el lote fuera del visor.
-    await loadBatch(images.length, candidate.controller.signal, async (index, signal) => {
+    await warmBatch(images.length, candidate.controller.signal, async (index, signal) => {
+      if (urls[index] === vehiclePhotoUrls.original(photos[index])) return false;
       const image = new Image();
       image.fetchPriority = 'low';
-      const ready = await loadPreview({ image, url: urls[index] }, signal, true);
+      const ready = await loadPreview({ image, url: urls[index] }, signal);
       if (ready) images[index] = image;
       return ready;
     });
@@ -95,20 +93,18 @@ export async function warmGalleryPreviews(photos: readonly string[]) {
 }
 
 export function readPreparedGalleryPreviews(photos: readonly string[]) {
-  if (prepared?.key !== JSON.stringify(photos.map(catalogPhotoUrl))) return [];
+  if (prepared?.key !== JSON.stringify(photos.map(vehiclePhotoUrls.thumbnail))) return [];
   return prepared.images.map(image => Boolean(image?.complete && image.naturalWidth > 0));
 }
 
 export function prepareGalleryPreviews(targets: readonly PreviewTarget[], signal: AbortSignal, onSettled?: (index: number, loaded: boolean) => void) {
   if (warmup && warmup.key !== JSON.stringify(targets.map(target => target.url))) warmup.controller.abort();
-  return loadBatch(targets.length, signal, async (index, batchSignal) => {
-    const loaded = await loadPreview(targets[index], batchSignal, true);
+  // Cada miniatura visible termina con su propia descarga, incluso en una red lenta.
+  return Promise.all(targets.map(async (target, index) => {
+    const loaded = await loadPreview(target, signal);
     if (!signal.aborted) onSettled?.(index, loaded);
     return loaded;
-  });
+  }));
 }
 
-export async function retryGalleryPreview(target: PreviewTarget, signal: AbortSignal) {
-  const [loaded] = await loadBatch(1, signal, (_index, batchSignal) => loadPreview(target, batchSignal, true));
-  return loaded;
-}
+export const retryGalleryPreview = loadPreview;
