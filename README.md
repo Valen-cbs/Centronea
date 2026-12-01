@@ -73,18 +73,17 @@ Centronea/
    npm run dev
    ```
 
-### Comandos de Calidad y Validación Obligatoria
+### Validación antes de publicar
 
-Antes de desplegar o dar por finalizada cualquier modificación, se ejecutan las 5 verificaciones de calidad:
+El control local usa Node.js 22, Bash, Git 2.38 o posterior, Chromium y PostgreSQL 16. Instala Chromium y levanta PostgreSQL en Docker, salvo que se indique una base de pruebas con `TEST_DATABASE_URL`. En un entorno con Chromium de Playwright ya instalado, `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` reutiliza esa instalación.
 
 ```sh
-npm test                      # Suite Vitest; verificar el total vigente
-npm run test:browser           # Catálogo, edición, recorte y permiso de micrófono en Chromium
-npm run check:types           # Verificación de tipos estáticos con TypeScript
-npm run lint                  # Control de estilo y calidad con ESLint (--max-warnings=0)
-npm run check:performance     # Validación de presupuesto de bundle JavaScript (máximo 150 KiB gzip)
-npm run check:production-env  # Auditoría de consistencia de variables de entorno
+npm run quality         # Auditoría de dependencias, lint, tipos, Vitest y presupuesto de bundle
+npm run check:publish   # Instala el lockfile limpio y prueba el commit combinado con main
+npm run publish:branch  # Ejecuta el mismo control y sube el commit aprobado a origin
 ```
+
+GitHub Actions ejecuta el mismo comando de calidad, Chromium y la suite de PostgreSQL. Vercel verifica el esquema y permisos de la base de datos durante el despliegue. `npm run check:production-env` comprueba la configuración del entorno desplegado cuando se cuenta con sus variables.
 
 ---
 
