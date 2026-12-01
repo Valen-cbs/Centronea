@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { getThumbnailKey, getThumbnailUrl, isThumbnailPhotoUrl } from '../shared/photoVariants.js';
+import { getThumbnailKey, getThumbnailUrl, isThumbnailPhotoUrl, LEGACY_THUMBNAIL_QUALITY, THUMBNAIL_SIZE } from '../shared/photoVariants.js';
+
+import { config } from '../vercel.ts';
+
+it('admits the variant requested by the browser in the deployment configuration', () => {
+  expect(config.images?.sizes).toEqual([THUMBNAIL_SIZE]);
+  expect(config.images?.qualities).toEqual([LEGACY_THUMBNAIL_QUALITY]);
+});
 
 const filename = 'foto-00000000-0000-4000-8000-000000000001-full.webp';
 const url = `https://photos.example/base/autos/uploads/${filename}`;
