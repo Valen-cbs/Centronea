@@ -81,9 +81,11 @@ async function fetchCatalogPage(filters: InventoryFilters = {}): Promise<Catalog
   if (startedIn !== generation) return fetchCatalogPage(filters);
   let result: CatalogPage | null = null;
   if (isCatalogPage(response)) {
-    if ('catalogData' in response && Array.isArray(response.catalogData) && response.catalogData.every(isVehicleRow)) {
+    if ('catalogData' in response) {
       const { catalogData, ...page } = response;
-      result = { ...page, data: catalogData };
+      if (Array.isArray(catalogData) && catalogData.length === page.total && catalogData.every(isVehicleRow)) {
+        result = { ...page, data: catalogData };
+      }
     } else {
       result = response;
     }

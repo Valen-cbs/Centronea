@@ -203,7 +203,7 @@ export function useAutoDetail(id: VehicleId | undefined, { admin = false, should
           return;
         }
 
-        if (isVehicleRow(row)) {
+        if (isVehicleRow(row) && String(row.id) === String(currentTargetId)) {
           if (!isAdmin) {
             if (currentTargetId != null && isPublicDetailUnavailable(currentTargetId, row)) {
               setAuto(null);

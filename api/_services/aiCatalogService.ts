@@ -1,6 +1,6 @@
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
-import { getSql } from '../_lib/db.ts';
+import { listCatalogReviewCandidates } from '../_repositories/autosRepository.ts';
 import { claimCatalogReport, getCatalogReport, storeCatalogReport } from '../_repositories/aiOperationsRepository.ts';
 import { getRuntimeAiPolicy } from './aiRuntimePolicy.ts';
 import { getCandidateModels } from './aiModelRegistry.ts';
@@ -10,12 +10,7 @@ import type { CatalogAdvice, CatalogReport } from '../../shared/aiPolicy.ts';
 const responseSchema = z.object({ items: z.array(z.object({ id: z.string().uuid(), suggestion: z.string().trim().min(1).max(240) })).max(8) });
 
 async function findIssues(): Promise<CatalogAdvice[]> {
-  const rows = await getSql()`SELECT id, marca, modelo, (btrim(COALESCE(descripcion, '')) = '') AS no_description,
-      (COALESCE(cardinality(fotos), 0) < 3) AS few_photos,
-      (fecha_agregacion < now() - interval '60 days') AS older_listing
-    FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND estado IS DISTINCT FROM 'Vendido'
-      AND (btrim(COALESCE(descripcion, '')) = '' OR COALESCE(cardinality(fotos), 0) < 3 OR fecha_agregacion < now() - interval '60 days')
-    ORDER BY fecha_agregacion ASC NULLS LAST, id LIMIT 8`;
+  const rows = await listCatalogReviewCandidates();
   return rows.map(row => {
     const issues = [row.no_description && 'Falta descripción', row.few_photos && 'Menos de tres fotos', row.older_listing && 'Publicado hace más de 60 días'];
     const actions = [row.no_description && 'Agregar una descripción con datos verificados', row.few_photos && 'Revisar si se pueden sumar fotos',

@@ -2,7 +2,7 @@ import { getAdminSession } from '../lib/adminAuth.js';
 import { isPublishedVehicle, isSoldVehicle } from '../../shared/vehiclePublication.js';
 import { api } from '../lib/apiClient.js';
 import { getStoredCatalogVersion } from '../lib/catalogCache.js';
-import { isAdminVehicleDetail, isCatalogPage } from '../lib/catalogPayload.js';
+import { isAdminVehicleDetail, isAdminCatalogPage } from '../lib/catalogPayload.js';
 import { isCompleteCatalog, selectCatalog } from '../lib/catalogQuery.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { adminReadCache } from './adminDataCache.js';
@@ -102,6 +102,6 @@ export async function prefetchAdminInventory() {
 
 async function loadInventory(params: InventoryParams): Promise<Inventory> {
   const result = await api.get<unknown>('/api/autos', params);
-  if (!isCatalogPage(result)) throw new Error('Respuesta inválida del inventario.');
+  if (!isAdminCatalogPage(result)) throw new Error('Respuesta inválida del inventario.');
   return result;
 }

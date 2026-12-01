@@ -28,8 +28,7 @@ export default createRouter({
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
       try { await verifyToken(req); } catch { throw new HttpError(401, 'No autorizado'); }
-      const data = await withServerTiming(res, 'owner-queue-read', getUnassignedAutos);
-      return res.json({ data });
+      return res.json(await withServerTiming(res, 'owner-queue-read', getUnassignedAutos));
     }
     // URL fija exclusiva del cron diario; el catálogo público conserva su caché.
     if (req.query?.action === 'maintenance') {

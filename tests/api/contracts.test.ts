@@ -86,9 +86,10 @@ describe('HTTP contracts through services and repository', () => {
     expect((await call(autos, { query: { action: 'unassigned' } })).statusCode).toBe(401);
     expect(sql).not.toHaveBeenCalled();
     const pending = Array.from({ length: 65 }, (_, index) => ({ id: String(index), marca: 'Ford' }));
-    sql.mockResolvedValueOnce(pending);
+    sql.mockResolvedValueOnce([{ data: pending, version: '16' }]);
     const result = await call(autos, { query: { action: 'unassigned' }, auth: true });
     expect(result.body.data).toHaveLength(65);
+    expect(result.body.version).toBe('16');
     expect(result.headers['Cache-Control']).toBe('private, no-store');
     expect(result.headers['Vercel-CDN-Cache-Control']).toBe('no-store');
     expect(result.headers['Server-Timing']).toMatch(/^owner-queue-read;dur=\d+$/);
@@ -96,7 +97,9 @@ describe('HTTP contracts through services and repository', () => {
     expect(query).toContain('propietario IS NULL');
     expect(query).not.toContain('deleted_at IS NULL');
     expect(query).not.toContain('LIMIT');
-    expect(query).toMatch(/ORDER BY CASE WHEN deleted_at IS NOT NULL THEN 2\s+WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN 1 ELSE 0 END ASC/);
+    expect(query).toContain("CASE WHEN deleted_at IS NOT NULL THEN 2 WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN 1 ELSE 0 END AS section");
+    expect(query).toContain('ORDER BY section ASC, effective_price DESC NULLS LAST, id ASC');
+    expect(query).toContain("clave = 'catalog_version'");
     expect(query).toContain('COALESCE(precio_ars, precio *');
     expect(query).toContain("clave = 'usd_to_ars_rate'");
     expect(query).toContain('DESC NULLS LAST');

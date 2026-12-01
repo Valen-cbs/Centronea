@@ -25,6 +25,23 @@ it('rejects a public projection as private detail and drops old details absent f
   expect(get).toHaveBeenCalledTimes(2);
 });
 
+it('rejects malformed administrative reads before they can enter the cache', async () => {
+  const malformed = { id: 'one', marca: 42, fotos: [5], fotos_historial: {}, propietario: 'desconocido' };
+  const valid = { id: 'one', marca: 'Ford', fotos: [], fotos_historial: {}, propietario: null };
+  const get = vi.spyOn(api, 'get')
+    .mockResolvedValueOnce(malformed)
+    .mockResolvedValueOnce(valid)
+    .mockResolvedValueOnce({ data: [{ ...valid, propietario: 'desconocido' }], total: 1 })
+    .mockResolvedValueOnce({ data: [valid], total: 1 });
+
+  await expect(fetchAdminDetail('one')).rejects.toThrow('ficha administrativa completa');
+  expect(getCachedAdminDetail('one')).toBeNull();
+  await expect(fetchAdminDetail('one')).resolves.toEqual(valid);
+  await expect(fetchAdminAutosRows()).rejects.toThrow('Respuesta inválida del inventario');
+  await expect(fetchAdminAutosRows()).resolves.toMatchObject({ data: [valid] });
+  expect(get).toHaveBeenCalledTimes(4);
+});
+
 it('reads the 100-row probe just once while a private inventory is partial and caches its sections', async () => {
   const data = Array.from({ length: 100 }, (_, index) => ({ id: index + 1 }));
   const section = { data: data.slice(0, 1), total: 1, version: '5' };

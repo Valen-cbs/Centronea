@@ -260,3 +260,24 @@ it('usa el stock completo adjunto a la primera página y encuentra autos fuera d
   expect(apiMock.get).toHaveBeenCalledExactlyOnceWith('/api/autos', {});
   expect(saveCatalogSnapshot).toHaveBeenCalledExactlyOnceWith(cars, 40, '40', 1200);
 });
+
+
+it('discards a malformed full catalog and still accepts historical photo and numeric representations', async () => {
+  const car = { id: 1, marca: 'Ford', kilometros: '25 km', fotos: '[{"url":"/cover.webp"}]' };
+  apiMock.get.mockResolvedValue({ data: [car], catalogData: [{ ...car, fotos: [5] }], total: 1, version: '10' });
+  await expect(fetchAutosRows()).resolves.toBeNull();
+  expect(getCachedCatalogQuery({})).toBeNull();
+  expect(saveCatalogSnapshot).not.toHaveBeenCalled();
+
+  apiMock.get.mockResolvedValue({ data: [car], total: 1, version: '10' });
+  await expect(fetchAutosRows()).resolves.toMatchObject({ data: [car] });
+  expect(saveCatalogSnapshot).toHaveBeenCalledWith([car], 1, '10', null);
+});
+
+it('rejects an invalid photo list before populating the vehicle cache', async () => {
+  apiMock.get.mockResolvedValueOnce({ fotos: [5], revision: '10' })
+    .mockResolvedValueOnce({ fotos: ['/cover.webp'], revision: '10' });
+  await expect(fetchAndCachePhotos('gallery', '10')).rejects.toThrow('Respuesta inválida de las fotos');
+  expect(getCachedPhotos('gallery', '10')).toBeNull();
+  await expect(fetchAndCachePhotos('gallery', '10')).resolves.toEqual(['/cover.webp']);
+});

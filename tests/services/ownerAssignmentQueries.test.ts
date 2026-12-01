@@ -76,6 +76,33 @@ it.each([snapshot([row('partial')], 120), snapshot([{ id: 'legacy' }])])(
   },
 );
 
+it('keeps a forced empty queue ahead of an older complete inventory, even after the queue expires', async () => {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const get = vi.spyOn(api, 'get').mockResolvedValueOnce(snapshot([row('old')]))
+    .mockResolvedValue({ data: [], version: '11' });
+  await prefetchAdminInventory();
+  expect(getCachedUnassignedCars()?.map(car => car.id)).toEqual(['old']);
+  expect(await fetchUnassignedCars({ force: true })).toEqual([]);
+  expect(getCachedUnassignedCars()).toEqual([]);
+  expect(await fetchUnassignedCars()).toEqual([]);
+  expect(get).toHaveBeenCalledTimes(2);
+
+  clock.mockReturnValue(now + 60_001);
+  expect(getCachedUnassignedCars()).toBeNull();
+  expect(getCachedUnassignedCars({ allowStale: true })).toEqual([]);
+  expect(await fetchUnassignedCars()).toEqual([]);
+  expect(get).toHaveBeenCalledTimes(3);
+});
+
+it('lets a newer complete inventory supersede the authenticated queue', async () => {
+  vi.spyOn(api, 'get').mockResolvedValueOnce({ data: [], version: '9' })
+    .mockResolvedValueOnce(snapshot([row('new')]));
+  expect(await fetchUnassignedCars({ force: true })).toEqual([]);
+  await prefetchAdminInventory();
+  expect(getCachedUnassignedCars()?.map(car => car.id)).toEqual(['new']);
+});
+
 it('loads the private queue after an in-flight inventory fails', async () => {
   const get = vi.spyOn(api, 'get').mockRejectedValueOnce(new Error('Inventory unavailable'))
     .mockResolvedValueOnce({ data: [{ id: 'pending' }] });
