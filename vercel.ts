@@ -1,11 +1,10 @@
-import type { VercelConfig } from '@vercel/config/v1';
 import { parsePhotoBase } from './shared/photoBase.ts';
 
 const photoBase = process.env.R2_PUBLIC_URL?.trim();
 const base = photoBase ? parsePhotoBase(photoBase) : null;
 const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export const config: VercelConfig = {
+export const config = {
   images: {
     // Vercel valida estas listas antes de resolver los módulos importados.
     sizes: [640],
