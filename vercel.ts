@@ -1,3 +1,4 @@
+import type { VercelConfig } from '@vercel/config/v1';
 import { parsePhotoBase } from './shared/photoBase.ts';
 import { THUMBNAIL_SIZE, LEGACY_THUMBNAIL_QUALITY } from './shared/photoVariants.ts';
 
@@ -5,7 +6,7 @@ const photoBase = process.env.R2_PUBLIC_URL?.trim();
 const base = photoBase ? parsePhotoBase(photoBase) : null;
 const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export const config = {
+export const config: VercelConfig = {
   images: {
     sizes: [THUMBNAIL_SIZE],
     qualities: [LEGACY_THUMBNAIL_QUALITY],
