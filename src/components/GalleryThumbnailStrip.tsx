@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { catalogPhotoUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 import { readPreparedGalleryPreviews, prepareGalleryPreviews, retryGalleryPreview } from '../services/galleryPreviews.js';
 
 interface ThumbnailStripProps {
@@ -10,7 +10,7 @@ interface ThumbnailStripProps {
 }
 
 function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: ThumbnailStripProps) {
-  const [urls] = useState(() => photos.map(catalogPhotoUrl));
+  const [urls] = useState(() => photos.map(vehiclePhotoUrls.thumbnail));
   const [prepared] = useState(() => readPreparedGalleryPreviews(photos));
   const [loaded, setLoaded] = useState<(boolean | null)[]>(() =>
     urls.map((_, index) => prepared[index] ? true : null));

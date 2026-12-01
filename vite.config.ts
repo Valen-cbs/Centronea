@@ -36,6 +36,7 @@ export default defineConfig(({ mode }) => {
       },
     }],
     define: {
+      'import.meta.env.VITE_OPTIMIZE_LEGACY_PHOTOS': JSON.stringify(process.env.VERCEL === '1' ? 'true' : 'false'),
       'import.meta.env.VITE_R2_PUBLIC_URL': JSON.stringify(photoBase || ''),
       'import.meta.env.VITE_R2_LEGACY_PUBLIC_URLS': JSON.stringify(legacyPhotoBases),
     },

@@ -1,4 +1,4 @@
-import { catalogPhotoUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 import type { SyntheticEvent } from 'react';
 import type { AutoCatalogItem } from '../types/domain.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
@@ -83,7 +83,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     const nextIndex = activeIndex === photos.length - 1 ? 0 : activeIndex + 1;
     const prevIndex = activeIndex === 0 ? photos.length - 1 : activeIndex - 1;
     const targets = [photos[nextIndex], photos[prevIndex]].filter(Boolean);
-    for (const source of new Set(targets)) new Image().src = catalogPhotoUrl(source);
+    for (const source of new Set(targets)) new Image().src = vehiclePhotoUrls.thumbnail(source);
   }, [photos, activeIndex, priority]);
 
   const loadGalleryPhotos = useCallback(async (showLoading = false) => {

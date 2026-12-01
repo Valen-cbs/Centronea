@@ -1,4 +1,4 @@
-import { catalogPhotoUrl, photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 import type { PointerEvent, ReactNode } from 'react';
 import type { VehicleId } from '../types/catalog.js';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
@@ -58,14 +58,13 @@ async function decodePhoto(image: HTMLImageElement): Promise<ImageStatus> {
   }
 }
 
-function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onActiveOriginalSettled, onVisiblePhotoSettled }: {
+function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onVisiblePhotoSettled }: {
   original: string;
   preview: string;
   title: string;
   offset: number;
   transform?: MotionStyle;
   requestOriginal: boolean;
-  onActiveOriginalSettled: (original: string) => void;
   onVisiblePhotoSettled: () => void;
 }) {
   const [originalStatus, setOriginalStatus] = useState<ImageStatus>('loading');
@@ -80,10 +79,6 @@ function LightboxPhoto({ original, preview, title, offset, transform, requestOri
     if (requestOriginal) setOriginalRequested(true);
   }, [requestOriginal]);
 
-  useEffect(() => {
-    if (active && originalStatus !== 'loading') onActiveOriginalSettled(original);
-  }, [active, onActiveOriginalSettled, original, originalStatus]);
-
   const visibleStatus = showPreview ? previewStatus : originalStatus;
   useLayoutEffect(() => {
     if (active && visibleStatus !== 'loading') onVisiblePhotoSettled();
@@ -96,7 +91,7 @@ function LightboxPhoto({ original, preview, title, offset, transform, requestOri
           fetchPriority={active ? 'high' : 'auto'} draggable={false} className={imageClass} decoding="async"
           onLoad={async ({ currentTarget }) => setPreviewStatus(await decodePhoto(currentTarget))}
           onError={() => setPreviewStatus('failed')} />}
-        {(requestOriginal || originalRequested || !hasPreview) && <img src={original} alt={active && !showPreview ? title : ''}
+        {(requestOriginal || originalRequested) && <img src={original} alt={active && !showPreview ? title : ''}
           aria-hidden={showPreview || undefined} data-active-photo={active && !showPreview ? '' : undefined}
           fetchPriority={!active ? 'low' : hasPreview ? 'auto' : 'high'}
           draggable={false} className={showPreview ? `${imageClass} invisible` : imageClass} decoding="async"
@@ -124,7 +119,6 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const [zoomed, setZoomed] = useState(false);
   const [openingReady, setOpeningReady] = useState(false);
   const revealOpeningPhoto = useCallback(() => setOpeningReady(true), []);
-  const [settledOriginal, setSettledOriginal] = useState<string>();
   const reducedMotion = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -137,10 +131,6 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const panY = useMotionValue(0);
   const multiple = photos.length > 1;
   const wrap = (index: number) => (index + photos.length) % photos.length;
-  // Preparar los originales vecinos después de que termine la foto que se está viendo.
-  // Las miniaturas contiguas ya pueden mostrarse durante el gesto.
-  const canWarmNeighbors = Boolean(settledOriginal && settledOriginal === photoDisplayUrl(photos[wrap(currentIndex)]));
-
   const settleSlide = useCallback(() => {
     if (!x.get()) return;
     if (reducedMotion) x.jump(0);
@@ -164,10 +154,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     reset();
     const slide = pendingSlide.current;
     pendingSlide.current = null;
-    if (!isOpen) {
-      setSettledOriginal(undefined);
-      setOpeningReady(false);
-    }
+    if (!isOpen) setOpeningReady(false);
     if (isOpen && !reducedMotion && slide?.index === currentIndex) {
       // Al cambiar de índice, conservar la posición de ambas fotos antes de completar el recorrido.
       x.jump(slide.offset);
@@ -394,8 +381,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
             if (!source) return null;
             const mirrored = photos.length === 2 && offset === -1;
             return <LightboxPhoto key={JSON.stringify([index, source, mirrored])}
-              original={photoDisplayUrl(source)} preview={catalogPhotoUrl(source)} title={autoTitle} offset={offset}
-              requestOriginal={offset === 0 || canWarmNeighbors} onActiveOriginalSettled={setSettledOriginal} onVisiblePhotoSettled={revealOpeningPhoto}
+              original={vehiclePhotoUrls.original(source)} preview={vehiclePhotoUrls.thumbnail(source)} title={autoTitle} offset={offset}
+              requestOriginal={offset === 0} onVisiblePhotoSettled={revealOpeningPhoto}
               transform={offset === 0 ? { scale, x: panX, y: panY } : undefined} />;
           })}
         </motion.div>

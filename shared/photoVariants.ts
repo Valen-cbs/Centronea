@@ -1,3 +1,6 @@
+export const THUMBNAIL_SIZE = 640;
+export const LEGACY_THUMBNAIL_QUALITY = 75;
+
 // Only this explicit filename contract guarantees that both files exist.
 // Existing photos keep their original URL and never trigger guessed requests.
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -21,11 +24,6 @@ export function getThumbnailUrl(source: unknown) {
   } catch {
     return null;
   }
-}
-
-export function getPhotoSrcSet(source?: string | null) {
-  const thumbnail = getThumbnailUrl(source);
-  return thumbnail ? `${thumbnail} 640w, ${source} 1600w` : undefined;
 }
 
 export function isThumbnailPhotoUrl(source: unknown) {

@@ -1,4 +1,4 @@
-import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 import type { MouseEvent, PointerEvent } from 'react';
 import type { PublicVehicleRow } from '../types/catalog.js';
 import type { VehicleId, VehicleRevision } from '../types/catalog.js';
@@ -6,7 +6,6 @@ import { useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { catalogReturnFromLocation } from '../lib/catalogNavigation.js';
 import heroImage from '../assets/hero-car.webp';
-import { getPhotoSrcSet } from '../../shared/photoVariants.js';
 
 export type HeroCar = Pick<PublicVehicleRow, 'id' | 'marca' | 'modelo' | 'anio' | 'fotos' | 'revision' | 'photoRevision'>;
 
@@ -21,7 +20,7 @@ export default function HeroSlide({ car, priority = false }: { car: HeroCar; pri
   const location = useLocation();
   const pointerDownPos = useRef({ x: 0, y: 0 });
   const photos = car.fotos as string[] | null | undefined;
-  const imageUrl = photoDisplayUrl(photos?.[0] || heroImage);
+  const imageUrl = vehiclePhotoUrls.thumbnail(photos?.[0] || heroImage);
 
   const handlePointerDown = (e: PointerEvent<HTMLAnchorElement>) => {
     pointerDownPos.current = { x: e.clientX, y: e.clientY };
@@ -51,8 +50,6 @@ export default function HeroSlide({ car, priority = false }: { car: HeroCar; pri
       {/* Imagen principal de fondo con optimización de LCP y composición GPU */}
       <img
         src={imageUrl}
-        srcSet={getPhotoSrcSet(imageUrl)}
-        sizes="(max-width: 1023px) 100vw, 66vw"
         alt={`${car.marca} ${car.modelo}`}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}

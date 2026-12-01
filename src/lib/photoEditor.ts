@@ -1,4 +1,4 @@
-import { photoDisplayUrl } from './photoDisplayUrl.js';
+import { vehiclePhotoUrls } from './photoDisplayUrl.js';
 import { api } from './apiClient.js';
 import { readEditableImageSource } from '../services/editableImageCache.js';
 
@@ -52,10 +52,10 @@ function decodeImage(src: string, editable = true): Promise<HTMLImageElement> {
 }
 
 // La vista del recorte reutiliza la foto visible, sin esperar CORS ni al servidor.
-export const loadPhotoPreview = (src: string) => decodeImage(photoDisplayUrl(src), false);
+export const loadPhotoPreview = (src: string) => decodeImage(vehiclePhotoUrls.original(src), false);
 
 export async function loadEditableImage(src: string) {
-  try { return await decodeImage(photoDisplayUrl(src)); }
+  try { return await decodeImage(vehiclePhotoUrls.original(src)); }
   catch (error) {
     if (!/^https?:/.test(src)) throw error;
     const dataUrl = await readEditableImageSource(src, async () => (await api.get<{ dataUrl: string }>('/api/upload', { url: src })).dataUrl);

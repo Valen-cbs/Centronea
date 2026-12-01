@@ -1,4 +1,4 @@
-import { catalogPhotoUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 import type { MouseEvent, SyntheticEvent, TouchEvent } from 'react';
 import type { PhotoNavigationMethod } from '../lib/analytics.js';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
@@ -296,7 +296,7 @@ export default function CarCardSlider({
                 <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
                   {shouldLoad ? (
                     <img
-                      src={catalogPhotoUrl(photoSource ?? '') || undefined}
+                      src={vehiclePhotoUrls.thumbnail(photoSource ?? '') || undefined}
                       alt={`${marca} ${modelo} ${idx + 1}`}
                       width={640}
                       height={400}
@@ -316,7 +316,7 @@ export default function CarCardSlider({
           </div>
         ) : (
           <img
-            src={catalogPhotoUrl(availablePhotos[0] || photo || '') || undefined}
+            src={vehiclePhotoUrls.thumbnail(availablePhotos[0] || photo || '') || undefined}
             alt={`${marca} ${modelo}`}
             width={640}
             height={400}

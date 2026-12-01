@@ -1,5 +1,5 @@
 import './CarDetail.css';
-import { photoDisplayUrl } from '../lib/photoDisplayUrl.js';
+import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { ArrowLeft, CalendarDays, Gauge, Fuel, Cog, Palette, MapPin } from 'lucide-react';
@@ -72,7 +72,7 @@ export default function CarDetail() {
     const description = [title, priceText, kmText, 'Centronea Automotores en Resistencia, Chaco']
       .filter(Boolean)
       .join(' • ');
-    const ogImage = photoDisplayUrl(auto.fotos?.[0] || 'https://centronea.com/og-image.webp');
+    const ogImage = vehiclePhotoUrls.original(auto.fotos?.[0] || 'https://centronea.com/og-image.webp');
     const canonicalUrl = `https://centronea.com/auto/${auto.id}`;
 
     const schemaData = {

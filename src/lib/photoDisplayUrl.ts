@@ -1,7 +1,7 @@
 import { findPhotoBase, parsePhotoBase } from '../../shared/photoBase.js';
-import { getThumbnailUrl } from '../../shared/photoVariants.js';
+import { getThumbnailUrl, THUMBNAIL_SIZE, LEGACY_THUMBNAIL_QUALITY } from '../../shared/photoVariants.js';
 
-export function createPhotoDisplayUrl(primary?: string, aliases: readonly string[] = []) {
+export function createVehiclePhotoUrls(primary?: string, aliases: readonly string[] = [], optimizeLegacy = false) {
   const base = primary?.trim() ? parsePhotoBase(primary) : null;
   const legacyBases = aliases.filter(value => value.trim()).map(parsePhotoBase);
   const bases = base ? [base, ...legacyBases] : [];
@@ -23,17 +23,26 @@ export function createPhotoDisplayUrl(primary?: string, aliases: readonly string
     } catch { /* No modificar una referencia que no pertenece al bucket configurado. */ }
     return source;
   }
-  return displayUrl;
+  function thumbnail(source: string) {
+    const original = displayUrl(source);
+    const paired = getThumbnailUrl(original);
+    if (paired) return paired;
+    if (optimizeLegacy && base && original.startsWith(base.href + 'autos/')) {
+      const url = new URL(original);
+      if (!url.search && !url.hash && url.pathname.startsWith(base.pathname + 'autos/')) {
+        const params = new URLSearchParams({ url: url.href, w: String(THUMBNAIL_SIZE), q: String(LEGACY_THUMBNAIL_QUALITY) });
+        return '/_vercel/image?' + params;
+      }
+    }
+    return original;
+  }
+  return { original: displayUrl, thumbnail };
 }
 
-// Las URLs de las fotos guardadas siguen identificando referencias e historial.
-// Esta función se usa sólo cuando el navegador va a mostrar o descargar la imagen.
-export const photoDisplayUrl = createPhotoDisplayUrl(
+// Las referencias persistidas identifican el original y su historial.
+// Resolver la variante sólo en el límite de presentación o precarga.
+export const vehiclePhotoUrls = createVehiclePhotoUrls(
   import.meta.env.VITE_R2_PUBLIC_URL,
   import.meta.env.VITE_R2_LEGACY_PUBLIC_URLS as unknown as string[] | undefined,
+  import.meta.env.VITE_OPTIMIZE_LEGACY_PHOTOS === 'true',
 );
-
-export function catalogPhotoUrl(source: string) {
-  const url = photoDisplayUrl(source);
-  return getThumbnailUrl(url) ?? url;
-}
