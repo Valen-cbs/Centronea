@@ -3,7 +3,7 @@ import { FULL_CROP, cropDimensions, fitCrop, loadPhotoPreview, moveCrop } from '
 
 vi.mock('../../src/lib/photoDisplayUrl.js', async importOriginal => {
   const module = await importOriginal<typeof import('../../src/lib/photoDisplayUrl.js')>();
-  return { ...module, photoDisplayUrl: module.createPhotoDisplayUrl('https://photos.example', ['https://legacy.example/vehicles']) };
+  return { ...module, vehiclePhotoUrls: module.createVehiclePhotoUrls('https://photos.example', ['https://legacy.example/vehicles']) };
 });
 
 it('abre el recorte de una foto histórica por el dominio vigente sin exigir CORS a la vista previa', async () => {
