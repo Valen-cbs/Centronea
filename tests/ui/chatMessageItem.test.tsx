@@ -152,7 +152,7 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
     it('renders assistant message content cleanly without robot avatar taking lateral space', () => {
       const { container } = render(
         <MemoryRouter>
-          <ChatMessageItem message={baseMessage} isLast={false} />
+          <ChatMessageItem message={baseMessage} />
         </MemoryRouter>
       );
 
@@ -169,32 +169,25 @@ describe('ChatMessageItem & renderMessageContent Unit/DOM Tests', () => {
 
       render(
         <MemoryRouter>
-          <ChatMessageItem message={userMessage} isLast={false} />
+          <ChatMessageItem message={userMessage} />
         </MemoryRouter>
       );
 
       expect(screen.getByText('Quiero ver una camioneta')).toBeDefined();
     });
 
-    it('shows regenerate button for last assistant message when not loading and messagesLength > 1', () => {
-      const onRegenerate = vi.fn();
-      render(
-        <MemoryRouter>
-          <ChatMessageItem
-            message={baseMessage}
-            isUser={false}
-            isLast={true}
-            isLoading={false}
-            messagesLength={2}
-            onRegenerate={onRegenerate}
-          />
-        </MemoryRouter>
-      );
+    it('deja la respuesta sin acciones de regeneración o reintento', () => {
+      render(<MemoryRouter><ChatMessageItem message={baseMessage} /></MemoryRouter>);
+      expect(screen.queryByRole('button')).toBeNull();
+    });
 
-      const regenBtn = screen.getByTitle('Volver a generar otra respuesta');
-      expect(regenBtn).toBeDefined();
-      fireEvent.click(regenBtn);
-      expect(onRegenerate).toHaveBeenCalledOnce();
+    it('oculta un enlace a medio escribir hasta que se pueda abrir', () => {
+      render(<MemoryRouter><ChatMessageItem isStreaming message={{
+        ...baseMessage, content: 'Encontré esta opción.\n- [Hilux](/auto/pendiente',
+      }} /></MemoryRouter>);
+      expect(screen.getByText('Encontré esta opción.')).toBeDefined();
+      expect(screen.queryByText(/pendiente|Hilux/)).toBeNull();
+      expect(screen.queryByRole('link')).toBeNull();
     });
   });
 });

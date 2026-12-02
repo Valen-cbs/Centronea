@@ -4,7 +4,7 @@ import {
   X, 
   Maximize2, 
   Minimize2, 
-  RotateCcw, 
+  MessageSquarePlus,
   AlertCircle
 } from 'lucide-react';
 import './chat-window.css';
@@ -15,6 +15,8 @@ import ChatVoiceIndicator from './ChatVoiceIndicator.jsx';
 import ChatInputForm from './ChatInputForm.jsx';
 import { useLocation } from 'react-router-dom';
 import { useChatAgent } from '../../hooks/useChatAgent.js';
+import { useChatScroll } from '../../hooks/useChatScroll.js';
+import type { ChatMessage } from '../../types/domain.js';
 import { useVoiceInput } from '../../hooks/useVoiceInput.js';
 import { useScrollIsolation } from '../../hooks/useScrollIsolation.js';
 import { resolveActiveCar } from '../../lib/activeCarContext.js';
@@ -39,15 +41,21 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
     setInput,
     isLoading,
     errorFallback,
-    messagesContainerRef,
-    messagesEndRef,
     inputRef,
-    handleScroll,
     handleSendMessage,
-    regenerateLastResponse,
     resetChat,
     cancelResponse
-  } = useChatAgent(isOpen, activeCar);
+  } = useChatAgent(activeCar);
+
+  const turns = messages.reduce<ChatMessage[][]>((groups, message) => {
+    const previous = groups.at(-1);
+    if (!previous || message.role === 'user') groups.push([message]);
+    else previous.push(message);
+    return groups;
+  }, []);
+  const latestTurn = turns.at(-1);
+  const isWelcome = messages.length === 1 && messages[0]?.id === 'init-1';
+  const { messagesContainerRef, latestTurnRef } = useChatScroll(isOpen, isWelcome ? undefined : latestTurn?.[0]?.id);
 
   const chatWindowRef = useRef<HTMLDivElement>(null);
 
@@ -140,8 +148,6 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
     }
   }, [voiceError]);
 
-  const isWaitingForResponse = isLoading && !messages[messages.length - 1]?.content;
-
   return (
     <>
       <AnimatePresence>
@@ -211,7 +217,7 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
                     aria-label="Reiniciar chat"
                     className="p-2 rounded-full text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 active:bg-zinc-200 transition active:scale-95 cursor-pointer touch-manipulation flex items-center justify-center min-w-[38px] min-h-[38px]"
                   >
-                    <RotateCcw className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                    <MessageSquarePlus className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                   </button>
                   <button
                     type="button"
@@ -225,59 +231,49 @@ export default function ChatWindow({ isOpen, onClose }: { isOpen: boolean; onClo
                 </div>
               </div>
 
-              {/* Mensajes con aislamiento estricto de scroll (overscroll-contain) */}
-              <div className="relative flex-1 min-h-0 flex flex-col overscroll-contain">
-                <div
-                  ref={messagesContainerRef}
-                  onScroll={handleScroll}
-                  className="centroai-messages flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto overscroll-contain touch-pan-y space-y-4 bg-zinc-50/70 dark:bg-zinc-950 text-sm"
-                >
-                  {messages.map((m, idx) => (
-                    <ChatMessageItem
-                      key={m.id}
-                      message={m}
-                      isUser={m.role === 'user'}
-                      isLast={idx === messages.length - 1}
-                      isLoading={isLoading}
-                      messagesLength={messages.length}
-                      onRegenerate={regenerateLastResponse}
-                      onCloseChat={handleClose}
-                      activeCar={activeCar}
-                      messages={messages}
-                    />
-                  ))}
-
-                  {/* Indicador de escribiendo con estilo CentroAI */}
-                  {isWaitingForResponse && (
-                    <div role="status" aria-live="polite" className="flex items-center justify-start">
-                      <div className="centroai-typing flex min-h-8 items-center gap-1.5 px-1">
-                        <span className="sr-only">CentroAI está escribiendo</span>
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
+              <div
+                ref={messagesContainerRef}
+                tabIndex={0}
+                role="region"
+                aria-label="Historial de mensajes"
+                className="centroai-messages relative flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y bg-white px-4 py-4 text-sm dark:bg-zinc-950 sm:px-5 sm:py-5"
+              >
+                <div className="mx-auto max-w-[34rem] space-y-6">
+                  {turns.map(turn => {
+                    const isLatest = turn === latestTurn && !isWelcome;
+                    return (
+                      <div
+                        key={turn[0].id}
+                        ref={isLatest ? latestTurnRef : undefined}
+                        className={isLatest ? 'centroai-latest-turn' : undefined}
+                      >
+                        <div className="space-y-4">
+                          {turn.map(message => (
+                            <ChatMessageItem
+                              key={message.id}
+                              message={message}
+                              isWelcome={isWelcome}
+                              isStreaming={isLoading && message.id === messages.at(-1)?.id}
+                              onCloseChat={handleClose}
+                              activeCar={activeCar}
+                              messages={messages}
+                            />
+                          ))}
+                          {isLatest && errorFallback && (
+                            <div className="grid justify-items-start gap-2 rounded-xl border border-zinc-200 px-3 py-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">
+                              <div className="flex items-center gap-2 font-medium">
+                                <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-accent-600 dark:text-accent-400" />
+                                Atención personalizada
+                              </div>
+                              <MiguelWhatsAppButton messages={messages} activeCar={activeCar} />
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
-
-                  {/* Sugerencias Rápidas de CentroAI */}
-                  {messages.length === 1 && (
-                    <ChatSuggestionsBar activeCar={activeCar} onSelect={handleSendMessage} />
-                  )}
-
-                  {/* Tarjeta de Fallback a WhatsApp con Miguel */}
-                  {errorFallback && (
-                    <div className="mt-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex flex-col gap-2.5">
-                      <div className="flex items-center gap-2">
-                        <AlertCircle className="w-4 h-4 shrink-0 text-amber-500" />
-                        <span className="font-medium">¿Preferís atención personalizada directa con el titular?</span>
-                      </div>
-                      <MiguelWhatsAppButton messages={messages} activeCar={activeCar} />
-                    </div>
-                  )}
-
-                  <div ref={messagesEndRef} className="!mt-0" />
+                    );
+                  })}
+                  {isWelcome && <ChatSuggestionsBar activeCar={activeCar} onSelect={handleSendMessage} />}
                 </div>
-
               </div>
 
               {/* Visualizador de estado cuando está escuchando o procesando audio con Gemini */}

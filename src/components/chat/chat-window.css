@@ -11,6 +11,7 @@
   box-shadow: 0 24px 80px -20px rgb(0 0 0 / 22%), 0 4px 16px rgb(0 0 0 / 4%);
 }
 .centroai-messages {
+  container-type: size;
   scrollbar-width: thin;
   scrollbar-color: #a1a1aa transparent;
   overflow-anchor: none;
@@ -71,4 +72,32 @@
 @keyframes centroai-vehicle-enter {
   from { opacity: 0.65; transform: translateY(2px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* Reserva el espacio de lectura del turno actual desde que se envía la consulta. */
+.centroai-latest-turn {
+  min-block-size: 100cqb;
+}
+
+.centroai-answer[data-streaming='true'] > div:last-child:not(:empty)::after {
+  content: '';
+  display: inline-block;
+  width: 0.38em;
+  height: 0.38em;
+  margin-inline-start: 0.3em;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  vertical-align: 0.14em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .centroai-latest-turn .centroai-answer > div:not(:empty) {
+    animation: centroai-text-enter 160ms ease-out;
+  }
+}
+
+@keyframes centroai-text-enter {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
 }

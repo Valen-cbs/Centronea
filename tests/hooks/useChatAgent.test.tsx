@@ -24,7 +24,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
   });
 
   it('initializes with default INITIAL_MESSAGE and empty input', () => {
-    const { result } = renderHook(() => useChatAgent(true));
+    const { result } = renderHook(() => useChatAgent());
 
     expect(result.current.messages).toHaveLength(1);
     expect(result.current.messages[0]).toEqual(INITIAL_MESSAGE);
@@ -34,7 +34,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
   });
 
   it('updates input value via setInput', () => {
-    const { result } = renderHook(() => useChatAgent(true));
+    const { result } = renderHook(() => useChatAgent());
 
     act(() => {
       result.current.setInput('¿Tienen financiamiento?');
@@ -44,7 +44,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
   });
 
   it('mantiene el texto escrito o dictado que excede el límite y evita enviarlo', async () => {
-    const { result } = renderHook(() => useChatAgent(true));
+    const { result } = renderHook(() => useChatAgent());
     const long = 'a'.repeat(2501);
     act(() => result.current.setInput(long));
     await act(async () => result.current.handleSendMessage());
@@ -63,7 +63,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({
       start: stream.resolve,
     })));
-    const { result } = renderHook(() => useChatAgent(true));
+    const { result } = renderHook(() => useChatAgent());
     const writer = await stream.promise;
     const text = new TextEncoder();
     let sending: Promise<void> | undefined;
@@ -81,22 +81,17 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     expect(writes).toHaveBeenCalledTimes(2);
   });
 
-  it('muestra completa una respuesta recibida de golpe sin esperar una animación', async () => {
+  it('muestra completa una respuesta larga recibida en una sola ráfaga', async () => {
     const answer = 'Quedan varias opciones. '.repeat(80) + '🚗';
     vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(answer));
-    const { result } = renderHook(() => useChatAgent(true));
-    vi.useFakeTimers();
-    try {
-      await act(async () => { await result.current.handleSendMessage('Consulta larga'); });
-      expect(result.current.messages.at(-1)?.content).toBe(answer);
-      expect(result.current.isLoading).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    const { result } = renderHook(() => useChatAgent());
+    await act(async () => { await result.current.handleSendMessage('Consulta larga'); });
+    expect(result.current.messages.at(-1)?.content).toBe(answer);
+    expect(result.current.isLoading).toBe(false);
   });
 
   it('resets chat to INITIAL_MESSAGE when resetChat is invoked', () => {
-    const { result } = renderHook(() => useChatAgent(true));
+    const { result } = renderHook(() => useChatAgent());
 
     act(() => {
       result.current.setInput('Consulta');
@@ -119,7 +114,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
       anio: 2023,
     };
 
-    const { result } = renderHook(() => useChatAgent(true, activeCar));
+    const { result } = renderHook(() => useChatAgent(activeCar));
 
     expect(result.current.messages[0].content).toContain('Toyota Hilux 2023');
 
@@ -138,7 +133,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
 
   it('updates greeting when activeCar changes before user sends any message', () => {
     const { result, rerender } = renderHook<ReturnType<typeof useChatAgent>, { activeCar: ActiveCar | null }>(
-      ({ activeCar }) => useChatAgent(true, activeCar),
+      ({ activeCar }) => useChatAgent(activeCar),
       { initialProps: { activeCar: null } }
     );
 
@@ -152,7 +147,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
   });
 
   it('cancelResponse aborts active stream, resets isLoading and removes empty placeholder message', () => {
-    const { result } = renderHook(() => useChatAgent(true));
+    const { result } = renderHook(() => useChatAgent());
 
     // Simular que el asistente estaba pensando (mensaje vacío agregado)
     act(() => {
@@ -176,7 +171,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
 
   it('activa errorFallback y muestra derivación a WhatsApp cuando streamChat rechaza por fallo de red', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { result } = renderHook(() => useChatAgent(true));
+    const { result } = renderHook(() => useChatAgent());
 
     vi.mocked(chatApi.streamChat).mockRejectedValue(new Error('Network offline'));
 
@@ -190,34 +185,30 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     const lastMsg = result.current.messages[result.current.messages.length - 1];
     expect(lastMsg.role).toBe('assistant');
     expect(lastMsg.content).toContain('WhatsApp');
-    expect(lastMsg.content).toContain('equipo de ventas humano');
     errorSpy.mockRestore();
   });
 
-  it('regenerateLastResponse vuelve a solicitar la respuesta descartando el turno fallido anterior', async () => {
+  it('conserva el texto ya leído si el stream se interrumpe', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { result } = renderHook(() => useChatAgent(true));
-
-    // Primer intento: falla
-    vi.mocked(chatApi.streamChat).mockRejectedValueOnce(new Error('503 Service Unavailable'));
+    const stream = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+    vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({
+      start: stream.resolve,
+    })));
+    const { result } = renderHook(() => useChatAgent());
+    const writer = await stream.promise;
+    let sending: Promise<void> | undefined;
+    act(() => { sending = result.current.handleSendMessage('¿Tienen Hilux?'); });
+    writer.enqueue(new TextEncoder().encode('Tenemos varias opciones.'));
+    await waitFor(() => expect(result.current.messages.at(-1)?.content).toBe('Tenemos varias opciones.'));
 
     await act(async () => {
-      await result.current.handleSendMessage('Consulta de precio');
+      writer.error(new Error('Conexión interrumpida'));
+      await sending;
     });
 
+    expect(result.current.messages.at(-1)?.content).toBe('Tenemos varias opciones.');
     expect(result.current.errorFallback).toBe(true);
-    expect(result.current.messages).toHaveLength(3); // init-1 + user + fallback assistant
-    errorSpy.mockRestore();
-
-    // Segundo intento vía regenerateLastResponse: simular stream exitoso
-    vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response('El precio es 15.000 USD'));
-
-    await act(async () => {
-      await result.current.regenerateLastResponse();
-    });
-
     expect(result.current.isLoading).toBe(false);
-    expect(chatApi.streamChat).toHaveBeenCalledTimes(2);
+    errorSpy.mockRestore();
   });
 });
-

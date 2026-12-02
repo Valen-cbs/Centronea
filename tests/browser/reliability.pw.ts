@@ -1638,54 +1638,65 @@ test('guarda el cupo económico y rota el catálogo sin repetir páginas', async
   expect(await names()).not.toEqual(first);
 });
 
-// Reproduce una entrega grande en una sola ráfaga, seguida de revisiones manuales del historial.
-test('CentroAI sigue una respuesta larga con fluidez y respeta el scroll manual', async ({ page, baseURL }) => {
+test('CentroAI revela una ráfaga de texto y mantiene arriba el comienzo de cada turno', async ({ page, baseURL }) => {
   await mockFleet(page, String(baseURL));
   const answer = Array.from({ length: 24 }, (_, index) =>
     `Opción ${index + 1}. Podés consultar el año, el kilometraje y los detalles publicados en la ficha.`).join('\n\n');
   await page.route('**/api/chat', route => route.fulfill({ contentType: 'text/plain; charset=utf-8', body: answer }));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Abrir asistente virtual CentroAI' }).click();
+  const launcher = page.getByRole('button', { name: 'Abrir asistente virtual CentroAI' });
+  await launcher.click();
   const chat = page.getByRole('region', { name: 'Conversación con CentroAI' });
-  const messages = chat.locator('.centroai-messages');
+  const messages = chat.getByRole('region', { name: 'Historial de mensajes' });
+  const latestTurn = messages.locator('.centroai-latest-turn');
+  const turnTop = () => latestTurn.evaluate(turn => {
+    const element = turn as HTMLElement;
+    const container = element.offsetParent as HTMLDivElement;
+    return element.offsetTop - container.scrollTop - parseFloat(getComputedStyle(container).paddingTop);
+  });
   const pageTop = await page.evaluate(() => window.scrollY);
-  const samples = messages.evaluate(element => new Promise<number[]>(resolve => {
-    const positions: number[] = [];
-    const start = performance.now();
-    const sample = () => {
-      positions.push(element.scrollTop);
-      if (performance.now() - start >= 1400) resolve(positions);
-      else requestAnimationFrame(sample);
-    };
-    sample();
+  const positions = messages.evaluate(element => new Promise<number[]>((resolve, reject) => {
+    const samples: number[] = [];
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error('La respuesta de prueba no se completó.'));
+    }, 5000);
+    const observer = new MutationObserver(() => {
+      const content = element.textContent ?? '';
+      if (!content.includes('Opción 1.')) return;
+      if (!content.includes('Opción 24.')) {
+        samples.push(element.scrollTop);
+        return;
+      }
+      samples.push(element.scrollTop);
+      observer.disconnect();
+      clearTimeout(timeout);
+      resolve(samples);
+    });
+    observer.observe(element, { childList: true, characterData: true, subtree: true });
   }));
   await chat.getByRole('button', { name: 'Ver autos en stock' }).click();
-  await expect(chat.getByText(/Opción 24\./)).toBeVisible();
-  const positions = await samples;
-  const movement = (positions.at(-1) ?? 0) - positions[0];
-  const forwardSteps = positions.slice(1).map((top, index) => top - positions[index]).filter(step => step > 1);
-  expect(movement).toBeGreaterThan(100);
-  expect(forwardSteps.length).toBeGreaterThan(8);
-  expect(Math.max(...forwardSteps)).toBeLessThan(movement / 2);
-  await expect.poll(() => messages.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(1);
+  const samples = await positions;
+  expect(samples.length).toBeGreaterThan(3);
+  expect(Math.max(...samples) - Math.min(...samples)).toBeLessThanOrEqual(1);
+  expect(Math.abs(await turnTop())).toBeLessThanOrEqual(1);
+  await expect(latestTurn.getByText(/Opción 1\./)).toBeInViewport();
+  await expect(latestTurn.getByText(/Opción 24\./)).not.toBeInViewport();
+  await expect(chat.getByRole('button', { name: /otra respuesta|reintentar consulta/i })).toHaveCount(0);
+
+  await messages.hover();
+  await page.mouse.wheel(0, 190);
+  await expect.poll(turnTop).toBeLessThan(-100);
+  const readingTop = await turnTop();
+  await chat.getByRole('button', { name: 'Cerrar chat' }).click();
+  await launcher.click();
+  await expect.poll(turnTop).toBe(readingTop);
 
   const input = chat.getByRole('textbox', { name: 'Mensaje para CentroAI' });
   await input.fill('Compará los vehículos');
   await input.press('Enter');
-  await expect(chat.getByText(/Opción 24\./)).toHaveCount(2);
-  // El desplazamiento puede seguir acercándose al final después de mostrar todo el texto.
-  await messages.hover();
-  await page.mouse.wheel(0, -420);
-  const endDistance = () => messages.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight);
-  await expect.poll(endDistance).toBeGreaterThan(240);
-  await expect.poll(async () => {
-    const before = await endDistance();
-    const after = await messages.evaluate(async element => {
-      await new Promise(resolve => setTimeout(resolve, 250));
-      return element.scrollHeight - element.scrollTop - element.clientHeight;
-    });
-    return Math.abs(after - before);
-  }).toBeLessThanOrEqual(1);
-  expect(await endDistance()).toBeGreaterThan(240);
+  await expect(latestTurn.getByText('Compará los vehículos', { exact: false })).toBeInViewport();
+  await expect(latestTurn.getByText(/Opción 24\./)).toBeAttached();
+  expect(Math.abs(await turnTop())).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => window.scrollY)).toBe(pageTop);
 });

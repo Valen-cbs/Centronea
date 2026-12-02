@@ -3,7 +3,7 @@ import type { ActiveCar } from '../../lib/activeCarContext.js';
 import type { ChatMessage } from '../../types/domain.js';
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ExternalLink, RotateCcw } from 'lucide-react';
+import { ArrowRight, ExternalLink } from 'lucide-react';
 import MiguelWhatsAppButton from '../MiguelWhatsAppButton.jsx';
 import { cleanChatMarkdown } from '../../lib/chatMarkdownCleaner.js';
 import { getWhatsAppReference } from '../../lib/chatContactLink.js';
@@ -153,76 +153,68 @@ export const renderMessageContent = (content: string, setIsOpen?: (open: boolean
   return blocks;
 };
 
-/**
- * ChatMessageItem - Componente Atómico de Mensaje (SRP).
- * Responsabilidad Única: Renderizar una burbuja individual de mensaje y su opción de reintento.
- */
 interface ChatMessageProps {
-  message: ChatMessage; isUser?: boolean; isLast?: boolean; isLoading?: boolean; messagesLength?: number;
-  onRegenerate?: () => void; onCloseChat?: () => void; activeCar?: ActiveCar | null; messages?: ChatMessage[] | null;
+  message: ChatMessage;
+  isWelcome?: boolean;
+  isStreaming?: boolean;
+  onCloseChat?: () => void;
+  activeCar?: ActiveCar | null;
+  messages?: ChatMessage[] | null;
 }
+
 const ChatMessageItem = React.memo(function ChatMessageItem({
   message,
-  isUser,
-  isLast,
-  isLoading,
-  messagesLength,
-  onRegenerate,
+  isWelcome,
+  isStreaming,
   onCloseChat,
   activeCar = null,
   messages = null,
 }: ChatMessageProps) {
-  if (!isUser && !message.content) return null;
-
-  if (message.id === 'init-1' && messagesLength === 1) {
+  if (isWelcome) {
     return (
-      <div className="px-1 pt-1 pb-1 sm:pt-2">
-        <p className="text-[10px] font-medium tracking-[0.18em] uppercase text-zinc-500 dark:text-zinc-400">Centronea Automotores</p>
-        <h4 className="mt-2 text-[24px] sm:text-[26px] font-semibold leading-[1.15] tracking-[-0.04em] text-zinc-900 dark:text-zinc-100">
+      <div className="px-1 pt-1 sm:pt-2">
+        <h4 className="text-2xl font-semibold leading-tight tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-[26px]">
           ¿En qué te puedo ayudar?
         </h4>
-        <div className="mt-3 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400 [overflow-wrap:anywhere]">
+        <div className="mt-2 text-[13px] leading-relaxed text-zinc-600 [overflow-wrap:anywhere] dark:text-zinc-400">
           {renderMessageContent(message.content, onCloseChat, messages, activeCar)}
         </div>
       </div>
     );
   }
 
-  return (
-    <div
-      className={`flex items-start ${isUser ? 'justify-end' : 'justify-start'}`}
-    >
-      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} min-w-0 max-w-[94%] has-[.centroai-vehicle-row]:w-full has-[.centroai-vehicle-row]:max-w-full sm:max-w-[88%] sm:has-[.centroai-vehicle-row]:w-auto sm:has-[.centroai-vehicle-row]:max-w-[88%]`}>
-        <div
-          className={`min-w-0 max-w-full text-[14px] leading-relaxed [overflow-wrap:anywhere] ${
-            isUser
-              ? 'rounded-2xl rounded-br-md bg-zinc-800 px-3.5 py-2.5 text-white dark:bg-zinc-200 dark:text-zinc-900'
-              : 'w-full px-1 py-1 text-zinc-800 dark:text-zinc-200'
-          }`}
-        >
-          {renderMessageContent(
-            !isUser && isLast && isLoading
-              ? message.content.replace(/\[[^\]\n]*(?:\]\([^)\n]*)?$/, '')
-              : message.content,
-            onCloseChat, messages, activeCar,
-          )}
+  if (message.role === 'user') {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[88%] whitespace-pre-wrap rounded-[1.125rem] bg-zinc-100 px-3.5 py-2.5 text-[14px] leading-relaxed text-zinc-900 [overflow-wrap:anywhere] dark:bg-zinc-800 dark:text-zinc-100">
+          <span className="sr-only">Vos: </span>{message.content}
         </div>
-
-        {/* Botón para volver a generar la respuesta o reintentar consulta */}
-        {isLast && !isLoading && (messagesLength ?? 0) > 1 && (
-          <button
-            type="button"
-            onClick={onRegenerate}
-            title={isUser ? 'Reintentar esta consulta' : 'Volver a generar otra respuesta'}
-            className={`mt-1 inline-flex min-h-[38px] items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition px-2 py-1 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-zinc-800 touch-manipulation ${
-              isUser ? 'mr-1' : 'ml-1'
-            }`}
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>{isUser ? 'Reintentar consulta' : 'Otra respuesta'}</span>
-          </button>
-        )}
       </div>
+    );
+  }
+
+  const content = isStreaming
+    ? message.content.replace(/\[[^\]\n]*(?:\](?:\([^)\n]*)?)?$/, '').replace(/(?:^|\n)[ \t]*(?:[-*+•]|\d+[.)])[ \t]*$/, '')
+    : message.content;
+  if (!content && !isStreaming) return null;
+
+  return (
+    <div className="min-w-0 px-1 text-[14px] leading-[1.65] text-zinc-800 [overflow-wrap:anywhere] dark:text-zinc-200 sm:text-[15px]">
+      {content.trim() ? (
+        <>
+          <span className="sr-only">CentroAI: </span>
+          <div className="centroai-answer" data-streaming={isStreaming || undefined}>
+            {renderMessageContent(content, onCloseChat, messages, activeCar)}
+          </div>
+        </>
+      ) : (
+        <div role="status" className="centroai-typing flex min-h-6 items-center gap-1.5">
+          <span className="sr-only">CentroAI está escribiendo</span>
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-600 dark:bg-accent-400" />
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-600 dark:bg-accent-400" />
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-600 dark:bg-accent-400" />
+        </div>
+      )}
     </div>
   );
 });

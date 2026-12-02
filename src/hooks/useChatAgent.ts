@@ -3,7 +3,6 @@ import type { ChatMessage } from '../types/domain.js';
 import { readTextStream } from '../services/textStream.js';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { chatApi } from '../lib/apiClient.js';
-import { useChatScroll } from './useChatScroll.js';
 import {
   getChatSessionMessages,
   saveChatSessionMessages,
@@ -20,7 +19,63 @@ export const INITIAL_MESSAGE: ChatMessage = {
   content: '¡Hola! Soy **CentroAI** ¿En qué vehículo o consulta te puedo orientar hoy?',
 };
 
-export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null) {
+// Muestra el primer fragmento en cuanto llega y reparte las ráfagas grandes entre cuadros.
+async function revealChatReply(response: Response, signal: AbortSignal, show: (content: string) => void) {
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let received = '';
+  let cursor = 0;
+  let frame: number | undefined;
+  let finish = () => {};
+  const done = new Promise<void>(resolve => { finish = resolve; });
+  let ended = false;
+
+  const stop = () => {
+    if (frame !== undefined) window.cancelAnimationFrame(frame);
+    frame = undefined;
+    finish();
+  };
+
+  const reveal = () => {
+    frame = undefined;
+    const remaining = received.length - cursor;
+    if (remaining > 0) {
+      const step = reduceMotion || document.hidden ? remaining : Math.max(36, Math.ceil(remaining / 6));
+      let end = Math.min(received.length, cursor + step);
+      // No partir un carácter UTF-16 ni añadir pausas a los fragmentos cortos del proveedor.
+      if (/[\uD800-\uDBFF]/u.test(received.charAt(end - 1))) end++;
+      cursor = end;
+      show(received.slice(0, cursor));
+    }
+    if (cursor < received.length) frame = window.requestAnimationFrame(reveal);
+    else if (ended) finish();
+  };
+
+  const flushInBackground = () => {
+    if (!document.hidden || frame === undefined) return;
+    window.cancelAnimationFrame(frame);
+    reveal();
+  };
+
+  signal.addEventListener('abort', stop, { once: true });
+  document.addEventListener('visibilitychange', flushInBackground);
+  try {
+    for await (const chunk of readTextStream(response, signal)) {
+      received += chunk;
+      if (frame !== undefined) continue;
+      if (!cursor || document.hidden) reveal();
+      else frame = window.requestAnimationFrame(reveal);
+    }
+    if (!received.trim()) throw new Error('CentroAI devolvió una respuesta vacía.');
+    ended = true;
+    if (frame !== undefined) await done;
+  } finally {
+    stop();
+    document.removeEventListener('visibilitychange', flushInBackground);
+    signal.removeEventListener('abort', stop);
+  }
+}
+
+export function useChatAgent(activeCar: ActiveCar | null = null) {
   const activeCarRef = useRef(activeCar);
   useEffect(() => {
     activeCarRef.current = activeCar;
@@ -57,20 +112,8 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
   const [errorFallback, setErrorFallback] = useState(false);
   const inputError = input.trim().length > MAX_CHAT_MESSAGE_LENGTH ? `Usá hasta ${messageLimitLabel} caracteres por mensaje.` : '';
   
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-
-  // Delegación de desplazamiento del DOM a useChatScroll (SOLID: SRP)
-  const {
-    messagesContainerRef,
-    isAutoScrollActiveRef,
-    handleScroll,
-  } = useChatScroll({
-    isOpen,
-    messages,
-    isLoading,
-  });
 
   // Cancelar cualquier petición y streaming al desmontar el componente
   useEffect(() => {
@@ -109,22 +152,16 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
 
     // 4. Volver a enfocar el input para comodidad del usuario
     setTimeout(() => {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }, 50);
   }, []);
 
   const streamAssistantResponse = useCallback(async (historyMessages: ChatMessage[], inputMode?: 'voice') => {
-    // Si había una petición previa en vuelo, cancelarla
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     setIsLoading(true);
     setErrorFallback(false);
-    isAutoScrollActiveRef.current = true;
 
     const assistantMsgId = `asst-${Date.now()}`;
     const assistantMsg: ChatMessage = { id: assistantMsgId, role: 'assistant', content: '' };
@@ -146,27 +183,9 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       const response = await request;
       if (controller.signal.aborted) return;
 
-      let received = '';
-      let displayedLength = 0;
-      let frame: number | undefined;
-      const showReceivedText = () => {
-        frame = undefined;
-        if (controller.signal.aborted || displayedLength === received.length) return;
-        displayedLength = received.length;
-        const content = received;
+      await revealChatReply(response, controller.signal, content => {
         setMessages(prev => prev.map(message => message.id === assistantMsgId ? { ...message, content } : message));
-      };
-
-      try {
-        for await (const chunk of readTextStream(response, controller.signal)) {
-          received += chunk;
-          if (!displayedLength) showReceivedText();
-          else if (frame === undefined) frame = window.requestAnimationFrame(showReceivedText);
-        }
-      } finally {
-        if (frame !== undefined) window.cancelAnimationFrame(frame);
-        showReceivedText();
-      }
+      });
     } catch (err) {
       if (controller.signal.aborted || (typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError')) {
         return;
@@ -179,7 +198,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
             ? {
                 ...m,
                 content:
-                  'En este momento no pude completar la respuesta técnica. Por favor, hacé clic en el botón de WhatsApp abajo para hablar directamente con nuestro equipo de ventas humano.',
+                  m.content || 'No pude completar la respuesta. Podés consultar por WhatsApp con nuestro equipo.',
               }
             : m
         )
@@ -190,43 +209,22 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
         setIsLoading(false);
       }
     }
-  }, [isAutoScrollActiveRef]);
+  }, []);
 
   const handleSendMessage = useCallback(async (textToSend = '', inputMode?: 'voice') => {
     const isDirectText = typeof textToSend === 'string' && textToSend.trim() !== '';
     const text = (isDirectText ? textToSend : input || '').trim();
-    if (!text || isLoading) return;
+    if (!text || abortControllerRef.current) return;
     if (text.length > MAX_CHAT_MESSAGE_LENGTH) {
       if (isDirectText) setInput(text);
       return;
     }
 
     setInput('');
-    isAutoScrollActiveRef.current = true;
 
     const userMsg: ChatMessage = { id: `user-${Date.now()}`, role: 'user', content: text };
     await streamAssistantResponse([...messages, userMsg], inputMode);
-  }, [input, isLoading, messages, streamAssistantResponse, isAutoScrollActiveRef]);
-
-  const regenerateLastResponse = useCallback(async () => {
-    if (isLoading || messages.length < 2) return;
-    
-    // Buscar el último mensaje del usuario
-    let lastUserIndex = -1;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === 'user') {
-        lastUserIndex = i;
-        break;
-      }
-    }
-    if (lastUserIndex === -1) return;
-
-    isAutoScrollActiveRef.current = true;
-
-    // Descartar la última respuesta del asistente y re-ejecutar desde el último mensaje de usuario
-    const historyUntilUser = messages.slice(0, lastUserIndex + 1);
-    await streamAssistantResponse(historyUntilUser);
-  }, [isLoading, messages, streamAssistantResponse, isAutoScrollActiveRef]);
+  }, [input, messages, streamAssistantResponse]);
 
   const resetChat = useCallback(() => {
     // Detener y abortar inmediatamente cualquier prompt o streaming en vuelo
@@ -235,7 +233,6 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       abortControllerRef.current = null;
     }
     setIsLoading(false);
-    isAutoScrollActiveRef.current = true;
     setErrorFallback(false);
     clearChatSessionMessages();
     setMessages([
@@ -246,7 +243,7 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
       },
     ]);
     setInput('');
-  }, [isAutoScrollActiveRef]);
+  }, []);
 
   return {
     messages,
@@ -255,12 +252,8 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     setInput,
     isLoading,
     errorFallback,
-    messagesContainerRef,
-    messagesEndRef,
     inputRef,
-    handleScroll,
     handleSendMessage,
-    regenerateLastResponse,
     resetChat,
     cancelResponse,
   };
