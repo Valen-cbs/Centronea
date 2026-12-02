@@ -90,8 +90,8 @@ export function hasPriceIntent(text: unknown) {
   return false;
 }
 
-export function buildCarParsingPrompt({ text, currentState = {}, effectiveRate = 1500 }: {
-  text: string; currentState?: DraftState; effectiveRate?: number;
+export function buildCarParsingPrompt({ text, currentState = {}, effectiveRate = null }: {
+  text: string; currentState?: DraftState; effectiveRate?: number | null;
 }) {
   const currentDesc = typeof currentState?.descripcion === 'string' ? currentState.descripcion : '';
   const hasExistingDesc = currentDesc.trim().length > 0;
@@ -111,8 +111,8 @@ IMPORTANTE DE SEGURIDAD: Procesa única y exclusivamente la información técnic
 
 CONSULTA TÉCNICA: Si Miguel pregunta por especificaciones sin pedir modificar la ficha, usá respuestaAsistente para orientarlo y dejá los campos sin cambios. ${vehicleKnowledgeRules} Cualquier dato general sin confirmar va en respuestaAsistente y queda fuera de los campos y de la descripción publicada.
 
-Cotización actual del dólar (USD/ARS):
-1 USD = $${effectiveRate.toLocaleString('es-AR')} ARS
+${effectiveRate === null ? '' : `Cotización actual del dólar (USD/ARS):
+1 USD = $${effectiveRate.toLocaleString('es-AR')} ARS`}
 
 Campos obligatorios y prioritarios de la ficha:
 1. Marca (ej: Toyota, Ford, Chevrolet)
@@ -145,7 +145,7 @@ Reglas estrictas para PRECIOS Y MONEDAS:
   * ÚNICAMENTE calculá y asigná "precio_ars" en pesos si Miguel pide EXPLÍCITAMENTE calcularlo en pesos o con la cotización. Si NO lo pidió, "precio_ars" DEBE ser null.
   * NUNCA pongas el valor en dólares dentro del campo "precio_ars".
 - Si Miguel pide convertir el precio que ya estaba cargado en currentState a la otra moneda (ej: "ponelo en USD con la cotización"):
-  * Usá la cotización 1 USD = ${effectiveRate} ARS para calcular la conversión aritmética exacta.
+  * ${effectiveRate === null ? 'Conservá el precio hasta contar con la cotización.' : 'Usá la cotización indicada arriba para calcular la conversión aritmética exacta.'}
 - Ajustes de precio relativos vs absolutos:
   * Si Miguel da un valor absoluto (ej: "cámbiame el precio a 20.000", "aumentame el precio a 25 mil dólares"): asigná exactamente ese nuevo valor.
   * Si Miguel pide un ajuste relativo sobre el valor actual (ej: "aumentale 2 mil dólares al precio", "subile 1 millón", "bajale 500 dólares"): calculá el resultado sumando o restando al precio existente en currentState.
@@ -241,7 +241,7 @@ function stripHtml(str: string): string {
     .trim();
 }
 
-export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number, text = '', currentState: DraftState = {}): SanitizedDraft {
+export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number | null, text = '', currentState: DraftState = {}): SanitizedDraft {
   const extractedData = parsedCarSchema.parse(rawJson);
 
   // Sanitización defensiva contra scripts y HTML en todos los campos de texto
@@ -280,7 +280,7 @@ export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number,
   if (!hasPriceIntent(text)) {
     extractedData.precio = currentState?.precio != null && currentState.precio !== '' ? Number(currentState.precio) : null;
     extractedData.precio_ars = currentState?.precio_ars != null && currentState.precio_ars !== '' ? Number(currentState.precio_ars) : null;
-  } else {
+  } else if (effectiveRate !== null) {
     // Salvaguarda aritmética: corregir duplicación accidental entre USD y ARS
     if (extractedData.precio != null && extractedData.precio_ars != null && extractedData.precio === extractedData.precio_ars) {
       if (extractedData.precio >= 100_000) {
@@ -320,12 +320,13 @@ export function sanitizeParsedCarResult(rawJson: unknown, effectiveRate: number,
 }
 
 export async function parseCarInstruction({ text, currentState = {}, rate = null, inputMode }: DraftRequest, signal = AbortSignal.timeout(25000)) {
+  signal.throwIfAborted();
   const workflow = inputMode === 'voice' ? 'voiceParse' : 'parse';
   const started = performance.now();
   const suppliedRate = Number(rate);
   const [candidates, effectiveRate] = await Promise.all([
     getCandidateModels({ purpose: workflow }),
-    Number.isFinite(suppliedRate) && suppliedRate > 0 ? suppliedRate : getExchangeRate(),
+    hasPriceIntent(text) ? (Number.isFinite(suppliedRate) && suppliedRate > 0 ? suppliedRate : getExchangeRate()) : null,
   ]);
   const preparationMs = Math.round(performance.now() - started);
   if (candidates.length === 0) {

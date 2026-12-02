@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { ApiRequest } from '../../api/_lib/apiHandler.js';
 import { createDevApiMiddleware } from '../../api/_lib/devMiddleware.js';
 
-function exchange(url: string, body?: string) {
+function exchange(url: string, body?: string | Buffer) {
   const request: IncomingMessage & ApiRequest = new IncomingMessage(new Socket());
   request.url = url;
   request.method = body === undefined ? 'GET' : 'POST';
@@ -37,4 +37,16 @@ it('rejects malformed JSON and unknown API paths instead of serving SPA HTML', a
   await middleware(missing.request, missing.response, vi.fn());
   expect(missing.response.statusCode).toBe(404);
   expect(load).not.toHaveBeenCalled();
+});
+
+
+it('preserves dictation bytes without decoding them as JSON', async () => {
+  const handler = vi.fn();
+  const middleware = createDevApiMiddleware(vi.fn().mockResolvedValue({ default: handler }));
+  const body = Buffer.from([0xff, 0x00, 0x91]);
+  const { request, response } = exchange('/api/transcribe', body);
+  request.headers['content-type'] = 'application/octet-stream';
+  await middleware(request, response, vi.fn());
+  expect(handler).toHaveBeenCalledOnce();
+  expect(request.body).toEqual(body);
 });

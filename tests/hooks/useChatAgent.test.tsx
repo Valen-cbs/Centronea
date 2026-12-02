@@ -71,6 +71,7 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     writer.enqueue(text.encode('Primera parte'));
     await waitFor(() => expect(result.current.messages.at(-1)?.content).toBe('Primera parte'));
     expect(writes).toHaveBeenCalledOnce();
+    expect(chatApi.streamChat).toHaveBeenCalledBefore(writes);
     await act(async () => {
       writer.enqueue(text.encode(' y final.'));
       writer.close();
@@ -80,36 +81,13 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     expect(writes).toHaveBeenCalledTimes(2);
   });
 
-  it('muestra una respuesta recibida de golpe por partes y conserva el texto completo', async () => {
-    const answer = 'Hay vehículos disponibles para coordinar una visita. '.repeat(8).trim();
-    vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(answer));
-    const { result } = renderHook(() => useChatAgent(true));
-
-    act(() => { void result.current.handleSendMessage('¿Qué opciones hay?'); });
-
-    await waitFor(() => {
-      const visible = result.current.messages.at(-1)?.content ?? '';
-      expect(visible.length).toBeGreaterThan(0);
-      expect(visible.length).toBeLessThan(answer.length);
-      expect(answer.startsWith(visible)).toBe(true);
-      expect(result.current.isLoading).toBe(true);
-    });
-    await waitFor(() => {
-      expect(result.current.messages.at(-1)?.content).toBe(answer);
-      expect(result.current.isLoading).toBe(false);
-    }, { timeout: 2000 });
-  });
-
-  it('termina de revelar una respuesta larga en seis tandas luego del último fragmento', async () => {
-    const answer = 'Quedan varias opciones. '.repeat(80);
+  it('muestra completa una respuesta recibida de golpe sin esperar una animación', async () => {
+    const answer = 'Quedan varias opciones. '.repeat(80) + '🚗';
     vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response(answer));
     const { result } = renderHook(() => useChatAgent(true));
     vi.useFakeTimers();
     try {
-      await act(async () => { void result.current.handleSendMessage('Consulta larga'); });
-      expect(result.current.messages.at(-1)?.content.length).toBeLessThan(answer.length);
-      expect(result.current.isLoading).toBe(true);
-      await act(async () => { await vi.advanceTimersByTimeAsync(192); });
+      await act(async () => { await result.current.handleSendMessage('Consulta larga'); });
       expect(result.current.messages.at(-1)?.content).toBe(answer);
       expect(result.current.isLoading).toBe(false);
     } finally {

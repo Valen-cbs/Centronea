@@ -40,6 +40,25 @@ it('conserva la última configuración publicada si se agota el tiempo de lectur
   pendingQuery.resolve({ policy: published });
 });
 
+it('refreshes the model policy while interactive requests continue with a recent confirmed policy', async () => {
+  const stored = { ...defaultAiPolicy, weeklyCatalog: true };
+  const date = vi.spyOn(Date, 'now').mockReturnValue(100_000);
+  refreshRuntimeAiPolicy(stored);
+  const pending = Promise.withResolvers<{ policy: typeof defaultAiPolicy }>();
+  mocks.policy.mockReturnValueOnce(pending.promise);
+  date.mockReturnValue(121_000);
+
+  expect(await Promise.all([getRuntimeAiPolicy({ interactive: true }), getRuntimeAiPolicy({ interactive: true })]))
+    .toEqual([stored, stored]);
+  expect(mocks.policy).toHaveBeenCalledOnce();
+  expect(mocks.waitUntil).toHaveBeenCalledOnce();
+
+  pending.resolve({ policy: defaultAiPolicy });
+  await mocks.waitUntil.mock.calls[0][0];
+  expect(await getRuntimeAiPolicy({ interactive: true })).toEqual(defaultAiPolicy);
+  expect(mocks.policy).toHaveBeenCalledOnce();
+});
+
 it('registra un intento una sola vez en segundo plano con su resultado real', async () => {
   const pendingWrite = Promise.withResolvers<void>();
   mocks.usage.mockReturnValueOnce(pendingWrite.promise);

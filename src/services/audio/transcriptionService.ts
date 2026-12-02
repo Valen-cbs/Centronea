@@ -1,6 +1,6 @@
 import { readAudioError } from './audioError.js';
 import { getAdminSession } from '../../lib/adminAuth.js';
-import { MAX_AUDIO_BYTES } from '../../../shared/mediaTransport.js';
+import { AUDIO_BINARY_CONTENT_TYPE, AUDIO_VOCABULARY_LIMIT, MAX_AUDIO_BYTES, transcriptionHeaders } from '../../../shared/mediaTransport.js';
 
 /**
  * TranscriptionService - Servicio de Transcripción de Audio (SOLID: SRP, OCP, DIP / GRASP: Polimorfismo).
@@ -10,24 +10,6 @@ import { MAX_AUDIO_BYTES } from '../../../shared/mediaTransport.js';
  * y cerrado a modificación. Cualquier componente puede consumir transcripciones sin acoplarse
  * a la implementación concreta.
  */
-
-/**
- * Convierte un Blob de audio a string Base64.
- * @param {Blob} blob
- * @returns {Promise<string>}
- */
-async function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = (reader.result || '').toString();
-      const base64 = result.split(',')[1] || '';
-      resolve(base64);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
 
 /**
  * Estrategia de Transcripción Remota con IA (Gemini Flash vía API Serverless).
@@ -78,9 +60,6 @@ class RemoteAITranscriptionStrategy {
     if (audioBlob.size > MAX_AUDIO_BYTES) throw new Error('La grabación es muy larga. Probá con un dictado más corto.');
 
     options.signal?.throwIfAborted();
-    const base64Audio = await blobToBase64(audioBlob);
-    options.signal?.throwIfAborted();
-    if (!base64Audio) return '';
 
     const controller = new AbortController();
     const abort = () => controller.abort(options.signal?.reason);
@@ -90,17 +69,22 @@ class RemoteAITranscriptionStrategy {
     try {
       const response = await fetch(this.endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(options.context === 'admin' && {
-          Authorization: `Bearer ${getAdminSession()?.token ?? ''}`,
-        }) },
+        headers: {
+          'Content-Type': AUDIO_BINARY_CONTENT_TYPE,
+          [transcriptionHeaders.mimeType]: audioBlob.type.split(';')[0].trim() || 'audio/webm',
+          [transcriptionHeaders.provider]: this.provider,
+          ...(options.context === 'admin' && {
+            Authorization: `Bearer ${getAdminSession()?.token ?? ''}`,
+            [transcriptionHeaders.context]: options.context,
+            ...(options.vocabulary && {
+              [transcriptionHeaders.vocabulary]: encodeURIComponent(
+                options.vocabulary.replace(/[^\p{L}\p{N} .-]/gu, ' ').slice(0, AUDIO_VOCABULARY_LIMIT),
+              ),
+            }),
+          }),
+        },
         signal: controller.signal,
-        body: JSON.stringify({
-          audio: base64Audio,
-          mimeType: audioBlob.type.split(';')[0].trim() || 'audio/webm',
-          provider: this.provider,
-          ...(options.context && { context: options.context }),
-          ...(options.context === 'admin' && options.vocabulary && { vocabulary: options.vocabulary }),
-        }),
+        body: audioBlob,
       });
 
       if (!response.ok) {

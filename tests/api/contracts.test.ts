@@ -46,6 +46,28 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
+it('accepts binary dictation with the same authentication and media limits as the JSON route', async () => {
+  const headers = {
+    'content-type': 'application/octet-stream',
+    'x-transcription-mime-type': 'audio/mp4',
+    'x-transcription-context': 'admin',
+    'x-transcription-vocabulary': encodeURIComponent('Coupé'),
+  };
+  const req = { method: 'POST', headers, body: Buffer.alloc(28, 100) };
+  expect((await call(transcribe, req)).statusCode).toBe(401);
+  const result = await call(transcribe, { ...req, auth: true });
+  expect(result.statusCode).toBe(200);
+  expect(result.body).toEqual({ text: '' });
+  expect(result.headers['Server-Timing']).toMatch(/transcribe;dur=\d+, audio-input;dur=\d+/);
+  expect((await call(transcribe, { ...req, auth: true, body: Buffer.alloc(3 * 1024 * 1024 + 1) })).statusCode).toBe(413);
+  expect((await call(transcribe, { ...req, auth: true, headers: {
+    ...headers, 'x-transcription-vocabulary': '%broken',
+  } })).statusCode).toBe(400);
+  expect((await call(transcribe, { method: 'POST', body: { audio: 'AAAA', mimeType: 'audio/mp4' } })).body)
+    .toEqual({ text: '' });
+  expect(sql).not.toHaveBeenCalled();
+});
+
 describe('HTTP contracts through services and repository', () => {
   it('keeps AI configuration private and prevents public audio from using the admin workflow', async () => {
     for (const view of ['ai-models', 'ai-policy', 'ai-usage', 'ai-report']) {

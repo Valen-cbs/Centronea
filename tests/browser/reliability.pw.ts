@@ -1464,11 +1464,13 @@ test.describe('dictado con MediaRecorder en el navegador', () => {
         const req = route.request();
         expect(new URL(req.url()).search).toBe('');
         expect(req.headers().authorization).toBe(`Bearer ${adminToken}`);
-        const payload = req.postDataJSON();
-        expect(payload).toMatchObject({ mimeType: 'audio/webm', context: 'admin' });
-        if (native) expect(payload.vocabulary).toBe('Ford Prueba 1');
-        else expect(payload).not.toHaveProperty('vocabulary');
-        expect(payload.audio.length).toBeGreaterThan(2000);
+        const headers = req.headers();
+        expect(headers['content-type']).toBe('application/octet-stream');
+        expect(headers['x-transcription-mime-type']).toBe('audio/webm');
+        expect(headers['x-transcription-context']).toBe('admin');
+        if (native) expect(decodeURIComponent(headers['x-transcription-vocabulary'] ?? '')).toBe('Ford Prueba 1');
+        else expect(headers['x-transcription-vocabulary']).toBeUndefined();
+        expect(req.postDataBuffer()?.length).toBeGreaterThan(2000);
         return route.fulfill({ json: { text: spoken } });
       });
       await page.route('**/api/parse-car', async route => {
@@ -1671,7 +1673,7 @@ test('CentroAI sigue una respuesta larga con fluidez y respeta el scroll manual'
   await input.fill('Compará los vehículos');
   await input.press('Enter');
   await expect(chat.getByText(/Opción 24\./)).toHaveCount(2);
-  // Incluso si el texto ya llegó, la animación aún puede estar acercándose al final.
+  // El desplazamiento puede seguir acercándose al final después de mostrar todo el texto.
   await messages.hover();
   await page.mouse.wheel(0, -420);
   const endDistance = () => messages.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight);

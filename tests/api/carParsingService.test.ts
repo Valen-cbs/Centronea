@@ -27,6 +27,16 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
+it('does not wait for a database exchange rate to change a non-price field', async () => {
+  deps.getExchangeRate.mockReturnValue(new Promise(() => {}));
+  deps.generateText.mockResolvedValue({ text: '{"color":"Gris","respuestaAsistente":"Listo."}' });
+
+  const result = await parseCarInstruction({ text: 'Cambiá el color a gris', currentState: { precio: 12300 } });
+  expect(result).toMatchObject({ color: 'Gris', precio: 12300 });
+  expect(deps.getExchangeRate).not.toHaveBeenCalled();
+  expect(deps.generateText.mock.calls[0][0].prompt).not.toContain('1 USD =');
+});
+
 it('uses exchange rate from configService when not provided in request', async () => {
   deps.generateText.mockResolvedValue({
     text: JSON.stringify({
