@@ -28,7 +28,7 @@ export class GeminiTranscriptionProvider implements TranscriptionProvider {
     const verbatim = context === 'admin';
     const started = performance.now();
     const total = AbortSignal.timeout(16_000);
-    const policy = await getRuntimeAiPolicy();
+    const policy = await getRuntimeAiPolicy({ interactive: true });
     const preparationMs = Math.round(performance.now() - started);
     let index = 0;
     let uncertainText = '';

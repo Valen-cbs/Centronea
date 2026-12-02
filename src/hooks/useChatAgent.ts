@@ -12,9 +12,6 @@ import {
 import { generateContextualGreeting } from '../lib/activeCarContext.js';
 import { MAX_CHAT_MESSAGE_LENGTH } from '../../shared/chatLimits.js';
 
-const REVEAL_INTERVAL_MS = 32;
-const MAX_REVEAL_TAIL_FRAMES = 6;
-
 const messageLimitLabel = new Intl.NumberFormat('es-AR').format(MAX_CHAT_MESSAGE_LENGTH);
 
 export const INITIAL_MESSAGE: ChatMessage = {
@@ -132,54 +129,43 @@ export function useChatAgent(isOpen: boolean, activeCar: ActiveCar | null = null
     const assistantMsgId = `asst-${Date.now()}`;
     const assistantMsg: ChatMessage = { id: assistantMsgId, role: 'assistant', content: '' };
     setMessages([...historyMessages, assistantMsg]);
-    saveChatSessionMessages(historyMessages);
 
     try {
       const apiMessages = historyMessages
         .filter((m) => m.id !== 'init-1')
         .map((m) => ({ role: m.role, content: m.content }));
 
-      const response = await chatApi.streamChat({
+      const request = chatApi.streamChat({
         messages: apiMessages,
         sessionId: 'web-session',
         currentCarId: activeCarRef.current?.id || undefined,
         signal: controller.signal,
         ...(inputMode && { inputMode }),
       });
+      saveChatSessionMessages(historyMessages);
+      const response = await request;
       if (controller.signal.aborted) return;
 
       let received = '';
       let displayedLength = 0;
-      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-      const reveal = (frames = 12) => {
+      let frame: number | undefined;
+      const showReceivedText = () => {
+        frame = undefined;
         if (controller.signal.aborted || displayedLength === received.length) return;
-        const pending = received.length - displayedLength;
-        // Una ráfaga grande se muestra por tandas. La velocidad aumenta si se acumula texto.
-        const step = reducedMotion ? pending : Math.max(10, Math.ceil(pending / frames));
-        let end = Math.min(received.length, displayedLength + step);
-        if (/[\uD800-\uDBFF]/.test(received.charAt(end - 1)) && end < received.length) end++;
-        displayedLength = end;
-        const content = received.slice(0, end);
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, content } : m))
-        );
+        displayedLength = received.length;
+        const content = received;
+        setMessages(prev => prev.map(message => message.id === assistantMsgId ? { ...message, content } : message));
       };
 
-      const timer = setInterval(() => reveal(), REVEAL_INTERVAL_MS);
       try {
         for await (const chunk of readTextStream(response, controller.signal)) {
           received += chunk;
-          if (!displayedLength || reducedMotion) reveal();
+          if (!displayedLength) showReceivedText();
+          else if (frame === undefined) frame = window.requestAnimationFrame(showReceivedText);
         }
       } finally {
-        clearInterval(timer);
-      }
-
-      // Al terminar el stream, repartir lo pendiente en un máximo de seis actualizaciones.
-      for (let frames = MAX_REVEAL_TAIL_FRAMES; !controller.signal.aborted && displayedLength < received.length && frames > 0; frames--) {
-        await new Promise<void>(resolve => setTimeout(resolve, REVEAL_INTERVAL_MS));
-        reveal(frames);
+        if (frame !== undefined) window.cancelAnimationFrame(frame);
+        showReceivedText();
       }
     } catch (err) {
       if (controller.signal.aborted || (typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError')) {

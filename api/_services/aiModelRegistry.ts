@@ -135,7 +135,8 @@ const groq: AiProviderAdapter = {
 const adapters: Record<ProviderId, AiProviderAdapter> = { google, groq };
 
 export async function getCandidateModels({ purpose = 'chat', policy }: { purpose?: AiWorkflow; policy?: AiPolicy } = {}): Promise<ModelCandidate[]> {
-  return modelsFor(purpose, policy ?? await getRuntimeAiPolicy()).flatMap(ref => {
+  const interactive = purpose === 'chat' || purpose === 'voiceChat' || purpose === 'parse' || purpose === 'voiceParse';
+  return modelsFor(purpose, policy ?? await getRuntimeAiPolicy({ interactive })).flatMap(ref => {
     const key = getProviderKey(ref.provider);
     return key ? [adapters[ref.provider].language(ref, key, purpose)] : [];
   });
