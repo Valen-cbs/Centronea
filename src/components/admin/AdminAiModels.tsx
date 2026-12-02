@@ -2,13 +2,11 @@ import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, AudioLines, CarFront, ChevronDown, CircleAlert, Image, Loader2, MessageCircle, RefreshCw, Save, SlidersHorizontal } from 'lucide-react';
-import { api, ApiError } from '../../lib/apiClient.js';
+import { adminAiModels, AiPolicyConflictError } from '../../services/adminAiModels.js';
 import { aiCapability, aiProfileNames, aiWorkflowNames, modelKey, profileIdSchema, workflowSchema } from '../../../shared/aiPolicy.js';
 import type { AiPolicy, AiProfile, AiUsageDay, AiWorkflow, CatalogReport, ModelListing, PolicyRevision } from '../../../shared/aiPolicy.js';
 import './admin-ai-models.css';
 
-const viewParams = { scope: 'admin' } as const;
-const policyView = '/api/config';
 function failure(error: unknown) { return error instanceof Error ? error.message : 'No se pudo completar la operación.'; }
 const tasks = [
   { title: 'Atención al cliente', icon: MessageCircle, workflows: ['chat', 'voiceChat', 'chatDictation'] },
@@ -47,14 +45,14 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
 
   useEffect(() => {
     let current = true;
-    api.get<PolicyRevision>(policyView, { ...viewParams, view: 'ai-policy' }).then(value => {
+    adminAiModels.readPolicy().then(value => {
       if (current) { setActive(value); setDraft(value.policy); }
     }).catch(error => { if (current) setError(failure(error)); })
       .finally(() => { if (current) setLoading(false); });
-    api.get<ModelListing[]>(policyView, { ...viewParams, view: 'ai-models' })
+    adminAiModels.listModels()
       .then(value => { if (current) setListings(value); }).catch(error => { if (current) setDirectoryError(failure(error)); })
       .finally(() => { if (current) setDirectoryLoading(false); });
-    api.get<CatalogReport | null>(policyView, { ...viewParams, view: 'ai-report' })
+    adminAiModels.readReport()
       .then(value => { if (current) setReport(value); }).catch(() => {});
     return () => { current = false; };
   }, []);
@@ -65,7 +63,7 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
     setBusy(action); setError(''); setNotice('');
     try { await work(); return true; }
     catch (error) {
-      if (action === 'configuración' && error instanceof ApiError && error.status === 409) setConflict(true);
+      if (action === 'configuración' && error instanceof AiPolicyConflictError) setConflict(true);
       setError(failure(error));
       return false;
     } finally {
@@ -78,28 +76,27 @@ export default function AdminAiModels({ ref, onDirtyChange, onBusyChange, onNavi
     setListings([]);
     setDirectoryError('');
     try {
-      setListings(await api.get<ModelListing[]>(policyView, { ...viewParams, view: 'ai-models', refresh: 1 }));
+      setListings(await adminAiModels.listModels({ refresh: true }));
     } catch (error) {
       setDirectoryError(failure(error));
     }
   });
   const publish = (restore = false) => run('configuración', async () => {
     if (!active || !draft) throw new Error('Cargá la política antes de continuar.');
-    const response = await api.post<PolicyRevision>(policyView, restore ? { action: 'restore-ai-policy', revision: active.revision }
-      : { action: 'save-ai-policy', revision: active.revision, policy: draft });
+    const response = restore ? await adminAiModels.restorePolicy(active.revision) : await adminAiModels.savePolicy(active.revision, draft);
     setActive(response); setDraft(response.policy); setConflict(false);
     setNotice(restore ? 'Configuración anterior restaurada.' : 'Configuración de modelos activada.');
   });
   useImperativeHandle(ref, () => ({ save: () => isDirty ? publish() : Promise.resolve(true) }));
   const loadPolicy = () => run('carga', async () => {
-    const value = await api.get<PolicyRevision>(policyView, { ...viewParams, view: 'ai-policy' });
+    const value = await adminAiModels.readPolicy();
     setActive(value); setDraft(value.policy); setConflict(false);
   });
   const loadUsage = () => run('consumo', async () => {
-    setUsage(await api.get<AiUsageDay[]>(policyView, { ...viewParams, view: 'ai-usage' }));
+    setUsage(await adminAiModels.readUsage());
   });
   const analyze = () => run('informe', async () => {
-    const result = await api.post<CatalogReport | null>(policyView, { action: 'run-catalog-review' });
+    const result = await adminAiModels.reviewCatalog();
     setReport(result);
     if (!result) setNotice('Ya hay una revisión del catálogo en curso.');
   });

@@ -1,5 +1,6 @@
 import { api } from '../lib/apiClient.js';
 import { getCachedDetail } from '../lib/catalogCache.js';
+import { isPhotoSnapshot } from '../lib/catalogPayload.js';
 import { isCatalogVersionBehind } from '../lib/catalogRevision.js';
 import { normalizeCarPhotos } from '../lib/carNormalizer.js';
 import { createMemoryReadCache } from '../lib/memoryReadCache.js';
@@ -10,10 +11,6 @@ interface PhotoRevision {
   revision?: VehicleRevision | null;
 }
 
-interface PhotoSnapshot extends PhotoRevision {
-  fotos: unknown;
-}
-
 // Las listas cambian aunque cada archivo de R2 sea inmutable.
 const photosCache = createMemoryReadCache<PhotoRevision & { photos: string[] }>({
   ttlMs: 300_000, maxEntries: 100,
@@ -21,9 +18,14 @@ const photosCache = createMemoryReadCache<PhotoRevision & { photos: string[] }>(
 const inFlightPhotos = new Map<string, Promise<string[]>>();
 let generation = 0;
 
+async function readPhotoSnapshot(id: VehicleId) {
+  const result = await api.get<unknown>(`/api/autos/${id}/fotos`);
+  if (!isPhotoSnapshot(result)) throw new Error('Respuesta inválida de las fotos del vehículo.');
+  return result;
+}
+
 export async function fetchAutoPhotosById(id: VehicleId): Promise<string[]> {
-  const result = await api.get<PhotoSnapshot>(`/api/autos/${id}/fotos`);
-  return normalizeCarPhotos(result.fotos);
+  return normalizeCarPhotos((await readPhotoSnapshot(id)).fotos);
 }
 
 function matchesRevision(value: PhotoRevision, revision?: VehicleRevision | null, photoRevision?: string) {
@@ -60,7 +62,7 @@ export async function fetchAndCachePhotos(id: VehicleId, revision?: VehicleRevis
   if (pending) return pending;
 
   const startedIn = generation;
-  const request = api.get<PhotoSnapshot>(`/api/autos/${id}/fotos`)
+  const request = readPhotoSnapshot(id)
     .then(result => {
       if (startedIn !== generation) return fetchAndCachePhotos(id, revision, photoRevision);
       if (!matchesRevision(result, revision, photoRevision)) {

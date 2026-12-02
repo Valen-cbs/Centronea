@@ -200,10 +200,10 @@ Centronea alcanza tiempos de respuesta instantáneos gracias a un **tridente de 
   };
   ```
 
-### Comandos de Validación Obligatorios
-Antes de dar por finalizada cualquier tarea en Centronea:
-1. `npm test`: Suite Vitest (verificar que pasen todas las pruebas vigentes; el total cambia con el repositorio).
-2. `npm run check:types`: Verificación de tipos TypeScript.
-3. `npm run lint`: ESLint con `--max-warnings=0`.
-4. `npm run check:performance`: Control de presupuesto de bundle JavaScript.
-5. `npm run check:production-env`: Verificación de presencia y consistencia de variables críticas de entorno.
+### Validación antes de publicar
+
+- Usá la versión de Node.js de `.node-version` y confirmá los cambios en git localmente. Antes de subir una rama para un PR, ejecutá `npm run publish:branch`. El comando instala el lockfile en una copia temporal, prueba el commit combinado con el `main` actual y sube el commit de la rama cuando terminan todos los controles. `npm run check:publish` ejecuta los mismos controles localmente.
+- `npm run quality` es el mismo comando que ejecuta GitHub Actions. Incluye auditoría de dependencias, tipos, lint, Vitest y presupuesto de bundle. El control de publicación ejecuta también Chromium y PostgreSQL 16. Usa una base de prueba descartable en Docker o la conexión explícita `TEST_DATABASE_URL`.
+- Hacé las iteraciones y correcciones localmente. Si ya existe un PR para el trabajo, actualizá su rama cuando pase el control. Después de publicar, verificá el estado de GitHub Actions y Vercel para ese commit y diagnosticá cualquier fallo desde el paso que lo produjo.
+- Si cambia `vercel.ts`, verificá que las listas `images.sizes` e `images.qualities` sean literales numéricos en ese archivo. Vercel las valida antes de resolver importaciones. Las pruebas contrastan esos valores con el contrato de miniaturas.
+- `npm run check:production-env` corresponde a un entorno con configuración real de despliegue. El build de Vercel verifica el esquema y permisos de PostgreSQL en modo de solo lectura. Un entorno de pruebas puede usar credenciales ficticias.

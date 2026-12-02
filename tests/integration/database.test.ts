@@ -21,7 +21,7 @@ vi.mock('ai', () => ({ generateText: runtime.generate }));
 vi.mock('../../api/_lib/db.js', () => ({ getSql: () => runtime.sql }));
 import { scanCarForFinancing, processPendingFlyerJobs } from '../../api/_services/flyerAnalysisService.js';
 import { claimFlyerJobs, completeFlyerAnalysis, failFlyerJob, recordNonFinancingPhoto } from '../../api/_repositories/flyerAnalysisRepository.js';
-import { assignAutoOwner, createAutoOnce, deleteAuto, emptyTrash, getAgentInventorySnapshot, getAutoById, getAutoPhotoSnapshot, getCarSummariesByIds, getPaginatedCatalog, getReferencedPhotos, markAutoSold, restoreAuto, restoreAutoPhoto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
+import { assignAutoOwner, createAutoOnce, deleteAuto, emptyTrash, getAgentInventorySnapshot, getAutoById, getAutoPhotoSnapshot, getCarSummariesByIds, getPaginatedCatalog, getReferencedPhotos, getUnassignedAutos, markAutoSold, restoreAuto, restoreAutoPhoto, unmarkAutoSold, updateAuto, updateAutoPhoto } from '../../api/_repositories/autosRepository.js';
 import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, markMediaCleanupFailed } from '../../api/_repositories/mediaCleanupRepository.js';
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
@@ -114,6 +114,19 @@ async function inMigrationSchema(run: (connection: PoolClient, name: string) => 
     } finally { connection.release(); }
   }
 }
+
+it('lee la revisión de la cola de propietarios incluso cuando queda vacía', async () => {
+  const { rows: [vehicle] } = await pool.query<{ id: string }>(
+    "INSERT INTO autos (marca, modelo, anio, fotos) VALUES ('Ford', 'Ka', 2020, ARRAY['/cover.webp', '/other.webp']) RETURNING id",
+  );
+  const first = await getUnassignedAutos();
+  expect(first.data).toEqual([expect.objectContaining({ id: vehicle.id, fotos: ['/cover.webp'] })]);
+
+  await assignAutoOwner(vehicle.id, { propietario: 'Miguel', propietario_entidad: null });
+  const updated = await getUnassignedAutos();
+  expect(updated.data).toEqual([]);
+  expect(BigInt(updated.version)).toBeGreaterThan(BigInt(first.version));
+});
 
 it('registra sólo migraciones confirmadas y reanuda después de una sentencia fallida', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'centronea-migrations-'));

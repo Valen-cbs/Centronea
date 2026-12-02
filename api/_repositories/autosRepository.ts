@@ -101,18 +101,26 @@ export async function getAdminInventorySummary() {
   return rows[0];
 }
 
-// La cola abarca los mismos registros que el gráfico, incluidos vendidos y papelera.
-export async function getUnassignedAutos() {
-  return getSql()`
-    SELECT id, marca, modelo, anio, color, kilometros, estado, deleted_at, sold_at, fotos[1:1] AS fotos
-    FROM autos WHERE propietario IS NULL
-    ORDER BY CASE WHEN deleted_at IS NOT NULL THEN 2
-      WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN 1 ELSE 0 END ASC,
-      COALESCE(precio_ars, precio * (SELECT CASE
-        WHEN valor ~ '^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$' THEN NULLIF(valor::numeric, 0)
-        ELSE NULL END FROM configuracion WHERE clave = 'usd_to_ars_rate')) DESC NULLS LAST,
-      id ASC
+type UnassignedVehicle = Pick<VehicleDetail, 'id' | 'marca' | 'modelo' | 'anio' | 'kilometros' |
+  'estado' | 'deleted_at' | 'sold_at' | 'fotos'> & { color: string | null };
+
+// La cola y su revisión se leen en el mismo snapshot, incluso si está vacía.
+export async function getUnassignedAutos(): Promise<{ data: UnassignedVehicle[]; version: string }> {
+  const [result] = await getSql()`
+    WITH pending AS (
+      SELECT id, marca, modelo, anio, color, kilometros, estado, deleted_at, sold_at, fotos[1:1] AS fotos,
+        CASE WHEN deleted_at IS NOT NULL THEN 2 WHEN sold_at IS NOT NULL OR estado = 'Vendido' THEN 1 ELSE 0 END AS section,
+        COALESCE(precio_ars, precio * (SELECT CASE
+          WHEN valor ~ '^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$' THEN NULLIF(valor::numeric, 0)
+          ELSE NULL END FROM configuracion WHERE clave = 'usd_to_ars_rate')) AS effective_price
+      FROM autos WHERE propietario IS NULL
+    )
+    SELECT COALESCE(jsonb_agg(to_jsonb(pending) - ARRAY['section', 'effective_price']
+      ORDER BY section ASC, effective_price DESC NULLS LAST, id ASC), '[]'::jsonb) AS data,
+      COALESCE((SELECT valor FROM configuracion WHERE clave = 'catalog_version'), '0') AS version
+    FROM pending
   `;
+  return { data: result.data, version: result.version };
 }
 
 export async function updateAutoPhoto(
@@ -174,6 +182,24 @@ export async function assignAutoOwner(
 }
 
 // Only identity fields: include sold and trashed records for historical analytics.
+interface CatalogReviewCandidate {
+  id: string;
+  marca: string;
+  modelo: string;
+  no_description: boolean;
+  few_photos: boolean;
+  older_listing: boolean;
+}
+
+export async function listCatalogReviewCandidates(): Promise<CatalogReviewCandidate[]> {
+  return await getSql()`SELECT id, marca, modelo, (btrim(COALESCE(descripcion, '')) = '') AS no_description,
+      (COALESCE(cardinality(fotos), 0) < 3) AS few_photos,
+      (fecha_agregacion < now() - interval '60 days') AS older_listing
+    FROM autos WHERE deleted_at IS NULL AND sold_at IS NULL AND estado IS DISTINCT FROM 'Vendido'
+      AND (btrim(COALESCE(descripcion, '')) = '' OR COALESCE(cardinality(fotos), 0) < 3 OR fecha_agregacion < now() - interval '60 days')
+    ORDER BY fecha_agregacion ASC NULLS LAST, id LIMIT 8` as CatalogReviewCandidate[];
+}
+
 export async function getAnalyticsVehicleNames(ids?: string[]): Promise<VehicleIdentity[]> {
   if (ids === undefined) return (await getSql()`SELECT id, marca, modelo, anio FROM autos`) as VehicleIdentity[];
   if (!ids.length) return [];
