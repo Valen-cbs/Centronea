@@ -20,7 +20,7 @@ vi.mock('../../api/_lib/dataCache.js', () => ({
 import { processChatStream, ChatServiceError } from '../../api/_services/chatService.js';
 
 describe('chatServiceResilience - Timeouts y Fallbacks', () => {
-  const sampleMessages: Parameters<typeof processChatStream>[0] = [{ role: 'user', content: '¿Qué autos tienen?' }];
+  const sampleMessages: Parameters<typeof processChatStream>[0] = [{ role: 'user', content: '¿Qué autos tienen con caja automática?' }];
 
   beforeEach(() => {
     for (const mock of Object.values(deps)) mock.mockReset();

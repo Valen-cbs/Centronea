@@ -12,11 +12,11 @@ vi.mock('../../api/_lib/dataCache.js', () => ({
 }));
 import { AVAILABLE_STOCK_QUESTION } from '../../shared/chatLimits.js';
 import { processChatStream } from '../../api/_services/chatService.js';
-const messages: Parameters<typeof processChatStream>[0] = [{ role: 'user', content: 'Hola' }];
+const messages: Parameters<typeof processChatStream>[0] = [{ role: 'user', content: '¿Qué datos tienen de la Ford Ranger?' }];
 beforeEach(() => {
   for (const mock of Object.values(deps)) mock.mockReset();
   deps.cars.mockResolvedValue({ rate: 1500, cars: [] }); deps.config.mockResolvedValue(null);
-  deps.models.mockReturnValue([{ name: 'first', model: {} }, { name: 'second', model: {} }]);
+  deps.models.mockReturnValue([{ name: 'first', provider: 'groq', model: {} }, { name: 'second', provider: 'google', model: {} }]);
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -64,6 +64,87 @@ it('starts the next model without waiting for the failed stream to close', async
   await result.iterator.return?.();
 });
 
+it('opens a backup on a slow first turn and cancels the primary once the backup sends text', async () => {
+  vi.useFakeTimers();
+  const close = vi.fn().mockResolvedValue({ done: true });
+  deps.streamText.mockReturnValueOnce({ textStream: {
+    [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}), return: close }),
+  } }).mockReturnValueOnce({ textStream: (async function* () { yield ' '; yield 'Tenemos una Ranger'; yield ' disponible.'; })() });
+
+  const pending = processChatStream(messages);
+  await vi.advanceTimersByTimeAsync(1099);
+  expect(deps.streamText).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  const result = await pending;
+
+  expect(result.successfulModelName).toBe('second');
+  expect(result.firstChunk.trim()).toBe('Tenemos una Ranger');
+  expect((await result.iterator.next()).value).toBe(' disponible.');
+  expect(deps.streamText.mock.calls[0][0].abortSignal.aborted).toBe(true);
+  expect(close).toHaveBeenCalledOnce();
+  await result.iterator.return?.();
+});
+
+it('keeps the primary stream when the backup fails first', async () => {
+  vi.useFakeTimers();
+  deps.streamText.mockReturnValueOnce({ textStream: (async function* () {
+    await new Promise(resolve => setTimeout(resolve, 1300));
+    yield 'Te puedo ayudar con la Ranger.';
+  })() }).mockImplementationOnce(() => { throw new Error('Backup offline'); });
+
+  const pending = processChatStream(messages);
+  await vi.advanceTimersByTimeAsync(1300);
+  const result = await pending;
+
+  expect(result.successfulModelName).toBe('first');
+  expect(deps.streamText.mock.calls[0][0].abortSignal.aborted).toBe(false);
+  await result.iterator.return?.();
+});
+
+it('answers a fast first turn without starting the backup', async () => {
+  vi.useFakeTimers();
+  deps.streamText.mockReturnValueOnce({ textStream: (async function* () { yield 'Te puedo ayudar con la Ranger.'; })() });
+  const result = await processChatStream(messages);
+  await vi.advanceTimersByTimeAsync(4500);
+  expect(deps.streamText).toHaveBeenCalledOnce();
+  expect(result.successfulModelName).toBe('first');
+  await result.iterator.return?.();
+});
+
+it('cancels both attempts when a slow first turn is stopped', async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const close = vi.fn().mockResolvedValue({ done: true });
+  deps.streamText.mockImplementation(() => ({ textStream: {
+    [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}), return: close }),
+  } }));
+
+  const pending = processChatStream(messages, { signal: controller.signal });
+  const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(deps.streamText).toHaveBeenCalledTimes(2);
+  controller.abort();
+
+  await rejected;
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+it('answers a standalone greeting without loading inventory or contacting a model', async () => {
+  const result = await processChatStream([{ role: 'user', content: '¡Buenas tardes!' }]);
+  expect(result.firstChunk).toContain('¿Cómo te puedo ayudar?');
+  expect(deps.cars).not.toHaveBeenCalled();
+  expect(deps.models).not.toHaveBeenCalled();
+  expect(deps.streamText).not.toHaveBeenCalled();
+});
+
+it('uses the full chat when a greeting contains a vehicle question', async () => {
+  deps.streamText.mockReturnValueOnce({ textStream: (async function* () { yield 'Respondí sobre la Ranger.'; })() });
+  const result = await processChatStream([{ role: 'user', content: 'Hola, ¿qué autos Ford Ranger tienen?' }]);
+  expect(result.successfulModelName).toBe('first');
+  expect(deps.cars).toHaveBeenCalledOnce();
+  await result.iterator.return?.();
+});
+
 it('includes the complete available stock in prompt inventory so AI knows every car', async () => {
   const allCars = Array.from({ length: 40 }, (_, i) => ({
     id: `car-${i}`,
@@ -89,12 +170,12 @@ it('includes the complete available stock in prompt inventory so AI knows every 
 });
 
 
-it('answers the stock shortcut from the catalog without waiting for the guide or a model', async () => {
+it.each([AVAILABLE_STOCK_QUESTION, '¿Qué autos tienen disponibles?'])('answers "%s" from the catalog without waiting for the guide or a model', async (question) => {
   deps.cars.mockResolvedValue({ rate: 1500, cars: [
     { id: 'sample', marca: 'Muestra', modelo: 'Demo', precio_ars: 1000, precio: null },
     { id: 'auto-1', marca: 'Ford', modelo: 'Ranger', anio: 2024, precio_ars: 24_000_000, precio: null, kilometros: 35_000 },
   ] });
-  const result = await processChatStream([{ role: 'user', content: AVAILABLE_STOCK_QUESTION }]);
+  const result = await processChatStream([{ role: 'user', content: question }]);
   expect(result.firstChunk).toContain('[Ford Ranger 2024](/auto/auto-1) - USD 16.000 / ARS $24.000.000 (35.000 km)');
   expect(result.firstChunk).not.toContain('/auto/sample');
   expect(result.successfulModelName).toBe('catalog:stock');

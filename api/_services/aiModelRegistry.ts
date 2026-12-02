@@ -12,7 +12,7 @@ import { isEmptyTranscript } from '../../shared/mediaTransport.ts';
 
 type ProviderId = ModelRef['provider'];
 type ProviderOptions = Parameters<typeof streamText>[0]['providerOptions'];
-export interface ModelCandidate { name: string; model: LanguageModel; providerOptions?: ProviderOptions }
+export interface ModelCandidate { name: string; provider: ProviderId; model: LanguageModel; providerOptions?: ProviderOptions }
 export interface AudioInput { audioBuffer: Buffer<ArrayBuffer>; mimeType: string; prompt?: string; signal: AbortSignal; verbatim?: boolean }
 export interface AudioResult { text: string; usage?: Awaited<ReturnType<typeof generateText>>['usage']; seconds?: number; uncertain?: boolean }
 interface AiProviderAdapter {
@@ -82,7 +82,7 @@ const google: AiProviderAdapter = {
     const thinkingLevel = /^(gemini-3\.5-flash-lite|gemini-3\.6-flash)$/.test(ref.id) ? 'minimal' : 'low';
     const providerOptions = /^(gemini-[34])/.test(ref.id) && ['chat', 'voiceChat', 'parse', 'voiceParse', 'catalog'].includes(workflow)
       ? { google: { thinkingConfig: { thinkingLevel } } } : undefined;
-    return { name: modelKey(ref), model, providerOptions };
+    return { name: modelKey(ref), provider: ref.provider, model, providerOptions };
   },
   async transcribe(ref, key, { audioBuffer, mimeType, prompt, signal, verbatim }) {
     const mediaType = mimeType.split(';')[0] === 'audio/mp4' ? 'audio/m4a' : mimeType.split(';')[0];
@@ -107,7 +107,7 @@ const groq: AiProviderAdapter = {
         : /guard|orpheus|embed|vision|tts/.test(row.id) ? [] : ['stream', 'json']) : []);
   },
   language(ref, key) {
-    return { name: modelKey(ref), model: createOpenAI({ baseURL: groqBase, apiKey: key }).chat(ref.id),
+    return { name: modelKey(ref), provider: ref.provider, model: createOpenAI({ baseURL: groqBase, apiKey: key }).chat(ref.id),
       ...(/^openai\/gpt-oss-/.test(ref.id) ? { providerOptions: { openai: { reasoningEffort: 'low' } } } : {}) };
   },
   async transcribe(ref, key, { audioBuffer, mimeType, prompt, signal }) {
