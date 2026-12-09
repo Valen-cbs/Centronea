@@ -156,7 +156,7 @@ function SortablePhotoCard({
         style={{ WebkitTouchCallout: 'none' }}
         className={`group relative block aspect-[4/3] w-full bg-slate-100 touch-pan-y dark:bg-dm-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 ${selectionMode ? 'cursor-pointer' : 'cursor-zoom-in'}`}>
         <img
-          src={url ? vehiclePhotoUrls.thumbnail(url) : undefined}
+          src={url ? vehiclePhotoUrls.original(url) : undefined}
           alt={alt}
           draggable={false}
           className="h-full w-full select-none object-cover"
@@ -230,7 +230,7 @@ function PhotoOverlayCard({ url, isCover, removeLabel = 'Eliminar' }: { url?: st
     <figure className="admin-ui relative overflow-hidden rounded-2xl border-2 border-accent-500 dark:border-accent-400 bg-white dark:bg-dm-900 shadow-2xl shadow-slate-900/25 cursor-grabbing pointer-events-none w-full h-full transform-gpu will-change-transform">
       <div className="relative aspect-[4/3] bg-slate-100 dark:bg-dm-800">
         <img
-          src={url ? vehiclePhotoUrls.thumbnail(url) : undefined}
+          src={url ? vehiclePhotoUrls.original(url) : undefined}
           alt="Foto en movimiento"
           draggable={false}
           className="h-full w-full select-none object-cover"

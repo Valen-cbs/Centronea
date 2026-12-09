@@ -82,8 +82,8 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     const nextIndex = activeIndex === photos.length - 1 ? 0 : activeIndex + 1;
     const prevIndex = activeIndex === 0 ? photos.length - 1 : activeIndex - 1;
     const targets = [photos[nextIndex], photos[prevIndex]].filter(Boolean);
-    for (const source of new Set(targets)) new Image().src = vehiclePhotoUrls.thumbnail(source);
-  }, [photos, activeIndex]);
+    for (const source of new Set(targets)) new Image().src = vehiclePhotoUrls.original(source);
+  }, [photos, activeIndex, priority]);
 
   const loadGalleryPhotos = useCallback(async (showLoading = false) => {
     if (!hasMultiplePhotos || photos.length >= totalPhotos) return photos;

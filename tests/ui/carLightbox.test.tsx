@@ -64,6 +64,14 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     expect(img.getAttribute('src')).toBe(samplePhotos[0]);
   });
 
+  it('shows the original in the viewer and thumbnails only in the strip', async () => {
+    const original = 'https://photos.example/autos/uploads/foto-11111111-2222-4333-8444-555555555555-full.webp';
+    render(<CarLightbox isOpen onClose={vi.fn()} photos={[original, samplePhotos[1]]}
+      currentIndex={0} onNavigate={vi.fn()} autoTitle="Toyota Corolla" />);
+    expect(screen.getByAltText('Toyota Corolla').getAttribute('src')).toBe(original);
+    await waitFor(() => expect(document.querySelector(`img[src="${original.replace('-full.', '-thumb.')}"]`)).not.toBeNull());
+  });
+
   it('closes on close button click and on Escape key', () => {
     const onCloseMock = vi.fn();
     render(

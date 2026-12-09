@@ -58,45 +58,28 @@ async function decodePhoto(image: HTMLImageElement): Promise<ImageStatus> {
   }
 }
 
-function LightboxPhoto({ original, preview, title, offset, transform, requestOriginal, onVisiblePhotoSettled }: {
+function LightboxPhoto({ original, title, offset, transform, onVisiblePhotoSettled }: {
   original: string;
-  preview: string;
   title: string;
   offset: number;
   transform?: MotionStyle;
-  requestOriginal: boolean;
   onVisiblePhotoSettled: () => void;
 }) {
   const [originalStatus, setOriginalStatus] = useState<ImageStatus>('loading');
-  const [previewStatus, setPreviewStatus] = useState<ImageStatus>('loading');
-  const [originalRequested, setOriginalRequested] = useState(requestOriginal);
   const active = offset === 0;
-  const hasPreview = preview !== original;
-  const showPreview = hasPreview && previewStatus !== 'failed' && originalStatus !== 'ready';
   const imageClass = 'absolute inset-0 h-full w-full object-contain pointer-events-none select-none';
 
-  useEffect(() => {
-    if (requestOriginal) setOriginalRequested(true);
-  }, [requestOriginal]);
-
-  const visibleStatus = showPreview ? previewStatus : originalStatus;
   useLayoutEffect(() => {
-    if (active && visibleStatus !== 'loading') onVisiblePhotoSettled();
-  }, [active, visibleStatus, onVisiblePhotoSettled]);
+    if (active && originalStatus !== 'loading') onVisiblePhotoSettled();
+  }, [active, originalStatus, onVisiblePhotoSettled]);
 
   return (
     <div className="absolute inset-0" style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }} aria-hidden={!active}>
       <motion.div className="absolute inset-0" style={transform}>
-        {showPreview && <img src={preview} alt={active ? title : ''} data-active-photo={active ? '' : undefined}
-          fetchPriority={active ? 'high' : 'auto'} draggable={false} className={imageClass} decoding="async"
-          onLoad={async ({ currentTarget }) => setPreviewStatus(await decodePhoto(currentTarget))}
-          onError={() => setPreviewStatus('failed')} />}
-        {(requestOriginal || originalRequested) && <img src={original} alt={active && !showPreview ? title : ''}
-          aria-hidden={showPreview || undefined} data-active-photo={active && !showPreview ? '' : undefined}
-          fetchPriority={!active ? 'low' : hasPreview ? 'auto' : 'high'}
-          draggable={false} className={showPreview ? `${imageClass} invisible` : imageClass} decoding="async"
+        <img src={original} alt={active ? title : ''} data-active-photo={active ? '' : undefined}
+          fetchPriority={active ? 'high' : 'low'} draggable={false} className={imageClass} decoding="async"
           onLoad={async ({ currentTarget }) => setOriginalStatus(await decodePhoto(currentTarget))}
-          onError={() => setOriginalStatus('failed')} />}
+          onError={() => setOriginalStatus('failed')} />
       </motion.div>
     </div>
   );
@@ -381,8 +364,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
             if (!source) return null;
             const mirrored = photos.length === 2 && offset === -1;
             return <LightboxPhoto key={JSON.stringify([index, source, mirrored])}
-              original={vehiclePhotoUrls.original(source)} preview={vehiclePhotoUrls.thumbnail(source)} title={autoTitle} offset={offset}
-              requestOriginal={offset === 0} onVisiblePhotoSettled={revealOpeningPhoto}
+              original={vehiclePhotoUrls.original(source)} title={autoTitle} offset={offset}
+              onVisiblePhotoSettled={revealOpeningPhoto}
               transform={offset === 0 ? { scale, x: panX, y: panY } : undefined} />;
           })}
         </motion.div>

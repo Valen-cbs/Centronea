@@ -300,7 +300,7 @@ export default function CarCardSlider({
                 <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
                   {shouldLoad ? (
                     <img
-                      src={vehiclePhotoUrls.thumbnail(photoSource ?? '') || undefined}
+                      src={vehiclePhotoUrls.original(photoSource ?? '') || undefined}
                       alt={`${marca} ${modelo} ${idx + 1}`}
                       width={640}
                       height={400}
@@ -320,7 +320,7 @@ export default function CarCardSlider({
           </div>
         ) : (
           <img
-            src={vehiclePhotoUrls.thumbnail(availablePhotos[0] || photo || '') || undefined}
+            src={vehiclePhotoUrls.original(availablePhotos[0] || photo || '') || undefined}
             alt={`${marca} ${modelo}`}
             width={640}
             height={400}
