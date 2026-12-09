@@ -13,7 +13,7 @@ import MileageDisplay from './MileageDisplay.jsx';
 import PriceDisplay from './PriceDisplay.jsx';
 import CarCardSlider from './CarCardSlider.jsx';
 import LazyCarLightbox from './LazyCarLightbox.jsx';
-import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
+import { warmCarLightbox } from '../lib/loadCarLightbox.js';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 
 const EMPTY_PHOTOS: string[] = [];
@@ -78,14 +78,12 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
 
   // Precarga bidireccional de fotos contiguas cuando el usuario interactúa o navega entre fotos
   useEffect(() => {
-    if (photos.length <= 1) return;
-    // Evitar saturar el ancho de banda descargando fotos secundarias de tarjetas inactivas en frío
-    if (activeIndex === 0 && !priority) return;
+    if (photos.length <= 1 || activeIndex === 0) return;
     const nextIndex = activeIndex === photos.length - 1 ? 0 : activeIndex + 1;
     const prevIndex = activeIndex === 0 ? photos.length - 1 : activeIndex - 1;
     const targets = [photos[nextIndex], photos[prevIndex]].filter(Boolean);
     for (const source of new Set(targets)) new Image().src = vehiclePhotoUrls.thumbnail(source);
-  }, [photos, activeIndex, priority]);
+  }, [photos, activeIndex]);
 
   const loadGalleryPhotos = useCallback(async (showLoading = false) => {
     if (!hasMultiplePhotos || photos.length >= totalPhotos) return photos;
@@ -118,22 +116,15 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     if (photos.length < totalPhotos) void loadGalleryPhotos().then(loaded => warmCarLightbox(loaded));
   };
   useEffect(() => {
-    if (!articleRef.current || typeof IntersectionObserver === 'undefined') return;
+    if (priority || !articleRef.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      if (priority) void loadCarLightbox().catch(() => {});
-      else setPhotosNearViewport(true);
+      setPhotosNearViewport(true);
     }, { rootMargin: '240px' });
     observer.observe(articleRef.current);
     return () => observer.disconnect();
   }, [priority]);
-
-  useEffect(() => {
-    if (!priority || photos.length !== totalPhotos) return;
-    const timer = window.setTimeout(() => warmCarLightbox(photos), 700);
-    return () => window.clearTimeout(timer);
-  }, [priority, photos, totalPhotos]);
 
   const ensureGalleryPhotos = () => loadGalleryPhotos(true);
 

@@ -8,6 +8,7 @@ import { HttpError } from './_lib/httpError.ts';
 import { createRouter, apiHandler } from './_lib/apiHandler.ts';
 import { adminSettingKeySchema, configRevisionSchema, configUpdateSchema } from './_schemas/configSchemas.ts';
 import { getConfigSetting } from './_repositories/configRepository.ts';
+import { withServerTiming } from './_lib/serverTiming.ts';
 import { getAdminInventorySummary } from './_repositories/autosRepository.ts';
 import { getAdminAnalytics, getAdminAnalyticsDay } from './_services/adminAnalyticsService.ts';
 import { aiAdminAction } from './_schemas/aiAdminSchemas.ts';
@@ -43,7 +44,7 @@ export default createRouter({
       if (req.query?.view === 'ai-usage') return res.json(await listAiUsage());
       if (req.query?.view === 'ai-report') return res.json(await getCatalogReport());
     }
-    const config = await (isAdmin ? getAllAdminConfig() : getPublicConfig());
+    const config = await (isAdmin ? getAllAdminConfig() : withServerTiming(res, 'config-origin', getPublicConfig));
     if (!isAdmin) {
       res.setHeader('Vercel-Cache-Tag', publicCacheTags.config);
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');

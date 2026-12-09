@@ -207,6 +207,33 @@ async function login(page: Page) {
   await expect(page).toHaveURL('/admin');
 }
 
+test('inicia las lecturas públicas de la portada antes de que llegue el código principal', async ({ page, baseURL }) => {
+  const fleet = await mockFleet(page, String(baseURL));
+  const gate = deferredGate();
+  const configReads: string[] = [];
+  const galleryReads: string[] = [];
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (pathname === '/api/config') configReads.push(request.url());
+    if (pathname.startsWith('/assets/CarLightbox-')) galleryReads.push(request.url());
+  });
+  await page.route('**/assets/index-*.js', async route => { await gate.promise; await route.continue(); });
+  await page.goto('/', { waitUntil: 'commit' });
+  try {
+    await expect.poll(() => fleet.catalogReads).toEqual(['/api/autos']);
+    await expect.poll(() => configReads).toEqual([baseURL + '/api/config']);
+  } finally {
+    gate.resolve();
+  }
+  const card = page.getByRole('button', { name: /^Abrir galería de/ }).first();
+  await expect(card).toBeVisible();
+  expect(fleet.catalogReads).toEqual(['/api/autos']);
+  expect(configReads).toEqual([baseURL + '/api/config']);
+  expect(galleryReads).toHaveLength(0);
+  await card.click();
+  await expect(page.getByRole('dialog', { name: /^Galería de/ })).toBeVisible();
+});
+
 for (const surface of ['catálogo', 'admin']) {
   test(`limita el paginador a cinco números en ${surface} a 320 px`, async ({ page, baseURL }) => {
     await mockFleet(page, String(baseURL), 84);

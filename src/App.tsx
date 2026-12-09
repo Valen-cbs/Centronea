@@ -11,8 +11,7 @@ import { getAdminSession } from './lib/adminAuth.js';
 
 const entryPath = typeof window === 'undefined' ? '' : window.location.pathname;
 
-// Prefetch silencioso al cargar el bundle: precalienta el Edge CDN (/api/autos)
-// y llena el queryCache para que el catálogo aparezca instantáneo en 0-20ms.
+// Reutiliza el snapshot o la lectura canónica iniciada por el HTML de portada.
 if (entryPath === '/') {
   fetchAutosRows().catch(() => {});
 }
