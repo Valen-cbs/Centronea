@@ -337,6 +337,10 @@ test('el carrusel carga originales y las tarjetas paginadas cargan miniaturas en
     const cover = catalog.getByRole('img', { name: /^Ford Prueba/ }).first();
     await expect(cover).toBeVisible();
     const firstPageCover = await cover.getAttribute('alt');
+    const farCard = catalog.locator('article').last();
+    await expect(farCard.locator('img')).toHaveCount(0);
+    await farCard.scrollIntoViewIfNeeded();
+    await expect.poll(() => farCard.locator('img').first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     await catalog.getByRole('button', { name: 'Siguiente', exact: true }).click();
     await expect(page).toHaveURL(/page=2/);
     await expect(cover).toBeVisible();

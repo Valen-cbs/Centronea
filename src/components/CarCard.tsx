@@ -50,6 +50,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(false);
+  const [photosNearViewport, setPhotosNearViewport] = useState(false);
   const navigationRequestRef = useRef(0);
   const articleRef = useRef<HTMLElement>(null);
   const photoContextRef = useRef({ source: photoSource });
@@ -117,11 +118,12 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
     if (photos.length < totalPhotos) void loadGalleryPhotos().then(loaded => warmCarLightbox(loaded));
   };
   useEffect(() => {
-    if (!priority || !articleRef.current || typeof IntersectionObserver === 'undefined') return;
+    if (!articleRef.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      void loadCarLightbox().catch(() => {});
+      if (priority) void loadCarLightbox().catch(() => {});
+      else setPhotosNearViewport(true);
     }, { rootMargin: '240px' });
     observer.observe(articleRef.current);
     return () => observer.disconnect();
@@ -206,6 +208,7 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
           onNext={goToNext}
           onPrefetch={prefetchPhotos}
           priority={priority}
+          loadCover={priority || photosNearViewport || typeof IntersectionObserver === 'undefined'}
           isLoadingPhotos={isLoadingPhotos}
         />
 
