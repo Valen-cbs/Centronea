@@ -20,7 +20,7 @@ export default function HeroSlide({ car, priority = false }: { car: HeroCar; pri
   const location = useLocation();
   const pointerDownPos = useRef({ x: 0, y: 0 });
   const photos = car.fotos as string[] | null | undefined;
-  const imageUrl = vehiclePhotoUrls.thumbnail(photos?.[0] || heroImage);
+  const imageUrl = vehiclePhotoUrls.original(photos?.[0] || heroImage);
 
   const handlePointerDown = (e: PointerEvent<HTMLAnchorElement>) => {
     pointerDownPos.current = { x: e.clientX, y: e.clientY };
