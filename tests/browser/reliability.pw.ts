@@ -281,6 +281,10 @@ test('la ficha móvil descarga las variantes livianas sin anticipar los original
   const photos = [1, 2, 3].map(index =>
     origin + '/autos/uploads/foto-20000000-0000-4000-8000-00000000000' + index + '-full.webp');
   const requests: string[] = [];
+  const homeChunks: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/assets/Home-')) homeChunks.push(request.url());
+  });
   await page.route('**/autos/uploads/*.webp', route => {
     requests.push(route.request().url());
     return route.fulfill({ contentType: 'image/png', body: fixturePhoto });
@@ -296,6 +300,7 @@ test('la ficha móvil descarga las variantes livianas sin anticipar los original
   await expect.poll(() => mainPhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toBe(photos[0].replace('-full.', '-thumb.'));
   await expect.poll(() => photos.every(photo => requests.includes(photo.replace('-full.', '-thumb.')))).toBe(true);
   expect(requests.filter(url => url.endsWith('-full.webp'))).toEqual([]);
+  expect(homeChunks).toEqual([]);
 });
 
 test('el carrusel carga originales y las tarjetas paginadas cargan miniaturas en un celular de alta densidad', async ({ browser, baseURL }) => {
@@ -309,14 +314,24 @@ test('el carrusel carga originales y las tarjetas paginadas cargan miniaturas en
       fleet.setCover(index, `${source}-full.webp`);
       return [`Ford Prueba ${index + 1}`, `${source}-thumb.webp`];
     }));
-    await page.route('**/autos/uploads/*.webp', route => route.fulfill({ contentType: 'image/png', body: fixturePhoto }));
+    const releaseCover = deferredGate();
+    await page.route('**/autos/uploads/*.webp', async route => {
+      if (route.request().url().endsWith('-full.webp')) await releaseCover.promise;
+      await route.fulfill({ contentType: 'image/png', body: fixturePhoto });
+    });
 
-    await page.goto('/');
-    const heroPhoto = page.locator('.swiper-slide-active img');
-    await expect(heroPhoto).toBeVisible();
-    const heroThumbnail = thumbnails.get(await heroPhoto.getAttribute('alt') ?? '');
-    expect(heroThumbnail).toBeDefined();
-    await expect.poll(() => heroPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '')).toBe(heroThumbnail?.replace('-thumb.', '-full.'));
+    try {
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      const heroPhoto = page.locator('.swiper-slide-active img');
+      await expect(heroPhoto).toBeVisible();
+      const heroThumbnail = thumbnails.get(await heroPhoto.getAttribute('alt') ?? '');
+      expect(heroThumbnail).toBeDefined();
+      await expect(page.locator('.swiper-slide img')).toHaveCount(2);
+      releaseCover.resolve();
+      await expect.poll(() => heroPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '')).toBe(heroThumbnail?.replace('-thumb.', '-full.'));
+    } finally {
+      releaseCover.resolve();
+    }
 
     const catalog = page.locator('#catalogo');
     const cover = catalog.getByRole('img', { name: /^Ford Prueba/ }).first();

@@ -6,19 +6,28 @@ import MainLayout from './layouts/MainLayout.jsx';
 import PageLoader from './components/PageLoader.jsx';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { fetchAutosRows, prefetchAdminInventory } from './services/catalogService.js';
-import { loadAdminPage } from './lib/adminPages.js';
+import { loadAdminPage, prepareAdminPage } from './lib/adminPages.js';
+import { getAdminSession } from './lib/adminAuth.js';
+
+const entryPath = typeof window === 'undefined' ? '' : window.location.pathname;
 
 // Prefetch silencioso al cargar el bundle: precalienta el Edge CDN (/api/autos)
 // y llena el queryCache para que el catálogo aparezca instantáneo en 0-20ms.
-if (typeof window !== 'undefined' && window.location.pathname === '/') {
+if (entryPath === '/') {
   fetchAutosRows().catch(() => {});
 }
 
-// Pre-carga inmediata del bundle de la portada para eliminar la cascada
-const homePromise = import('./pages/Home.jsx');
-const Home = lazy(() => homePromise);
+if ((entryPath === '/admin' || entryPath.startsWith('/admin/')) && getAdminSession()) {
+  prepareAdminPage(entryPath);
+}
+
+const loadHome = () => import('./pages/Home.jsx');
+const loadCarDetail = () => import('./pages/CarDetail.jsx');
+const homePromise = entryPath === '/' ? loadHome() : undefined;
+const carDetailPromise = entryPath.startsWith('/auto/') ? loadCarDetail() : undefined;
+const Home = lazy(() => homePromise ?? loadHome());
 const Analytics = lazy(() => import('@vercel/analytics/react').then(module => ({ default: module.Analytics })));
-const CarDetail = lazy(() => import('./pages/CarDetail.jsx'));
+const CarDetail = lazy(() => carDetailPromise ?? loadCarDetail());
 const ProtectedRoute = lazy(() => import('./components/ProtectedRoute.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
 const AdminActivity = lazy(() => loadAdminPage('activity'));
