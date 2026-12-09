@@ -43,11 +43,11 @@ describe('HeroSlide Gestures & Click Guard', () => {
     expect(screen.getByTestId('location').textContent).toBe('/');
   });
 
-  it('uses the thumbnail even on high-density displays and preserves loading priority', () => {
-    const original = 'https://images.centronea.com/autos/uploads/foto-11111111-2222-4333-8444-555555555555-full.webp';
+  it('uses the original photo and preserves loading priority', () => {
+    const original = 'https://photos.example/autos/uploads/foto-11111111-2222-4333-8444-555555555555-full.webp';
     const { rerender } = render(<HeroSlide car={{ ...sampleCar, fotos: [original] }} priority />);
     const image = screen.getByAltText('Ford Ranger Raptor');
-    expect(image.getAttribute('src')).toBe(original.replace('-full.', '-thumb.'));
+    expect(image.getAttribute('src')).toBe(original);
     expect(image.hasAttribute('srcset')).toBe(false);
     expect(image.getAttribute('loading')).toBe('eager');
     expect(image.getAttribute('fetchpriority')).toBe('high');

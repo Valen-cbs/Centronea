@@ -298,7 +298,7 @@ test('la ficha móvil descarga las variantes livianas sin anticipar los original
   expect(requests.filter(url => url.endsWith('-full.webp'))).toEqual([]);
 });
 
-test('al paginar en un celular de alta densidad la tarjeta descarga la miniatura', async ({ browser, baseURL }) => {
+test('el carrusel carga originales y las tarjetas paginadas cargan miniaturas en un celular de alta densidad', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   try {
     const page = await context.newPage();
@@ -312,6 +312,12 @@ test('al paginar en un celular de alta densidad la tarjeta descarga la miniatura
     await page.route('**/autos/uploads/*.webp', route => route.fulfill({ contentType: 'image/png', body: fixturePhoto }));
 
     await page.goto('/');
+    const heroPhoto = page.locator('.swiper-slide-active img');
+    await expect(heroPhoto).toBeVisible();
+    const heroThumbnail = thumbnails.get(await heroPhoto.getAttribute('alt') ?? '');
+    expect(heroThumbnail).toBeDefined();
+    await expect.poll(() => heroPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '')).toBe(heroThumbnail?.replace('-thumb.', '-full.'));
+
     const catalog = page.locator('#catalogo');
     const cover = catalog.getByRole('img', { name: /^Ford Prueba/ }).first();
     await expect(cover).toBeVisible();
