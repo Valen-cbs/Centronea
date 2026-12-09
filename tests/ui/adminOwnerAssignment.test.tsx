@@ -54,11 +54,11 @@ it('muestra el primer vehículo en el primer render al abrir con caché', () => 
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
-it('reintenta la miniatura de portada sin refrescar el inventario ni perder la selección', async () => {
+it('reintenta la foto de portada sin refrescar el inventario ni perder la selección', async () => {
   render(<AdminOwnersChart owners={{ 'Sin asignar': 2 }} />);
   fireEvent.click(await open());
   const cover = screen.getByRole('img', { name: 'Toyota Corolla' });
-  expect(cover.getAttribute('src')).toBe(first.cover.replace('-full.', '-thumb.'));
+  expect(cover.getAttribute('src')).toBe(first.cover);
   fireEvent.error(cover);
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar foto' }));
   expect(screen.getByRole('img', { name: 'Toyota Corolla' }).getAttribute('src')).toBe(cover.getAttribute('src'));

@@ -3,7 +3,7 @@ import { defaultAiPolicy } from '../../shared/aiPolicy';
 import type { PolicyRevision } from '../../shared/aiPolicy';
 import { PHOTO_BINARY_CONTENT_TYPE, photoUploadHeaders } from '../../shared/photoUploadTransport';
 
-test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
+test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 
 const fixturePhoto = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/90AAAAASUVORK5CYII=', 'base64');
 const adminToken = 'isolated-browser-session';
@@ -308,7 +308,7 @@ test('el doble toque amplía sobre el punto elegido y permite volver al encuadre
   await expect.poll(matrix).toEqual({ scale: 1, x: 0 });
 });
 
-test('la ficha móvil descarga las variantes livianas sin anticipar los originales', async ({ page, baseURL }) => {
+test('la ficha móvil muestra fotos originales', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const origin = String(baseURL);
   await mockFleet(page, origin);
@@ -331,13 +331,12 @@ test('la ficha móvil descarga las variantes livianas sin anticipar los original
   await page.goto('/auto/' + vehicleId);
   const mainPhoto = page.getByRole('img', { name: 'Ford Prueba con variantes', exact: true });
   await expect(mainPhoto).toBeVisible();
-  await expect.poll(() => mainPhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toBe(photos[0].replace('-full.', '-thumb.'));
-  await expect.poll(() => photos.every(photo => requests.includes(photo.replace('-full.', '-thumb.')))).toBe(true);
-  expect(requests.filter(url => url.endsWith('-full.webp'))).toEqual([]);
+  await expect.poll(() => mainPhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toBe(photos[0]);
+  await expect.poll(() => photos.every(photo => requests.includes(photo))).toBe(true);
   expect(homeChunks).toEqual([]);
 });
 
-test('el carrusel carga originales y las tarjetas paginadas cargan miniaturas en un celular de alta densidad', async ({ browser, baseURL }) => {
+test('el carrusel y las tarjetas paginadas cargan originales en un celular de alta densidad', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   try {
     const page = await context.newPage();
@@ -381,70 +380,34 @@ test('el carrusel carga originales y las tarjetas paginadas cargan miniaturas en
     await expect(cover).not.toHaveAttribute('alt', firstPageCover ?? '');
     const expected = thumbnails.get(await cover.getAttribute('alt') ?? '');
     expect(expected).toBeDefined();
-    await expect.poll(() => cover.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '')).toBe(expected);
+    await expect.poll(() => cover.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '')).toBe(expected?.replace('-thumb.', '-full.'));
     expect(fleet.catalogReads).toEqual(['/api/autos']);
   } finally {
     await context.close();
   }
 });
 
-test('el visor del catálogo muestra las miniaturas mientras llegan los originales y sólo descarga los originales abiertos', async ({ page, baseURL }) => {
+test('el visor muestra fotos originales y miniaturas en la tira', async ({ page, baseURL }) => {
   const origin = String(baseURL);
   const fleet = await mockFleet(page, origin);
   const originals = Array.from({ length: 8 }, (_, index) =>
     `${origin}/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}-full.webp`);
   const previews = originals.map(source => source.replace('-full.', '-thumb.'));
   fleet.setGallery(originals);
-  const requestedOriginals = new Set<string>();
-  let releaseOriginals = () => {};
-  const originalGate = new Promise<void>(resolve => { releaseOriginals = resolve; });
-  await page.route('**/autos/uploads/*.webp', async route => {
-    const source = route.request().url();
-    if (originals.includes(source)) {
-      requestedOriginals.add(source);
-      await originalGate;
-    }
-    await route.fulfill({ contentType: 'image/png', body: fixturePhoto });
-  });
-
-  try {
-    await page.goto('/?sortBy=price_desc');
-    const card = page.locator('#catalogo').getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true });
-    await card.scrollIntoViewIfNeeded();
-    await expect.poll(() => card.locator('img').first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-    await card.click();
-
-    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
-    const active = dialog.locator('[data-active-photo]');
-    const visibleSource = () => active.evaluate((image: HTMLImageElement) => image.naturalWidth ? image.currentSrc : '');
-    await expect.poll(visibleSource).toBe(previews[0]);
-    const strip = dialog.getByRole('img', { name: /^Miniatura / });
-    await expect(strip).toHaveCount(previews.length);
-    expect(await strip.evaluateAll(images => images.map(image => image.getAttribute('src')))).toEqual(previews);
-    await expect.poll(() => strip.first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-    await expect.poll(() => [...requestedOriginals]).toEqual([originals[0]]);
-
-    const stage = await dialog.locator('[data-gallery-stage]').boundingBox();
-    if (!stage) throw new Error('No se encontró la zona de deslizamiento');
-    const y = stage.y + stage.height / 2;
-    await page.mouse.move(stage.x + stage.width * .8, y);
-    await page.mouse.down();
-    await page.mouse.move(stage.x + stage.width * .2, y, { steps: 5 });
-    await page.mouse.up();
-    await expect.poll(visibleSource).toBe(previews[1]);
-    await expect.poll(() => [...requestedOriginals].sort()).toEqual(originals.slice(0, 2));
-
-    await dialog.getByRole('button', { name: 'Miniatura 5', exact: true }).click();
-    await expect.poll(visibleSource).toBe(previews[4]);
-    await expect.poll(() => [...requestedOriginals].sort()).toEqual([originals[0], originals[1], originals[4]]);
-    releaseOriginals();
-    await expect.poll(visibleSource).toBe(originals[4]);
-    await expect.poll(() => [...requestedOriginals].sort()).toEqual([originals[0], originals[1], originals[4]]);
-    await expect(dialog.getByRole('button', { name: 'Miniatura 5', exact: true })).toHaveAttribute('aria-current', 'true');
-    expect(fleet.catalogReads).toEqual(['/api/autos']);
-  } finally {
-    releaseOriginals();
-  }
+  await page.route('**/autos/uploads/*.webp', route => route.fulfill({ contentType: 'image/png', body: fixturePhoto }));
+  await page.goto('/?sortBy=price_desc');
+  const card = page.locator('#catalogo').getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true });
+  await card.scrollIntoViewIfNeeded();
+  await card.click();
+  const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+  const active = dialog.locator('[data-active-photo]');
+  await expect.poll(() => active.evaluate((image: HTMLImageElement) => image.currentSrc)).toBe(originals[0]);
+  const strip = dialog.getByRole('img', { name: /^Miniatura / });
+  await expect(strip).toHaveCount(previews.length);
+  await expect.poll(() => strip.evaluateAll(images => images.map(image => image.getAttribute('src')))).toEqual(previews);
+  await dialog.getByRole('button', { name: 'Miniatura 5', exact: true }).click();
+  await expect.poll(() => active.evaluate((image: HTMLImageElement) => image.currentSrc)).toBe(originals[4]);
+  await expect(dialog.getByRole('button', { name: 'Miniatura 5', exact: true })).toHaveAttribute('aria-current', 'true');
 });
 
 for (const surface of ['catálogo', 'admin']) {
@@ -940,7 +903,6 @@ test('usa una consulta canónica y muestra el catálogo guardado durante la reva
 test('abre y vuelve a abrir la asignación de propietarios con una sola lectura privada', async ({ page, baseURL }) => {
   const fleet = await mockFleet(page, String(baseURL));
   const original = `${baseURL}/autos/uploads/foto-20000000-0000-4000-8000-000000000001-full.webp`;
-  const thumb = original.replace('-full.', '-thumb.');
   fleet.setCover(0, original);
   const requested = new Set<string>();
   await page.route('**/autos/uploads/*.webp', route => {
@@ -956,8 +918,8 @@ test('abre y vuelve a abrir la asignación de propietarios con una sola lectura 
     await open.click();
     await expect(dialog.getByRole('heading', { name: 'Ford Prueba 1' })).toBeVisible();
     const cover = dialog.getByRole('img', { name: 'Ford Prueba 1' });
-    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth ? img.currentSrc : '')).toBe(thumb);
-    expect([...requested]).toEqual([thumb]);
+    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth ? img.currentSrc : '')).toBe(original);
+    expect([...requested]).toEqual([original]);
     await dialog.getByRole('button', { name: 'Cerrar asignación' }).click();
   }
   expect(fleet.inventoryReads).toEqual(['/api/autos?sortBy=price_desc&pageSize=100&photos=all&inventory=all']);

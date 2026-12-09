@@ -23,9 +23,9 @@ function AssignmentPhoto({ source, nextSource, title }: { source: string; nextSo
   if (status === 'failed') return <button type="button" className="admin-owner-assignment-secondary touch-manipulation"
     onPointerDown={event => event.stopPropagation()} onClick={() => setStatus('loading')}>Reintentar foto</button>;
   return <>
-    <img src={vehiclePhotoUrls.thumbnail(source)} fetchPriority="high" alt={title} draggable={false}
+    <img src={vehiclePhotoUrls.original(source)} fetchPriority="high" alt={title} draggable={false}
       onError={() => setStatus('failed')} onLoad={() => setStatus('ready')} />
-    {status === 'ready' && nextSource && <link rel="preload" as="image" href={vehiclePhotoUrls.thumbnail(nextSource)} fetchPriority="low" />}
+    {status === 'ready' && nextSource && <link rel="preload" as="image" href={vehiclePhotoUrls.original(nextSource)} fetchPriority="low" />}
   </>;
 }
 

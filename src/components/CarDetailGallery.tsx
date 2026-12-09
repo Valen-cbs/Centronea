@@ -209,7 +209,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
         >
           <motion.div style={{ x: dragX }} className="absolute inset-0">
             {(displayPhotos.length > 1 ? [0, -1, 1] : [0]).map((offset) => {
-              const source = vehiclePhotoUrls.thumbnail(displayPhotos[(selectedImage + offset + displayPhotos.length) % displayPhotos.length] || activePhoto);
+              const source = vehiclePhotoUrls.original(displayPhotos[(selectedImage + offset + displayPhotos.length) % displayPhotos.length] || activePhoto);
               return (
                 <div key={offset} className="absolute inset-0" aria-hidden={offset !== 0}
                   style={{ left: `${offset * 100}%`, right: `${-offset * 100}%` }}>
@@ -284,7 +284,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                     }`}
                   >
                     <img
-                      src={vehiclePhotoUrls.thumbnail(photo)}
+                      src={vehiclePhotoUrls.original(photo)}
                       alt={`${marca} ${modelo} foto ${index + 1}`}
                       className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
                       loading="lazy"

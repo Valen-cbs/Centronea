@@ -15,11 +15,21 @@ beforeEach(() => {
   vi.useFakeTimers();
   mocks.fetch.mockReset();
   mocks.config.catalogVersion = '1';
+  mocks.config.configReady = true;
   mocks.config.carouselConfig = { ...DEFAULT_CAROUSEL_CONFIG, cycleOverride: 0 };
   localStorage.clear();
   sessionStorage.clear();
 });
 afterEach(() => vi.useRealTimers());
+
+it('loads the catalog while public configuration is still pending', async () => {
+  mocks.config.configReady = false;
+  mocks.fetch.mockResolvedValue({ data: cars, total: cars.length, version: '1' });
+  const { result } = renderHook(() => useHeroCarousel());
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(mocks.fetch).toHaveBeenCalledOnce();
+  expect(result.current.cycles.map(cycle => cycle.cars.length)).toEqual([5, 5, 5, 5]);
+});
 
 it('revalidates the secondary catalog after a sale version and removes the sold vehicle even when the new list is shorter', async () => {
   saveCatalogSnapshot(cars, cars.length);

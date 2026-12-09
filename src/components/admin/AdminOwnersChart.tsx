@@ -20,7 +20,7 @@ export default function AdminOwnersChart({ owners }: { owners?: Record<string, n
     return segment;
   });
   return <section className="admin-home-panel admin-owners" aria-labelledby="admin-owners-title" aria-busy={!owners}>
-    {firstCover && <link rel="preload" as="image" href={vehiclePhotoUrls.thumbnail(firstCover)} fetchPriority="low" />}
+    {firstCover && <link rel="preload" as="image" href={vehiclePhotoUrls.original(firstCover)} fetchPriority="low" />}
     <h2 id="admin-owners-title">Vehículos por propietario</h2>
     <p className="admin-owners-caption">Publicados, vendidos y papelera</p>
     {!owners ? <p className="admin-owners-caption">Esperando el resumen del inventario.</p> : <div className="admin-owners-body">

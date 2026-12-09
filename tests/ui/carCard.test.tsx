@@ -365,12 +365,11 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       expect(screen.getByAltText('Toyota Corolla').getAttribute('loading')).toBe('eager');
     });
 
-    it('uses the lightweight variant on cards and preserves URLs of old uploads', () => {
+    it('uses original photos on cards and preserves URLs of old uploads', () => {
       const original = 'https://images.centronea.com/autos/uploads/foto-11111111-2222-4333-8444-555555555555-full.webp';
-      const thumbnail = original.replace('-full.', '-thumb.');
       const { rerender } = render(<CarCardSlider {...sliderProps} photos={[original]} totalPhotos={1} />);
       const image = screen.getByAltText('Toyota Corolla');
-      expect(image.getAttribute('src')).toBe(thumbnail);
+      expect(image.getAttribute('src')).toBe(original);
       expect(image.hasAttribute('srcset')).toBe(false);
 
       rerender(<CarCardSlider {...sliderProps} photos={['https://images.centronea.com/autos/old.webp']} totalPhotos={1} />);

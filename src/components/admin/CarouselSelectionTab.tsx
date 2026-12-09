@@ -250,7 +250,7 @@ export default function CarouselSelectionTab({
                     }`}
                   >
                     <img
-                      src={vehiclePhotoUrls.thumbnail(photoUrl)}
+                      src={vehiclePhotoUrls.original(photoUrl)}
                       alt={`${car.marca} ${car.modelo}`}
                       className="h-full w-full object-cover"
                       loading="lazy"

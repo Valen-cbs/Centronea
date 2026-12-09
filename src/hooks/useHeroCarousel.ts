@@ -27,7 +27,7 @@ function preferCatalog(current: CatalogPage | null, candidate: CatalogPage | nul
 export function useHeroCarousel({ autos = EMPTY_CARS, totalAutos = 0, version, forceUnfiltered = false }: {
   autos?: PublicVehicleRow[]; totalAutos?: number; version?: CatalogVersion | null; forceUnfiltered?: boolean;
 } = {}) {
-  const { carouselConfig: contextConfig, usdToArsRate, configReady, catalogVersion } = useConfig();
+  const { carouselConfig: contextConfig, usdToArsRate, catalogVersion } = useConfig();
   const expectedVersion = latestCatalogVersion(getStoredCatalogVersion(), catalogVersion);
   const [refreshAttempt, setRefreshAttempt] = useState(0);
   const consumedAttemptRef = useRef(0);
@@ -81,7 +81,6 @@ export function useHeroCarousel({ autos = EMPTY_CARS, totalAutos = 0, version, f
 
   // El catálogo completo permite retirar selecciones vendidas sin confundirlas con una página parcial.
   useEffect(() => {
-    if (!configReady) return;
     const retryRequested = consumedAttemptRef.current !== refreshAttempt;
     if (!retryRequested && catalogComplete && !isCatalogVersionBehind(catalog?.version, expectedVersion)) return;
     consumedAttemptRef.current = refreshAttempt;
@@ -106,7 +105,7 @@ export function useHeroCarousel({ autos = EMPTY_CARS, totalAutos = 0, version, f
       active = false;
       clearTimeout(timer);
     };
-  }, [configReady, forceUnfiltered, topCatalogCars.length, catalogComplete, catalog?.version, activeCycleInfo.activeCycleIndex, expectedVersion, refreshAttempt, observe]);
+  }, [forceUnfiltered, topCatalogCars.length, catalogComplete, catalog?.version, activeCycleInfo.activeCycleIndex, expectedVersion, refreshAttempt, observe]);
 
   // Construir los 4 ciclos dinámicos
   const cycles = useMemo(() => {
