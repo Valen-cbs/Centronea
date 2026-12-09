@@ -1,6 +1,6 @@
 import type { Swiper as SwiperInstance } from 'swiper';
 import type { HeroCar } from './HeroSlide.jsx';
-import { useMemo, useRef, useEffect } from 'react';
+import { useMemo, useRef, useEffect, useState } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, Pagination } from 'swiper/modules';
 import 'swiper/css';
@@ -17,6 +17,7 @@ export const sanitizeHeroCars = dedupeCarsById;
 export default function HeroCarousel({ cars }: { cars: readonly HeroCar[] }) {
   const swiperRef = useRef<SwiperInstance | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [settledCover, setSettledCover] = useState<string | null>(null);
 
   // Garantizar unicidad estricta por ID para evitar duplicación de slides o clones rotos
   const uniqueCars = useMemo<HeroCar[]>(() => sanitizeHeroCars(cars), [cars]);
@@ -51,6 +52,9 @@ export default function HeroCarousel({ cars }: { cars: readonly HeroCar[] }) {
   if (uniqueCars.length === 0) return null;
 
   const canLoop = uniqueCars.length >= 3;
+  const firstCar = uniqueCars[0];
+  const firstPhoto = Array.isArray(firstCar.fotos) ? firstCar.fotos[0] : undefined;
+  const cover = typeof firstPhoto === 'string' && firstPhoto ? firstPhoto : String(firstCar.id);
   // Key determinista: ante cambios en la lista de autos, Swiper se re-inicializa limpiamente
   const swiperKey = uniqueCars.map((c) => c.id).join('-');
 
@@ -84,7 +88,12 @@ export default function HeroCarousel({ cars }: { cars: readonly HeroCar[] }) {
       >
         {uniqueCars.map((car, index) => (
           <SwiperSlide key={car.id} className="relative w-full h-full overflow-hidden">
-            <HeroSlide car={car} priority={index === 0} />
+            {({ isActive, isPrev, isNext }) => (
+              <HeroSlide car={car} priority={index === 0 || isActive}
+                loadPhoto={index === 0 || isActive || isNext || (settledCover === cover && isPrev)}
+                preloadPhoto={isNext}
+                onPhotoSettled={index === 0 ? () => setSettledCover(cover) : undefined} />
+            )}
           </SwiperSlide>
         ))}
       </Swiper>

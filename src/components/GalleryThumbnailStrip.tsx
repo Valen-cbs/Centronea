@@ -70,7 +70,7 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
           if (available === false) void retry(index);
         }}
         className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
-        <img ref={image => { images.current[index] = image; }} src={loaded?.[index] ? urls[index] : undefined} alt={label} draggable={false}
+        <img ref={image => { images.current[index] = image; }} src={loaded?.[index] ? urls[index] : undefined} alt={label} draggable={false} fetchPriority="low"
           className={available ? 'h-full w-full object-cover' : 'hidden'} />
         {available !== true && <span aria-hidden="true" className="text-xs text-zinc-400">{index + 1}{available === false ? ' ↻' : ''}</span>}
       </button>;

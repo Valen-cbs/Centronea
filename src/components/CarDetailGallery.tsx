@@ -288,6 +288,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
                       alt={`${marca} ${modelo} foto ${index + 1}`}
                       className="aspect-[4/3] w-full object-cover transition duration-300 group-hover/thumb:scale-105"
                       loading="lazy"
+                      fetchPriority="low"
                     />
                   </button>
                 );

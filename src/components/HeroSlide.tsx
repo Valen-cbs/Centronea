@@ -16,7 +16,13 @@ const preloadCarDetail = (id: VehicleId, revision?: VehicleRevision | null, phot
   }
 };
 
-export default function HeroSlide({ car, priority = false }: { car: HeroCar; priority?: boolean }) {
+export default function HeroSlide({ car, priority = false, loadPhoto = true, preloadPhoto = false, onPhotoSettled }: {
+  car: HeroCar;
+  priority?: boolean;
+  loadPhoto?: boolean;
+  preloadPhoto?: boolean;
+  onPhotoSettled?: () => void;
+}) {
   const location = useLocation();
   const pointerDownPos = useRef({ x: 0, y: 0 });
   const photos = car.fotos as string[] | null | undefined;
@@ -48,16 +54,18 @@ export default function HeroSlide({ car, priority = false }: { car: HeroCar; pri
       className="relative block h-full w-full cursor-pointer group select-none overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-500"
     >
       {/* Imagen principal de fondo con optimización de LCP y composición GPU */}
-      <img
+      {loadPhoto && <img
         src={imageUrl}
         alt={`${car.marca} ${car.modelo}`}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
-        loading={priority ? 'eager' : 'lazy'}
-        fetchPriority={priority ? 'high' : 'auto'}
+        loading={priority || preloadPhoto ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : 'low'}
         decoding="async"
+        onLoad={onPhotoSettled}
+        onError={onPhotoSettled}
         className="absolute inset-0 w-full h-full object-cover object-center transform-gpu motion-safe:transition-transform motion-safe:duration-500 md:group-hover:scale-105 pointer-events-none"
-      />
+      />}
 
       {/* Degradado oscuro para máxima legibilidad */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10 sm:from-black/80 sm:via-black/20 sm:to-transparent pointer-events-none" />
