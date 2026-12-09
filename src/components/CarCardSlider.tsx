@@ -22,6 +22,7 @@ export default function CarCardSlider({
   onNext,
   onPrefetch,
   priority = false,
+  loadCover = true,
   isLoadingPhotos = false,
 }: {
   photos?: string[];
@@ -36,6 +37,7 @@ export default function CarCardSlider({
   onNext: (event?: SyntheticEvent, method?: PhotoNavigationMethod) => void;
   onPrefetch?: () => void;
   priority?: boolean;
+  loadCover?: boolean;
   isLoadingPhotos?: boolean;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -43,6 +45,7 @@ export default function CarCardSlider({
   const isDraggingRef = useRef(false);
   const dragOffsetRef = useRef(0);
   const [hasInteracted, setHasInteracted] = useState(false);
+  const showImages = loadCover || hasInteracted;
 
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
@@ -276,7 +279,8 @@ export default function CarCardSlider({
         className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:ring-offset-2 cursor-pointer overflow-hidden"
       >
         {/* Carril de fotos con aceleración por GPU y seguimiento táctil 1:1 */}
-        {renderedTotal > 1 ? (
+        {!showImages && <div className="aspect-[16/10] w-full" />}
+        {showImages && (renderedTotal > 1 ? (
           <div
             ref={trackRef}
             className="flex aspect-[16/10] w-full transform-gpu"
@@ -325,7 +329,7 @@ export default function CarCardSlider({
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
           />
-        )}
+        ))}
 
         {/* Contador discreto: sin icono, borde ni desenfoque sobre la foto. */}
         <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-md bg-slate-950/65 px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-4 text-white">
