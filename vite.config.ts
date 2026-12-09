@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { createDevApiMiddleware } from './api/_lib/devMiddleware.ts';
 import { assertServerOnlySecrets } from './scripts/security-env.mts';
 import { parsePhotoBase } from './shared/photoBase.ts';
-import { configurePhotoHtml, hardenHtmlCsp } from './scripts/html-csp.mts';
+import { configurePhotoHtml, hardenHtmlCsp, preloadHome } from './scripts/html-csp.mts';
 
 function apiDevPlugin(): Plugin {
   return {
@@ -26,12 +26,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), apiDevPlugin(), {
-      name: 'photo-storage-html',
+      name: 'production-html',
       transformIndexHtml: {
         order: 'post',
         handler(html, context) {
           const configured = configurePhotoHtml(html, photoBase);
-          return context.server ? configured : hardenHtmlCsp(configured);
+          if (context.server) return configured;
+          const home = Object.values(context.bundle ?? {}).find(asset => asset.type === 'chunk' &&
+            asset.isDynamicEntry && asset.name === 'Home');
+          return hardenHtmlCsp(home ? preloadHome(configured, '/' + home.fileName) : configured);
         },
       },
     }],

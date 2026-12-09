@@ -295,7 +295,7 @@ export default function CarCardSlider({
             }}
           >
             {availablePhotos.map((photoSource, idx) => {
-              const shouldLoad = idx === 0 || idx === safeActiveIndex || (hasInteracted && Math.abs(idx - safeActiveIndex) <= 1) || (priority && idx <= 1);
+              const shouldLoad = idx === 0 || idx === safeActiveIndex || (hasInteracted && Math.abs(idx - safeActiveIndex) <= 1);
               return (
                 <div key={idx} className="min-w-full w-full h-full flex-shrink-0 overflow-hidden">
                   {shouldLoad ? (

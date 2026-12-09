@@ -349,7 +349,7 @@ describe('CarCard Component (Real DOM & UX Interactions)', () => {
       render(<CarCardSlider {...sliderProps} priority />);
       expect(screen.getByAltText('Toyota Corolla 1').getAttribute('loading')).toBe('eager');
       expect(screen.getByAltText('Toyota Corolla 1').getAttribute('fetchpriority')).toBe('high');
-      expect(screen.getByAltText('Toyota Corolla 2').getAttribute('fetchpriority')).toBe('auto');
+      expect(screen.queryByAltText('Toyota Corolla 2')).toBeNull();
     });
 
     it('loads adjacent photos eagerly after an explicit arrow interaction', () => {

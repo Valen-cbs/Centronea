@@ -22,3 +22,23 @@ export function configurePhotoHtml(html: string, primary?: string) {
   return configured.replace('</head>',
     `  <link rel="preconnect" href="${origin}" />\n    <link rel="dns-prefetch" href="${origin}" />\n  </head>`);
 }
+
+export function preloadHome(html: string, homeModule: string) {
+  // El mismo HTML sirve a la portada, las fichas y el área privada.
+  return html.replace('<!-- home-preload -->', `<script>
+    if (location.pathname === '/') {
+      for (const href of ['/api/autos', '/api/config', ${JSON.stringify(homeModule)}]) {
+        const link = document.createElement('link');
+        link.href = href;
+        link.crossOrigin = 'anonymous';
+        if (href.startsWith('/api/')) {
+          link.rel = 'preload';
+          link.as = 'fetch';
+        } else {
+          link.rel = 'modulepreload';
+        }
+        document.head.append(link);
+      }
+    }
+  </script>`);
+}
