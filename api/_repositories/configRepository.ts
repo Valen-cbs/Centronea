@@ -39,14 +39,37 @@ export async function getCatalogRevision(): Promise<string> {
   return rows[0]?.version ?? '0';
 }
 
-export async function updateConfig(clave: ConfigCommand['clave'], valor: ConfigCommand['valor']) {
-  await getSql()`
-    INSERT INTO configuracion (clave, valor, actualizado_en)
-    VALUES (${clave}, ${String(valor)}, now())
-    ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now()
+export async function getConfigSetting(key: ConfigCommand['clave']) {
+  const [row] = await getSql()`SELECT valor AS value, revision::text AS revision FROM configuracion WHERE clave = ${key}`;
+  return row ? { value: String(row.value), revision: String(row.revision) } : { value: null, revision: 'missing' };
+}
+
+export async function updateConfig(clave: ConfigCommand['clave'], valor: ConfigCommand['valor'], expected: string | null = null) {
+  const value = String(valor);
+  const [row] = await getSql()`
+    WITH saved AS (
+      INSERT INTO configuracion (clave, valor, actualizado_en)
+      SELECT ${clave}, ${value}, now()
+      WHERE ${expected}::text IS NULL OR ${expected}::text = 'missing' OR EXISTS (
+        SELECT 1 FROM configuracion WHERE clave = ${clave}
+      )
+      ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now()
+      WHERE (${expected}::text IS NULL OR configuracion.revision::text = ${expected})
+        AND configuracion.valor IS DISTINCT FROM EXCLUDED.valor
+      RETURNING revision::text AS revision, true AS changed
+    )
+    SELECT revision, changed FROM saved
+    UNION ALL
+    SELECT revision::text, false FROM configuracion
+    WHERE clave = ${clave} AND valor = ${value}
+      AND (${expected}::text IS NULL OR revision::text = ${expected})
+      AND NOT EXISTS (SELECT 1 FROM saved)
   `;
-  inFlightConfigPromise = null;
-  invalidateData('config');
+  if (row?.changed || (!row && expected === null)) {
+    inFlightConfigPromise = null;
+    invalidateData('config');
+  }
+  return row ? { revision: String(row.revision), changed: Boolean(row.changed) } : null;
 }
 
 export async function writeExchangeRate(value: number, expected: string | null, operation: AdminOperation) {

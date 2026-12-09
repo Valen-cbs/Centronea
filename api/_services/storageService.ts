@@ -2,7 +2,7 @@ import { HttpError } from '../_lib/httpError.ts';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, CopyObjectCommand } from '@aws-sdk/client-s3';
 import { enqueueMediaCleanup } from '../_repositories/mediaCleanupRepository.ts';
 import { getThumbnailKey } from '../../shared/photoVariants.ts';
-import { MAX_EDITABLE_IMAGE_BYTES } from '../../shared/mediaTransport.ts';
+import { MAX_EDITABLE_IMAGE_BYTES } from '../../shared/photoUploadTransport.ts';
 import { resolveR2Photo } from '../_lib/r2PhotoUrls.ts';
 import { ADMIN_OPERATION_CLOCK_SKEW_MS, ADMIN_OPERATION_LIFETIME_MS } from '../../shared/adminOperationLifetime.ts';
 

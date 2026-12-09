@@ -104,10 +104,10 @@ it('keeps the compressed original if thumbnail encoding is unavailable', async (
   });
 });
 
-it('uses asynchronous encoding and never copies the original high-resolution file to base64', async () => {
+it('sends both asynchronously encoded images without reading them as base64', async () => {
   const original = new Blob(['original-photo'], { type: 'image/jpeg' });
   const encodings: string[] = [];
-  const reads: Blob[] = [];
+  const readAsDataURL = vi.fn();
   const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:original-photo');
   const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0,
@@ -118,15 +118,16 @@ it('uses asynchronous encoding and never copies the original high-resolution fil
   vi.stubGlobal('Image', class { naturalWidth = 4032; naturalHeight = 3024;
     onload?: () => void;
     set src(value: string) { expect(value).toBe('blob:original-photo'); queueMicrotask(() => this.onload?.()); } });
-  vi.stubGlobal('FileReader', class extends MockFileReader { readAsDataURL(blob: Blob) {
-    reads.push(blob); this.result = 'data:image/jpeg;base64,ZW5jb2RlZA=='; queueMicrotask(() => this.onload?.());
-  } });
+  vi.stubGlobal('FileReader', class { readAsDataURL = readAsDataURL; });
   api.post.mockResolvedValue({ ok: true, url: 'https://photos.example/upload.jpg' });
   await uploadCarImages([original]);
   expect(encodings).toEqual(['image/jpeg', 'image/jpeg']);
-  expect(reads).toHaveLength(2);
-  expect(reads).not.toContain(original);
+  expect(readAsDataURL).not.toHaveBeenCalled();
   expect(createUrl).toHaveBeenCalledOnce();
   expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:original-photo');
-  expect(api.post).toHaveBeenCalledOnce();
+  expect(api.post).toHaveBeenCalledExactlyOnceWith('/api/upload', undefined, {
+    body: expect.any(Blob),
+    headers: { 'Content-Type': 'application/octet-stream', 'x-photo-mime-type': 'image/jpeg', 'x-photo-full-length': '7' },
+  });
+  expect(await api.post.mock.calls[0][2].body.text()).toBe('encodedencoded');
 });

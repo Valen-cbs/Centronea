@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { EXCHANGE_RATE_KEY, exchangeRateSchema } from '../shared/exchangeRate.ts';
 import { readAdminOperation } from './_lib/adminOperation.ts';
 import { publicCacheTags, refreshPublicCache } from './_lib/publicCache.ts';
@@ -7,7 +6,8 @@ import { getPublicConfig, getAllAdminConfig, updateConfigValue, updateExchangeRa
 import { verifyToken } from './_lib/auth.ts';
 import { HttpError } from './_lib/httpError.ts';
 import { createRouter, apiHandler } from './_lib/apiHandler.ts';
-import { configUpdateSchema } from './_schemas/configSchemas.ts';
+import { adminSettingKeySchema, configRevisionSchema, configUpdateSchema } from './_schemas/configSchemas.ts';
+import { getConfigSetting } from './_repositories/configRepository.ts';
 import { getAdminInventorySummary } from './_repositories/autosRepository.ts';
 import { getAdminAnalytics, getAdminAnalyticsDay } from './_services/adminAnalyticsService.ts';
 import { aiAdminAction } from './_schemas/aiAdminSchemas.ts';
@@ -31,6 +31,7 @@ export default createRouter({
         const value = config[EXCHANGE_RATE_KEY] ?? null;
         return res.json({ value, revision: value === null ? 'missing' : config.usd_to_ars_revision, version: config.catalog_version ?? null });
       }
+      if (req.query?.view === 'setting') return res.json(await getConfigSetting(adminSettingKeySchema.parse(req.query.key)));
       if (req.query?.view === 'overview') return res.status(200).json(await getAdminInventorySummary());
       if (req.query?.view === 'analytics') return res.status(200).json(await getAdminAnalytics());
       if (req.query?.view === 'analytics-day') return res.status(200).json(await getAdminAnalyticsDay(req.query?.date, req.query?.end));
@@ -65,7 +66,7 @@ export default createRouter({
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const { clave, valor } = req.body;
     if (clave === EXCHANGE_RATE_KEY && req.headers['x-admin-operation'] !== undefined) {
-      const expected = z.string().regex(/^(?:\d{1,19}|missing)$/).optional().parse(req.headers['x-exchange-rate-revision']) ?? null;
+      const expected = configRevisionSchema.optional().parse(req.headers['x-exchange-rate-revision']) ?? null;
       const value = exchangeRateSchema.parse(valor);
       const operation = readAdminOperation(req.headers['x-admin-operation'], clave, [value, expected]);
       if (operation) {
@@ -75,9 +76,10 @@ export default createRouter({
         return res.json(receipt);
       }
     }
-    const version = await updateConfigValue(clave, valor);
-    if (clave === EXCHANGE_RATE_KEY) refreshPublicCache(publicCacheTags.config, publicCacheTags.catalog);
-    else if (isPublicConfigKey(clave)) refreshPublicCache(publicCacheTags.config);
-    return res.status(200).json({ ok: true, ...(version === undefined ? {} : { version }) });
+    const expected = clave === EXCHANGE_RATE_KEY ? null : configRevisionSchema.optional().parse(req.headers['x-config-revision']) ?? null;
+    const { changed, ...receipt } = await updateConfigValue(clave, valor, expected);
+    if (changed && clave === EXCHANGE_RATE_KEY) refreshPublicCache(publicCacheTags.config, publicCacheTags.catalog);
+    else if (changed && isPublicConfigKey(clave)) refreshPublicCache(publicCacheTags.config);
+    return res.status(200).json({ ok: true, ...receipt });
   }),
 });

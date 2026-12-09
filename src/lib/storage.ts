@@ -4,7 +4,7 @@ import { compressImageInWorker } from './imageCompressionWorker.js';
 import { createPhotoUploadQueue, type PhotoUploadCheckpoint, type PhotoUploadProgress } from '../services/photoUploadQueue.js';
 import { UnconfirmedVehicleWrite } from '../services/vehicleMutationEffects.js';
 import type { VehicleId } from '../types/catalog.js';
-import { fitsPhotoTransport } from '../../shared/mediaTransport.js';
+import { fitsPhotoTransport, MAX_EDITABLE_IMAGE_BYTES, PHOTO_BINARY_CONTENT_TYPE, PHOTO_MIME_TYPES, photoUploadHeaders } from '../../shared/photoUploadTransport.js';
 import { measureAdminOperation } from './adminTiming.js';
 import {
   getScaledDimensions,
@@ -72,6 +72,7 @@ const encodedSize = (value: Blob | string) => typeof value === 'string' ? estima
 const encodedDataUrl = (value: Blob | string) => typeof value === 'string' ? value : readFileAsDataUrl(value);
 
 type PreviewableBlob = Blob & { preview?: string };
+type PreparedPhotos = { image: Blob | string; thumbnail?: Blob | string };
 
 /**
  * Comprime y optimiza la imagen adaptativamente en el cliente:
@@ -80,17 +81,12 @@ type PreviewableBlob = Blob & { preview?: string };
  * 3. Si supera el tamaño ideal, reduce calidad gradualmente hasta que sea liviana.
  * 4. Genera una miniatura para tarjetas sin volver a decodificar el archivo.
  */
-async function compressImageVariants(file: PreviewableBlob) {
-  if (typeof document === 'undefined') return { dataUrl: await readFileAsDataUrl(file) };
+async function compressImageVariants(file: PreviewableBlob): Promise<PreparedPhotos> {
+  if (typeof document === 'undefined') return { image: file };
   const outputType = isWebpSupported ? 'image/webp' : 'image/jpeg';
   const prepared = await compressImageInWorker(file, outputType).catch(() => null);
-  if (prepared) {
-    const [dataUrl, thumbnailDataUrl] = await Promise.all([
-      readFileAsDataUrl(prepared.image), readFileAsDataUrl(prepared.thumbnail),
-    ]);
-    return { dataUrl, thumbnailDataUrl };
-  }
-  let dataUrl;
+  if (prepared) return prepared;
+  let result: Blob | string = file;
   let objectUrl;
   try {
     let source: string | undefined;
@@ -106,7 +102,7 @@ async function compressImageVariants(file: PreviewableBlob) {
     const context = canvas.getContext('2d', { alpha: false });
 
     if (!context) {
-      return { dataUrl: await readFileAsDataUrl(file) };
+      return { image: file };
     }
 
     canvas.width = width;
@@ -119,7 +115,7 @@ async function compressImageVariants(file: PreviewableBlob) {
     let quality = INITIAL_QUALITY;
     const alreadyOptimized = file instanceof Blob && file.type === outputType && file.size <= MAX_TARGET_BYTES &&
       width === image.naturalWidth && height === image.naturalHeight;
-    let result = alreadyOptimized ? file : await encodeCanvas(canvas, outputType, quality);
+    result = alreadyOptimized ? file : await encodeCanvas(canvas, outputType, quality);
     let estimatedSize = encodedSize(result);
 
     // Ajuste adaptativo: si supera el límite objetivo, bajamos calidad progresivamente
@@ -128,18 +124,16 @@ async function compressImageVariants(file: PreviewableBlob) {
       result = await encodeCanvas(canvas, outputType, quality);
       estimatedSize = encodedSize(result);
     }
-    dataUrl = await encodedDataUrl(result);
-
     const thumbnailDimensions = getScaledDimensions(width, height, THUMBNAIL_SIZE);
     const thumbnailCanvas = document.createElement('canvas');
     thumbnailCanvas.width = thumbnailDimensions.width;
     thumbnailCanvas.height = thumbnailDimensions.height;
     const thumbnailContext = thumbnailCanvas.getContext('2d', { alpha: false });
-    if (!thumbnailContext) return { dataUrl };
+    if (!thumbnailContext) return { image: result };
     thumbnailContext.drawImage(canvas, 0, 0, thumbnailCanvas.width, thumbnailCanvas.height);
-    return { dataUrl, thumbnailDataUrl: await encodedDataUrl(await encodeCanvas(thumbnailCanvas, outputType, INITIAL_QUALITY)) };
+    return { image: result, thumbnail: await encodeCanvas(thumbnailCanvas, outputType, INITIAL_QUALITY) };
   } catch {
-    return { dataUrl: dataUrl || await readFileAsDataUrl(file) };
+    return { image: result };
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
@@ -151,12 +145,30 @@ function isBlobUrl(url: unknown) {
 
 const uploadPhotos = createPhotoUploadQueue({
   prepare: (file: PreviewableBlob) => measureAdminOperation('photo-prepare', () => compressImageVariants(file)),
-  async send(images, { autoId, assertSession, operationId }: { autoId: VehicleId | null; assertSession?: () => void; operationId?: string }, index) {
-    if (!fitsPhotoTransport(images)) throw new Error('La imagen es demasiado grande. Elegí una foto más liviana.');
-    assertSession?.();
-    const reply = await measureAdminOperation('photo-upload', () => api.post('/api/upload', {
-      ...images, autoId, ...(operationId ? { operation: { id: operationId, index } } : {}),
-    }));
+  async send({ image, thumbnail }, { autoId, assertSession, operationId }: { autoId: VehicleId | null; assertSession?: () => void; operationId?: string }, index) {
+    const reply = await measureAdminOperation('photo-upload', async () => {
+      const tooLarge = 'La imagen es demasiado grande. Elegí una foto más liviana.';
+      if (image instanceof Blob && PHOTO_MIME_TYPES.some(type => type === image.type) &&
+        (!thumbnail || (thumbnail instanceof Blob && thumbnail.type === image.type))) {
+        const body = thumbnail ? new Blob([image, thumbnail]) : image;
+        if (body.size > MAX_EDITABLE_IMAGE_BYTES) throw new Error(tooLarge);
+        assertSession?.();
+        return api.post('/api/upload', undefined, { body, headers: {
+          'Content-Type': PHOTO_BINARY_CONTENT_TYPE,
+          [photoUploadHeaders.mimeType]: image.type,
+          ...(thumbnail && { [photoUploadHeaders.fullLength]: String(image.size) }),
+          ...(autoId !== null && { [photoUploadHeaders.autoId]: String(autoId) }),
+          ...(operationId && { [photoUploadHeaders.operationId]: operationId, [photoUploadHeaders.operationIndex]: String(index) }),
+        } });
+      }
+
+      const [dataUrl, thumbnailDataUrl] = await Promise.all([
+        encodedDataUrl(image), thumbnail && encodedDataUrl(thumbnail),
+      ]);
+      if (!fitsPhotoTransport({ dataUrl, thumbnailDataUrl })) throw new Error(tooLarge);
+      assertSession?.();
+      return api.post('/api/upload', { dataUrl, thumbnailDataUrl, autoId, ...(operationId && { operation: { id: operationId, index } }) });
+    });
     const result = photoUploadReceiptSchema.safeParse(reply);
     if (!result.success) throw new UnconfirmedVehicleWrite('No se pudo confirmar la subida de la imagen.');
     return result.data.url;

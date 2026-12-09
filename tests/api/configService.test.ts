@@ -173,8 +173,8 @@ describe('configService (Public projection & Exchange rate)', () => {
     mockUpdateConfig.mockResolvedValue(undefined);
     mockGetRevision.mockResolvedValue('31');
     expect(await getCatalog({ sortBy: 'price_desc' })).toMatchObject({ version: '30', exchangeRate: 1500 });
-    expect(await updateConfigValue('usd_to_ars_rate', '1600')).toBe('31');
-    expect(mockUpdateConfig).toHaveBeenCalledWith('usd_to_ars_rate', '1600');
+    expect(await updateConfigValue('usd_to_ars_rate', '1600')).toEqual({ changed: true, version: '31' });
+    expect(mockUpdateConfig).toHaveBeenCalledWith('usd_to_ars_rate', '1600', null);
     expect(await getCatalog({ sortBy: 'price_desc' })).toMatchObject({ version: '31', exchangeRate: 1600 });
   });
 
@@ -182,7 +182,7 @@ describe('configService (Public projection & Exchange rate)', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockUpdateConfig.mockResolvedValue(undefined);
     mockGetRevision.mockRejectedValueOnce(new Error('Temporary read failure'));
-    expect(await updateConfigValue('usd_to_ars_rate', '1600')).toBeNull();
+    expect(await updateConfigValue('usd_to_ars_rate', '1600')).toEqual({ changed: true, version: null });
     expect(log).toHaveBeenCalledWith('[config] Cotización confirmada; no se pudo leer su revisión:', 'Temporary read failure');
     log.mockRestore();
   });
