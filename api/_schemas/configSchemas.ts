@@ -19,8 +19,10 @@ const carouselSchema = z.object({
   peakHourStart: z.literal(12).optional(), peakHourEnd: z.literal(18).optional(),
   cycleOverride: z.number().int().min(0).max(3).nullable().optional(),
 });
+export const adminSettingKeySchema = z.enum([MIX_CONFIG_KEY, 'centronea_carousel_config', 'agent_business_guide', 'whatsapp_phone']);
+export const configRevisionSchema = z.string().regex(/^(?:\d{1,19}|missing)$/);
 export const configUpdateSchema = z.object({
-  clave: z.enum([MIX_CONFIG_KEY, EXCHANGE_RATE_KEY, 'centronea_carousel_config', 'agent_business_guide', 'whatsapp_phone']),
+  clave: z.union([adminSettingKeySchema, z.literal(EXCHANGE_RATE_KEY)]),
   valor: z.union([z.string().trim().min(1).max(100000), z.number().finite()]),
 }).superRefine(({ clave, valor }, ctx) => {
   let valid = true;

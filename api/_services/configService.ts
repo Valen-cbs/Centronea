@@ -95,18 +95,20 @@ export async function getAllAdminConfig() {
   return getAllConfig();
 }
 
-export async function updateConfigValue(clave: ConfigCommand['clave'], valor: ConfigCommand['valor']) {
-  await updateConfig(clave, clave === EXCHANGE_RATE_KEY ? String(exchangeRateSchema.parse(valor)) : valor);
-  invalidateData('config');
+export async function updateConfigValue(clave: ConfigCommand['clave'], valor: ConfigCommand['valor'], expected: string | null = null) {
+  const result = await updateConfig(clave, clave === EXCHANGE_RATE_KEY ? String(exchangeRateSchema.parse(valor)) : valor, expected);
+  if (!result && expected !== null) throw new HttpError(409, 'La configuración cambió. Revisá el valor vigente antes de volver a guardar.');
+  const changed = result?.changed ?? true;
   if (clave === EXCHANGE_RATE_KEY) {
-    invalidateData('vehicles');
+    if (changed) invalidateData('vehicles');
     try {
-      return await getCatalogRevision();
+      return { changed, version: await getCatalogRevision() };
     } catch (error) {
       console.error('[config] Cotización confirmada; no se pudo leer su revisión:', error instanceof Error ? error.message : error);
-      return null;
+      return { changed, version: null };
     }
   }
+  return { changed, revision: result?.revision };
 }
 
 type ExchangeRateWriter = (

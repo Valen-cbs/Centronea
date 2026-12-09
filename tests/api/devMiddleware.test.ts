@@ -40,11 +40,11 @@ it('rejects malformed JSON and unknown API paths instead of serving SPA HTML', a
 });
 
 
-it('preserves dictation bytes without decoding them as JSON', async () => {
+it.each(['/api/transcribe', '/api/upload'])('preserves binary request bytes for %s', async (path) => {
   const handler = vi.fn();
   const middleware = createDevApiMiddleware(vi.fn().mockResolvedValue({ default: handler }));
   const body = Buffer.from([0xff, 0x00, 0x91]);
-  const { request, response } = exchange('/api/transcribe', body);
+  const { request, response } = exchange(path, body);
   request.headers['content-type'] = 'application/octet-stream';
   await middleware(request, response, vi.fn());
   expect(handler).toHaveBeenCalledOnce();

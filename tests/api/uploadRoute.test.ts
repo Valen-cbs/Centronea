@@ -24,6 +24,7 @@ vi.mock('../../api/_services/autoService.js', () => ({
 
 import uploadHandler from '../../api/upload.js';
 import { createApiResponse, invokeApiRoute } from '../helpers/http.ts';
+import { MAX_EDITABLE_IMAGE_BYTES, PHOTO_BINARY_CONTENT_TYPE, photoUploadHeaders } from '../../shared/photoUploadTransport.js';
 
 const createMockResponse = () => createApiResponse<Record<string, unknown>>();
 
@@ -89,6 +90,44 @@ describe('api/upload.js - Subida, Magic Bytes, Autenticación y Eliminación', (
   });
 
   describe('Validación de Magic Bytes y Formatos de Imagen', () => {
+    it('uses the same immutable key when retrying a JSON upload as binary', async () => {
+      const image = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01]);
+      const thumbnail = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+      const dataUrl = (bytes: Buffer) => `data:image/jpeg;base64,${bytes.toString('base64')}`;
+      const operation = { id: '00000000-0000-4000-8000-000000000001', index: 0 };
+      const authorization = `Bearer ${validToken}`;
+      const legacy = createMockResponse();
+      const binary = createMockResponse();
+      await invokeApiRoute(uploadHandler, { method: 'POST', headers: { authorization },
+        body: { dataUrl: dataUrl(image), thumbnailDataUrl: dataUrl(thumbnail), operation } }, legacy);
+      await invokeApiRoute(uploadHandler, { method: 'POST', headers: {
+        authorization, 'content-type': PHOTO_BINARY_CONTENT_TYPE,
+        [photoUploadHeaders.mimeType]: 'image/jpeg', [photoUploadHeaders.fullLength]: String(image.length),
+        [photoUploadHeaders.operationId]: operation.id, [photoUploadHeaders.operationIndex]: '0',
+      }, body: Buffer.concat([image, thumbnail]) }, binary);
+      expect(binary.statusCode).toBe(200);
+      expect(legacy.statusCode).toBe(200);
+      expect(binary.body.key).toBe(legacy.body.key);
+      expect(storageMock.uploadImagePair).toHaveBeenLastCalledWith(
+        expect.objectContaining({ buffer: image }), expect.objectContaining({ buffer: thumbnail }), binary.body.key, true,
+      );
+    });
+
+    it.each([
+      { name: 'invalid thumbnail', fullLength: '4', body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]), status: 400 },
+      { name: 'empty thumbnail', fullLength: '4', body: Buffer.from([0xff, 0xd8, 0xff, 0xe0]), status: 400 },
+      { name: 'oversized body', fullLength: undefined, body: Buffer.alloc(MAX_EDITABLE_IMAGE_BYTES + 1), status: 413 },
+    ])('rejects binary uploads with $name before writing either image', async ({ fullLength, body, status }) => {
+      const res = createMockResponse();
+      await invokeApiRoute(uploadHandler, { method: 'POST', headers: {
+        authorization: `Bearer ${validToken}`, 'content-type': PHOTO_BINARY_CONTENT_TYPE,
+        [photoUploadHeaders.mimeType]: 'image/jpeg', [photoUploadHeaders.fullLength]: fullLength,
+      }, body }, res);
+      expect(res.statusCode).toBe(status);
+      expect(storageMock.uploadImagePair).not.toHaveBeenCalled();
+      expect(storageMock.uploadImage).not.toHaveBeenCalled();
+    });
+
     it('mantiene la misma clave en los reintentos y separa las posiciones y contenidos', async () => {
       const image = (lastByte: number) => `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, lastByte]).toString('base64')}`;
       const upload = async (index: number, dataUrl: string) => {

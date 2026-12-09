@@ -1,6 +1,6 @@
 import { adminOperationSchemaQuery } from '../../scripts/check-admin-operation-schema.mts';
 import { neon } from '@neondatabase/serverless';
-import { writeExchangeRate } from '../../api/_repositories/configRepository.js';
+import { getConfigSetting, updateConfig, writeExchangeRate } from '../../api/_repositories/configRepository.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -754,6 +754,25 @@ it('omite fotos de un origen externo y vuelve a intentar errores de descarga de 
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   }
+});
+
+it('guarda y restaura configuraciones por revisión, y omite escrituras repetidas', async () => {
+  const key = 'centronea_carousel_config';
+  const before = '{"initialCars":[],"cycleOverride":null}';
+  const first = '{"initialCars":[],"cycleOverride":1}';
+  const second = '{"initialCars":[],"cycleOverride":2}';
+  expect(await getConfigSetting(key)).toEqual({ value: null, revision: 'missing' });
+  expect(await updateConfig(key, before, 'missing')).toEqual({ revision: '0', changed: true });
+  const metadata = async () => (await pool.query('SELECT xmin::text, actualizado_en FROM configuracion WHERE clave=$1', [key])).rows[0];
+  const original = await metadata();
+  expect(await updateConfig(key, before, '0')).toEqual({ revision: '0', changed: false });
+  expect(await metadata()).toEqual(original);
+  expect(await updateConfig(key, before, 'missing')).toBeNull();
+  const competing = await Promise.all([updateConfig(key, first, '0'), updateConfig(key, second, '0')]);
+  expect(competing).toEqual(expect.arrayContaining([{ revision: '1', changed: true }, null]));
+  expect(await updateConfig(key, before, '0')).toBeNull();
+  expect(await updateConfig(key, before, '1')).toEqual({ revision: '2', changed: true });
+  expect(await getConfigSetting(key)).toEqual({ value: before, revision: '2' });
 });
 
 it('la consulta local coincide con SQL en búsquedas, monedas, tipos, orden y páginas', async () => {

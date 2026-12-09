@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ApiRequest, ApiResponse, ApiRoute } from './apiHandler.ts';
 import { AUDIO_BINARY_CONTENT_TYPE, MAX_MEDIA_JSON_BYTES } from '../../shared/mediaTransport.ts';
+import { PHOTO_BINARY_CONTENT_TYPE } from '../../shared/photoUploadTransport.ts';
 
 const STATIC_ROUTES = Object.fromEntries(['login', 'upload', 'autos', 'chat', 'transcribe', 'tts', 'config', 'sitemap', 'og-preview', 'parse-car']
   .map(name => [`/api/${name}`, `./api/${name}.ts`]));
@@ -35,7 +36,8 @@ export function createDevApiMiddleware(loadModule: (path: string) => Promise<{ d
           if (length > MAX_BODY_BYTES) return res.status(413).json({ error: 'La petición es demasiado grande.' });
           chunks.push(chunk);
         }
-        if (url.pathname === '/api/transcribe' && req.headers['content-type'] === AUDIO_BINARY_CONTENT_TYPE) {
+        if ((url.pathname === '/api/transcribe' && req.headers['content-type'] === AUDIO_BINARY_CONTENT_TYPE) ||
+          (url.pathname === '/api/upload' && req.headers['content-type'] === PHOTO_BINARY_CONTENT_TYPE)) {
           req.body = Buffer.concat(chunks, length);
         } else {
           try { req.body = length ? JSON.parse(Buffer.concat(chunks, length).toString()) : {}; }

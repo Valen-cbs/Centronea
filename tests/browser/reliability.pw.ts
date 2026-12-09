@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { defaultAiPolicy } from '../../shared/aiPolicy';
 import type { PolicyRevision } from '../../shared/aiPolicy';
+import { PHOTO_BINARY_CONTENT_TYPE, photoUploadHeaders } from '../../shared/photoUploadTransport';
 
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 
@@ -111,7 +112,13 @@ async function mockFleet(page: Pick<Page, 'route'>, origin: string, count = 24) 
       } });
     }
     if (url.pathname === '/api/upload' && request.method() === 'POST' && isAdmin) {
-      uploads.push(request.postDataJSON());
+      const headers = request.headers();
+      uploads.push(headers['content-type'] === PHOTO_BINARY_CONTENT_TYPE ? {
+        autoId: headers[photoUploadHeaders.autoId],
+        mimeType: headers[photoUploadHeaders.mimeType],
+        fullLength: Number(headers[photoUploadHeaders.fullLength]),
+        bytes: request.postDataBuffer()?.length,
+      } : request.postDataJSON());
       await uploadGate;
       return route.fulfill({ json: { ok: true, url: uploadedPhoto } });
     }
@@ -1026,7 +1033,10 @@ test('vuelve al inventario mientras guarda una edición con fotos en silencio', 
     finishUpload();
     finishSave();
   }
-  expect(fleet.uploads).toEqual([expect.objectContaining({ autoId: vehicleId, dataUrl: expect.stringMatching(/^data:image\//) })]);
+  expect(fleet.uploads).toEqual([expect.objectContaining({ autoId: vehicleId, mimeType: expect.stringMatching(/^image\//) })]);
+  const [{ fullLength, bytes }] = fleet.uploads as { fullLength: number; bytes: number }[];
+  expect(fullLength).toBeGreaterThan(0);
+  expect(bytes).toBeGreaterThan(fullLength);
   expect(fleet.saves).toEqual([expect.objectContaining({ modelo: 'Prueba editada', fotos: [fleet.originalPhoto, fleet.uploadedPhoto] })]);
 });
 
