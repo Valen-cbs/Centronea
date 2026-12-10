@@ -113,13 +113,15 @@ El presupuesto inicial exige como máximo **150 KiB gzip (153.600 bytes)** en el
 
 El override de Zod para `@vercel/cli-config` mantiene la misma rama 4 y evita su dependencia fijada en una versión vulnerable. Se puede retirar cuando Vercel publique ese ajuste. Happy DOM y los tipos de React son dependencias de desarrollo.
 
+El trabajo manual de integraciones requiere los secretos de GitHub Actions indicados en el workflow. El chequeo inicial muestra los nombres que faltan. [Workflow](.github/workflows/quality.yml)
+
 ### Migraciones
 
 Usá `MIGRATION_DATABASE_URL` con la conexión del propietario del esquema. `npm run migrate` aplica las migraciones pendientes en orden, una por transacción, y registra su checksum.
 
 Si la base se preparó manualmente hasta la migración 014 y carece de registro, ejecutá primero `npm run migrate -- --baseline`. El comando verifica columnas y triggers de esa instalación y registra el historial. Después ejecutá `npm run migrate` para aplicar las migraciones pendientes. Si el esquema quedó en una versión intermedia, revisá primero el estado en una copia de la base. [Permisos del rol de aplicación](docs/security-runtime-role.sql)
 
-Aplicá las migraciones en un paso previo al despliegue con `npm run migrate` y `MIGRATION_DATABASE_URL` del propietario. Vercel comprueba en modo de solo lectura el esquema 016 y los permisos de la 017 utilizando `DATABASE_URL`, que puede usar el rol restringido. La 017 habilita el mantenimiento de recibos sin modificar filas del inventario. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
+Aplicá las migraciones en un paso previo al despliegue con `npm run migrate` y `MIGRATION_DATABASE_URL` del propietario. Vercel comprueba en modo de solo lectura el esquema 016 y los permisos de la 017 utilizando `DATABASE_URL`, que puede usar el rol restringido. La 017 habilita el mantenimiento de recibos sin modificar filas del inventario. Preview requiere su propia conexión de Neon y un esquema actualizado. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
 
 Las nuevas operaciones administrativas se pueden reenviar durante 30 días. El mantenimiento diario limpia sus recibos tras 37 días. Conserva los recibos históricos sin fecha incorporada en su identificador para seguir reconociendo sus reintentos. El panel conserva borradores fallidos recientes y guarda el avance de las subidas foto por foto.
 

@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { neon } from '@neondatabase/serverless';
+import { neon, NeonDbError } from '@neondatabase/serverless';
 
 export const adminOperationSchemaQuery = `
   WITH relations AS (
@@ -25,14 +25,29 @@ export const adminOperationSchemaQuery = `
   ) AS ready FROM relations
 `;
 
+function explainDatabaseError(error: unknown) {
+  if (!(error instanceof NeonDbError)) return 'configuración de conexión o respuesta inesperada';
+  if (error.sourceError) return error.sourceError.name === 'TimeoutError' ? 'tiempo de espera agotado' : 'fallo de transporte';
+  const status = /^Server error \(HTTP status (\d{3})\):/.exec(error.message)?.[1];
+  if (status) return `HTTP ${status}`;
+  // Reportar indicadores del proveedor sin imprimir su mensaje, que puede incluir detalles de conexión.
+  const reason = /project.*(disabled|suspended|not found)|endpoint.*(disabled|suspended|not found)/i.test(error.message)
+    ? 'proyecto o endpoint de Neon inactivo o inexistente'
+    : /password authentication failed/i.test(error.message)
+      ? 'autenticación rechazada'
+      : 'consulta rechazada por Neon';
+  return /^[0-9A-Z]{5}$/.test(error.code ?? '') ? `${reason}, SQLSTATE ${error.code}` : reason;
+}
+
 async function checkSchema(databaseUrl: string) {
   try {
     const [state] = await neon(databaseUrl).query(adminOperationSchemaQuery, [], {
       fetchOptions: { signal: AbortSignal.timeout(15_000) },
     });
     return state?.ready === true;
-  } catch {
-    throw new Error('No se pudo comprobar la migración 016 con DATABASE_URL.');
+  } catch (error) {
+    const environment = process.env.VERCEL_ENV === 'preview' ? 'Preview' : 'este entorno';
+    throw new Error(`Falló la comprobación de Neon con DATABASE_URL de ${environment} (${explainDatabaseError(error)}).`);
   }
 }
 
