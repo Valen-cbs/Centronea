@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
 import { motion, useMotionValue, animate } from 'framer-motion';
 import { trackCarPhotoNavigation } from '../lib/analytics.js';
 import LazyCarLightbox from './LazyCarLightbox.jsx';
-import { loadCarLightbox, warmCarLightbox } from '../lib/loadCarLightbox.js';
+import { warmCarLightbox } from '../lib/loadCarLightbox.js';
 
 export interface CarGalleryHandle { navigateTo(index: number): void; openLightbox(): void; getSelectedIndex(): number }
 interface CarGalleryProps {
@@ -55,24 +55,15 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
     : displayPhotos.length;
   const hasMultiplePhotos = effectiveTotalPhotos > 1;
 
-  // Precarga silenciosa en tiempo ocioso del visor Lightbox para apertura instantánea (0ms)
+  // Descargar el módulo del visor cuando el navegador quede libre.
   useEffect(() => {
-    const preload = () => { void loadCarLightbox().catch(() => {}); };
     if (typeof window.requestIdleCallback === 'function') {
-      const handle = window.requestIdleCallback(preload);
+      const handle = window.requestIdleCallback(warmCarLightbox);
       return () => window.cancelIdleCallback(handle);
     }
-    const handle = window.setTimeout(preload, 400);
+    const handle = window.setTimeout(warmCarLightbox, 400);
     return () => window.clearTimeout(handle);
   }, []);
-
-  useEffect(() => {
-    if (displayPhotos.length < 2) return;
-    const timer = window.setTimeout(() => warmCarLightbox(displayPhotos), 300);
-    return () => window.clearTimeout(timer);
-  // La lista puede reconstruirse al renderizar con los mismos elementos.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(displayPhotos)]);
 
   /** @param {number} index @param {number} _direction @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigateTo = (index: number, _direction = 0, method: PhotoNavigationMethod = 'arrow') => {
@@ -118,7 +109,7 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.isPrimary === false || (event.target instanceof Element && event.target.closest('button'))) return;
-    warmCarLightbox(displayPhotos);
+    warmCarLightbox();
     dragX.stop();
     didDragRef.current = false;
     pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null };
@@ -189,8 +180,8 @@ const CarDetailGallery = forwardRef<CarGalleryHandle, CarGalleryProps>(function 
           role="button"
           tabIndex={0}
           onClick={handleMainPhotoClick}
-          onPointerEnter={() => warmCarLightbox(displayPhotos)}
-          onFocus={() => warmCarLightbox(displayPhotos)}
+          onPointerEnter={warmCarLightbox}
+          onFocus={warmCarLightbox}
           onKeyDown={(e) => {
             if ((e.key === 'Enter' || e.key === ' ') && activePhoto) {
               e.preventDefault();

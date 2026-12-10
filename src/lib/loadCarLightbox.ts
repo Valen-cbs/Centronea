@@ -17,6 +17,6 @@ export function loadCarLightbox() {
   });
 }
 
-export function warmCarLightbox(photos: string[]) {
-  void loadCarLightbox().then(module => module.warmGalleryPreviews(photos)).catch(() => {});
+export function warmCarLightbox() {
+  void loadCarLightbox().catch(() => {});
 }

@@ -241,7 +241,6 @@ export default function CarCardSlider({
       didDragRef.current = false;
       return;
     }
-    setHasInteracted(true);
     onOpenModal(activeIndex);
   };
 

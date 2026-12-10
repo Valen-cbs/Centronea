@@ -11,8 +11,6 @@ import { trackCarPhotoNavigation } from '../lib/analytics.js';
 import GalleryThumbnailStrip from './GalleryThumbnailStrip.jsx';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
 
-export { warmGalleryPreviews } from '../services/galleryPreviews.js';
-
 // Un único controlador de punteros para mouse, lápiz y uno o dos dedos.
 export interface LightboxProps {
   isOpen: boolean;
@@ -101,6 +99,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const lastTap = useRef<(Point & { time: number }) | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [openingReady, setOpeningReady] = useState(false);
+  const [navigationStarted, setNavigationStarted] = useState(false);
   const revealOpeningPhoto = useCallback(() => setOpeningReady(true), []);
   const reducedMotion = useReducedMotion();
   const x = useMotionValue(0);
@@ -113,6 +112,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
   const multiple = photos.length > 1;
+  const hasAllPhotos = photos.length >= totalCount;
   const wrap = (index: number) => (index + photos.length) % photos.length;
   const settleSlide = useCallback(() => {
     if (!x.get()) return;
@@ -137,7 +137,10 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
     reset();
     const slide = pendingSlide.current;
     pendingSlide.current = null;
-    if (!isOpen) setOpeningReady(false);
+    if (!isOpen) {
+      setOpeningReady(false);
+      setNavigationStarted(false);
+    }
     if (isOpen && !reducedMotion && slide?.index === currentIndex) {
       // Al cambiar de índice, conservar la posición de ambas fotos antes de completar el recorrido.
       x.jump(slide.offset);
@@ -150,6 +153,7 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
   /** @param {number} index @param {'arrow'|'keyboard'|'swipe'|'thumbnail'} method */
   const navigate = (index: number, method: PhotoNavigationMethod = 'arrow') => {
     if (closing.current || index === currentIndex || !photos.length) return;
+    setNavigationStarted(true);
     onNavigate(index);
     trackCarPhotoNavigation({ carId, carTitle: autoTitle, photoIndex: index + 1,
       totalPhotos: totalCount || photos.length, method });
@@ -247,6 +251,8 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
         settleSlide();
         y.stop();
         activeGesture.offset = y.get();
+      } else if (multiple) {
+        setNavigationStarted(true);
       }
     }
     if (activeGesture.axis === 'x') {
@@ -358,8 +364,12 @@ export default function CarLightbox({ isOpen, onClose, photos = [], currentIndex
         }}
         style={{ cursor: zoomed ? 'move' : multiple ? 'grab' : 'default' }}>
         <motion.div ref={trackRef} style={{ x, y: photoY }} className="absolute inset-0 will-change-transform">
-          {(multiple ? [0, 1, -1] : [0]).map(offset => {
-            const index = wrap(currentIndex + offset);
+          {/* La apertura prioriza el original activo y la tira. Las fotos grandes vecinas
+              empiezan a cargar con la navegación, cuando pueden aparecer en un gesto. */}
+          {(multiple && navigationStarted ? [0, 1, -1] : [0]).map(offset => {
+            const target = currentIndex + offset;
+            if (offset && !hasAllPhotos && (target < 0 || target >= photos.length)) return null;
+            const index = wrap(target);
             const source = photos[index];
             if (!source) return null;
             const mirrored = photos.length === 2 && offset === -1;

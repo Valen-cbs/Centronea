@@ -402,9 +402,8 @@ test('el visor muestra fotos originales y miniaturas en la tira', async ({ page,
   const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
   const active = dialog.locator('[data-active-photo]');
   await expect.poll(() => active.evaluate((image: HTMLImageElement) => image.currentSrc)).toBe(originals[0]);
-  const strip = dialog.getByRole('img', { name: /^Miniatura / });
-  await expect(strip).toHaveCount(previews.length);
-  await expect.poll(() => strip.evaluateAll(images => images.map(image => image.getAttribute('src')))).toEqual(previews);
+  await expect(dialog.getByRole('img', { name: 'Miniatura 1', exact: true })).toHaveAttribute('src', previews[0]);
+  await expect(dialog.getByRole('img', { name: 'Miniatura 8', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Miniatura 5', exact: true }).click();
   await expect.poll(() => active.evaluate((image: HTMLImageElement) => image.currentSrc)).toBe(originals[4]);
   await expect(dialog.getByRole('button', { name: 'Miniatura 5', exact: true })).toHaveAttribute('aria-current', 'true');
@@ -441,14 +440,18 @@ for (const surface of ['catálogo', 'admin']) {
       await target.click();
       const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
       await expect(dialog.locator('[data-gallery-stage]')).toBeVisible();
+      await expect(dialog.getByRole('img', { name: 'Miniatura 1', exact: true })).toBeVisible();
+      const lastThumb = dialog.getByRole('button', { name: 'Miniatura 8', exact: true });
+      await expect(lastThumb).toBeEnabled();
+      await lastThumb.evaluate(button => {
+        const strip = button.parentElement!;
+        strip.scrollLeft = strip.scrollWidth;
+      });
       await previewRequested.promise;
-      await expect.poll(() => received.size).toBeGreaterThan(0);
-      const thumbs = dialog.getByRole('img', { name: /^Miniatura / });
-      await expect.poll(() => thumbs.count()).toBeGreaterThan(0);
-      await expect(dialog.getByRole('button', { name: 'Miniatura 8', exact: true })).toBeEnabled();
+      expect(received.size).toBeGreaterThan(0);
+      await expect(lastThumb.getByRole('img')).toHaveCount(0);
       delayed.resolve();
-      await expect(thumbs).toHaveCount(8);
-      expect(await thumbs.evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+      await expect(lastThumb.getByRole('img')).toBeVisible();
     } finally { delayed.resolve(); }
   });
 }
@@ -460,9 +463,12 @@ test('una galería grande permite navegar mientras se demoran fotos posteriores'
     `${origin}/autos/uploads/foto-20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}-full.webp`);
   fleet.setGallery(photos, true);
   const delayed = deferredGate();
+  const requestedOriginals = new Set<string>();
   await page.route('**/autos/uploads/*.webp', async route => {
-    const position = photos.indexOf(route.request().url().replace('-thumb.', '-full.'));
-    if (route.request().url().includes('-thumb.') && position >= 8) await delayed.promise;
+    const url = route.request().url();
+    const position = photos.indexOf(url.replace('-thumb.', '-full.'));
+    if (url.includes('-full.')) requestedOriginals.add(url);
+    if (url.includes('-thumb.') && position >= 8) await delayed.promise;
     await route.fulfill({ contentType: 'image/png', body: fixturePhoto });
   });
   try {
@@ -471,12 +477,13 @@ test('una galería grande permite navegar mientras se demoran fotos posteriores'
     const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
     await expect(dialog.getByRole('button', { name: 'Miniatura 25', exact: true })).toBeEnabled();
     await expect(dialog.getByRole('img', { name: 'Miniatura 2', exact: true })).toBeVisible();
+    expect(requestedOriginals.has(photos[24])).toBe(false);
     await dialog.getByRole('button', { name: 'Miniatura 2', exact: true }).click();
     await expect(dialog.getByText('2 de 25')).toBeVisible();
   } finally { delayed.resolve(); }
 });
 
-test('reutiliza las miniaturas preparadas al abrir y reabrir una galería', async ({ page, baseURL }) => {
+test('carga las miniaturas sólo al abrir el visor y acercarse al área visible', async ({ page, baseURL }) => {
   const origin = String(baseURL);
   const fleet = await mockFleet(page, origin);
   const photos = Array.from({ length: 6 }, (_, index) =>
@@ -490,14 +497,21 @@ test('reutiliza las miniaturas preparadas al abrir y reabrir una galería', asyn
   await page.goto('/?sortBy=price_desc');
   const target = page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true });
   await target.hover();
-  await expect.poll(() => previews.size).toBe(photos.length);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await target.click();
-    const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
-    await expect(dialog.locator('[data-gallery-stage]')).toBeVisible();
-    await expect(dialog.getByRole('img', { name: /^Miniatura / })).toHaveCount(photos.length);
-    await dialog.getByRole('button', { name: 'Cerrar galería' }).click();
-  }
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource')
+    .some(entry => entry.name.includes('/CarLightbox-')))).toBe(true);
+  expect(previews.size).toBe(0);
+  await target.click();
+  const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
+  await expect(dialog.getByRole('img', { name: 'Miniatura 1', exact: true })).toBeVisible();
+  const lastThumb = dialog.getByRole('button', { name: 'Miniatura 6', exact: true });
+  const lastUrl = photos.at(-1)!.replace('-full.', '-thumb.');
+  expect(previews.has(lastUrl)).toBe(false);
+  await lastThumb.evaluate(button => {
+    const strip = button.parentElement!;
+    strip.scrollLeft = strip.scrollWidth;
+  });
+  await expect(lastThumb.getByRole('img')).toHaveAttribute('src', lastUrl);
+  expect(previews.has(lastUrl)).toBe(true);
 });
 
 test('permite reintentar una miniatura fallida sin bloquear la galería', async ({ page, baseURL }) => {
@@ -516,10 +530,11 @@ test('permite reintentar una miniatura fallida sin bloquear la galería', async 
   await page.goto('/?sortBy=price_desc');
   await page.getByRole('button', { name: 'Abrir galería de Ford Prueba 1', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Galería de Ford Prueba 1' });
-  await expect(dialog.getByRole('img', { name: /^Miniatura / })).toHaveCount(5);
+  const retryThumb = dialog.getByRole('button', { name: 'Reintentar miniatura 3' });
+  await expect(retryThumb).toBeVisible();
   recovered = true;
-  await dialog.getByRole('button', { name: 'Reintentar miniatura 3' }).click();
-  await expect(dialog.getByRole('img', { name: /^Miniatura / })).toHaveCount(6);
+  await retryThumb.click();
+  await expect(dialog.getByRole('img', { name: 'Miniatura 3', exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Miniatura 3' })).toHaveAttribute('aria-current', 'true');
 });
 

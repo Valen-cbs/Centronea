@@ -1,20 +1,11 @@
 /**
  * @vitest-environment happy-dom
  */
-import { assertTestValue, requireTestValue } from '../helpers/requireTestValue.js';
+import { assertTestValue } from '../helpers/requireTestValue.js';
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CarLightbox from '../../src/components/CarLightbox.jsx';
-
-vi.mock('../../src/services/galleryPreviews.js', () => ({
-  readPreparedGalleryPreviews: () => [],
-  prepareGalleryPreviews: async (targets: { image: HTMLImageElement; url: string }[], _signal: AbortSignal, onSettled: (index: number, ready: boolean) => void) => targets.map(({ image, url }, index) => {
-    image.src = url;
-    onSettled(index, true);
-    return true;
-  }),
-}));
 
 describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
   const samplePhotos = [
@@ -113,7 +104,7 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
     expect(onNavigateMock).toHaveBeenCalledWith(2);
   });
 
-  it('navigates when clicking thumbnail', async () => {
+  it('navigates when clicking thumbnail', () => {
     const onNavigateMock = vi.fn();
     render(
       <CarLightbox
@@ -126,8 +117,7 @@ describe('CarLightbox UI & Gesture Invariants (iOS Photos UX)', () => {
       />
     );
 
-    const thumb3 = await screen.findByAltText('Miniatura 3');
-    fireEvent.click(requireTestValue(thumb3.closest('button'), "thumb3.closest('button')"));
+    fireEvent.click(screen.getByRole('button', { name: 'Miniatura 3' }));
     expect(onNavigateMock).toHaveBeenCalledWith(2);
   });
 
