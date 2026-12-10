@@ -112,18 +112,28 @@ function CarCard({ auto, priority = false }: { auto: AutoCatalogItem; priority?:
 
   // Solo las interacciones solicitan la galería restante; el catálogo trae el preview.
   const prefetchPhotos = () => {
-    warmCarLightbox(photos);
-    if (photos.length < totalPhotos) void loadGalleryPhotos().then(loaded => warmCarLightbox(loaded));
+    warmCarLightbox();
+    if (photos.length < totalPhotos) void loadGalleryPhotos();
   };
   useEffect(() => {
-    if (priority || !articleRef.current || typeof IntersectionObserver === 'undefined') return;
+    if (!articleRef.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      setPhotosNearViewport(true);
+      if (!priority) {
+        setPhotosNearViewport(true);
+      } else if (window.scrollY > 0) {
+        warmCarLightbox();
+      } else {
+        // El código del visor puede adelantarse al acercarse al catálogo durante el scroll.
+        window.addEventListener('scroll', warmCarLightbox, { once: true, passive: true });
+      }
     }, { rootMargin: '240px' });
     observer.observe(articleRef.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', warmCarLightbox);
+    };
   }, [priority]);
 
   const ensureGalleryPhotos = () => loadGalleryPhotos(true);

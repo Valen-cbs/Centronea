@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { vehiclePhotoUrls } from '../lib/photoDisplayUrl.js';
-import { readPreparedGalleryPreviews, prepareGalleryPreviews, retryGalleryPreview } from '../services/galleryPreviews.js';
 
 interface ThumbnailStripProps {
   photos: string[];
@@ -9,28 +8,63 @@ interface ThumbnailStripProps {
   reducedMotion: boolean | null;
 }
 
-function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: ThumbnailStripProps) {
-  const [urls] = useState(() => photos.map(vehiclePhotoUrls.thumbnail));
-  const [prepared] = useState(() => readPreparedGalleryPreviews(photos));
-  const [loaded, setLoaded] = useState<(boolean | null)[]>(() =>
-    urls.map((_, index) => prepared[index] ? true : null));
-  const images = useRef<(HTMLImageElement | null)[]>([]);
+function GalleryThumbnail({ url, index, requested, selected, onNavigate }: {
+  url: string;
+  index: number;
+  requested: boolean;
+  selected: boolean;
+  onNavigate: (index: number) => void;
+}) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const label = `Miniatura ${index + 1}`;
+
+  return <button type="button" data-thumbnail-index={index}
+    aria-label={status === 'failed' ? `Reintentar miniatura ${index + 1}` : label}
+    aria-current={selected ? 'true' : undefined} onClick={() => {
+      onNavigate(index);
+      if (status === 'failed') {
+        setStatus('loading');
+        setAttempt(current => current + 1);
+      }
+    }}
+    className={`relative flex h-12 w-16 sm:h-14 sm:w-20 shrink-0 items-center justify-center touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${selected ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
+    {requested && <img key={attempt} src={url} alt={label} draggable={false} decoding="async" fetchPriority="high"
+      className={`absolute inset-0 h-full w-full object-cover ${status !== 'ready' ? 'invisible' : ''}`}
+      onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />}
+    {status !== 'ready' && <span aria-hidden="true" className="text-xs text-zinc-400">{index + 1}{status === 'failed' ? ' ↻' : ''}</span>}
+  </button>;
+}
+
+export default function GalleryThumbnailStrip({ photos, currentIndex, onNavigate, reducedMotion }: ThumbnailStripProps) {
   const thumbs = useRef<HTMLDivElement>(null);
   const previousIndex = useRef<number>(undefined);
-  const lifetime = useRef<AbortController>(null);
-  const retries = useRef(new Set<number>());
+  const [requested, setRequested] = useState<ReadonlySet<number>>(() => new Set());
 
   useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    const targets = images.current.flatMap((image, index) =>
-      image && !prepared[index] ? [{ image, url: urls[index], position: index }] : []);
-    void prepareGalleryPreviews(targets, controller.signal, (index, ready) => {
-      const position = targets[index].position;
-      setLoaded(current => current.map((value, slot) => slot === position ? ready : value));
+    const container = thumbs.current;
+    if (!container || typeof IntersectionObserver === 'undefined') return;
+    let active = true;
+    const observer = new IntersectionObserver(entries => {
+      const nearby = entries.filter(entry => entry.isIntersecting);
+      if (!active || !nearby.length) return;
+      setRequested(current => {
+        const next = new Set(current);
+        for (const { target } of nearby) next.add(Number(target.getAttribute('data-thumbnail-index')));
+        return next;
+      });
+      for (const { target } of nearby) observer.unobserve(target);
+    }, {
+      root: container,
+      // Dejá lista una miniatura a cada lado para el próximo desplazamiento.
+      rootMargin: '0px 80px',
     });
-    return () => controller.abort();
-  }, [prepared, urls]);
+    for (const button of container.querySelectorAll('[data-thumbnail-index]')) observer.observe(button);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [photos]);
 
   useLayoutEffect(() => {
     const container = thumbs.current;
@@ -44,40 +78,13 @@ function ThumbnailBatch({ photos, currentIndex, onNavigate, reducedMotion }: Thu
     });
   }, [currentIndex, reducedMotion]);
 
-  async function retry(index: number) {
-    const image = images.current[index];
-    const signal = lifetime.current?.signal;
-    if (!image || !signal || retries.current.has(index)) return;
-    retries.current.add(index);
-    try {
-      if (await retryGalleryPreview({ image, url: urls[index] }, signal) && !signal.aborted) {
-        setLoaded(current => current?.map((value, position) => position === index ? true : value));
-      }
-    } finally {
-      retries.current.delete(index);
-    }
-  }
-
   return <div ref={thumbs}
-    className={`relative flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain no-scrollbar py-1 min-h-14 sm:min-h-16`}
+    className="relative flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain no-scrollbar py-1 min-h-14 sm:min-h-16"
     style={{ scrollbarWidth: 'none' }}>
-    {urls.map((_, index) => {
-      const available = loaded?.[index];
-      const label = `Miniatura ${index + 1}`;
-      return <button key={index} type="button" aria-label={available === false ? `Reintentar miniatura ${index + 1}` : label}
-        aria-current={index === currentIndex ? 'true' : undefined} onClick={() => {
-          onNavigate(index);
-          if (available === false) void retry(index);
-        }}
-        className={`h-12 w-16 sm:h-14 sm:w-20 shrink-0 touch-manipulation overflow-hidden rounded-md border-2 transition-opacity ${index === currentIndex ? 'border-amber-400 opacity-100' : 'border-transparent opacity-50 hover:opacity-100'}`}>
-        <img ref={image => { images.current[index] = image; }} src={loaded?.[index] ? urls[index] : undefined} alt={label} draggable={false} fetchPriority="low"
-          className={available ? 'h-full w-full object-cover' : 'hidden'} />
-        {available !== true && <span aria-hidden="true" className="text-xs text-zinc-400">{index + 1}{available === false ? ' ↻' : ''}</span>}
-      </button>;
-    })}
+    {photos.map((photo, index) => (
+      <GalleryThumbnail key={JSON.stringify([index, photo])} url={vehiclePhotoUrls.thumbnail(photo)}
+        index={index} selected={index === currentIndex} onNavigate={onNavigate}
+        requested={index === currentIndex || requested.has(index) || typeof IntersectionObserver === 'undefined'} />
+    ))}
   </div>;
-}
-
-export default function GalleryThumbnailStrip(props: ThumbnailStripProps) {
-  return <ThumbnailBatch key={JSON.stringify(props.photos)} {...props} />;
 }
