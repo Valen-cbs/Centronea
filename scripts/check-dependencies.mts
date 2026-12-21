@@ -1,22 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-
-// No upstream patch exists as of 2026-11-18. Build/test globs are repository
-// controlled, not visitor input. Revisit before expiry; never exempt runtime use.
-const advisoryUrl = 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf';
-const expiresAt = Date.parse('2026-12-18T00:00:00Z');
-
-interface Advisory {
-  name: string;
-  severity: string;
-  url: string;
-}
 
 interface AuditFinding {
   severity: string;
-  nodes?: string[];
-  via?: (string | Advisory)[];
 }
 
 interface AuditReport {
@@ -25,32 +11,18 @@ interface AuditReport {
   vulnerabilities?: Record<string, AuditFinding>;
 }
 
-interface PackageLock {
-  packages?: Record<string, { dev?: boolean }>;
-}
-
-export function assessAudit(report: AuditReport, lock: PackageLock, now = Date.now()) {
-  if (report.auditReportVersion !== 2 || report.error || !report.vulnerabilities) {
+export function assessAudit(report: AuditReport) {
+  if (report.auditReportVersion !== 2 || report.error || !report.vulnerabilities ||
+      typeof report.vulnerabilities !== 'object' || Array.isArray(report.vulnerabilities)) {
     throw new Error('Invalid npm audit response');
   }
-  const vulnerabilities = report.vulnerabilities;
-  function exempt(name: string, visiting = new Set<string>()): boolean {
-    const item = vulnerabilities[name];
-    if (!item || item.severity !== 'high' || visiting.has(name) || now >= expiresAt ||
-        !item.nodes?.length || !item.nodes.every(node => lock.packages?.[node]?.dev === true) ||
-        !item.via?.length) return false;
-    const next = new Set([...visiting, name]);
-    return item.via.every(via => typeof via === 'string'
-      ? exempt(via, next)
-      : name === 'picomatch' && via.name === 'picomatch' && via.url === advisoryUrl && via.severity === 'high');
-  }
-  const blocked: string[] = [];
-  const exceptions: string[] = [];
-  for (const [name, item] of Object.entries(vulnerabilities)) {
-    if (!['high', 'critical'].includes(item.severity)) continue;
-    (exempt(name) ? exceptions : blocked).push(name);
-  }
-  return { blocked, exceptions };
+  return Object.entries(report.vulnerabilities).flatMap(([name, finding]) => {
+    const severity = finding?.severity;
+    if (!['info', 'low', 'moderate', 'high', 'critical'].includes(severity)) {
+      throw new Error(`Invalid severity in npm audit response for ${name}`);
+    }
+    return severity === 'high' || severity === 'critical' ? [name] : [];
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -64,16 +36,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       throw new Error(result.error?.message || result.stderr || 'npm audit failed');
     }
     const report = JSON.parse(result.stdout) as AuditReport;
-    const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8')) as PackageLock;
-    const { blocked, exceptions } = assessAudit(report, lock);
-    if (exceptions.length) {
-      console.warn(`Temporary development-only exception until 2026-12-18: ${advisoryUrl}\nAffected: ${exceptions.join(', ')}`);
-    }
+    const blocked = assessAudit(report);
     if (blocked.length) {
       console.error(`High/critical vulnerabilities: ${blocked.join(', ')}\nRun npm audit for details.`);
       process.exitCode = 1;
     } else {
-      console.log('Dependency check passed: no unexcepted high/critical vulnerabilities.');
+      console.log('Dependency check passed: no high/critical vulnerabilities.');
     }
   } catch (error) {
     console.error(`Dependency check failed: ${error instanceof Error ? error.message : String(error)}`);

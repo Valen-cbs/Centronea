@@ -44,9 +44,9 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_R2_LEGACY_PUBLIC_URLS': JSON.stringify(legacyPhotoBases),
     },
     server: {
-      host: true,
+      host: '127.0.0.1',
       port: 5173,
-      allowedHosts: ['.trycloudflare.com'],
+      allowedHosts: [],
     },
     build: {
       target: 'esnext',
