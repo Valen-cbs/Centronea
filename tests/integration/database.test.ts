@@ -26,6 +26,7 @@ import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, m
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
 import { defaultAiPolicy } from '../../shared/aiPolicy.js';
+import { CHAT_PRESET_CONFIG_KEY, parseChatPresetReplies } from '../../api/_lib/chatPresetReply.js';
 import { migrate } from '../../scripts/migrate.mts';
 import { pruneAdminOperationReceipts } from '../../api/_repositories/adminOperationRepository.js';
 import { assertOperationAge } from '../../api/_lib/adminOperation.js';
@@ -114,6 +115,31 @@ async function inMigrationSchema(run: (connection: PoolClient, name: string) => 
     } finally { connection.release(); }
   }
 }
+
+it('carga las respuestas de CentroAI y preserva los textos editados al repetir la migración', async () => {
+  const migration = await readFile(new URL('../../migrations/018_chat_preset_replies.sql', import.meta.url), 'utf8');
+  await pool.query(migration);
+  const connection = await pool.connect();
+  try {
+    await connection.query(`SET ROLE ${restrictedRole}`);
+    const queryReplies = () => connection.query<{ valor: string }>(
+      'SELECT valor FROM configuracion WHERE clave = $1', [CHAT_PRESET_CONFIG_KEY],
+    );
+    const { rows: [seed] } = await queryReplies();
+    const replies = parseChatPresetReplies(seed.valor);
+    expect(replies?.vehicleVisit).toContain('(whatsapp:miguel)');
+    expect(replies?.financing).toContain('anticipo');
+    await connection.query('UPDATE configuracion SET valor = $1 WHERE clave = $2', [
+      JSON.stringify({ ...replies, financing: 'Respuesta editada.' }), CHAT_PRESET_CONFIG_KEY,
+    ]);
+    await connection.query('RESET ROLE');
+    await connection.query(migration);
+    const { rows: [updated] } = await queryReplies();
+    expect(parseChatPresetReplies(updated.valor)?.financing).toBe('Respuesta editada.');
+  } finally {
+    try { await connection.query('RESET ROLE'); } finally { connection.release(); }
+  }
+});
 
 it('lee la revisión de la cola de propietarios incluso cuando queda vacía', async () => {
   const { rows: [vehicle] } = await pool.query<{ id: string }>(

@@ -1,5 +1,4 @@
-import { requireExchangeRate } from './configService.ts';
-import { AVAILABLE_STOCK_QUESTION, CHAT_CONTEXT_MESSAGES } from '../../shared/chatLimits.ts';
+import { CHAT_CONTEXT_MESSAGES } from '../../shared/chatLimits.ts';
 import { withAbort } from '../_lib/abort.ts';
 import { rememberData } from '../_lib/dataCache.ts';
 import { streamText } from 'ai';
@@ -14,6 +13,7 @@ import { getCandidateModels } from './aiModelRegistry.ts';
 import type { ModelCandidate } from './aiModelRegistry.ts';
 import { beginAiAttempt } from './aiUsageService.ts';
 import { buildStockReply } from '../_lib/chatStockReply.ts';
+import { buildVehiclePresetReply, CHAT_PRESET_CONFIG_KEY, matchPresetQuestion, normalizeOpening, parseChatPresetReplies } from '../_lib/chatPresetReply.ts';
 
 export class ChatServiceError extends Error {
   readonly status: number;
@@ -29,11 +29,12 @@ export class ChatServiceError extends Error {
 async function getAgentInventory() {
   const { rate: quotedRate, cars } = await rememberData('vehicles', { type: 'agent-cars' },
     getAgentInventorySnapshot, { ttlSeconds: 120 });
-  const rate = requireExchangeRate(quotedRate);
+  const rate = Number(quotedRate);
+  const hasRate = Number.isFinite(rate) && rate > 0;
   return cars.map(car => ({
     ...car,
-    precio_usd: car.precio !== null ? Number(car.precio) : car.precio_ars !== null ? Math.round(Number(car.precio_ars) / rate) : null,
-    precio_ars: car.precio_ars !== null ? Number(car.precio_ars) : car.precio !== null ? Math.round(Number(car.precio) * rate) : null,
+    precio_usd: car.precio !== null ? Number(car.precio) : hasRate && car.precio_ars !== null ? Math.round(Number(car.precio_ars) / rate) : null,
+    precio_ars: car.precio_ars !== null ? Number(car.precio_ars) : hasRate && car.precio !== null ? Math.round(Number(car.precio) * rate) : null,
     foto_url: car.foto_principal,
   }));
 }
@@ -41,6 +42,16 @@ async function getAgentInventory() {
 function getBusinessGuide() {
   return rememberData('config', { type: 'agent-guide' },
     () => getConfigValue('agent_business_guide', null), { ttlSeconds: 120 });
+}
+
+async function getPresetReplies() {
+  try {
+    return await rememberData('config', { type: 'chat-preset-replies' },
+      async () => parseChatPresetReplies(await getConfigValue(CHAT_PRESET_CONFIG_KEY)), { ttlSeconds: 120 });
+  } catch {
+    console.warn('[CentroAI] No se pudieron leer las respuestas predeterminadas.');
+    return null;
+  }
 }
 
 export function sanitizeUserMessage(content: string) {
@@ -59,12 +70,6 @@ type ProviderRequest = {
 const FIRST_TEXT_TIMEOUT_MS = 4500;
 const FIRST_TURN_BACKUP_DELAY_MS = 1100;
 const greetings = /^(?:hola(?: (?:buen dia|buenos dias|buenas(?: tardes| noches)?))?|buen dia|buenos dias|buenas(?: tardes| noches)?)$/;
-const stockQuestions = /^(?:que (?:autos|vehiculos) tienen(?: disponibles)?(?: en stock)?(?: actualmente)?|que (?:autos|vehiculos) hay(?: disponibles| en stock)?|quiero ver (?:el stock|los autos disponibles))$/;
-
-function normalizeOpening(text: string) {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-    .replace(/^[¿¡\s]+|[.!?\s]+$/g, '').replace(/\s+/g, ' ');
-}
 
 function immediateReply(firstChunk: string, successfulModelName: string, availableCars: AgentInventory, startedAt: number) {
   const iterator: AsyncIterator<string> = { next: async () => ({ done: true, value: undefined }) };
@@ -126,14 +131,18 @@ function startCandidate(candidate: ModelCandidate, number: number, { workflow, s
       const iterator: AsyncIterator<string> = {
         async next() {
           try {
-            const part = await reader.next();
-            if (part.done) attempt.finish(providerError ? 'error' : 'ok', providerError);
+            const part = await withAbort(reader.next(), candidateSignal);
+            if (part.done) {
+              if (providerError) throw providerError;
+              attempt.finish('ok');
+            }
             return part;
           } catch (error) { attempt.finish(signal.aborted ? 'aborted' : 'error', error); throw error; }
         },
         async return() {
           attempt.finish('aborted');
-          return reader.return ? reader.return() : { done: true, value: undefined };
+          close();
+          return { done: true, value: undefined };
         },
       };
       return { iterator, firstChunk, successfulModelName: candidate.name };
@@ -189,6 +198,11 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
     return immediateReply('¡Hola! ¿Cómo te puedo ayudar? Puedo mostrarte los autos disponibles o responder tus consultas de financiación.',
       'assistant:greeting', [], startedAt);
   }
+  const preset = opening ? matchPresetQuestion(opening, Boolean(options.currentCarId)) : null;
+  if (preset?.scope === 'general' && preset.key !== 'stock') {
+    const replies = await withAbort(getPresetReplies(), requestSignal);
+    if (replies) return immediateReply(replies[preset.key], `preset:${preset.key}`, [], startedAt);
+  }
   const inventory = getAgentInventory();
   let availableCars: AgentInventory;
   let businessGuide: Awaited<ReturnType<typeof getBusinessGuide>>;
@@ -196,10 +210,18 @@ export async function processChatStream(messages: ChatCommand['messages'], optio
   let candidates: Awaited<ReturnType<typeof getCandidateModels>>;
 
   try {
-    if (!options.currentCarId && opening && (stockQuestions.test(opening) || opening === normalizeOpening(AVAILABLE_STOCK_QUESTION))) {
-      const stock = await withAbort(inventory, requestSignal);
-      const reply = buildStockReply(stock);
+    if (preset?.scope === 'general' && preset.key === 'stock') {
+      const [stock, replies] = await withAbort(Promise.all([inventory, getPresetReplies()]), requestSignal);
+      const reply = buildStockReply(stock, replies);
       if (reply) return immediateReply(reply, 'catalog:stock', stock, startedAt);
+    }
+    if (preset?.scope === 'vehicle' && opening) {
+      const [stock, replies] = await withAbort(Promise.all([inventory, getPresetReplies()]), requestSignal);
+      if (replies) {
+        const car = stock.find(vehicle => vehicle.id === options.currentCarId);
+        const reply = buildVehiclePresetReply(preset.key, opening, car, replies);
+        if (reply) return immediateReply(reply, `preset:${preset.key}`, stock, startedAt);
+      }
     }
 
     [availableCars, businessGuide, candidates] = await withAbort(

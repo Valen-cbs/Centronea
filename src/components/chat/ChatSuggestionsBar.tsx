@@ -1,15 +1,15 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ActiveCar } from '../../lib/activeCarContext.js';
-import { AVAILABLE_STOCK_QUESTION } from '../../../shared/chatLimits.js';
+import { generalChatQuestions, vehicleChatQuestion } from '../../../shared/chatQuestions.js';
 import { ChevronRight, Car, CreditCard, ShieldCheck, RotateCcw } from 'lucide-react';
 
 type ChatSuggestion = { label: string; icon: LucideIcon; prompt: string };
 
 export const DEFAULT_SUGGESTIONS: ChatSuggestion[] = [
-  { label: 'Ver autos en stock', icon: Car, prompt: AVAILABLE_STOCK_QUESTION },
-  { label: 'Opciones de financiación', icon: CreditCard, prompt: '¿Cómo funciona la financiación y qué anticipo se necesita?' },
-  { label: 'Garantía y revisión', icon: ShieldCheck, prompt: '¿Qué garantía mecánica tienen los autos usados?' },
-  { label: 'Quiero entregar mi usado', icon: RotateCcw, prompt: '¿Aceptan permutas o autos usados como parte de pago?' },
+  { label: 'Ver autos en stock', icon: Car, prompt: generalChatQuestions.stock },
+  { label: 'Opciones de financiación', icon: CreditCard, prompt: generalChatQuestions.financing },
+  { label: 'Garantía y revisión', icon: ShieldCheck, prompt: generalChatQuestions.warranty },
+  { label: 'Quiero entregar mi usado', icon: RotateCcw, prompt: generalChatQuestions.tradeIn },
 ];
 
 function buildContextualSuggestions(activeCar: ActiveCar) {
@@ -19,22 +19,22 @@ function buildContextualSuggestions(activeCar: ActiveCar) {
       {
         label: `Precio y financiación`,
         icon: CreditCard,
-        prompt: `¿Cuánto vale y qué financiación tiene este ${autoLabel}?`,
+        prompt: vehicleChatQuestion('vehiclePrice', autoLabel),
       },
       {
         label: `Entregar usado en permuta`,
         icon: RotateCcw,
-        prompt: `¿Aceptan permutas o autos usados como parte de pago por este ${autoLabel}?`,
+        prompt: vehicleChatQuestion('vehicleTradeIn', autoLabel),
       },
       {
         label: `Coordinar visita para verlo`,
         icon: Car,
-        prompt: `¿Puedo coordinar una visita para ir a ver este ${autoLabel}?`,
+        prompt: vehicleChatQuestion('vehicleVisit', autoLabel),
       },
       {
         label: `Garantía y revisión técnica`,
         icon: ShieldCheck,
-        prompt: `¿Qué garantía mecánica y papeles tiene este ${autoLabel}?`,
+        prompt: vehicleChatQuestion('vehicleWarranty', autoLabel),
       },
     ];
   }
