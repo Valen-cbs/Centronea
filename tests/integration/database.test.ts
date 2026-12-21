@@ -2,7 +2,7 @@ import { adminOperationSchemaQuery } from '../../scripts/check-admin-operation-s
 import { neon } from '@neondatabase/serverless';
 import { getConfigSetting, updateConfig, writeExchangeRate } from '../../api/_repositories/configRepository.js';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -186,12 +186,19 @@ it('verifica el historial de una base previa antes de registrar el baseline y ap
   await inMigrationSchema(async connection => {
     await migrate(connection);
     await connection.query('DROP TABLE centronea_schema_migrations; ALTER TABLE media_cleanup_jobs DROP COLUMN lease_until');
+    await connection.query('DELETE FROM configuracion WHERE clave = $1', [CHAT_PRESET_CONFIG_KEY]);
     await expect(migrate(connection)).rejects.toThrow('--baseline');
     await connection.query('ALTER TABLE autos DISABLE TRIGGER trg_autos_after_delete_cleanup');
     await expect(migrate(connection, { baseline: true })).rejects.toThrow('trg_autos_after_delete_cleanup');
     await connection.query('ALTER TABLE autos ENABLE TRIGGER trg_autos_after_delete_cleanup');
     expect((await migrate(connection, { baseline: true })).at(-1)).toBe('014_ai_provider_policy.sql');
-    expect(await migrate(connection)).toEqual(['015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql', '017_admin_receipt_retention.sql']);
+    expect(await migrate(connection)).toEqual([
+      '015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql', '017_admin_receipt_retention.sql', '018_chat_preset_replies.sql',
+    ]);
+    const { rows: [seed] } = await connection.query<{ valor: string }>(
+      'SELECT valor FROM configuracion WHERE clave = $1', [CHAT_PRESET_CONFIG_KEY],
+    );
+    expect(parseChatPresetReplies(seed?.valor ?? null)).not.toBeNull();
     expect(await migrate(connection)).toEqual([]);
   });
 });
@@ -202,9 +209,8 @@ it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
     try {
       await other.query(`SET search_path TO ${name}, public`);
       const applied = (await Promise.all([migrate(connection), migrate(other)])).flat().sort();
-      expect(applied[0]).toBe('000_base_schema.sql');
-      expect(applied.at(-1)).toBe('017_admin_receipt_retention.sql');
-      expect(applied).toHaveLength(new Set(applied).size);
+      const files = await readdir(new URL('../../migrations/', import.meta.url));
+      expect(applied).toEqual(files.filter(name => /^\d+_.+\.sql$/.test(name)).sort());
       expect(await migrate(connection)).toEqual([]);
     } finally {
       try { await other.query('RESET search_path'); } finally { other.release(); }
