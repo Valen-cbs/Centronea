@@ -9,7 +9,7 @@ import {
   clearChatSessionMessages,
 } from '../lib/chatContextExtractor.js';
 import { generateContextualGreeting } from '../lib/activeCarContext.js';
-import { MAX_CHAT_MESSAGE_LENGTH } from '../../shared/chatLimits.js';
+import { CHAT_CONTEXT_MESSAGES, MAX_CHAT_MESSAGE_LENGTH } from '../../shared/chatLimits.js';
 
 const messageLimitLabel = new Intl.NumberFormat('es-AR').format(MAX_CHAT_MESSAGE_LENGTH);
 
@@ -169,8 +169,9 @@ export function useChatAgent(activeCar: ActiveCar | null = null) {
 
     try {
       const apiMessages = historyMessages
-        .filter((m) => m.id !== 'init-1')
-        .map((m) => ({ role: m.role, content: m.content }));
+        .flatMap(({ id, role, content }) => id !== 'init-1' && role !== 'system' && content.trim()
+          ? [{ role, content: content.slice(0, MAX_CHAT_MESSAGE_LENGTH) }] : [])
+        .slice(-CHAT_CONTEXT_MESSAGES);
 
       const request = chatApi.streamChat({
         messages: apiMessages,

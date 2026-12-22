@@ -73,6 +73,8 @@ Centronea/
    npm run dev
    ```
 
+El servidor de desarrollo escucha en `127.0.0.1:5173`. Para compartirlo, usá un túnel autenticado y habilitá únicamente su hostname desde la configuración local de Vite.
+
 ### Validación antes de publicar
 
 El control local usa Node.js 22, Bash, Git 2.38 o posterior, Chromium y PostgreSQL 16. Instala Chromium y levanta PostgreSQL en Docker, salvo que se indique una base de pruebas con `TEST_DATABASE_URL`. En un entorno con Chromium de Playwright ya instalado, `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` reutiliza esa instalación.
@@ -122,6 +124,8 @@ Usá `MIGRATION_DATABASE_URL` con la conexión del propietario del esquema. `npm
 Si la base se preparó manualmente hasta la migración 014 y carece de registro, ejecutá primero `npm run migrate -- --baseline`. El comando verifica columnas y triggers de esa instalación y registra el historial. Después ejecutá `npm run migrate` para aplicar las migraciones pendientes. Si el esquema quedó en una versión intermedia, revisá primero el estado en una copia de la base. [Permisos del rol de aplicación](docs/security-runtime-role.sql)
 
 Aplicá las migraciones en un paso previo al despliegue con `npm run migrate` y `MIGRATION_DATABASE_URL` del propietario. Vercel comprueba en modo de solo lectura el esquema 016 y los permisos de la 017 utilizando `DATABASE_URL`, que puede usar el rol restringido. La 017 habilita el mantenimiento de recibos sin modificar filas del inventario. Preview requiere su propia conexión de Neon y un esquema actualizado. [Comprobación del esquema](scripts/check-admin-operation-schema.mts)
+
+La migración 018 carga las respuestas de las consultas frecuentes de CentroAI y preserva cualquier personalización existente. [Consultas frecuentes](docs/centroai-modelos.md#consultas-frecuentes)
 
 Las nuevas operaciones administrativas se pueden reenviar durante 30 días. El mantenimiento diario limpia sus recibos tras 37 días. Conserva los recibos históricos sin fecha incorporada en su identificador para seguir reconociendo sus reintentos. El panel conserva borradores fallidos recientes y guarda el avance de las subidas foto por foto.
 

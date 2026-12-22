@@ -2,7 +2,7 @@ import { adminOperationSchemaQuery } from '../../scripts/check-admin-operation-s
 import { neon } from '@neondatabase/serverless';
 import { getConfigSetting, updateConfig, writeExchangeRate } from '../../api/_repositories/configRepository.js';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -26,6 +26,7 @@ import { claimMediaCleanupJobs, enqueueMediaCleanup, markMediaCleanupComplete, m
 import { pruneChatLogs, saveChatLog } from '../../api/_repositories/chatLogsRepository.js';
 import { claimCatalogReport, getCatalogReport, getPolicyRevision, insertAiAttempt, listAiUsage, pruneAiUsage, publishPolicy, restorePolicy, storeCatalogReport } from '../../api/_repositories/aiOperationsRepository.js';
 import { defaultAiPolicy } from '../../shared/aiPolicy.js';
+import { CHAT_PRESET_CONFIG_KEY, parseChatPresetReplies } from '../../api/_lib/chatPresetReply.js';
 import { migrate } from '../../scripts/migrate.mts';
 import { pruneAdminOperationReceipts } from '../../api/_repositories/adminOperationRepository.js';
 import { assertOperationAge } from '../../api/_lib/adminOperation.js';
@@ -115,6 +116,31 @@ async function inMigrationSchema(run: (connection: PoolClient, name: string) => 
   }
 }
 
+it('carga las respuestas de CentroAI y preserva los textos editados al repetir la migración', async () => {
+  const migration = await readFile(new URL('../../migrations/018_chat_preset_replies.sql', import.meta.url), 'utf8');
+  await pool.query(migration);
+  const connection = await pool.connect();
+  try {
+    await connection.query(`SET ROLE ${restrictedRole}`);
+    const queryReplies = () => connection.query<{ valor: string }>(
+      'SELECT valor FROM configuracion WHERE clave = $1', [CHAT_PRESET_CONFIG_KEY],
+    );
+    const { rows: [seed] } = await queryReplies();
+    const replies = parseChatPresetReplies(seed.valor);
+    expect(replies?.vehicleVisit).toContain('(whatsapp:miguel)');
+    expect(replies?.financing).toContain('anticipo');
+    await connection.query('UPDATE configuracion SET valor = $1 WHERE clave = $2', [
+      JSON.stringify({ ...replies, financing: 'Respuesta editada.' }), CHAT_PRESET_CONFIG_KEY,
+    ]);
+    await connection.query('RESET ROLE');
+    await connection.query(migration);
+    const { rows: [updated] } = await queryReplies();
+    expect(parseChatPresetReplies(updated.valor)?.financing).toBe('Respuesta editada.');
+  } finally {
+    try { await connection.query('RESET ROLE'); } finally { connection.release(); }
+  }
+});
+
 it('lee la revisión de la cola de propietarios incluso cuando queda vacía', async () => {
   const { rows: [vehicle] } = await pool.query<{ id: string }>(
     "INSERT INTO autos (marca, modelo, anio, fotos) VALUES ('Ford', 'Ka', 2020, ARRAY['/cover.webp', '/other.webp']) RETURNING id",
@@ -160,12 +186,19 @@ it('verifica el historial de una base previa antes de registrar el baseline y ap
   await inMigrationSchema(async connection => {
     await migrate(connection);
     await connection.query('DROP TABLE centronea_schema_migrations; ALTER TABLE media_cleanup_jobs DROP COLUMN lease_until');
+    await connection.query('DELETE FROM configuracion WHERE clave = $1', [CHAT_PRESET_CONFIG_KEY]);
     await expect(migrate(connection)).rejects.toThrow('--baseline');
     await connection.query('ALTER TABLE autos DISABLE TRIGGER trg_autos_after_delete_cleanup');
     await expect(migrate(connection, { baseline: true })).rejects.toThrow('trg_autos_after_delete_cleanup');
     await connection.query('ALTER TABLE autos ENABLE TRIGGER trg_autos_after_delete_cleanup');
     expect((await migrate(connection, { baseline: true })).at(-1)).toBe('014_ai_provider_policy.sql');
-    expect(await migrate(connection)).toEqual(['015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql', '017_admin_receipt_retention.sql']);
+    expect(await migrate(connection)).toEqual([
+      '015_reserve_media_cleanup_jobs.sql', '016_admin_operations.sql', '017_admin_receipt_retention.sql', '018_chat_preset_replies.sql',
+    ]);
+    const { rows: [seed] } = await connection.query<{ valor: string }>(
+      'SELECT valor FROM configuracion WHERE clave = $1', [CHAT_PRESET_CONFIG_KEY],
+    );
+    expect(parseChatPresetReplies(seed?.valor ?? null)).not.toBeNull();
     expect(await migrate(connection)).toEqual([]);
   });
 });
@@ -176,9 +209,8 @@ it('serializa dos migradores que arrancan sobre el mismo esquema', async () => {
     try {
       await other.query(`SET search_path TO ${name}, public`);
       const applied = (await Promise.all([migrate(connection), migrate(other)])).flat().sort();
-      expect(applied[0]).toBe('000_base_schema.sql');
-      expect(applied.at(-1)).toBe('017_admin_receipt_retention.sql');
-      expect(applied).toHaveLength(new Set(applied).size);
+      const files = await readdir(new URL('../../migrations/', import.meta.url));
+      expect(applied).toEqual(files.filter(name => /^\d+_.+\.sql$/.test(name)).sort());
       expect(await migrate(connection)).toEqual([]);
     } finally {
       try { await other.query('RESET search_path'); } finally { other.release(); }

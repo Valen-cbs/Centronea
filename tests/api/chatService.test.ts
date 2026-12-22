@@ -11,8 +11,22 @@ vi.mock('../../api/_lib/dataCache.js', () => ({
   resetDataCacheForTests: vi.fn(),
 }));
 import { AVAILABLE_STOCK_QUESTION } from '../../shared/chatLimits.js';
+import { generalChatQuestions, vehicleChatQuestion } from '../../shared/chatQuestions.js';
+import { CHAT_PRESET_CONFIG_KEY } from '../../api/_lib/chatPresetReply.js';
 import { processChatStream } from '../../api/_services/chatService.js';
 const messages: Parameters<typeof processChatStream>[0] = [{ role: 'user', content: '¿Qué datos tienen de la Ford Ranger?' }];
+const presetReplies = {
+  stock: 'Estas son algunas opciones.', stockEmpty: 'Catálogo vacío.', stockNoHighlights: 'Podés consultar el catálogo.', stockFollowUp: '¿Qué buscás?',
+  financing: 'Consultá las condiciones de financiación.', warranty: 'Revisá la documentación de cada auto.', tradeIn: 'Podemos tasar tu usado.',
+  vehiclePriceUnavailable: 'Precio a consultar.', vehicleFinancing: 'Consultá por financiación para esta unidad.',
+  vehicleFinancingPublished: 'Condiciones por confirmar en la agencia.', vehicleTradeIn: 'Traé tu usado para la tasación.',
+  vehicleVisit: 'Podés coordinar una visita.', vehicleWarranty: 'La garantía se confirma en la agencia.',
+  vehicleUnavailable: 'No pude verificar que siga disponible.',
+};
+
+function loadPresets() {
+  deps.config.mockImplementation(async key => key === CHAT_PRESET_CONFIG_KEY ? JSON.stringify(presetReplies) : null);
+}
 beforeEach(() => {
   for (const mock of Object.values(deps)) mock.mockReset();
   deps.cars.mockResolvedValue({ rate: 1500, cars: [] }); deps.config.mockResolvedValue(null);
@@ -62,6 +76,34 @@ it('starts the next model without waiting for the failed stream to close', async
   expect(result.firstChunk).toBe('Hola');
   expect(close).toHaveBeenCalledOnce();
   await result.iterator.return?.();
+});
+
+it('reports a provider error after partial text even when the SDK ends the text stream normally', async () => {
+  const failure = new Error('provider disconnected');
+  deps.streamText.mockImplementationOnce(({ onError }) => ({ textStream: (async function* () {
+    yield 'La unidad';
+    onError({ error: failure });
+  })() }));
+  const result = await processChatStream(messages);
+  expect(result.firstChunk).toBe('La unidad');
+  await expect(result.iterator.next()).rejects.toBe(failure);
+  expect(deps.streamText).toHaveBeenCalledOnce();
+  await result.iterator.return?.();
+});
+
+it('cancels a stalled stream after the first chunk without waiting for provider cleanup', async () => {
+  const controller = new AbortController();
+  const close = vi.fn(() => new Promise(() => {}));
+  deps.streamText.mockReturnValueOnce({ textStream: { [Symbol.asyncIterator]: () => ({
+    next: vi.fn().mockResolvedValueOnce({ value: 'La unidad', done: false }).mockReturnValue(new Promise(() => {})),
+    return: close,
+  }) } });
+  const result = await processChatStream(messages, { signal: controller.signal });
+  const next = result.iterator.next();
+  controller.abort();
+  await expect(next).rejects.toMatchObject({ name: 'AbortError' });
+  await result.iterator.return?.();
+  expect(close).toHaveBeenCalledOnce();
 });
 
 it('opens a backup on a slow first turn and cancels the primary once the backup sends text', async () => {
@@ -171,18 +213,71 @@ it('includes the complete available stock in prompt inventory so AI knows every 
 
 
 it.each([AVAILABLE_STOCK_QUESTION, '¿Qué autos tienen disponibles?'])('answers "%s" from the catalog without waiting for the guide or a model', async (question) => {
+  loadPresets();
   deps.cars.mockResolvedValue({ rate: 1500, cars: [
     { id: 'sample', marca: 'Muestra', modelo: 'Demo', precio_ars: 1000, precio: null },
     { id: 'auto-1', marca: 'Ford', modelo: 'Ranger', anio: 2024, precio_ars: 24_000_000, precio: null, kilometros: 35_000 },
   ] });
   const result = await processChatStream([{ role: 'user', content: question }]);
+  expect(result.firstChunk).toContain(presetReplies.stock);
   expect(result.firstChunk).toContain('[Ford Ranger 2024](/auto/auto-1) - USD 16.000 / ARS $24.000.000 (35.000 km)');
   expect(result.firstChunk).not.toContain('/auto/sample');
   expect(result.successfulModelName).toBe('catalog:stock');
   expect((await result.iterator.next()).done).toBe(true);
-  expect(deps.config).not.toHaveBeenCalled();
+  expect(deps.config.mock.calls).toEqual([[CHAT_PRESET_CONFIG_KEY]]);
   expect(deps.models).not.toHaveBeenCalled();
   expect(deps.streamText).not.toHaveBeenCalled();
+});
+
+it.each(['financing', 'warranty', 'tradeIn'] as const)('reads the %s suggestion from Neon without requesting inventory or a model', async key => {
+  loadPresets();
+  const question = generalChatQuestions[key].toUpperCase().replace(/[¿?]/g, '');
+  const result = await processChatStream([{ role: 'user', content: question }], { inputMode: 'voice' });
+  expect(result.firstChunk).toBe(presetReplies[key]);
+  expect(result.successfulModelName).toBe(`preset:${key}`);
+  expect(deps.cars).not.toHaveBeenCalled();
+  expect(deps.models).not.toHaveBeenCalled();
+  expect(deps.streamText).not.toHaveBeenCalled();
+});
+
+it.each(['vehicleTradeIn', 'vehicleVisit', 'vehicleWarranty'] as const)('reads the %s suggestion for the selected vehicle', async key => {
+  loadPresets();
+  deps.cars.mockResolvedValue({ rate: 1500, cars: [{ id: 'active', marca: 'Ford', modelo: 'Ranger', precio: 22000, precio_ars: null }] });
+  const result = await processChatStream([{ role: 'user', content: vehicleChatQuestion(key, 'Ford Ranger') }], { currentCarId: 'active' });
+  expect(result.firstChunk).toBe(presetReplies[key]);
+  expect(deps.models).not.toHaveBeenCalled();
+});
+
+it('pairs the published price and financing for the selected unit without inventing an exchange rate', async () => {
+  loadPresets();
+  deps.cars.mockResolvedValue({ rate: null, cars: [
+    { id: 'other', marca: 'Ford', modelo: 'Ranger', precio: 26000, precio_ars: null, financiacion_detalle: 'Entrega USD 12.000' },
+    { id: 'active', marca: 'Ford', modelo: 'Ranger', precio: 22000, precio_ars: null, financiacion_detalle: 'Entrega USD 10.000' },
+  ] });
+  const result = await processChatStream([{ role: 'user', content: vehicleChatQuestion('vehiclePrice', 'Ford Ranger') }], { currentCarId: 'active' });
+  expect(result.firstChunk).toContain('USD 22.000');
+  expect(result.firstChunk).toContain('Entrega USD 10.000');
+  expect(result.firstChunk).toContain(presetReplies.vehicleFinancingPublished);
+  expect(result.firstChunk).not.toMatch(/ARS|26\.000|12\.000/);
+  expect(deps.models).not.toHaveBeenCalled();
+});
+
+it('does not quote a vehicle that is absent from the available inventory', async () => {
+  loadPresets();
+  const result = await processChatStream([{ role: 'user', content: vehicleChatQuestion('vehiclePrice', 'Ford Ranger') }], { currentCarId: 'missing' });
+  expect(result.firstChunk).toBe(presetReplies.vehicleUnavailable);
+  expect(deps.models).not.toHaveBeenCalled();
+});
+
+it('falls back to the ordinary chat when preset configuration cannot be read', async () => {
+  deps.config.mockImplementation(async key => {
+    if (key === CHAT_PRESET_CONFIG_KEY) throw new Error('read failed');
+    return null;
+  });
+  deps.streamText.mockReturnValueOnce({ textStream: (async function* () { yield 'Respuesta del proveedor'; })() });
+  const result = await processChatStream([{ role: 'user', content: generalChatQuestions.financing }]);
+  expect(result.firstChunk).toBe('Respuesta del proveedor');
+  await result.iterator.return?.();
 });
 
 it('keeps conversation context when the stock question follows another turn', async () => {

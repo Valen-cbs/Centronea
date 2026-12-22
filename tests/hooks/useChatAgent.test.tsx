@@ -6,6 +6,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useChatAgent, INITIAL_MESSAGE } from '../../src/hooks/useChatAgent.js';
 import { chatApi } from '../../src/lib/apiClient.js';
 import type { ActiveCar } from '../../src/lib/activeCarContext.js';
+import { CHAT_CONTEXT_MESSAGES, MAX_CHAT_MESSAGE_LENGTH } from '../../shared/chatLimits.js';
+import { CHAT_STORAGE_KEY } from '../../src/lib/chatSessionStorage.js';
 
 vi.mock('../../src/lib/apiClient.js', () => ({
   chatApi: {
@@ -88,6 +90,27 @@ describe('useChatAgent Hook (State machine, Cancellation, Streaming Lifecycle)',
     await act(async () => { await result.current.handleSendMessage('Consulta larga'); });
     expect(result.current.messages.at(-1)?.content).toBe(answer);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it('acota el historial restaurado que envía a la API y conserva la conversación visible', async () => {
+    const answer = 'a'.repeat(MAX_CHAT_MESSAGE_LENGTH + 1);
+    const history = Array.from({ length: 30 }, (_, index) => [
+      { id: `user-${index}`, role: 'user', content: `Consulta ${index}` },
+      { id: `reply-${index}`, role: 'assistant', content: answer },
+    ]).flat();
+    window.sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify([
+      ...history, { id: 'legacy', role: 'system', content: 'Mensaje anterior' },
+    ]));
+    vi.mocked(chatApi.streamChat).mockResolvedValueOnce(new Response('Seguimos con tu consulta.'));
+    const { result } = renderHook(() => useChatAgent());
+    await act(async () => result.current.handleSendMessage('¿Cuáles siguen disponibles?'));
+
+    const request = vi.mocked(chatApi.streamChat).mock.calls[0][0];
+    expect(request.messages).toHaveLength(CHAT_CONTEXT_MESSAGES);
+    expect(request.messages.at(-2)).toEqual({ role: 'assistant', content: answer.slice(0, MAX_CHAT_MESSAGE_LENGTH) });
+    expect(request.messages.at(-1)).toEqual({ role: 'user', content: '¿Cuáles siguen disponibles?' });
+    expect(result.current.messages[1].content).toBe(answer);
+    expect(result.current.messages).toHaveLength(history.length + 3);
   });
 
   it('resets chat to INITIAL_MESSAGE when resetChat is invoked', () => {

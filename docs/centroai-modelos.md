@@ -22,6 +22,12 @@ Aplicar `014_ai_provider_policy.sql` en Neon antes de desplegar. El estado inici
 
 El cron diario existente intenta una revisión de catálogo los lunes a las 07:00 ART cuando la opción está activa. **Analizar catálogo** permite ejecutarla a demanda. Se reserva y guarda a lo sumo un informe por día; se devuelve el informe anterior si otro análisis sigue en curso. El código detecta fichas sin descripción, con pocas fotos o antiguas. La IA puede proponer próximos pasos sobre esas observaciones, con un máximo de dos intentos. El informe es privado y las sugerencias requieren intervención del administrador. Si los modelos no responden se muestran las reglas calculadas en base de datos.
 
+## Consultas frecuentes
+
+La migración `018_chat_preset_replies.sql` guarda los textos de las sugerencias iniciales en `configuracion`, bajo la clave `agent_chat_replies`. El servidor los lee con una caché de hasta dos minutos. El contenido se puede ajustar en Neon usando esa clave. El listado de stock, los precios y la financiación publicada de cada unidad salen del catálogo vigente.
+
+Las sugerencias respondidas por esta vía no generan intentos en `ai_usage_events`. El historial de chat identifica las respuestas como `preset:*` o `catalog:stock`. Las consultas abiertas, las repreguntas y los mensajes que necesitan conservar contexto pasan por los perfiles de chat habituales.
+
 ## Medición
 
 `ai_usage_events` guarda un evento por intento con función, modelo configurado, estado, código HTTP cuando existe, duración, primer fragmento, tokens y duración de audio si el proveedor los informa. Los intentos de validación también usan cuota y se registran. La vista `ai_usage_daily` agrega por fecha argentina, función, proveedor, modelo, estado y código. Los valores sin medición quedan en `NULL`. El admin lee hasta 500 grupos recientes de los últimos 30 días. El mantenimiento diario elimina eventos de más de 90 días por tandas. Se registran métricas y se omite el contenido de conversaciones, audios, imágenes y prompts. La facturación oficial se consulta en los paneles de Google AI Studio y Groq.
